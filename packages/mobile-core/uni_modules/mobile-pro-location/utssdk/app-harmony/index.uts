@@ -29,7 +29,7 @@ export function hasPreciseHarmonyLocation(): boolean {
   return status == abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED
 }
 
-export async function getHarmonyApproximateLocation(): Promise<HarmonyLocationFix> {
+export async function getHarmonyApproximateLocation(requestLocationService: boolean): Promise<HarmonyLocationFix> {
   const context = UTSHarmony.getUIAbilityContext()
   if (context == null) throw new Error('LOCATION_UNAVAILABLE')
   const manager = abilityAccessCtrl.createAtManager()
@@ -39,7 +39,15 @@ export async function getHarmonyApproximateLocation(): Promise<HarmonyLocationFi
     const decision = await manager.requestPermissionsFromUser(context, [permission])
     if (decision.authResults[0] != granted) throw new Error('LOCATION_DENIED')
   }
-  if (!geoLocationManager.isLocationEnabled()) throw new Error('LOCATION_SERVICE_OFF')
+  if (!geoLocationManager.isLocationEnabled()) {
+    if (!requestLocationService) throw new Error('LOCATION_SERVICE_OFF')
+    try {
+      await manager.requestGlobalSwitch(context, abilityAccessCtrl.SwitchType.LOCATION)
+    } catch (error) {
+      if (!geoLocationManager.isLocationEnabled()) throw new Error('LOCATION_SERVICE_OFF')
+    }
+    if (!geoLocationManager.isLocationEnabled()) throw new Error('LOCATION_SERVICE_OFF')
+  }
   const request: geoLocationManager.SingleLocationRequest = {
     locatingPriority: geoLocationManager.LocatingPriority.PRIORITY_LOCATING_SPEED,
     locatingTimeoutMs: 12000

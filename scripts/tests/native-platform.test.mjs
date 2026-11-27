@@ -75,6 +75,7 @@ test('Harmony keeps the first location prompt distinct from a refusal, and accep
   const harmony = { APP: true, APP_HARMONY: true, VUE3_VAPOR: true }
   const coordinates = load('coordinates', harmony, {})
   let state = 'prompt'
+  const switchRequests = []
   const fix = { longitude: 114, latitude: 30, accuracy: 120, reducedAccuracy: true }
   const fallback = { getAppAuthorizeSetting: () => ({ locationAuthorized: 'denied' }) }
   const location = load('location', harmony, fallback, {
@@ -82,7 +83,7 @@ test('Harmony keeps the first location prompt distinct from a refusal, and accep
     '@/uni_modules/mobile-pro-location': {
       harmonyApproximateLocationState: () => state,
       hasPreciseHarmonyLocation: () => false,
-      getHarmonyApproximateLocation: async () => fix
+      getHarmonyApproximateLocation: async requestService => { switchRequests.push(requestService); return fix }
     }
   })
   for (const expected of ['prompt', 'granted', 'denied', 'unavailable']) {
@@ -94,6 +95,8 @@ test('Harmony keeps the first location prompt distinct from a refusal, and accep
   const locationFix = await location.captureNativeGcj02()
   const [longitude, latitude] = coordinates.wgs84ToGcj02(fix.longitude, fix.latitude)
   assert.deepEqual(locationFix, { longitude, latitude, accuracyM: 120, address: null, reducedAccuracy: true })
+  await location.captureNativeGcj02({ requestLocationService: true })
+  assert.deepEqual(switchRequests, [false, true])
   fix.latitude = NaN
   await assert.rejects(location.captureNativeGcj02(), /有效坐标/)
 })

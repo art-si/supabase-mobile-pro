@@ -85,7 +85,7 @@ export function nativeLocationPermission(): 'granted' | 'denied' | 'prompt' | 'u
   }
 }
 
-export function captureNativeGcj02({ requirePrecise = false } = {}): Promise<LocationCoordinates & { address: unknown; reducedAccuracy?: boolean }> {
+export function captureNativeGcj02({ requirePrecise = false, requestLocationService = false } = {}): Promise<LocationCoordinates & { address: unknown; reducedAccuracy?: boolean }> {
   let systemGps = false
   let geocode = true
   let hasPreciseLocation = () => uni.getAppAuthorizeSetting().locationAccuracy === 'full'
@@ -94,7 +94,7 @@ export function captureNativeGcj02({ requirePrecise = false } = {}): Promise<Loc
   // #endif
   // #ifdef APP-HARMONY && VUE3-VAPOR
   // The system one-shot location API accepts approximate permission on its own.
-  if (!requirePrecise) return getHarmonyApproximateLocation().then(fix => {
+  if (!requirePrecise) return getHarmonyApproximateLocation(requestLocationService).then(fix => {
     if (!validSystemFix(fix.longitude, fix.latitude, fix.accuracy))
       throw new Error('暂时无法获取有效坐标，请重新定位')
     return { ...toGcj02Location(fix), address: null, reducedAccuracy: fix.reducedAccuracy }
