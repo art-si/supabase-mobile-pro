@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import MobileAction from './MobileAction.vue'
 import MobileIcon from './MobileIcon.vue'
+import { avatarCropFrame } from '../avatar-crop'
 import { prepareUploadImage, uploadImageHeader, uploadImageSize, type PreparedUploadImage, type UploadImageNormalizer } from '../image-prepare'
 
 // H5-local canvas editor. Native consumers use the platform cropper instead.
@@ -19,18 +20,15 @@ const controller = new AbortController()
 function displaySize() { return canvas?.getBoundingClientRect().width || edge }
 function draw() {
   if (!canvas || !photo || !loaded.value) return
-  const width = angle % 180 ? photo.naturalHeight : photo.naturalWidth
-  const height = angle % 180 ? photo.naturalWidth : photo.naturalHeight
-  const ratio = edge / Math.min(width, height) * zoom.value
-  const scale = edge / displaySize()
-  x = Math.max(-(width * ratio - edge) / 2 / scale, Math.min((width * ratio - edge) / 2 / scale, x))
-  y = Math.max(-(height * ratio - edge) / 2 / scale, Math.min((height * ratio - edge) / 2 / scale, y))
+  const frame = avatarCropFrame(photo.naturalWidth, photo.naturalHeight, edge, displaySize(), angle, zoom.value, x, y)
+  x = frame.x
+  y = frame.y
   const context = canvas.getContext('2d')
   if (!context) { failed.value = true; return }
   context.save(); context.fillStyle = '#fff'; context.fillRect(0, 0, edge, edge)
-  context.translate(edge / 2 + x * scale, edge / 2 + y * scale)
+  context.translate(frame.centerX, frame.centerY)
   context.rotate(angle * Math.PI / 180)
-  context.drawImage(photo, -photo.naturalWidth * ratio / 2, -photo.naturalHeight * ratio / 2, photo.naturalWidth * ratio, photo.naturalHeight * ratio)
+  context.drawImage(photo, -frame.width / 2, -frame.height / 2, frame.width, frame.height)
   context.restore()
 }
 function magnify(amount: number) { zoom.value = Math.max(1, Math.min(4, zoom.value + amount)); draw() }

@@ -1,6 +1,6 @@
 /** The picker can return an Android content URI, a Harmony file URI, or a sandbox path. */
 export function isLocalMediaFile(path: string) {
-  return /^(?:wxfile:|file:|content:\/\/[\w.-]+\/[^\s]|https?:\/\/(?:tmp|usr)\/|\/(?!\/)|_doc\/)/.test(path)
+  return /^(?:wxfile:|file:|content:\/\/[\w.-]+\/[^\s]|unifile:\/\/(?:cache|usr|sandbox)\/[^/]|https?:\/\/(?:tmp|usr)\/|\/(?!\/)|_doc\/)/.test(path)
 }
 
 export function readLocalMediaSize(

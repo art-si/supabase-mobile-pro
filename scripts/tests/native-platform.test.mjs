@@ -113,3 +113,11 @@ test('appearance uses the native OS, Mini Program host, and browser media listen
   }
   assert.equal(changes, 4)
 })
+
+test('the same square avatar crop stays covered after dragging, zooming and rotating', () => {
+  const { avatarCropFrame } = load('avatar-crop', android, {})
+  const wide = avatarCropFrame(1200, 600, 768, 384, 0, 1, 900, 80)
+  assert.deepEqual(wide, { x: 192, y: 0, centerX: 768, centerY: 384, width: 1536, height: 768 })
+  const quarterTurn = avatarCropFrame(1200, 600, 768, 384, 90, 2, -900, 1000)
+  assert.deepEqual(quarterTurn, { x: -192, y: 576, centerX: 0, centerY: 1536, width: 3072, height: 1536 })
+})

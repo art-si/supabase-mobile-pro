@@ -3,6 +3,9 @@ import { preventActionKey, activateButtonKey } from '../action-keyboard'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import MobileAvatar from './MobileAvatar.vue'
 import MobileIcon from './MobileIcon.vue'
+// #ifdef APP
+import MobileNativeAvatarCropper from './MobileNativeAvatarCropper.vue'
+// #endif
 // #ifdef H5
 import MobileAvatarCropper from './MobileAvatarCropper.vue'
 import { useOverlayScrollLock } from '../overlay-scroll'
@@ -20,6 +23,8 @@ const emit=defineEmits<{busy:[value:boolean];login:[]}>()
 const selecting=ref(false),uploading=ref(false),visible=ref(false),raw=ref(''),local=ref(''),error=ref(''),progress=ref<number>(),pending=ref(''),needsLogin=ref(false),rawNotice=ref('')
 const panel=ref(),cropper=ref<{setRotate:(angle:number)=>void}>()
 let version=0, cropVersion=0, cropScope=props.scope, disposed=false,releaseRaw:(()=>void)|undefined,angle=0,candidate=''
+let releaseCrop: (() => void) | undefined
+function clearCropFile() { releaseCrop?.(); releaseCrop = undefined }
 const busy=computed(()=>selecting.value||uploading.value||visible.value)
 // #ifdef H5
 useOverlayScrollLock(() => visible.value)
@@ -51,7 +56,7 @@ const queue=createUploadQueue<{key:string;path:string}>(async(item,signal)=>{
   }catch(failure){if(current()){error.value=props.errorText(failure);needsLogin.value=props.recovery?.(failure)==='login'}}
   finally{releaseCopy();if(current())uploading.value=false}
 },1)
-watch(()=>props.scope,()=>{version++;queue.clear();selecting.value=uploading.value=visible.value=false;error.value=local.value=pending.value='';releaseRaw?.();releaseRaw=undefined})
+watch(()=>props.scope,()=>{version++;queue.clear();selecting.value=uploading.value=visible.value=false;error.value=local.value=pending.value='';releaseRaw?.();releaseRaw=undefined;clearCropFile()})
 watch(()=>model.value?.id,id=>{if(id!==candidate)local.value=''})
 async function choose(){
   if(props.disabled||busy.value)return
@@ -66,17 +71,18 @@ async function choose(){
   }catch(failure){if(!disposed&&scope===props.scope&&revision===version)error.value=props.errorText(failure)}
   finally{if(scope===props.scope&&revision===version)selecting.value=false}
 }
-function cropped(result:{tempFilePath:string}){
-  if(!result.tempFilePath||disposed||cropVersion!==version||cropScope!==props.scope)return
+function cropped(result:{tempFilePath:string;dispose?:()=>void}){
+  if(!result.tempFilePath||disposed||cropVersion!==version||cropScope!==props.scope){result.dispose?.();return}
+  clearCropFile();releaseCrop=result.dispose
   releaseRaw?.();releaseRaw=undefined;pending.value=result.tempFilePath;visible.value=false
   queue.enqueue({key:'avatar-'+version,path:pending.value})
 }
 function retry(){if(needsLogin.value){emit('login');return}if(pending.value){queue.clear();queue.enqueue({key:'avatar-'+(++version),path:pending.value})}}
-function reset(){if(busy.value||props.disabled)return;candidate='';local.value='';model.value=null;error.value=''}
+function reset(){if(busy.value||props.disabled)return;candidate='';local.value='';pending.value='';model.value=null;error.value='';clearCropFile()}
 function rotate(){angle=(angle+90)%360;cropper.value?.setRotate(angle)}
 function cancelCrop(){version++;visible.value=false;releaseRaw?.();releaseRaw=undefined}
 function cropError(){cancelCrop();error.value='这张图片暂时无法读取，请重新选择'}
-onBeforeUnmount(()=>{disposed=true;queue.clear();releaseRaw?.()})
+onBeforeUnmount(()=>{disposed=true;queue.clear();releaseRaw?.();clearCropFile()})
 </script>
 <template>
   <view class="mobile-avatar-editor">
@@ -91,10 +97,15 @@ onBeforeUnmount(()=>{disposed=true;queue.clear();releaseRaw?.()})
       <!-- #ifdef H5 -->
       <MobileAvatarCropper :src="raw" :max-bytes="maxBytes" :notice="rawNotice" :normalize-unsupported-image="normalizeUnsupportedImage" @confirm="cropped" @cancel="cancelCrop" />
       <!-- #endif -->
+      <!-- #ifdef APP -->
+      <MobileNativeAvatarCropper :src="raw" :max-bytes="maxBytes" :notice="rawNotice" @confirm="cropped" @cancel="cancelCrop" />
+      <!-- #endif -->
       <!-- #ifndef H5 -->
+      <!-- #ifndef APP -->
       <view class="mobile-avatar-editor__instructions"><text class="mobile-avatar-editor__dialog-title">调整头像</text><text>拖动或双指缩放，调整头像位置</text></view>
       <wd-img-cropper ref="cropper" v-model="visible" :img-src="raw" aspect-ratio="1:1" file-type="jpg" :quality=".88" :export-scale="2" disabled-rotate cancel-button-text="取消" confirm-button-text="使用头像" @confirm="cropped" @cancel="cancelCrop" @imgloaderror="cropError" />
       <button class="mobile-action mobile-avatar-editor__rotate" aria-label="旋转头像" @click="rotate" role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey"><MobileIcon name="refresh" :size="24" /></button>
+      <!-- #endif -->
       <!-- #endif -->
     </view>
   </view>
