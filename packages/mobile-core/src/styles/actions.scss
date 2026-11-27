@@ -130,6 +130,11 @@
   }
   .mobile-action--disabled { opacity: 0.55; }
   .mobile-action--link { min-height: 44px; padding: 0 8px; }
+  .mobile-action__label {
+    color: var(--mobile-inline-label-color, #172033);
+    font-size: var(--mobile-inline-label-size, 14px);
+    font-weight: 600;
+  }
   .mobile-action-group { display: flex; flex-direction: row; flex-wrap: wrap; }
   .mobile-action-group .mobile-action { min-height: 44px; font-size: 14px; }
   .mobile-inline-pair { display: flex; flex-direction: row; }

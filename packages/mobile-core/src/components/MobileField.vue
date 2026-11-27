@@ -427,28 +427,28 @@ const type = computed(() => {
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-field { display: flex; flex-direction: column; margin-bottom: 12px; }
 .mobile-field__label { display: flex; flex-direction: row; align-items: center; margin-bottom: 6px; }
-.mobile-field__label-text { color: #172033; font-size: 14px; font-weight: 700; }
+.mobile-field__label-text { color: var(--mobile-workspace-ink, #172033); font-size: 14px; font-weight: 700; }
 .mobile-field__requirement { display: none; }
 .mobile-field__control {
   width: 100%;
-  height: 44px;
-  min-height: 44px;
+  height: var(--tms-control-height, 44px);
+  min-height: var(--tms-control-height, 44px);
   padding: 8px 12px;
   font-size: 16px;
   border-width: 1px;
   border-style: solid;
-  border-color: #d4d4da;
+  border-color: var(--mobile-field-line, #d4d4da);
   border-radius: 10px;
   color: var(--mobile-workspace-ink, #172033);
-  background-color: #f5f5f7;
+  background-color: var(--mobile-field-background, #f5f5f7);
 }
 .mobile-field__control--textarea { height: 100px; }
 .mobile-field__control--readonly { height: auto; }
 .mobile-field__control--disabled { opacity: 0.6; }
-.mobile-field__control--error { border-color: #e5484d; }
-.mobile-field__placeholder, .mobile-field__hint, .mobile-field__count { color: #66738a; }
-.mobile-field__required { margin-left: 4px; color: #c52228; font-size: 14px; }
-.mobile-field__error { margin-top: 4px; color: #c52228; font-size: 13px; }
+.mobile-field__control--error { border-color: var(--mobile-field-error, #e5484d); }
+.mobile-field__placeholder, .mobile-field__hint, .mobile-field__count { color: var(--mobile-workspace-muted, #66738a); }
+.mobile-field__required { margin-left: 4px; color: var(--mobile-field-error, #c52228); font-size: 14px; }
+.mobile-field__error { margin-top: 4px; color: var(--mobile-field-error, #c52228); font-size: 13px; }
 .mobile-field__details { flex-direction: row; justify-content: space-between; margin-top: 4px; }
 .mobile-field__hint, .mobile-field__count { font-size: 12px; }
 .mobile-field__input-wrap { position: relative; }

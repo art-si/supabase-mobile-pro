@@ -129,7 +129,7 @@ test('app sources, public Pages output, and production WeChat identity are prese
   assert.match(readFileSync(join(native, 'components/ClassConsumer.uvue'), 'utf8'), /styleIsolation: 'app'/)
   assert.match(readFileSync(join(native, 'components/Isolated.uvue'), 'utf8'), /styleIsolation: "isolated"/)
   const actions = readFileSync(join(native, 'pages/actions.uvue'), 'utf8')
-  assert.ok(actions.includes('<MobileAction><text>查看 {{ count }} 项</text><view /></MobileAction>'))
+  assert.ok(actions.includes('<MobileAction><text class="mobile-action__label">查看 {{ count }} 项</text><view /></MobileAction>'))
   assert.ok(actions.includes('<text><text>回复</text><text>{{ name }}</text><text>：</text></text>'))
   assert.throws(() => prepareXProject(root, 'app-android', { testMiniProgram: true }), /only valid/)
   write('mobile-x.json', { ...recipe, manifest: { 'uni-app-x': { vapor: false } } })

@@ -32,28 +32,30 @@ function wrapNativeTextRuns(source, filename) {
   if (!/<(?:MobileAction|mobile-action|text)\b/.test(source)) return source
   const { descriptor } = parse(source, { filename })
   const spans = []
-  function visit(node, wrap = false) {
+  function visit(node, wrap = false, action = false) {
     let run
     for (const child of node.children ?? []) {
       const text = child.type === 2 || child.type === 5 // Vue TEXT and INTERPOLATION
       if (wrap && text) {
         if (run) run.end = child.loc.end.offset
         else {
-          run = { start: child.loc.start.offset, end: child.loc.end.offset }
+          run = { start: child.loc.start.offset, end: child.loc.end.offset, action }
           spans.push(run)
         }
       } else {
         run = undefined
         const compoundAction = child.tag === 'MobileAction' || child.tag === 'mobile-action'
         const mixedText = child.tag === 'text' && child.children.some((part) => part.type === 1)
-        visit(child, compoundAction || mixedText || (wrap && child.tag === 'template'))
+        const sameAction = compoundAction || (action && child.tag === 'template')
+        visit(child, sameAction || mixedText || (wrap && child.tag === 'template'), sameAction)
       }
     }
   }
   if (descriptor.template?.ast) visit(descriptor.template.ast)
-  for (const { start, end } of spans.reverse()) {
+  for (const { start, end, action } of spans.reverse()) {
     const label = source.slice(start, end)
-    if (label.trim()) source = source.slice(0, start) + '<text>' + label + '</text>' + source.slice(end)
+    const opening = action ? '<text class="mobile-action__label">' : '<text>'
+    if (label.trim()) source = source.slice(0, start) + opening + label + '</text>' + source.slice(end)
   }
   return source
 }

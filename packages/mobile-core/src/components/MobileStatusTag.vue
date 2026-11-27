@@ -7,12 +7,13 @@ defineProps<{ label: string; tone: MobileStatusTone; hideDot?: boolean }>()
 
 <template>
   <view class="status-tag" :class="'status-tag--' + tone">
-    <text v-if="!hideDot" class="status-tag__dot" aria-hidden="true" />
-    <text class="status-tag__label">{{ label }}</text>
+    <view v-if="!hideDot" class="status-tag__dot" :class="{ 'status-tag__dot--accent': tone === 'blue' }" aria-hidden="true" />
+    <text class="status-tag__label" :class="{ 'status-tag__label--accent': tone === 'blue' }">{{ label }}</text>
   </view>
 </template>
 
 <style scoped lang="scss">
+/* #ifndef APP */
 .status-tag {
   box-sizing: border-box;
   flex: 0 0 auto;
@@ -65,4 +66,34 @@ defineProps<{ label: string; tone: MobileStatusTone; hideDot?: boolean }>()
   color: var(--mobile-workspace-muted, #566174);
   background: var(--tms-surface-muted, var(--smis-surface-muted));
 }
+/* #endif */
+
+/* #ifdef APP && VUE3-VAPOR */
+.status-tag {
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: center;
+  min-height: 24px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 14px;
+}
+.status-tag__label { color: var(--mobile-status-foreground, #566174); font-size: 12px; font-weight: 700; }
+.status-tag__dot {
+  width: 5px;
+  height: 5px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background-color: var(--mobile-status-foreground, #566174);
+}
+.status-tag--blue {
+  background-color: var(--mobile-status-accent-background, #eef5ff);
+}
+.status-tag__label--accent { color: var(--mobile-status-accent-color, #315ea8); }
+.status-tag__dot--accent { background-color: var(--mobile-status-accent-color, #315ea8); }
+.status-tag--green { --mobile-status-foreground: #087451; background-color: #ecfdf5; }
+.status-tag--orange { --mobile-status-foreground: #8a4b06; background-color: #fffbeb; }
+.status-tag--red { --mobile-status-foreground: #c52228; background-color: #fef2f2; }
+.status-tag--gray { background-color: #f2f2f4; }
+/* #endif */
 </style>

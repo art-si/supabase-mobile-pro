@@ -47,6 +47,8 @@ $palettes: (
   --mobile-header-accessory-color: #{list.nth($shades, 6)};
   --mobile-header-accessory-focus: #{list.nth($shades, 6)};
   --mobile-header-pressed-background: #{list.nth($shades, 2)};
+  --mobile-status-accent-color: #{list.nth($shades, 7)};
+  --mobile-status-accent-background: #{list.nth($shades, 2)};
   /* #endif */
 }
 
