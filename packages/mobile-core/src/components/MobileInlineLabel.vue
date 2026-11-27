@@ -17,11 +17,18 @@ function effectiveIconSize() {
   // #endif
   return props.iconSize
 }
+
+function effectiveIconColor() {
+  // #ifdef APP && VUE3-VAPOR
+  return props.iconColor || 'var(--mobile-inline-label-color, #172033)'
+  // #endif
+  return props.iconColor
+}
 </script>
 
 <template>
   <view class="mobile-inline-pair" :class="{ 'mobile-inline-pair--icon-end': iconPosition === 'end' }">
-    <MobileIcon :name="icon" :size="effectiveIconSize()" :color="iconColor" align-to-label />
+    <MobileIcon :name="icon" :size="effectiveIconSize()" :color="effectiveIconColor()" align-to-label />
     <text class="mobile-inline-pair__label" :class="{ 'mobile-inline-pair__label--before-icon': iconPosition === 'end' }">{{ label }}</text>
   </view>
 </template>

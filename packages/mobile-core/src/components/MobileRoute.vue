@@ -14,6 +14,7 @@ defineProps<{ origin: string; destination: string }>()
 </template>
 
 <style scoped lang="scss">
+/* #ifndef APP */
 .mobile-route {
   display: flex;
   flex-wrap: wrap;
@@ -48,4 +49,23 @@ defineProps<{ origin: string; destination: string }>()
   color: var(--mobile-route-accent, var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary))));
   font-weight: 600;
 }
+/* #endif */
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-route, .mobile-route__destination {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-width: 0;
+  flex-shrink: 1;
+}
+.mobile-route { flex-wrap: wrap; }
+.mobile-route__station {
+  color: var(--mobile-route-ink, #172033);
+  font-size: var(--mobile-route-size, 16px);
+  font-weight: 700;
+  flex-shrink: 1;
+}
+.mobile-route__arrow { margin: 0 6px; color: var(--mobile-route-accent, #0f766e); font-size: 15px; }
+.mobile-route__description { position: absolute; width: 1px; height: 1px; opacity: 0; }
+/* #endif */
 </style>

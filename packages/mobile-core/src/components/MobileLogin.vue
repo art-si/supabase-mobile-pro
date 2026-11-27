@@ -708,7 +708,7 @@ function forgotPassword() {
 .login-form__hint {
   margin-top: 8rpx;
   color: var(--login-text-secondary);
-  font-size: max(21rpx, 12px);
+  font-size: max(21rpx, 13px, .8125rem);
 }
 
 .login-form__secure {
@@ -891,8 +891,8 @@ function forgotPassword() {
 .login-page__agreement {
   margin-top: auto;
   padding-top: 30rpx;
-  color: var(--login-light);
-  font-size: max(20rpx, 12px);
+  color: var(--login-text-secondary);
+  font-size: max(20rpx, 13px, .8125rem);
   line-height: 1.6;
   text-align: center;
 }
@@ -1005,7 +1005,7 @@ function forgotPassword() {
 }
 .login-page__eyebrow { margin-top: 64rpx; color: var(--login-primary); font-size: 12px; font-weight: 700; }
 .login-page__title { margin-top: 18rpx; color: #172033; font-size: 46rpx; line-height: 1.18; font-weight: 700; }
-.login-page__description { max-width: 590rpx; margin-top: 18rpx; color: #748096; font-size: 13px; line-height: 1.65; font-weight: 500; }
+.login-page__description { max-width: 590rpx; margin-top: 18rpx; color: var(--login-text-secondary, #566174); font-size: 13px; line-height: 1.65; font-weight: 500; }
 .login-page__trust { margin-top: 28rpx; flex-wrap: wrap; }
 .login-page__trust-item { margin-right: 28rpx; margin-bottom: 6rpx; }
 .login-page__trust-label { margin-left: 10rpx; color: #66738a; font-size: 12px; font-weight: 600; }
@@ -1021,7 +1021,7 @@ function forgotPassword() {
 .login-form__head { align-items: flex-start; margin-bottom: 28rpx; }
 .login-form__head-copy { flex: 1; min-width: 0; }
 .login-form__title { color: #172033; font-size: 30rpx; font-weight: 700; }
-.login-form__hint { margin-top: 8rpx; color: #748096; font-size: 12px; }
+.login-form__hint { margin-top: 8rpx; color: var(--login-text-secondary, #566174); font-size: 13px; }
 .login-form__secure {
   flex-shrink: 0;
   margin-left: 18rpx;
@@ -1077,16 +1077,16 @@ function forgotPassword() {
   padding: 0;
   border-width: 0;
   border-radius: 18rpx;
-  box-shadow: var(--login-native-shadow);
+  box-shadow: none;
 }
-.login-form__submit-label { color: #ffffff; font-size: 14px; font-weight: 700; }
+.login-form__submit-label { color: #ffffff; font-size: 15px; font-weight: 700; }
 .login-form__error { margin-top: 8rpx; color: #c52228; font-size: 12px; line-height: 1.4; }
-.login-form__notice { color: #748096; font-size: 12px; }
+.login-form__notice { color: var(--login-text-secondary, #566174); font-size: 13px; }
 .login-form__demo {
   margin-top: 20rpx;
   border-top: 1px solid #e5e5e9;
   align-items: center;
 }
-.login-page__agreement { margin-top: auto; padding-top: 30rpx; color: #98a3b5; font-size: 12px; line-height: 1.6; text-align: center; }
+.login-page__agreement { margin-top: auto; padding-top: 30rpx; color: var(--login-text-secondary, #566174); font-size: 13px; line-height: 1.6; text-align: center; }
 /* #endif */
 </style>

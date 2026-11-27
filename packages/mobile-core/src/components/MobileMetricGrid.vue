@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import MobileInlineLabel from './MobileInlineLabel.vue'
-import { activateActionKey, preventActionKey } from '../action-keyboard'
+import MobileAction from './MobileAction.vue'
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
 
@@ -17,17 +17,17 @@ const emit = defineEmits<{ select: [index: number] }>()
     'metric-grid--emphasis': summary && !selectable && items.some(item => item.emphasis)
   }">
     <template v-for="(item, index) in items" :key="index">
-      <button v-if="selectable" class="mobile-action metric-grid__item metric-grid__action"
+      <MobileAction v-if="selectable" class="metric-grid__item metric-grid__action"
         :class="{ 'metric-grid__item--divided': index > 0 }"
-        role="button" tabindex="0" :aria-label="`${item.label} ${item.value}${item.unit ? ' ' + item.unit : ''}`"
-        hover-class="mobile-action--pressed"
-        @click="emit('select', index)" @keydown="preventActionKey"
-        @keyup="activateActionKey($event, () => emit('select', index))">
-        <text class="metric-grid__value">{{ item.value }}</text>
-        <view class="metric-grid__label metric-grid__route">
-          <MobileInlineLabel icon="chevron" :label="item.label" :icon-size="11" icon-position="end" />
+        :aria-label="`${item.label} ${item.value}${item.unit ? ' ' + item.unit : ''}`"
+        @click="emit('select', index)">
+        <view class="metric-grid__content">
+          <text class="metric-grid__value">{{ item.value }}</text>
+          <view class="metric-grid__label metric-grid__route">
+            <MobileInlineLabel icon="chevron" :label="item.label" :icon-size="11" icon-position="end" />
+          </view>
         </view>
-      </button>
+      </MobileAction>
       <view v-else class="metric-grid__item" :class="[item.tone && 'metric-grid__item--' + item.tone, { 'metric-grid__item--emphasis': item.emphasis, 'metric-grid__item--summary': summary, 'metric-grid__item--divided': index > 0 && !summary }]">
         <text class="metric-grid__label">{{ item.label }}</text>
         <view class="metric-grid__value">
@@ -40,6 +40,13 @@ const emit = defineEmits<{ select: [index: number] }>()
 </template>
 
 <style scoped lang="scss">
+.metric-grid__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
 /* #ifndef APP */
 .metric-grid {
   display: grid;
@@ -119,6 +126,7 @@ const emit = defineEmits<{ select: [index: number] }>()
   white-space: nowrap;
 }
 .metric-grid__action { width: 100%; }
+.metric-grid__content { gap: 6px; }
 .metric-grid__route { --mobile-inline-pair-gap: 4px; }
 .metric-grid__action:focus-visible { outline-offset: -2px; }
 .metric-grid__item--danger .metric-grid__value { color: var(--tms-red-strong, var(--smis-red-strong)); }
@@ -182,6 +190,8 @@ const emit = defineEmits<{ select: [index: number] }>()
   border-radius: var(--mobile-metric-grid-radius, 0px);
 }
 .metric-grid__item {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-width: 0;
   min-height: var(--mobile-metric-height, 64px);

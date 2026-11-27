@@ -9,7 +9,9 @@ defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } }
 <style scoped lang="scss">
 .mobile-route-meta {
   display: flex;
+  flex-direction: row;
   flex-wrap: wrap;
+  /* #ifndef APP */
   align-items: baseline;
   column-gap: 10px;
   row-gap: 3px;
@@ -20,5 +22,10 @@ defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } }
   line-height: 1.45;
   overflow-wrap: anywhere;
   text-align: start;
+  /* #endif */
+  /* #ifdef APP && VUE3-VAPOR */
+  min-width: 0;
+  align-items: center;
+  /* #endif */
 }
 </style>

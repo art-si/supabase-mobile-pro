@@ -200,7 +200,15 @@ function normalizeMobileCss(project, native) {
         })
       }
       root.walkRules(rule => {
+        if (native && rule.selectors.includes(':root')) {
+          rule.selectors = [...new Set(rule.selectors.map(selector => selector === ':root' ? 'page' : selector))]
+        }
         const declarations = rule.nodes.filter(node => node.type === 'decl')
+        if (native) {
+          for (const node of declarations) {
+            if (node.prop === 'display' && node.value === 'inline-flex') node.value = 'flex'
+          }
+        }
         if (declarations.some(node => node.prop === 'flex-direction' || node.prop === 'flex-flow')) return
         const display = declarations.find(node => node.prop === 'display' && /^(inline-)?flex$/.test(node.value))
         // Existing authored flex rows follow the CSS default. x uses column even for explicit display:flex.

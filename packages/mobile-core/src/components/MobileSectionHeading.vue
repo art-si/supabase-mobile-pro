@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { preventActionKey, activateButtonKey } from '../action-keyboard'
+import MobileAction from './MobileAction.vue'
 import MobileInlineLabel from './MobileInlineLabel.vue'
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
@@ -13,9 +13,9 @@ defineEmits<{ action: [] }>()
       <text class="mobile-section-heading__title" role="heading" aria-level="2">{{ title }}</text>
       <text v-if="description" class="mobile-section-heading__description">{{ description }}</text>
     </view>
-    <button class="mobile-action mobile-action--link" v-if="actionLabel" @click="$emit('action')" role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">
+    <MobileAction v-if="actionLabel" class="mobile-section-heading__action" variant="link" :aria-label="actionLabel" @click="$emit('action')">
       <MobileInlineLabel :label="actionLabel" icon="arrow-right" icon-position="end" />
-    </button>
+    </MobileAction>
   </view>
 </template>
 
@@ -66,7 +66,7 @@ defineEmits<{ action: [] }>()
   line-height: 1.45;
 }
 
-.mobile-section-heading .mobile-action {
+.mobile-section-heading__action {
   --mobile-action-link-color: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary)));
   min-width: 44px;
   /* #ifndef APP */
@@ -76,6 +76,13 @@ defineEmits<{ action: [] }>()
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-section-heading__title { color: var(--mobile-workspace-ink, #172033); }
 .mobile-section-heading__description { margin-top: 3px; color: var(--mobile-workspace-muted, #566174); }
-.mobile-section-heading .mobile-action { background-color: transparent; border-width: 0; }
+.mobile-section-heading__action {
+  --mobile-inline-label-color: var(--mobile-workspace-accent, #0f766e);
+  min-height: 44px;
+  justify-content: center;
+  align-items: center;
+  background-color: transparent;
+  border-width: 0;
+}
 /* #endif */
 </style>

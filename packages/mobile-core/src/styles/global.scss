@@ -29,7 +29,7 @@
   --#{$prefix}-material-regular: rgba(255, 255, 255, 0.9);
   --#{$prefix}-text: #152033;
   --#{$prefix}-text-strong: #172033;
-  --#{$prefix}-text-secondary: #748096;
+  --#{$prefix}-text-secondary: #566174;
   --#{$prefix}-muted: #66738a;
   --#{$prefix}-light: #98a3b5;
   --#{$prefix}-line: rgba(60, 60, 67, 0.16);
@@ -55,11 +55,11 @@
   --#{$prefix}-radius-xl: 32rpx;
   /* #ifndef APP */
   --#{$prefix}-control-height: max(88rpx, 44px);
-  --#{$prefix}-control-font-size: max(28rpx, 12px);
+  --#{$prefix}-control-font-size: max(28rpx, 15px, .9375rem);
   /* #endif */
   /* #ifdef APP */
   --#{$prefix}-control-height: 44px;
-  --#{$prefix}-control-font-size: 14px;
+  --#{$prefix}-control-font-size: 15px;
   /* #endif */
   --#{$prefix}-control-radius: 18rpx;
   --#{$prefix}-tabbar-space: calc(160rpx + var(--mobile-safe-bottom));
@@ -148,13 +148,13 @@
   .#{$prefix}-primary-action,
   .#{$prefix}-secondary-action,
   .#{$prefix}-danger-action {
-    height: var(--#{$prefix}-control-height) !important;
+    height: auto !important;
     min-height: var(--#{$prefix}-control-height) !important;
-    padding: 0 32rpx !important;
+    padding: 8px 32rpx !important;
     border-radius: var(--#{$prefix}-control-radius) !important;
     font-size: var(--#{$prefix}-control-font-size) !important;
     font-weight: 700 !important;
-    line-height: 1 !important;
+    line-height: 1.3 !important;
     touch-action: manipulation;
     transition:
       transform var(--#{$prefix}-apple-duration-fast) var(--#{$prefix}-apple-ease),
@@ -181,10 +181,10 @@
     color: #fff !important;
     border: 0 !important;
     background: var(--#{$prefix}-primary) !important;
-    box-shadow: var(--#{$prefix}-shadow-primary);
+    box-shadow: none;
     /* #ifdef APP */
     --mobile-inline-label-color: #ffffff;
-    --mobile-inline-label-size: 14px;
+    --mobile-inline-label-size: 15px;
     /* #endif */
   }
 
@@ -209,11 +209,13 @@
     box-shadow: none;
   }
 
+  /* #ifndef APP */
   .#{$prefix}-primary-action:active:not(.is-disabled),
   .#{$prefix}-secondary-action:active:not(.is-disabled),
   .#{$prefix}-danger-action:active:not(.is-disabled) {
     transform: translateY(1rpx) scale(0.99);
   }
+  /* #endif */
 
   .#{$prefix}-primary-action:focus-visible,
   .#{$prefix}-secondary-action:focus-visible,

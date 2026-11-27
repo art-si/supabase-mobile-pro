@@ -2,16 +2,20 @@
   .mobile-action {
     box-sizing: border-box;
     width: auto;
+    /* #ifndef APP */
     max-width: 100%;
+    /* #endif */
     margin: 0;
     padding: 0;
     border: 0;
     border-radius: 0;
     background: transparent;
+    /* #ifndef APP */
     color: inherit;
     font: inherit;
     line-height: inherit;
     text-align: inherit;
+    /* #endif */
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
@@ -22,9 +26,11 @@
     outline-offset: 2px;
   }
 
-  .mobile-action:active:not([disabled]),
-  .mobile-action--pressed { opacity: .78; }
+  /* #ifndef APP */
+  .mobile-action:active:not([disabled]) { opacity: .78; }
   .mobile-action[disabled] { opacity: .55; }
+  /* #endif */
+  .mobile-action--pressed { opacity: .78; }
 
   .mobile-action--icon,
   .mobile-icon-box {
@@ -52,7 +58,12 @@
     line-height: 1.25;
   }
 
-  .mobile-action--link:active:not([disabled]),
+  /* #ifndef APP */
+  .mobile-action--link:active:not([disabled]) {
+    color: var(--mobile-action-link-active-color, var(--mobile-action-link-color, var(--#{$prefix}-primary)));
+    background: var(--mobile-action-link-active-background, transparent);
+  }
+  /* #endif */
   .mobile-action--link.mobile-action--pressed {
     color: var(--mobile-action-link-active-color, var(--mobile-action-link-color, var(--#{$prefix}-primary)));
     background: var(--mobile-action-link-active-background, transparent);
@@ -61,8 +72,10 @@
   // Related actions share a control box even when their visual emphasis differs.
   // The rem-based minimum makes large text wrap the group instead of squeezing labels.
   .mobile-action-group {
+    /* #ifndef APP */
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--mobile-action-group-min-width, 8.5rem)), 1fr));
+    /* #endif */
     align-items: stretch;
     gap: var(--mobile-action-group-gap, 8px);
     min-width: 0;
@@ -93,9 +106,11 @@
   }
 
   .mobile-inline-pair__label {
+    /* #ifndef APP */
     display: block;
-    min-width: 0;
     line-height: inherit;
+    /* #endif */
+    min-width: 0;
     overflow-wrap: anywhere;
   }
 
@@ -136,7 +151,7 @@
     font-weight: 600;
   }
   .mobile-action-group { display: flex; flex-direction: row; flex-wrap: wrap; }
-  .mobile-action-group .mobile-action { min-height: 44px; font-size: 14px; }
+  .mobile-action-group .mobile-action { flex: 1 1 136px; width: auto; min-height: 44px; font-size: 15px; }
   .mobile-inline-pair { display: flex; flex-direction: row; }
   .mobile-inline-pair--icon-end { flex-direction: row-reverse; }
   .mobile-inline-pair__label { display: flex; font-size: var(--mobile-inline-label-size, 14px); }

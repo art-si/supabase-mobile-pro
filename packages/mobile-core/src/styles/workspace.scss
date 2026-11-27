@@ -79,9 +79,11 @@
 
   .#{$class-prefix}-content {
     --mobile-skeleton-inline-padding: 0px;
+    /* #ifndef APP */
     display: grid;
-    min-width: 0;
     align-content: start;
+    /* #endif */
+    min-width: 0;
     gap: 16px;
     padding: 16px max(var(--mobile-workspace-inset), var(--mobile-safe-right))
       calc(24px + var(--mobile-safe-bottom))
@@ -99,7 +101,9 @@
     z-index: 4;
     inset: auto 0 0;
     box-sizing: border-box;
+    /* #ifndef APP */
     display: grid;
+    /* #endif */
     gap: 6px;
     width: 100%;
     max-width: var(--mobile-workspace-max-width, 560px);
@@ -147,7 +151,9 @@
 
   // Keep the dock in the page flow so wrapped feedback reserves its own space.
   .mobile-dock--sticky {
+    /* #ifndef APP */
     position: sticky;
+    /* #endif */
     flex: none;
     // In a column flex workspace, auto inline margins otherwise shrink the
     // sticky dock to its contents instead of stretching it across the page.
@@ -160,8 +166,10 @@
   }
 
   .mobile-dock__actions {
+    /* #ifndef APP */
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* #endif */
     gap: 8px;
   }
 
@@ -210,7 +218,9 @@
   }
 
   .#{$class-prefix}-stack {
+    /* #ifndef APP */
     display: grid;
+    /* #endif */
     min-width: 0;
     gap: 12px;
   }
@@ -313,6 +323,8 @@
   .#{$class-prefix}-copy { font-size: 13px; color: var(--mobile-workspace-muted, #566174); }
   .#{$class-prefix}-inline { display: flex; flex-direction: row; }
   .mobile-content-with-dock { padding-bottom: 112px; }
-  .mobile-dock { left: 0; right: 0; bottom: 0; padding: 8px 16px; }
+  .mobile-dock { display: flex; flex-direction: column; left: 0; right: 0; bottom: 0; padding: 8px 16px; }
+  .mobile-dock__actions { display: flex; flex-direction: row; flex-wrap: wrap; }
+  .mobile-dock__action { flex: 1 1 120px; }
   /* #endif */
 }
