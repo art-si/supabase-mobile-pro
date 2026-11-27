@@ -1,6 +1,6 @@
 import { wgs84ToGcj02 } from './coordinates'
 // #ifdef APP-HARMONY && VUE3-VAPOR
-import { harmonyApproximateLocationState, hasPreciseHarmonyLocation } from '@/uni_modules/mobile-pro-location'
+import { getHarmonyApproximateLocation, harmonyApproximateLocationState, hasPreciseHarmonyLocation } from '@/uni_modules/mobile-pro-location'
 // #endif
 
 export interface LocationCoordinates {
@@ -20,6 +20,11 @@ export function toGcj02Location(coords: { longitude: number; latitude: number; a
   return { longitude, latitude, accuracyM: coords.accuracy }
 }
 
+function validSystemFix(longitude: number, latitude: number, accuracy: number) {
+  return [longitude, latitude, accuracy].every(Number.isFinite)
+    && Math.abs(longitude) <= 180 && Math.abs(latitude) <= 90 && accuracy >= 0
+}
+
 /** Inject the host's installed Capacitor plugin; other apps need no new dependency. */
 export async function captureCapacitorGcj02(plugin: {
   checkPermissions(): Promise<{ location: string; coarseLocation: string }>
@@ -35,8 +40,7 @@ export async function captureCapacitorGcj02(plugin: {
     enableHighAccuracy: permission.location === 'granted', timeout: 12000,
     maximumAge: 0, enableLocationFallback: true
   })
-  if (![coords.longitude, coords.latitude, coords.accuracy].every(Number.isFinite)
-    || Math.abs(coords.longitude) > 180 || Math.abs(coords.latitude) > 90 || coords.accuracy < 0)
+  if (!validSystemFix(coords.longitude, coords.latitude, coords.accuracy))
     throw new Error('暂时无法获取位置，请开启系统定位后重试')
   return toGcj02Location(coords)
 }
@@ -84,13 +88,17 @@ export function nativeLocationPermission(): 'granted' | 'denied' | 'prompt' | 'u
 export function captureNativeGcj02({ requirePrecise = false } = {}): Promise<LocationCoordinates & { address: unknown }> {
   let systemGps = false
   let geocode = true
-  let isHighAccuracy = true
   let hasPreciseLocation = () => uni.getAppAuthorizeSetting().locationAccuracy === 'full'
   // #ifdef APP && VUE3-VAPOR
   systemGps = true
   // #endif
   // #ifdef APP-HARMONY && VUE3-VAPOR
-  isHighAccuracy = requirePrecise
+  // The system one-shot location API accepts approximate permission on its own.
+  if (!requirePrecise) return getHarmonyApproximateLocation().then(fix => {
+    if (!validSystemFix(fix.longitude, fix.latitude, fix.accuracy))
+      throw new Error('暂时无法获取有效坐标，请重新定位')
+    return { ...toGcj02Location(fix), address: null }
+  })
   hasPreciseLocation = hasPreciseHarmonyLocation
   // #endif
   // #ifdef APP-ANDROID && VUE3-VAPOR
@@ -101,11 +109,10 @@ export function captureNativeGcj02({ requirePrecise = false } = {}): Promise<Loc
     const locate = () => uni.getLocation({
       type: systemGps ? 'wgs84' : 'gcj02',
       geocode,
-      isHighAccuracy,
+      isHighAccuracy: true,
       highAccuracyExpireTime: 12000,
       success({ longitude, latitude, accuracy, address }) {
-        if (systemGps && (![longitude, latitude, accuracy].every(Number.isFinite)
-          || Math.abs(longitude) > 180 || Math.abs(latitude) > 90 || accuracy < 0)) {
+        if (systemGps && !validSystemFix(longitude, latitude, accuracy)) {
           reject(new Error('暂时无法获取有效坐标，请重新定位'))
           return
         }

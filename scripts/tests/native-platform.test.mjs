@@ -71,16 +71,18 @@ test('native precise check-in rejects reduced permission and propagates platform
   }
 })
 
-test('Harmony keeps the first location prompt distinct from a refusal, and accepts approximate access', () => {
+test('Harmony keeps the first location prompt distinct from a refusal, and accepts approximate access', async () => {
   const harmony = { APP: true, APP_HARMONY: true, VUE3_VAPOR: true }
   const coordinates = load('coordinates', harmony, {})
   let state = 'prompt'
+  const fix = { longitude: 114, latitude: 30, accuracy: 1500 }
   const fallback = { getAppAuthorizeSetting: () => ({ locationAuthorized: 'denied' }) }
   const location = load('location', harmony, fallback, {
     './coordinates': coordinates,
     '@/uni_modules/mobile-pro-location': {
       harmonyApproximateLocationState: () => state,
-      hasPreciseHarmonyLocation: () => false
+      hasPreciseHarmonyLocation: () => false,
+      getHarmonyApproximateLocation: async () => fix
     }
   })
   for (const expected of ['prompt', 'granted', 'denied', 'unavailable']) {
@@ -89,6 +91,11 @@ test('Harmony keeps the first location prompt distinct from a refusal, and accep
   }
   state = 'unknown'
   assert.equal(location.nativeLocationPermission(), 'denied')
+  const locationFix = await location.captureNativeGcj02()
+  const [longitude, latitude] = coordinates.wgs84ToGcj02(fix.longitude, fix.latitude)
+  assert.deepEqual(locationFix, { longitude, latitude, accuracyM: 1500, address: null })
+  fix.latitude = NaN
+  await assert.rejects(location.captureNativeGcj02(), /有效坐标/)
 })
 
 test('appearance uses the native OS, Mini Program host, and browser media listeners', () => {
