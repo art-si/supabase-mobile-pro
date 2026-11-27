@@ -49,6 +49,7 @@ export async function buildMobileIcons() {
 }
 `
   await Promise.all([
+    writeFile(resolve(core, 'assets/fonts/mobile-pro-icons.ttf'), subset),
     writeFile(resolve(core, 'src/icons.ts'), types),
     writeFile(resolve(core, 'src/styles/icons.scss'), styles)
   ])

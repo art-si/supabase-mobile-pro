@@ -64,7 +64,7 @@ const horizontalTray = computed(() => props.compact && props.overlayRemove &&
   (props.customPreview || !thumbnails.value.some((item) => item.failed)));
 const trayStyle = computed(() => horizontalTray.value
   ? { width: `${thumbnails.value.length * 112 + Math.max(0, thumbnails.value.length - 1) * 12}px` }
-  : undefined);
+  : {});
 
 function createThumbnail(url: string, index: number): Thumbnail {
   const item = reactive<Thumbnail>({

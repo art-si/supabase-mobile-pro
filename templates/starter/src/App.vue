@@ -1,5 +1,8 @@
-<script lang="ts">
-export default {}
+<script setup lang="ts">
+// #ifdef APP && VUE3-VAPOR
+import { useNativeIconFont } from '@mobile-core/native-icon-font'
+useNativeIconFont()
+// #endif
 </script>
 
 <style lang="scss">

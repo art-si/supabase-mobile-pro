@@ -1,0 +1,6 @@
+{
+  "platforms": ["web", "mp-weixin", "app-android", "app-ios"],
+  "manifest": {
+    "uni-app-x": { "vapor": true }
+  }
+}

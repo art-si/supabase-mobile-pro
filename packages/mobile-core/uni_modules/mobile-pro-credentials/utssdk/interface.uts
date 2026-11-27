@@ -1,0 +1,4 @@
+export type PrepareDeviceCredentials = (prefix: string, installKey: string) => Promise<boolean>
+export type ReadDeviceCredential = (key: string) => string
+export type WriteDeviceCredential = (key: string, value: string) => boolean
+export type RemoveDeviceCredential = (key: string) => boolean

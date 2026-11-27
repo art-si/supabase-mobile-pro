@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { test } from 'node:test'
+import ts from 'typescript'
+
+const { preprocess } = createRequire(import.meta.url)('@dcloudio/uni-cli-shared/lib/preprocess')
+const android = { APP: true, APP_ANDROID: true, VUE3_VAPOR: true }
+const ios = { APP: true, APP_IOS: true, VUE3_VAPOR: true }
+const wx = { MP_WEIXIN: true }
+
+function load(name, platform, uni, dependencies = {}, browser) {
+  const file = new URL('../../packages/mobile-core/src/' + name + '.ts', import.meta.url)
+  const source = preprocess(readFileSync(file, 'utf8'), platform, { type: 'js' })
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
+  })
+  const exports = {}
+  function dependency(id) {
+    assert.ok(Object.hasOwn(dependencies, id), 'Unexpected import ' + id)
+    return dependencies[id]
+  }
+  Function('exports', 'require', 'uni', 'window', outputText)(exports, dependency, uni, browser)
+  return exports
+}
+
+test('system location requests supported options and converts each coordinate exactly once', async () => {
+  const coordinates = load('coordinates', android, {})
+  const point = { longitude: 114.1745, latitude: 30.6121, accuracy: 8, address: 'fixture' }
+  for (const [platform, expectedType, geocode] of [[android, 'wgs84', false], [ios, 'wgs84', true], [wx, 'gcj02', true]]) {
+    let prompted = 0
+    const uni = {
+      getAppAuthorizeSetting: () => ({ locationAuthorized: 'authorized', locationAccuracy: 'full' }),
+      authorize: ({ success }) => { prompted++; success() },
+      getLocation(options) {
+        assert.equal(options.type, expectedType)
+        assert.equal(options.geocode, geocode)
+        options.success(point)
+      }
+    }
+    const location = load('location', platform, uni, { './coordinates': coordinates })
+    const fix = await location.captureNativeGcj02({ requirePrecise: true })
+    const expected = expectedType === 'wgs84' ? coordinates.wgs84ToGcj02(point.longitude, point.latitude) : [point.longitude, point.latitude]
+    assert.deepEqual([fix.longitude, fix.latitude], expected)
+    assert.equal(fix.accuracyM, 8)
+    assert.equal(fix.address, 'fixture')
+    assert.equal(prompted, platform === wx ? 1 : 0)
+  }
+})
+
+test('native precise check-in rejects reduced permission and propagates platform errors', async () => {
+  const coordinates = load('coordinates', android, {})
+  let response = (options) => options.success({ longitude: 114, latitude: 30, accuracy: 1000 })
+  let permission = 'not determined'
+  const uni = {
+    getAppAuthorizeSetting: () => ({ locationAuthorized: permission, locationAccuracy: 'reduced' }),
+    getLocation: (options) => response(options)
+  }
+  const location = load('location', android, uni, { './coordinates': coordinates })
+  for (const [os, expected] of [['not determined', 'prompt'], ['authorized', 'granted'], ['denied', 'denied']]) {
+    permission = os
+    assert.equal(location.nativeLocationPermission(), expected)
+  }
+  assert.equal((await location.captureNativeGcj02()).accuracyM, 1000)
+  await assert.rejects(location.captureNativeGcj02({ requirePrecise: true }), /精确位置/)
+  response = (options) => options.success({ longitude: NaN, latitude: 30, accuracy: 4 })
+  await assert.rejects(location.captureNativeGcj02(), /有效坐标/)
+  for (const [errCode, message] of [[1505004, /定位权限/], [1505800, /精确位置/], [1505600, /超时/]]) {
+    response = (options) => options.fail({ errCode, errMsg: 'getLocation:fail' })
+    await assert.rejects(location.captureNativeGcj02(), message)
+  }
+})
+
+test('appearance uses the native OS, Mini Program host, and browser media listeners', () => {
+  let changes = 0
+  const refresh = () => { changes++ }
+  for (const [platform, api, browser] of [
+    [android, { getDeviceInfo: () => ({ osTheme: 'dark' }), onOsThemeChange: fn => fn() }],
+    [wx, { getAppBaseInfo: () => ({ hostTheme: 'dark' }), onHostThemeChange: fn => fn() }],
+    [wx, { getAppBaseInfo: () => ({ theme: 'dark' }), onThemeChange: fn => fn() }],
+    [{ H5: true }, {}, { matchMedia: () => ({ matches: true, addEventListener: (_, fn) => fn() }) }]
+  ]) {
+    const appearance = load('system-appearance', platform, api, {}, browser)
+    assert.equal(appearance.systemIsDark(), true)
+    appearance.watchSystemTheme(refresh)
+  }
+  assert.equal(changes, 4)
+})

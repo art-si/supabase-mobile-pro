@@ -7,10 +7,12 @@
 // Opt out for size-constrained hosts; existing consumers keep the bundled font.
 @mixin apply($prefix, $embed-body-font: true) {
   @include presets.apply($prefix);
+  /* #ifndef VUE3-VAPOR */
   @if $embed-body-font {
     @include font.embed();
   }
   @include icons.embed();
+  /* #endif */
   @include actions.apply($prefix);
 
   /* #ifdef H5 */

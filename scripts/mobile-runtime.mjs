@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { createRequire } from 'node:module'
 import { installedMobileProRoot } from './consumer.mjs'
 
@@ -92,18 +92,30 @@ function createUniPlugins(applicationRoot, uniPlugin) {
 }
 
 export function createMobileViteConfig(applicationRoot, uniPlugin) {
-  const mobileCore = prepareMobileCore(applicationRoot)
+  const xProject = process.env.MOBILE_X_PROJECT
+  const mobileCore = xProject ? join(xProject, '_mobile-core') : prepareMobileCore(applicationRoot)
   const h5 = process.env.UNI_PLATFORM === 'h5'
+  const build = xProject
+    ? (h5 ? { target: 'es2020' } : {})
+    : { rolldownOptions: { checks: { pluginTimings: false } } }
+  const nativeX = xProject && ['android', 'ios'].includes(process.env.UNI_APP_PLATFORM)
   const alias = { '@mobile-core': mobileCore }
-  if (!uniPlugin) {
+  if (xProject) {
+    // HBuilderX and the legacy CLI provide different uni plugins and Vue runtimes.
+    const compiler = createRequire(join(process.env.UNI_CLI_CONTEXT, 'package.json'))
+    uniPlugin = compiler('@dcloudio/vite-plugin-uni')
+    alias['@wot-ui/ui'] = join(xProject, '_wot')
+  } else if (!uniPlugin) {
     const require = createRequire(resolve(installedMobileProRoot(applicationRoot), 'package.json'))
     // Uni preserves symlink paths. Resolve Pinia at its package root so its own dependencies remain reachable.
     alias.pinia = dirname(require.resolve('pinia/package.json'))
   }
   return {
     base: h5 ? './' : '/',
+    ...(xProject ? { envDir: applicationRoot } : {}),
     resolve: { alias },
     css: {
+      ...(xProject ? { postcss: { plugins: [legacyFlexDirections(xProject)] } } : {}),
       preprocessorOptions: {
         scss: {
           quietDeps: true,
@@ -111,9 +123,41 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
         }
       }
     },
-    build: { rolldownOptions: { checks: { pluginTimings: false } } },
+    build,
     plugins: [
+      nativeX && {
+        name: 'mobile-native-url-polyfill',
+        enforce: 'pre',
+        resolveId(source) {
+          if (source === 'core-js/actual/url') return '\0mobile-pro-native-url'
+        },
+        async load(id) {
+          if (id !== '\0mobile-pro-native-url') return
+          // Native JS services have no CommonJS loader. Bundle the consumer's locked URL
+          // polyfill and its relative imports with the esbuild shipped by the running compiler.
+          const app = createRequire(join(applicationRoot, 'package.json'))
+          const compiler = createRequire(join(process.env.UNI_CLI_CONTEXT, 'package.json'))
+          const { outputFiles } = await compiler('esbuild').build({
+            entryPoints: [app.resolve('core-js/actual/url')],
+            bundle: true,
+            format: 'esm',
+            platform: 'browser',
+            target: 'es2018',
+            write: false
+          })
+          return outputFiles[0].text
+        }
+      },
       createUniPlugins(applicationRoot, uniPlugin),
+      nativeX && {
+        name: 'mobile-native-app-service',
+        enforce: 'post',
+        outputOptions(options) {
+          // HBuilderX selects the format during its config hook. The native IIFE has one entry.
+          if (options.format === 'iife')
+            return { ...options, manualChunks: undefined, inlineDynamicImports: true }
+        }
+      },
       h5 && {
         name: 'mobile-pro-h5-boot',
         transformIndexHtml(html) {
@@ -138,5 +182,24 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
         }
       }
     ]
+  }
+}
+
+function legacyFlexDirections(project) {
+  return {
+    postcssPlugin: 'mobile-pro-explicit-flex-direction',
+    Once(root) {
+      const file = root.source?.input?.file
+      if (!file) return
+      const path = relative(project, file)
+      if (path.startsWith('..' + sep) || path.split(sep).includes('node_modules')) return
+      root.walkRules(rule => {
+        const declarations = rule.nodes.filter(node => node.type === 'decl')
+        if (declarations.some(node => node.prop === 'flex-direction' || node.prop === 'flex-flow')) return
+        const display = declarations.find(node => node.prop === 'display' && /^(inline-)?flex$/.test(node.value))
+        // Existing authored flex rows follow the CSS default. x uses column even for explicit display:flex.
+        if (display) display.cloneAfter({ prop: 'flex-direction', value: 'row', important: false })
+      })
+    }
   }
 }

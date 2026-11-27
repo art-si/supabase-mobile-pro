@@ -9,7 +9,10 @@ const applicationRoot = process.cwd()
 const [command, ...args] = process.argv.slice(2)
 
 const platformRoot = resolve(import.meta.dirname, '..')
-if (command === 'design') {
+if (command === 'x') {
+  const { runMobileX } = await import('./mobile-x.mjs')
+  await runMobileX(applicationRoot, args)
+} else if (command === 'design') {
   const { describeMobileDesign } = await import('./mobile-design.mjs')
   console.log(describeMobileDesign(platformRoot))
 } else if (command === 'init') {
@@ -31,9 +34,9 @@ const tools = {
   typecheck: ['vue-tsc', 'vue-tsc']
 }
 
-if (!['design', 'init', 'prepare'].includes(command)) {
+if (!['design', 'init', 'prepare', 'x'].includes(command)) {
   if (!Object.hasOwn(tools, command)) {
-    throw new Error('用法：mobile-pro <design|init|prepare|uni|vite|typecheck|cap> [参数]')
+    throw new Error('用法：mobile-pro <design|init|prepare|uni|vite|typecheck|cap|x> [参数]')
   }
   const [name, bin] = tools[command]
   const require = createRequire(resolve(installedMobileProRoot(applicationRoot), 'package.json'))

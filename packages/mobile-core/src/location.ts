@@ -63,20 +63,62 @@ export function captureBrowserGcj02(): Promise<LocationCoordinates> {
   })
 }
 
-export function captureNativeGcj02(): Promise<LocationCoordinates & { address: unknown }> {
+export function nativeLocationPermission(): 'granted' | 'denied' | 'prompt' | 'unavailable' {
+  try {
+    const state = uni.getAppAuthorizeSetting().locationAuthorized
+    if (state === 'authorized') return 'granted'
+    if (state === 'denied') return 'denied'
+    return state === 'not determined' ? 'prompt' : 'unavailable'
+  } catch {
+    return 'unavailable'
+  }
+}
+
+export function captureNativeGcj02({ requirePrecise = false } = {}): Promise<LocationCoordinates & { address: unknown }> {
+  let systemGps = false
+  let geocode = true
+  // #ifdef APP && VUE3-VAPOR
+  systemGps = true
+  // #endif
+  // #ifdef APP-ANDROID && VUE3-VAPOR
+  // Android's system provider rejects reverse geocoding. Consumers can resolve the GCJ02 point.
+  geocode = false
+  // #endif
   return new Promise((resolve, reject) => {
     const locate = () => uni.getLocation({
-      type: 'gcj02',
-      geocode: true,
+      type: systemGps ? 'wgs84' : 'gcj02',
+      geocode,
       isHighAccuracy: true,
       highAccuracyExpireTime: 12000,
       success({ longitude, latitude, accuracy, address }) {
-        resolve({ longitude, latitude, accuracyM: accuracy, address })
+        if (systemGps && (![longitude, latitude, accuracy].every(Number.isFinite)
+          || Math.abs(longitude) > 180 || Math.abs(latitude) > 90 || accuracy < 0)) {
+          reject(new Error('暂时无法获取有效坐标，请重新定位'))
+          return
+        }
+        if (systemGps && requirePrecise) {
+          try {
+            if (uni.getAppAuthorizeSetting().locationAccuracy !== 'full')
+              throw new Error('请在系统设置中允许应用访问精确位置后重试')
+          } catch (error) {
+            reject(error)
+            return
+          }
+        }
+        const point = systemGps
+          ? toGcj02Location({ longitude, latitude, accuracy })
+          : { longitude, latitude, accuracyM: accuracy }
+        resolve({ ...point, address })
       },
-      fail({ errMsg }) {
-        reject(new Error(/auth deny|authorize|permission|denied/i.test(errMsg || '')
-          ? '定位权限未开启，请在应用设置中允许访问位置后重试'
-          : '暂时无法获取位置，请开启系统定位后重试'))
+      fail(error) {
+        const code = 'errCode' in error ? Number(error.errCode) : 0
+        if (code === 1505800 || code === 1505005)
+          reject(new Error('请在系统设置中允许应用访问精确位置后重试'))
+        else if (code === 1505004 || /auth deny|authorize|permission|denied/i.test(error.errMsg || ''))
+          reject(new Error('定位权限未开启，请在应用设置中允许访问位置后重试'))
+        else if (code === 1505600 || /timeout/i.test(error.errMsg || ''))
+          reject(new Error('定位超时，请到开阔处重试'))
+        else reject(new Error('暂时无法获取位置，请开启系统定位后重试'))
       }
     })
 

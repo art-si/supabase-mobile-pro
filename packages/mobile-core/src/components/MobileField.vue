@@ -119,6 +119,10 @@ const type = computed(() => {
 <template>
   <view class="mobile-field" :class="{ 'mobile-field--plain': plain }">
     <label class="mobile-field__label" :for="labelFor" @click="focusField">
+      <!-- #ifdef VUE3-VAPOR -->
+      <text>{{ label }}</text><text v-if="required" class="mobile-field__required" aria-hidden="true">*</text>
+      <!-- #endif -->
+      <!-- #ifndef VUE3-VAPOR -->
       <template v-if="required"
         >{{ labelParts.prefix
         }}<text class="mobile-field__label-tail"
@@ -129,8 +133,9 @@ const type = computed(() => {
         ></template
       >
       <template v-else>{{ label }}</template>
+      <!-- #endif -->
     </label>
-    <text v-if="required && $slots.default" :id="requirementId" hidden
+    <text v-if="required && $slots.default" class="mobile-field__requirement" :id="requirementId" hidden
       >必填</text
     >
     <slot>
@@ -396,6 +401,20 @@ const type = computed(() => {
 .mobile-field__control :deep(.uni-input-input),
 .mobile-field__control :deep(.uni-textarea-textarea) {
   scroll-margin-block-end: var(--mobile-field-scroll-clearance, 100px);
+}
+/* #endif */
+/* #ifdef VUE3-VAPOR */
+.mobile-field { display: flex; flex-direction: column; margin-bottom: 12px; }
+.mobile-field__label { flex-direction: row; margin-bottom: 6px; }
+.mobile-field__requirement { display: none; }
+.mobile-field__control {
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 16px;
+  border: 1px solid var(--mobile-workspace-line, #d1d5db);
+  border-radius: 10px;
+  color: var(--mobile-workspace-ink, #172033);
+  background-color: var(--mobile-workspace-surface, #fff);
 }
 /* #endif */
 </style>

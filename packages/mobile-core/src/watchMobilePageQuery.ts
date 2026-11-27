@@ -1,5 +1,6 @@
 // #ifdef H5
-import { getCurrentInstance, watch } from 'vue'
+import { getCurrentInstance, onBeforeUnmount, watch } from 'vue'
+import { onHide, onShow } from '@dcloudio/uni-app'
 // #endif
 
 export function watchMobilePageQuery(path: string, onChange: (query: Record<string, unknown>) => void) {
@@ -7,14 +8,46 @@ export function watchMobilePageQuery(path: string, onChange: (query: Record<stri
   const instance = getCurrentInstance()
   if (!instance) return
   const globals = instance.appContext.config.globalProperties
-  watch(() => {
-    // Uni H5 reuses the page instance for URL query changes without calling onLoad.
+  let active = false
+  let previous = ''
+
+  function vueQuery() {
     const route = globals.$route as { path: string; query: Record<string, unknown> } | undefined
     return route?.path === path ? route.query : undefined
-  }, (query, previous) => {
-    if (!query || !previous) return
-    const pages = getCurrentPages()
-    if (Object.is(pages[pages.length - 1], instance.proxy)) onChange(query)
-  }, { flush: 'post' })
+  }
+  function hashQuery() {
+    const route = window.location.hash.slice(1)
+    const split = route.indexOf('?')
+    if ((split < 0 ? route : route.slice(0, split)) !== path) return
+    const query: Record<string, string | string[]> = Object.create(null)
+    for (const [name, value] of new URLSearchParams(split < 0 ? '' : route.slice(split + 1))) {
+      const old = query[name]
+      if (old === undefined) query[name] = value
+      else query[name] = Array.isArray(old) ? [...old, value] : [old, value]
+    }
+    return query
+  }
+  function key(query: Record<string, unknown>) {
+    return JSON.stringify(Object.keys(query).sort().map(name => [name, query[name]]))
+  }
+  function update() {
+    const query = hashQuery() ?? vueQuery()
+    if (!active || !query) return
+    const next = key(query)
+    if (next === previous) return
+    previous = next
+    onChange(query)
+  }
+  // The x Web page object and its Vue instance have separate identities. The
+  // visibility hooks select the active instance even with a repeated route on the stack.
+  onShow(() => {
+    if (active) return
+    active = true
+    previous = key(hashQuery() ?? vueQuery() ?? {})
+  })
+  onHide(() => { active = false })
+  watch(vueQuery, update, { flush: 'post' })
+  window.addEventListener('hashchange', update)
+  onBeforeUnmount(() => window.removeEventListener('hashchange', update))
   // #endif
 }

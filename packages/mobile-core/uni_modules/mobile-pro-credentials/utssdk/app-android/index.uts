@@ -1,0 +1,14 @@
+import { PrepareDeviceCredentials, ReadDeviceCredential, WriteDeviceCredential, RemoveDeviceCredential } from '../interface.uts'
+
+export const prepareDeviceCredentials: PrepareDeviceCredentials = (_prefix, _installKey) => {
+  return Promise.resolve(UTSAndroid.getAppContext() != null)
+}
+export const readDeviceCredential: ReadDeviceCredential = (key) => {
+  return SecureItems.read(UTSAndroid.getAppContext()!, key)
+}
+export const writeDeviceCredential: WriteDeviceCredential = (key, value) => {
+  return SecureItems.write(UTSAndroid.getAppContext()!, key, value)
+}
+export const removeDeviceCredential: RemoveDeviceCredential = (key) => {
+  return SecureItems.remove(UTSAndroid.getAppContext()!, key)
+}

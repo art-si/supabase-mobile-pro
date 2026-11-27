@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { prepareXProject } from '../mobile-x-project.mjs'
+import { readCompilerMode, verifyOutput } from '../mobile-x.mjs'
+
+const platform = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
+
+test('a native release contains bytecode for every referenced view', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'mobile-pro-vapor-output-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  for (const name of ['manifest.json', 'app-config.js', 'app-service.js']) {
+    writeFileSync(join(dir, name), '{}')
+  }
+  assert.throws(() => verifyOutput('app-android', dir), /No Vapor view bytecode/)
+  writeFileSync(join(dir, 'app-service.js'), 'use({bundleKey:"Login"});use({"bundleKey":"Home"})')
+  mkdirSync(join(dir, 'bytes'))
+  for (const key of ['Login', 'Home']) {
+    for (const kind of ['cpp', 'style', 'kt']) {
+      const file = join(dir, 'bytes', key + '.' + kind + '.bytes')
+      writeFileSync(file, key === 'Home' && kind === 'kt' ? '' : 'payload')
+    }
+  }
+  assert.throws(() => verifyOutput('app-android', dir), /Home\.kt\.bytes/)
+  writeFileSync(join(dir, 'bytes/Home.kt.bytes'), 'payload')
+  assert.deepEqual(verifyOutput('app-android', dir), { target: 'bytecode', bundles: 2 })
+  assert.throws(() => verifyOutput('app-ios', dir), /Login\.bytes/)
+  for (const key of ['Login', 'Home']) writeFileSync(join(dir, 'bytes', key + '.bytes'), 'iOS view')
+  assert.deepEqual(verifyOutput('app-ios', dir), { target: 'bytecode', bundles: 2 })
+  assert.throws(() => verifyOutput('app-ios', dir, ['mobile-pro-links']), /mobile-pro-links.*index\.swift/)
+})
+
+test('native builds require an explicit Vapor compiler banner', () => {
+  const native = '编译器版本：5.34（uni-app x）蒸汽模式'
+  const web = 'Compiler version: 5.34（uni-app x）VDOM模式'
+  for (const target of ['app-android', 'app-ios']) {
+    assert.deepEqual(readCompilerMode(native, target), { version: '5.34', mode: 'Vapor' })
+    assert.throws(() => readCompilerMode(web, target), /Vapor is required/)
+    assert.throws(() => readCompilerMode('Build complete. Project name: Vapor', target), /verify/)
+  }
+  for (const target of ['web', 'mp-weixin']) {
+    assert.deepEqual(readCompilerMode(web, target), { version: '5.34', mode: 'VDOM' })
+  }
+})
+
+test('app sources, public Pages output, and production WeChat identity are preserved', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'mobile-pro-x-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const write = (name, data) => {
+    const file = join(root, name)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data))
+  }
+  const recipe = { platforms: ['web', 'mp-weixin', 'app-android'] }
+  write('mobile-x.json', recipe)
+  write('package.json', { private: true })
+  write('src/pages.json', { pages: [{ path: 'pages/login' }] })
+  write('src/manifest.json', {
+    versionCode: '7',
+    'mp-weixin': { appid: 'fixture-original-id', setting: { urlCheck: true } }
+  })
+  write(
+    'src/pages/login.vue',
+    "<script setup>import MobileLogin from '@mobile-core/components/MobileLogin.vue'</script>\n<template><MobileLogin /></template>"
+  )
+  write('index.html', '<script type="module" src="/src/main.ts"></script>')
+  write('src/components/ClassConsumer.vue', '<script setup lang="ts">const title = "Title"</script><template><text class="mobile-row__label">{{ title }}</text></template>')
+  write('src/components/Isolated.vue', '<script setup>defineOptions({ styleIsolation: "isolated" })</script><template><view /></template>')
+  write(
+    'src/pages/actions.vue',
+    '<template><MobileAction>查看 {{ count }} 项<view /></MobileAction><text>回复<text>{{ name }}</text>：</text></template>'
+  )
+  write('docs/index.html', 'public entry')
+  symlinkSync(
+    realpathSync(join(platform, 'node_modules')),
+    join(root, 'node_modules'),
+    process.platform === 'win32' ? 'junction' : 'dir'
+  )
+  for (const testMiniProgram of [false, true]) {
+    const project = prepareXProject(root, 'mp-weixin', { testMiniProgram })
+    const manifest = JSON.parse(readFileSync(join(project, 'manifest.json'), 'utf8'))
+    assert.equal(manifest['uni-app-x'].vapor, true)
+    assert.equal(
+      manifest['mp-weixin'].appid,
+      testMiniProgram ? 'touristappid' : 'fixture-original-id'
+    )
+    assert.equal(manifest['mp-weixin'].setting.urlCheck, true)
+    assert.match(
+      readFileSync(join(project, 'pages/login.uvue'), 'utf8'),
+      /\.\.\/_mobile-core\/components\/MobileLogin\.uvue/
+    )
+  }
+  assert.throws(() => prepareXProject(root, 'app-ios'), /Unsupported application target/)
+  const native = prepareXProject(root, 'app-android')
+  assert.match(readFileSync(join(native, 'components/ClassConsumer.uvue'), 'utf8'), /styleIsolation: 'app'/)
+  assert.match(readFileSync(join(native, 'components/Isolated.uvue'), 'utf8'), /styleIsolation: "isolated"/)
+  const actions = readFileSync(join(native, 'pages/actions.uvue'), 'utf8')
+  assert.ok(actions.includes('<MobileAction><text>查看 {{ count }} 项</text><view /></MobileAction>'))
+  assert.ok(actions.includes('<text><text>回复</text><text>{{ name }}</text><text>：</text></text>'))
+  assert.throws(() => prepareXProject(root, 'app-android', { testMiniProgram: true }), /only valid/)
+  write('mobile-x.json', { ...recipe, manifest: { 'uni-app-x': { vapor: false } } })
+  assert.throws(() => prepareXProject(root, 'app-android'), /require Vapor/)
+  assert.equal(readFileSync(join(root, 'docs/index.html'), 'utf8'), 'public entry')
+  assert.match(readFileSync(join(root, 'src/pages/login.vue'), 'utf8'), /@mobile-core\//)
+})

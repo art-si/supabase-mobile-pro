@@ -1,0 +1,7 @@
+import { OpenDeviceLink } from '../interface.uts'
+
+export const openDeviceLink: OpenDeviceLink = (url) => {
+  return new Promise<boolean>((resolve, _reject) => {
+    ExternalLinks.open(url, (opened: boolean) => { resolve(opened) })
+  })
+}

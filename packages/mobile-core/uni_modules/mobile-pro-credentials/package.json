@@ -1,0 +1,7 @@
+{
+  "id": "mobile-pro-credentials",
+  "displayName": "Mobile Pro device credentials",
+  "version": "1.0.0",
+  "description": "Per-application device-only credential storage",
+  "uni_modules": { "dependencies": [], "encrypt": [] }
+}

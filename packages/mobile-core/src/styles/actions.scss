@@ -84,6 +84,7 @@
 
   .mobile-inline-pair {
     display: inline-flex;
+    flex-direction: row;
     min-width: 0;
     align-items: center;
     gap: var(--mobile-inline-pair-gap, 6px);

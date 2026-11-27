@@ -35,18 +35,29 @@ const iconName = computed(() => Object.prototype.hasOwnProperty.call(iconGlyphs,
   ? props.name as MobileIconName
   : 'info')
 const iconSize = computed(() => typeof props.size === 'number' ? `${props.size}px` : props.size)
+const iconStyle = computed(() => {
+  const size = iconSize.value
+  const dimensions = { width: size, height: size, fontSize: size }
+  return props.color ? { ...dimensions, color: props.color } : dimensions
+})
 const glyphTransform = computed(() => [opticalAlignment[iconName.value], props.alignToLabel ? labelAlignment[iconName.value] : undefined]
   .filter(Boolean).join(' ') || undefined)
+const glyphStyle = computed(() => {
+  // #ifdef VUE3-VAPOR
+  return props.color ? { fontSize: iconSize.value, color: props.color } : { fontSize: iconSize.value }
+  // #endif
+  return glyphTransform.value ? { transform: glyphTransform.value } : {}
+})
 </script>
 
 <template>
   <view
     class="mobile-icon"
     :class="props.containerClass"
-    :style="{ width: iconSize, height: iconSize, fontSize: iconSize, color: props.color || undefined }"
+    :style="iconStyle"
     aria-hidden="true"
   >
-    <text class="mobile-icon__glyph" :style="{ transform: glyphTransform }">{{ iconGlyphs[iconName] }}</text>
+    <text class="mobile-icon__glyph" :style="glyphStyle">{{ iconGlyphs[iconName] }}</text>
   </view>
 </template>
 

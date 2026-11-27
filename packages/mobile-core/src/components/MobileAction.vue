@@ -21,6 +21,28 @@ function activate() {
 </script>
 
 <template>
+  <!-- #ifdef VUE3-VAPOR -->
+  <view
+    class="mobile-action"
+    :class="{ 'mobile-action--link': variant === 'link', 'mobile-action--icon': variant === 'icon', 'mobile-action--disabled': disabled }"
+    role="button"
+    :tabindex="disabled ? -1 : 0"
+    :aria-disabled="disabled || undefined"
+    :aria-label="ariaLabel"
+    :aria-pressed="ariaPressed"
+    :aria-expanded="ariaExpanded"
+    :aria-controls="ariaControls"
+    :aria-busy="loading || ariaBusy"
+    hover-class="mobile-action--pressed"
+    @click="activate"
+    @keydown="preventActionKey"
+    @keyup="activateActionKey($event, activate)"
+  >
+    <loading v-if="loading" />
+    <slot />
+  </view>
+  <!-- #endif -->
+  <!-- #ifndef VUE3-VAPOR -->
   <button
     class="mobile-action"
     :class="{ 'mobile-action--link': variant === 'link', 'mobile-action--icon': variant === 'icon' }"
@@ -41,4 +63,5 @@ function activate() {
   >
     <slot />
   </button>
+  <!-- #endif -->
 </template>

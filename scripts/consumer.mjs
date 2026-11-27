@@ -1,9 +1,10 @@
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 export function installedMobileProRoot(applicationRoot) {
-  return resolve(applicationRoot, 'node_modules/supabase-mobile-pro')
+  const installed = resolve(applicationRoot, 'node_modules/supabase-mobile-pro')
+  return existsSync(installed) ? realpathSync(installed) : installed
 }
 
 export function resolveMobileProRoot(applicationRoot) {

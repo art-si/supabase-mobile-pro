@@ -28,7 +28,11 @@ export function scaffoldMobileApp(platformRoot, target, source) {
       'dev:h5': 'mobile-pro uni -p h5',
       'typecheck': 'mobile-pro typecheck --noEmit --pretty false',
       'build:h5': 'mobile-pro uni build -p h5',
-      'build:mp-weixin': 'mobile-pro uni build -p mp-weixin'
+      'build:mp-weixin': 'mobile-pro uni build -p mp-weixin',
+      'build:x:web': 'mobile-pro x build web',
+      'build:x:mp-weixin': 'mobile-pro x build mp-weixin',
+      'build:x:app-android': 'mobile-pro x build app-android',
+      'build:x:app-ios': 'mobile-pro x build app-ios'
     },
     dependencies: { 'supabase-mobile-pro': source }
   }, null, 2) + '\n')

@@ -30,13 +30,18 @@ try {
   const expected = [
     '.agents/skills/mobile-platform/SKILL.md', '.agents/skills/mobile-platform/sources.json',
     '.agents/references/apple-mobile-visual.md', 'docs/mobile-consumer.md',
-    'scripts/mobile-runtime.mjs', 'scripts/mobile-scaffold.mjs', 'templates/starter/src/pages/home/index.vue',
+    'scripts/mobile-runtime.mjs', 'scripts/mobile-scaffold.mjs', 'scripts/mobile-x.mjs', 'scripts/mobile-x-project.mjs',
+    'scripts/mobile-x-wot.mjs', 'templates/starter/mobile-x.json', 'templates/starter/src/pages/home/index.vue',
     'packages/mobile-core/src/latest-request.ts', 'packages/mobile-core/assets/fonts/NotoSansSC-OFL.txt'
   ]
   for (const file of expected) assert.ok(existsSync(join(pkg, file)), `缺少包内文件：${file}`)
   const cli = join(pkg, 'scripts/mobile-cli.mjs')
   const app = join(temp, 'standalone-app')
   run(process.execPath, [cli, 'init', app, '--pro', `file:../${archive}`])
+  const recipe = JSON.parse(readFileSync(join(app, 'mobile-x.json'), 'utf8'))
+  const scripts = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).scripts
+  assert.equal(recipe.manifest['uni-app-x'].vapor, true)
+  for (const target of recipe.platforms) assert.equal(scripts['build:x:' + target], 'mobile-pro x build ' + target)
   const design = run(process.execPath, [cli, 'design'], app, true)
   assert.equal(design.split(/\r?\n/)[0], join(pkg, '.agents/skills/mobile-platform/SKILL.md'))
   // Read and run inside the unpacked artifact, not the repository.

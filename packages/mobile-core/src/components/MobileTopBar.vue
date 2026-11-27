@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { inject } from 'vue'
-import { activateActionKey, preventActionKey } from '../action-keyboard'
+import MobileAction from './MobileAction.vue'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
 import MobileIcon from './MobileIcon.vue'
 
@@ -55,7 +55,7 @@ function menu() {
     }"
   >
     <view class="top-bar__glow" aria-hidden="true" />
-    <button
+    <MobileAction
       v-if="showBack"
       class="mobile-action mobile-action--icon top-bar__icon top-bar__icon--leading"
       aria-label="返回上一页"
@@ -63,11 +63,9 @@ function menu() {
       role="button"
       tabindex="0"
       @click="back"
-      @keydown="preventActionKey"
-      @keyup="activateActionKey($event, back)"
     >
       <MobileIcon name="back" size="38rpx" />
-    </button>
+    </MobileAction>
     <view v-else class="top-bar__spacer" />
     <view class="top-bar__copy">
       <text v-if="eyebrow" class="top-bar__eyebrow">{{ eyebrow }}</text>
@@ -76,7 +74,7 @@ function menu() {
       </slot>
       <text v-if="subtitle" class="top-bar__subtitle">{{ subtitle }}</text>
     </view>
-    <button
+    <MobileAction
       v-if="showMenu"
       class="mobile-action mobile-action--icon top-bar__icon top-bar__icon--trailing"
       :aria-label="menuLabel"
@@ -84,16 +82,15 @@ function menu() {
       role="button"
       tabindex="0"
       @click="menu"
-      @keydown="preventActionKey"
-      @keyup="activateActionKey($event, menu)"
     >
       <MobileIcon :name="menuIcon" size="38rpx" />
-    </button>
+    </MobileAction>
     <view v-else class="top-bar__spacer" />
   </view>
 </template>
 
 <style scoped lang="scss">
+/* #ifndef VUE3-VAPOR */
 .top-bar {
   --top-bar-ease: var(--tms-apple-ease, var(--smis-apple-ease));
   --top-bar-fast-duration: var(--tms-apple-duration-fast, var(--smis-apple-duration-fast));
@@ -261,4 +258,30 @@ function menu() {
     -webkit-backdrop-filter: none;
   }
 }
+/* #endif */
+
+/* #ifdef VUE3-VAPOR */
+.top-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 14px 16px 10px;
+  padding-top: calc(14px + var(--mobile-safe-top, 24px));
+}
+.top-bar__copy { flex: 1; min-width: 0; }
+.top-bar__title { font-size: 28px; font-weight: 700; color: var(--mobile-workspace-ink, #172033); }
+.top-bar__eyebrow, .top-bar__subtitle { font-size: 14px; color: var(--mobile-workspace-muted, #566174); }
+.top-bar__icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--mobile-workspace-surface, #fff);
+  color: var(--mobile-workspace-accent, #4f46e5);
+}
+.top-bar__icon--leading { margin-right: 8px; }
+.top-bar__icon--trailing { margin-left: 8px; }
+.top-bar__icon--pressed { opacity: .75; }
+/* #endif */
 </style>

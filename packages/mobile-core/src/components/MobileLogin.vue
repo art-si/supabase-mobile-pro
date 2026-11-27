@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import MobileAction from './MobileAction.vue'
 import MobileCheckbox from './MobileCheckbox.vue'
 import MobileIcon from './MobileIcon.vue'
+import { THEME_PRESETS } from '../theme'
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 import { nativeFieldOf, useNativeFieldAttributes } from '../form-focus'
 import { useSystemInsets } from '../system-insets'
@@ -97,9 +98,25 @@ const themeTokens = [
   'light',
   'surface',
 ]
-const themeVariables = computed(() => Object.fromEntries(themeTokens.map((token) => [
-  '--login-' + token, 'var(--' + props.themeScope + '-' + token + ')'
-])))
+const nativeTheme = computed(() => THEME_PRESETS.find(
+  preset => props.themeName.endsWith('-' + preset.id)
+) ?? THEME_PRESETS[0])
+const primaryButtonStyle = computed(() => {
+  // #ifdef VUE3-VAPOR
+  return 'background-color:' + nativeTheme.value.color + ';height:48px;border-radius:12px;'
+  // #endif
+  return ''
+})
+const themeVariables = computed(() => {
+  // Vapor applies the login form's compound CSS variable values during native layout.
+  // Use concrete paint values there so shadows and transitions cannot block the first frame.
+  // #ifdef VUE3-VAPOR
+  return { '--login-primary': nativeTheme.value.color }
+  // #endif
+  return Object.fromEntries(themeTokens.map(token => [
+    '--login-' + token, 'var(--' + props.themeScope + '-' + token + ')'
+  ]))
+})
 
 watch(account, () => { accountError.value = ''; loginError.value = '' })
 watch(password, () => { passwordError.value = ''; loginError.value = '' })
@@ -360,8 +377,20 @@ function forgotPassword() {
 
       <text v-if="notice && !loginError" class="login-form__notice">{{ notice }}</text>
       <view class="login-form__button">
+        <!-- #ifdef VUE3-VAPOR -->
+        <button
+          class="login-form__native-submit"
+          :style="primaryButtonStyle"
+          :loading="loading"
+          :disabled="loading || phoneLoading"
+          aria-label="登录"
+          @click="submit"
+        ><text class="login-form__submit-label">登录</text></button>
+        <!-- #endif -->
+        <!-- #ifndef VUE3-VAPOR -->
         <wd-button
           :custom-class="themeScope + '-primary-action'"
+          aria-label="登录"
           type="primary"
           size="large"
           block
@@ -378,6 +407,7 @@ function forgotPassword() {
         >
           登录
         </wd-button>
+        <!-- #endif -->
       </view>
       <view v-if="!!demo" class="login-form__demo">
         <MobileAction variant="link" :disabled="loading || phoneLoading" @click="demo">进入演示</MobileAction>
@@ -861,4 +891,24 @@ function forgotPassword() {
   justify-content: center;
 }
 
+
+/* #ifdef VUE3-VAPOR */
+.login-page {
+  padding: 52px 18px 28px;
+  background-color: #f5f5f7;
+}
+.login-page__brand, .login-page__trust, .login-page__trust-item,
+.login-form__field, .login-form__options { flex-direction: row; }
+.login-page__mark-main, .login-page__badge { background-color: var(--login-primary); }
+.login-page__badge { color: #ffffff; }
+.login-page__eyebrow { color: var(--login-primary); }
+.login-page__title { color: #172033; }
+.login-page__description, .login-form__hint, .login-page__agreement { color: #526175; }
+.login-form { border-radius: 18px; background-color: #ffffff; padding: 18px; }
+.login-form__field { height: 48px; align-items: center; }
+.login-form__input { height: 44px; flex: 1; color: #172033; font-size: 16px; }
+.login-form__submit-label { color: #ffffff; font-size: 16px; font-weight: 600; }
+.login-form__native-submit { width: 100%; height: 48px; align-items: center; justify-content: center; }
+.login-form__error { color: #c52228; }
+/* #endif */
 </style>

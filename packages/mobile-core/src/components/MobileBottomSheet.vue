@@ -1,11 +1,6 @@
-<script lang="ts">
-import type { InjectionKey, Ref } from 'vue'
-
-const sheetVisibilityKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol('mobile-sheet-visibility')
-</script>
-
 <script setup lang="ts">
 import { computed, inject, provide, ref, watch } from 'vue'
+import { sheetVisibilityKey } from '../overlay-identity'
 import MobileIcon from './MobileIcon.vue'
 import MobileSheetFrame from './MobileSheetFrame.vue'
 import { activateActionKey, preventActionKey } from '../action-keyboard'

@@ -268,4 +268,22 @@
     }
   }
   /* #endif */
+
+  /* #ifdef VUE3-VAPOR */
+  .#{$page-class} {
+    --mobile-workspace-inset: 16px;
+    --mobile-workspace-card-padding: 16px;
+    --mobile-workspace-action-height: 44px;
+    width: 100%;
+    background-color: var(--mobile-workspace-canvas, #f2f3f6);
+  }
+  .#{$class-prefix}-content {
+    display: flex;
+    flex-direction: column;
+    padding: 16px 16px 28px;
+  }
+  .#{$class-prefix}-content--tabbed { padding-bottom: 84px; }
+  .mobile-content-with-dock { padding-bottom: 112px; }
+  .mobile-dock { left: 0; right: 0; bottom: 0; padding: 8px 16px; }
+  /* #endif */
 }

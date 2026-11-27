@@ -1,0 +1,7 @@
+{
+  "id": "mobile-pro-links",
+  "displayName": "Mobile Pro external links",
+  "version": "1.0.0",
+  "description": "Open a web page or a mail draft in its device application",
+  "uni_modules": { "dependencies": [], "encrypt": [] }
+}

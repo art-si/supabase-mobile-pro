@@ -96,7 +96,9 @@ export function useMediaReorder(options: {
     void nextTick(() => elementOf(options.root())?.querySelector<HTMLElement>(`.mobile-evidence__preview[data-reorder-index="${to}"]`)?.focus())
     // #endif
   }
-  function style(index: number) { return from.value === index ? { transform:`translate(${x.value}px, ${y.value}px)`, zIndex:10 } : undefined }
+  function style(index: number) {
+    return from.value === index ? { transform: `translate(${x.value}px, ${y.value}px)`, zIndex: 10 } : {}
+  }
   function allowClick() { return Date.now() >= suppressUntil }
   function context(event: Event) { if (options.enabled()) event.preventDefault() }
   let detach: (() => void) | undefined

@@ -204,4 +204,13 @@
 
     .mobile-row--stack-amount .mobile-row__body { grid-column: 1 / -1; }
   }
+
+  /* #ifdef VUE3-VAPOR */
+  .mobile-group-section { display: flex; flex-direction: column; margin-bottom: 16px; }
+  .mobile-group { border-radius: 16px; background-color: var(--mobile-workspace-surface, #fff); }
+  .mobile-row { display: flex; flex-direction: row; align-items: center; min-height: 48px; padding: 10px 16px; }
+  .mobile-row__body { flex: 1; min-width: 0; }
+  .mobile-row__label { font-size: 16px; color: var(--mobile-workspace-ink, #172033); }
+  .mobile-row__detail { font-size: 13px; color: var(--mobile-workspace-muted, #566174); }
+  /* #endif */
 }

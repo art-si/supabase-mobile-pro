@@ -33,4 +33,13 @@ function showExample() {
   padding: max(24px, var(--mobile-safe-top)) var(--mobile-workspace-inset) max(24px, var(--mobile-safe-bottom));
 }
 .starter-heading { font-size: 1.5rem; font-weight: 700; }
+/* #ifdef APP && VUE3-VAPOR */
+.starter-content {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  padding: 24px 16px;
+}
+.starter-heading { font-size: 24px; }
+/* #endif */
 </style>

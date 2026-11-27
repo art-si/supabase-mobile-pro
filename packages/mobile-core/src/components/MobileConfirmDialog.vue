@@ -1,9 +1,6 @@
-<script lang="ts">
-let dialogSequence = 0
-</script>
-
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { nextConfirmMessageId } from '../overlay-identity'
 // #ifdef H5
 import { useOverlayScrollLock } from '../overlay-scroll'
 // #endif
@@ -24,7 +21,7 @@ const props = withDefaults(defineProps<{
 }>(), { cancelText: '取消', confirmText: '确认', destructive: true })
 const emit = defineEmits<{ cancel: []; confirm: []; 'after-close': [] }>()
 
-const messageId = `mobile-confirm-message-${++dialogSequence}`
+const messageId = nextConfirmMessageId()
 const panel = ref<HTMLElement | { $el: HTMLElement }>()
 let usePopupLock = true
 // #ifdef H5

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import MobileIcon from './MobileIcon.vue'
-import { activateActionKey, preventActionKey } from '../action-keyboard'
+import MobileAction from './MobileAction.vue'
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
 
@@ -27,7 +27,7 @@ function go(item: NavItem) {
 <template>
   <view class="bottom-nav">
     <view class="bottom-nav__bar" role="navigation" aria-label="主导航">
-      <button
+      <MobileAction
         v-for="item in items"
         :key="item.key"
         class="mobile-action bottom-nav__item"
@@ -42,8 +42,6 @@ function go(item: NavItem) {
         tabindex="0"
         hover-class="bottom-nav__item--pressed"
         @click="go(item)"
-        @keydown="preventActionKey"
-        @keyup="activateActionKey($event, () => go(item))"
       >
         <view class="bottom-nav__content">
           <view class="mobile-icon-box bottom-nav__icon-box" aria-hidden="true">
@@ -53,12 +51,13 @@ function go(item: NavItem) {
           </view>
           <text class="bottom-nav__label">{{ item.label }}</text>
         </view>
-      </button>
+      </MobileAction>
     </view>
   </view>
 </template>
 
 <style scoped lang="scss">
+/* #ifndef VUE3-VAPOR */
 .bottom-nav {
   --bottom-nav-accent: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary)));
   --bottom-nav-tint: var(--tms-primary-soft, var(--smis-primary-soft));
@@ -162,4 +161,26 @@ function go(item: NavItem) {
   }
 }
 
+/* #endif */
+
+/* #ifdef VUE3-VAPOR */
+.bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 4px 8px;
+  padding-bottom: calc(4px + var(--mobile-safe-bottom, 0px));
+  background-color: var(--mobile-workspace-surface, #fff);
+  border-top: 1px solid var(--mobile-workspace-line, #d5d9e0);
+}
+.bottom-nav__bar { display: flex; flex-direction: row; }
+.bottom-nav__item { flex: 1; min-height: 52px; justify-content: center; align-items: center; }
+.bottom-nav__content, .bottom-nav__icon-box { align-items: center; justify-content: center; }
+.bottom-nav__icon-box { width: 40px; height: 26px; border-radius: 13px; }
+.bottom-nav__label { font-size: 12px; color: var(--mobile-workspace-muted, #566174); }
+.bottom-nav__item--active .bottom-nav__label { font-weight: 700; color: var(--mobile-workspace-accent, #4f46e5); }
+.bottom-nav__item--action .bottom-nav__icon-box { background-color: var(--mobile-workspace-accent, #4f46e5); }
+.bottom-nav__item--pressed { opacity: .75; }
+/* #endif */
 </style>
