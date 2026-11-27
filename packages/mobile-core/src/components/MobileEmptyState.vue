@@ -67,10 +67,10 @@ withDefaults(defineProps<{
 .mobile-empty__title {
   color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong)));
   /* #ifdef APP */
-  font-size: 16px;
+  font-size: var(--mobile-type-heading, 16px);
   /* #endif */
   /* #ifndef APP */
-  font-size: 1rem;
+  font-size: var(--mobile-type-heading, 1rem);
   /* #endif */
   font-weight: 700;
   line-height: 1.4;
@@ -80,11 +80,11 @@ withDefaults(defineProps<{
 .mobile-empty__description {
   /* #ifdef APP */
   max-width: 240px;
-  font-size: 14px;
+  font-size: var(--mobile-type-label, 14px);
   /* #endif */
   /* #ifndef APP */
   max-width: 30ch;
-  font-size: .875rem;
+  font-size: var(--mobile-type-label, .875rem);
   /* #endif */
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-text-muted, var(--smis-muted))));
   line-height: 1.55;

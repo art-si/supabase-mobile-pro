@@ -153,7 +153,7 @@ function close() {
 
 .mobile-sheet__title {
   color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong)));
-  font-size: 1.25rem;
+  font-size: var(--mobile-type-title, 1.25rem);
   font-weight: 700;
   line-height: 1.3;
   overflow-wrap: anywhere;

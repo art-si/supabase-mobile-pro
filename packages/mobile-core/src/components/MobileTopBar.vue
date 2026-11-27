@@ -175,7 +175,7 @@ function menu() {
 
 .top-bar__eyebrow {
   margin-bottom: 4rpx;
-  font-size: max(22rpx, 12px);
+  font-size: var(--mobile-type-caption, max(22rpx, 12px));
   font-weight: 600;
   color: var(--mobile-header-meta-color, inherit);
   opacity: var(--mobile-header-meta-opacity, 0.76);
@@ -201,7 +201,7 @@ function menu() {
   text-overflow: ellipsis;
   white-space: var(--mobile-header-subtitle-wrap, nowrap);
   overflow-wrap: anywhere;
-  font-size: max(22rpx, 12px);
+  font-size: var(--mobile-type-caption, max(22rpx, 12px));
   font-weight: 600;
   color: var(--mobile-header-meta-color, inherit);
   opacity: var(--mobile-header-meta-opacity, 0.7);
@@ -269,8 +269,8 @@ function menu() {
   padding-top: calc(14px + var(--mobile-safe-top, 24px));
 }
 .top-bar__copy { flex: 1; min-width: 0; }
-.top-bar__title { font-size: 28px; font-weight: 700; color: var(--mobile-workspace-ink, #172033); }
-.top-bar__eyebrow, .top-bar__subtitle { font-size: 14px; color: var(--mobile-workspace-muted, #566174); }
+.top-bar__title { font-size: var(--mobile-header-title-size, 28px); font-weight: 700; color: var(--mobile-workspace-ink, #172033); }
+.top-bar__eyebrow, .top-bar__subtitle { font-size: var(--mobile-type-caption, 14px); color: var(--mobile-workspace-muted, #566174); }
 .top-bar__icon {
   width: 44px;
   height: 44px;

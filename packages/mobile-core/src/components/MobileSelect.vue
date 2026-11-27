@@ -208,7 +208,7 @@ function choose(value: string) {
   width: 100%;
   padding: 10px 12px;
   border-top: 1px solid var(--tms-line-subtle, var(--smis-line-subtle));
-  font-size: 16px;
+  font-size: var(--mobile-type-body, 16px);
   line-height: 1.35;
   /* #ifndef APP */
   text-align: start;

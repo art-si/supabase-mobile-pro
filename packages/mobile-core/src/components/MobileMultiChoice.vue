@@ -200,7 +200,7 @@ function confirm() {
   width: 100%;
   padding: 10px 16px;
   border-bottom: 1px solid var(--tms-line-subtle, var(--line));
-  font-size: max(16px, 1rem);
+  font-size: var(--mobile-type-body, max(16px, 1rem));
   text-align: start;
 }
 .mobile-multi-choice__name {
@@ -228,7 +228,7 @@ function confirm() {
 }
 .mobile-multi-choice__error {
   color: var(--tms-red-strong, var(--danger));
-  font-size: 14px;
+  font-size: var(--mobile-type-label, 14px);
   overflow-wrap: anywhere;
 }
 </style>

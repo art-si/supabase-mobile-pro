@@ -23,7 +23,7 @@ const platform = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 test('native styles keep readable sizes and flex direction without rewriting web typography', async () => {
   const require = createRequire(import.meta.url)
   const postcss = createRequire(require.resolve('vite/package.json'))('postcss')
-  const source = ':root, page { --ink: #172033 } .row { display: inline-flex; font: inherit; font-size: max(24rpx, 13px, .8125rem) } .large { font-size: 1.25rem } .dynamic { font-size: var(--title) }'
+  const source = ':root, page { --ink: #172033 } .row { display: inline-flex; font: inherit; font-size: max(24rpx, 13px, .8125rem) } .large { font-size: 1.25rem } .dynamic { font-size: var(--title) } .hint { font-size: var(--mobile-type-label, max(12px, .8125rem)) }'
   const run = async (native) => (await postcss([normalizeMobileCss(platform, native)])
     .process(source, { from: join(platform, 'App.uvue') })).root
   const native = await run(true)
@@ -32,6 +32,7 @@ test('native styles keep readable sizes and flex direction without rewriting web
   assert.deepEqual(styles, { display: 'flex', 'flex-direction': 'row', 'font-size': '13px' })
   assert.equal(native.nodes[2].first.value, '20px')
   assert.equal(native.nodes[3].first.value, 'var(--title)')
+  assert.equal(native.nodes[4].first.value, 'var(--mobile-type-label, 13px)')
   const web = await run(false)
   assert.deepEqual(web.nodes[0].selectors, [':root', 'page'])
   assert.equal(web.nodes[1].last.value, 'max(24rpx, 13px, .8125rem)')

@@ -12,6 +12,6 @@ watch(()=>props.src,()=>{failed.value=false})
   </view>
 </template>
 <style scoped>
-.mobile-avatar{display:flex;align-items:center;justify-content:center;flex:none;overflow:hidden;border-radius:50%;background:var(--mobile-workspace-accent-soft,var(--tms-surface-soft,var(--smis-surface-soft)));color:var(--mobile-workspace-accent,var(--tms-primary,var(--smis-primary)));font-weight:650;font-size:1.125rem}
+.mobile-avatar{display:flex;align-items:center;justify-content:center;flex:none;overflow:hidden;border-radius:50%;background:var(--mobile-workspace-accent-soft,var(--tms-surface-soft,var(--smis-surface-soft)));color:var(--mobile-workspace-accent,var(--tms-primary,var(--smis-primary)));font-weight:650;font-size: var(--mobile-type-subtitle, 1.125rem)}
 .mobile-avatar__image{display:block;width:100%;height:100%}
 </style>

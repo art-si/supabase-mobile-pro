@@ -61,10 +61,10 @@ defineExpose({ open, close })
 .mobile-image-preview__error {
   /* #ifndef APP */
   display: block;
-  font-size: .875rem;
+  font-size: var(--mobile-type-label, .875rem);
   /* #endif */
   /* #ifdef APP */
-  font-size: 14px;
+  font-size: var(--mobile-type-label, 14px);
   /* #endif */
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted)));
   line-height: 1.45;

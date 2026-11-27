@@ -468,13 +468,13 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   min-width: 0;
 }
 .mobile-search__suggestion-label {
-  font-size: 1rem;
+  font-size: var(--mobile-type-body, 1rem);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 .mobile-search__suggestion-description,
 .mobile-search__status {
-  font-size: 0.8125rem;
+  font-size: var(--mobile-type-label, 0.8125rem);
   line-height: 1.5;
   overflow-wrap: anywhere;
   color: var(
@@ -555,7 +555,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   min-height: var(--mobile-search-height);
   padding-inline: 8px;
   color: var(--mobile-search-ink);
-  font-size: max(16px, 1rem);
+  font-size: var(--mobile-type-input, max(16px, 1rem));
 }
 .mobile-search__field--disabled {
   opacity: 0.65;
@@ -574,7 +574,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   padding-inline: 8px;
   margin-inline-start: auto;
   color: var(--mobile-search-accent);
-  font-size: max(24rpx, 13px, 0.8125rem);
+  font-size: var(--mobile-type-label, max(24rpx, 13px, 0.8125rem));
   font-weight: 650;
   white-space: nowrap;
 }
@@ -618,7 +618,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   color: #fff;
   background: var(--mobile-search-accent);
 }
-.mobile-search__suggestion-prefix { align-self: center; color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted))); font-size: .8125rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mobile-search__suggestion-prefix { align-self: center; color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted))); font-size: var(--mobile-type-label, .8125rem); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mobile-search__suggestion-prefix {
   /* #ifndef APP */
   flex: 0 0 3.5rem;

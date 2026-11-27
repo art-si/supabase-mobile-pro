@@ -104,7 +104,7 @@ const emit = defineEmits<{ emoji: []; camera: []; media: []; send: [] }>()
   gap: 4px 12px;
   padding: 6px 4px 2px;
   color: var(--mobile-workspace-muted, var(--tms-muted));
-  font-size: .75rem;
+  font-size: var(--mobile-type-caption, .75rem);
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
@@ -136,7 +136,7 @@ const emit = defineEmits<{ emoji: []; camera: []; media: []; send: [] }>()
   border-radius: var(--tms-control-radius, 12px);
   color: var(--mobile-workspace-on-accent, #fff);
   background: var(--mobile-workspace-accent, var(--tms-primary));
-  font-size: .875rem;
+  font-size: var(--mobile-type-action, .875rem);
   font-weight: 650;
   line-height: 1.4;
   white-space: nowrap;

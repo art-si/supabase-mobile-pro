@@ -420,7 +420,7 @@ defineExpose({ preview });
   height: 100%;
   padding: 4px 2px;
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted)));
-  font-size: 12px;
+  font-size: var(--mobile-type-caption, 12px);
   line-height: 1.2;
 }
 .mobile-evidence__retry-copy,
@@ -439,7 +439,7 @@ defineExpose({ preview });
   height: auto;
   min-height: 44px;
   padding: 4px 2px;
-  font-size: 12px;
+  font-size: var(--mobile-type-caption, 12px);
   line-height: 1.2;
   text-align: center;
 }
@@ -472,7 +472,7 @@ defineExpose({ preview });
     --mobile-workspace-accent,
     var(--tms-primary, var(--smis-primary))
   );
-  font-size: max(25rpx, 13px);
+  font-size: var(--mobile-type-body, max(25rpx, 13px));
   font-weight: 650;
 }
 .mobile-evidence--reorderable .mobile-evidence__preview { cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }

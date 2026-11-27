@@ -117,8 +117,8 @@ onBeforeUnmount(() => { disposed = true; controller.abort(); prepared?.dispose()
 
 <style scoped>
 .mobile-avatar-cropper { position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));box-sizing:border-box;background:#080a0c;color:#fff; }
-.mobile-avatar-cropper__heading { display:grid;gap:6px;text-align:center;font-size:.875rem;line-height:1.4; }
-.mobile-avatar-cropper__title { font-size:1.125rem;font-weight:650; }
+.mobile-avatar-cropper__heading { display:grid;gap:6px;text-align:center;font-size: var(--mobile-type-label, .875rem);line-height:1.4; }
+.mobile-avatar-cropper__title { font-size: var(--mobile-type-subtitle, 1.125rem);font-weight:650; }
 .mobile-avatar-cropper__workspace { min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px; }
 .mobile-avatar-cropper__stage { flex:none;width:min(100%,calc(100dvh - 240px),480px);aspect-ratio:1;position:relative;outline:1px solid #ffffff99; }
 .mobile-avatar-cropper__stage::after { content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(to right,transparent calc(33.333% - .5px),#ffffff55 33.333%,transparent calc(33.333% + .5px),transparent calc(66.666% - .5px),#ffffff55 66.666%,transparent calc(66.666% + .5px)),linear-gradient(to bottom,transparent calc(33.333% - .5px),#ffffff55 33.333%,transparent calc(33.333% + .5px),transparent calc(66.666% - .5px),#ffffff55 66.666%,transparent calc(66.666% + .5px)); }

@@ -154,7 +154,7 @@ function onDayKey(event: KeyboardEvent) {
           </view>
         </button>
         <view class="mobile-calendar__period" role="status">
-          <text>{{ year }}年</text><text>{{ month + 1 }}月</text>
+          <text class="mobile-calendar__period-label">{{ year }}年</text><text class="mobile-calendar__period-label">{{ month + 1 }}月</text>
         </view>
       </view>
 
@@ -219,14 +219,14 @@ function onDayKey(event: KeyboardEvent) {
   grid-column: 3;
   grid-row: 1;
   min-width: 0;
-  font-size: 1rem;
+  font-size: var(--mobile-type-heading, 1rem);
   font-weight: 700;
   line-height: 1.25;
 }
 .mobile-calendar__period text { white-space: nowrap; }
 
 .mobile-calendar__grid { @include calendar.month-grid; align-items: center; }
-.mobile-calendar__weekday { padding-block: 5px; font-size: max(12px, .8125rem); color: var(--mobile-workspace-muted, #566174); }
+.mobile-calendar__weekday { padding-block: 5px; font-size: var(--mobile-type-label, max(12px, .8125rem)); color: var(--mobile-workspace-muted, #566174); }
 .mobile-calendar__day.mobile-action {
   display: grid;
   width: 100%;
@@ -234,7 +234,7 @@ function onDayKey(event: KeyboardEvent) {
   min-height: 44px;
   place-items: center;
   border-radius: 12px;
-  font-size: max(14px, .9375rem);
+  font-size: var(--mobile-type-action, max(14px, .9375rem));
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
@@ -261,11 +261,11 @@ function onDayKey(event: KeyboardEvent) {
 }
 
 .mobile-calendar__time { display: grid; gap: 8px; padding: 12px 4px 4px; border-top: 1px solid var(--mobile-workspace-line, var(--tms-line-subtle, var(--smis-line-subtle))); }
-.mobile-calendar__time-title { color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong))); font-size: .875rem; font-weight: 650; }
-.mobile-calendar__time-error { color: var(--tms-red-strong, var(--smis-red-strong, #b42318)); font-size: .8125rem; line-height: 1.4; }
+.mobile-calendar__time-title { color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong))); font-size: var(--mobile-type-label, .875rem); font-weight: 650; }
+.mobile-calendar__time-error { color: var(--tms-red-strong, var(--smis-red-strong, #b42318)); font-size: var(--mobile-type-label, .8125rem); line-height: 1.4; }
 
 .mobile-calendar__footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.mobile-calendar__selection { grid-column: 1 / -1; font-size: max(12px, .8125rem); color: var(--mobile-workspace-muted, #566174); }
+.mobile-calendar__selection { grid-column: 1 / -1; font-size: var(--mobile-type-label, max(12px, .8125rem)); color: var(--mobile-workspace-muted, #566174); }
 .mobile-calendar__action.mobile-action {
   display: grid;
   width: 100%;
@@ -273,7 +273,7 @@ function onDayKey(event: KeyboardEvent) {
   place-items: center;
   padding: 6px;
   border-radius: var(--tms-control-radius, var(--smis-control-radius, 12px));
-  font-size: .9375rem;
+  font-size: var(--mobile-type-action, .9375rem);
   font-weight: 700;
 }
 .mobile-calendar__action--cancel.mobile-action {
@@ -284,4 +284,8 @@ function onDayKey(event: KeyboardEvent) {
   color: var(--mobile-workspace-on-accent, #fff);
   background: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary)));
 }
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-calendar__period-label { font-size: var(--mobile-type-heading, 16px); font-weight: 600; }
+.mobile-calendar__number { font-size: var(--mobile-type-action, 15px); }
+/* #endif */
 </style>

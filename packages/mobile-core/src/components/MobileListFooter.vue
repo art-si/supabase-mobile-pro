@@ -83,7 +83,7 @@ function rememberKeyboardRequest(event: KeyboardEvent) {
   justify-content: center;
   min-height: var(--tms-control-height, var(--smis-control-height, 44px));
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-text-muted)));
-  font-size: max(13px, .8125rem);
+  font-size: var(--mobile-type-label, max(13px, .8125rem));
 }
 
 .mobile-list-footer .mobile-inline-pair { --mobile-inline-pair-gap: 8px; }

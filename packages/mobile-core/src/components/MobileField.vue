@@ -324,7 +324,7 @@ const type = computed(() => {
 .mobile-field__label {
   display: block;
   color: var(--tms-text-strong, var(--smis-text-strong, #172033));
-  font-size: max(26rpx, 14px, 0.875rem);
+  font-size: var(--mobile-type-label, max(26rpx, 14px, 0.875rem));
   line-height: 1.4;
   font-weight: 650;
   overflow-wrap: anywhere;
@@ -346,7 +346,7 @@ const type = computed(() => {
   color: var(--tms-red-strong, var(--smis-red-strong, #b42318));
 }
 .mobile-field__error {
-  font-size: max(24rpx, 13px, 0.8125rem);
+  font-size: var(--mobile-type-label, max(24rpx, 13px, 0.8125rem));
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -360,7 +360,7 @@ const type = computed(() => {
     --mobile-workspace-muted,
     var(--tms-muted, var(--smis-text-muted, #66738a))
   );
-  font-size: max(22rpx, 12px, 0.75rem);
+  font-size: var(--mobile-type-caption, max(22rpx, 12px, 0.75rem));
   line-height: 1.45;
 }
 .mobile-field__hint {
@@ -441,14 +441,14 @@ const type = computed(() => {
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-field { display: flex; flex-direction: column; margin-bottom: 12px; }
 .mobile-field__label { display: flex; flex-direction: row; align-items: center; margin-bottom: 6px; }
-.mobile-field__label-text { color: var(--mobile-workspace-ink, #172033); font-size: 14px; font-weight: 700; }
+.mobile-field__label-text { color: var(--mobile-workspace-ink, #172033); font-size: var(--mobile-type-label, 14px); font-weight: 700; }
 .mobile-field__requirement { display: none; }
 .mobile-field__control {
   width: 100%;
   height: var(--tms-control-height, 44px);
   min-height: var(--tms-control-height, 44px);
   padding: 8px 12px;
-  font-size: 16px;
+  font-size: var(--mobile-type-input, 16px);
   border-width: 1px;
   border-style: solid;
   border-color: var(--mobile-field-line, #d4d4da);
@@ -462,10 +462,10 @@ const type = computed(() => {
 .mobile-field__control--focused { border-color: var(--mobile-workspace-accent, var(--tms-primary, #126a5b)); }
 .mobile-field__control--error { border-color: var(--mobile-field-error, #e5484d); }
 .mobile-field__placeholder, .mobile-field__hint, .mobile-field__count { color: var(--mobile-workspace-muted, #66738a); }
-.mobile-field__required { margin-left: 4px; color: var(--mobile-field-error, #c52228); font-size: 14px; }
-.mobile-field__error { margin-top: 4px; color: var(--mobile-field-error, #c52228); font-size: 13px; }
+.mobile-field__required { margin-left: 4px; color: var(--mobile-field-error, #c52228); font-size: var(--mobile-type-label, 14px); }
+.mobile-field__error { margin-top: 4px; color: var(--mobile-field-error, #c52228); font-size: var(--mobile-type-label, 13px); }
 .mobile-field__details { flex-direction: row; justify-content: space-between; margin-top: 4px; }
-.mobile-field__hint, .mobile-field__count { font-size: 12px; }
+.mobile-field__hint, .mobile-field__count { font-size: var(--mobile-type-caption, 12px); }
 .mobile-field__input-wrap { position: relative; align-self: stretch; width: 100%; min-width: 0; }
 .mobile-field__control--affordance { padding-right: 48px; }
 .mobile-field__suffix, .mobile-field__reveal {

@@ -201,6 +201,8 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
 // Native controls use logical pixels. Keep the authored floor when the web
 // stylesheet couples it to responsive units on its 375-point design canvas.
 function nativeLogicalSize(value) {
+  const token = /^var\((--mobile-type-[a-z-]+),\s*(.+)\)$/.exec(value)
+  if (token) return 'var(' + token[1] + ', ' + nativeLogicalSize(token[2]) + ')'
   const rem = /^([\d.]+)rem$/.exec(value)
   if (rem) return Number(rem[1]) * 16 + 'px'
   const maximum = /^max\(([^()]+)\)$/.exec(value)

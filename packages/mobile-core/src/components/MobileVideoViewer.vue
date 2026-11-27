@@ -80,14 +80,14 @@ onBeforeUnmount(stop)
 .mobile-video-viewer--native { position: fixed; inset: 0; width: 100%; z-index: 500; }
 .mobile-video-viewer::backdrop { background: rgb(10 13 18 / 84%); }
 .mobile-video-viewer__bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: max(10px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px)) 10px max(14px, env(safe-area-inset-left, 0px)); }
-.mobile-video-viewer__bar h2 { margin: 0; font-size: max(16px, 1rem); font-weight: 600; }
+.mobile-video-viewer__bar h2 { margin: 0; font-size: var(--mobile-type-heading, max(16px, 1rem)); font-weight: 600; }
 .mobile-video-viewer__close.mobile-action, .mobile-video-viewer__retry.mobile-action { display: grid; place-items: center; min-width: 48px; min-height: 48px; color: #fff; background: #292f39; border-radius: 12px; }
 .mobile-video-viewer__close.mobile-action:focus-visible { outline: 2px solid #d2e8ff; outline-offset: 2px; }
 .mobile-video-viewer__stage { min-height: 0; display: grid; place-items: center; background: #101217; }
 .mobile-video-viewer--native .mobile-video-viewer__bar { padding-top: max(10px, var(--mobile-capsule-top, var(--mobile-safe-top, 0px))); }
 .mobile-video-viewer--native .mobile-video-viewer__stage { box-sizing: border-box; padding-bottom: var(--mobile-safe-bottom, 0px); }
 .mobile-video-viewer__player { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
-.mobile-video-viewer__error { display: grid; gap: 16px; justify-items: center; padding: 24px; font-size: 1rem; }
+.mobile-video-viewer__error { display: grid; gap: 16px; justify-items: center; padding: 24px; font-size: var(--mobile-type-body, 1rem); }
 /* #endif */
 /* #ifdef APP */
 .mobile-video-viewer--native {
@@ -104,11 +104,11 @@ onBeforeUnmount(stop)
   padding-bottom: var(--mobile-safe-bottom, 0px);
 }
 .mobile-video-viewer__bar { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 10px 14px; }
-.mobile-video-viewer__title { font-size: 16px; font-weight: 600; color: #f7f8fa; }
+.mobile-video-viewer__title { font-size: var(--mobile-type-heading, 16px); font-weight: 600; color: #f7f8fa; }
 .mobile-video-viewer__stage { flex: 1; min-height: 0; align-items: center; justify-content: center; background-color: #101217; }
 .mobile-video-viewer__player { width: 100%; height: 100%; }
 .mobile-video-viewer__error { align-items: center; gap: 16px; padding: 24px; }
-.mobile-video-viewer__message { color: #f7f8fa; font-size: 16px; }
+.mobile-video-viewer__message { color: #f7f8fa; font-size: var(--mobile-type-body, 16px); }
 .mobile-video-viewer__close.mobile-action, .mobile-video-viewer__retry.mobile-action { align-items: center; justify-content: center; min-width: 48px; min-height: 48px; color: #ffffff; background-color: #292f39; border-radius: 12px; }
 /* #endif */
 .mobile-video-viewer__retry { padding: 10px 16px; }

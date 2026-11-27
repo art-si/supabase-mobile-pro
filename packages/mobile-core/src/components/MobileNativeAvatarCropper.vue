@@ -155,8 +155,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .avatar-crop { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 501; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px; padding-top: var(--mobile-safe-top, 16px); padding-bottom: var(--mobile-safe-bottom, 16px); background-color: #101217; }
-.avatar-crop__title { color: #ffffff; font-size: 20px; font-weight: 600; text-align: center; }
-.avatar-crop__hint { color: #e1e6ee; font-size: 14px; text-align: center; }
+.avatar-crop__title { color: #ffffff; font-size: var(--mobile-type-subtitle, 20px); font-weight: 600; text-align: center; }
+.avatar-crop__hint { color: #e1e6ee; font-size: var(--mobile-type-label, 14px); text-align: center; }
 .avatar-crop__stage { flex: 1; min-height: 0; align-items: center; justify-content: center; }
 .avatar-crop__tools, .avatar-crop__actions { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; }
 .avatar-crop__actions { width: 100%; }

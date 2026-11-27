@@ -47,6 +47,9 @@ function nativeInsets(): Record<string, string> {
   // #endif
 
   // #ifdef MP-WEIXIN
+  const host = uni.getAppBaseInfo?.() as { fontSizeScaleFactor?: number; fontSizeSetting?: number } | undefined
+  const scale = Number(host?.fontSizeScaleFactor) || Number(host?.fontSizeSetting) / 16
+  if (Number.isFinite(scale) && scale > 0) styles['--mobile-text-scale'] = String(scale)
   styles['--mobile-capsule-top'] = `${getCapsuleClearance(top)}px`
   // #endif
   return styles

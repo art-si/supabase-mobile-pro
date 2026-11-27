@@ -133,7 +133,7 @@ function close(outcome: 'cancel' | 'confirm') {
 
 .mobile-confirm__title {
   color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong)));
-  font-size: 1.0625rem;
+  font-size: var(--mobile-type-subtitle, 1.0625rem);
   font-weight: 700;
   line-height: 1.35;
   text-wrap: balance;
@@ -141,7 +141,7 @@ function close(outcome: 'cancel' | 'confirm') {
 
 .mobile-confirm__message {
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted)));
-  font-size: .875rem;
+  font-size: var(--mobile-type-body, .875rem);
   line-height: 1.5;
 }
 
@@ -161,7 +161,7 @@ function close(outcome: 'cancel' | 'confirm') {
   place-items: center;
   border: 1px solid transparent;
   border-radius: var(--tms-control-radius, var(--smis-control-radius));
-  font-size: .875rem;
+  font-size: var(--mobile-type-action, .875rem);
   font-weight: 700;
   line-height: 1.4;
   white-space: normal;

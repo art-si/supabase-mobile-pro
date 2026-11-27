@@ -147,8 +147,8 @@
   .mobile-action--link { min-height: 44px; padding: 0 8px; }
   .mobile-action__label {
     color: var(--mobile-inline-label-color, #172033);
-    font-size: var(--mobile-inline-label-size, 14px);
-    font-weight: 600;
+    font-size: var(--mobile-inline-label-size, var(--mobile-type-action, 14px));
+    font-weight: var(--mobile-inline-label-weight, 600);
   }
   .mobile-action-group { display: flex; flex-direction: row; flex-wrap: wrap; }
   .mobile-action-group .mobile-action { flex: 1 1 136px; width: auto; min-height: 44px; font-size: 15px; }

@@ -243,6 +243,24 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     manifest['mp-weixin'].appid = 'touristappid'
     manifest.uniStatistics = { enable: false }
   }
+  if (platform === 'app-harmony' && recipe.harmonySystemText) {
+    const scope = join(project, 'harmony-configs', 'AppScope')
+    const appConfig = join(scope, 'app.json5')
+    const profiles = join(scope, 'resources', 'base', 'profile')
+    // Hosts that supply their own AppScope retain control of their app configuration.
+    if (!existsSync(appConfig)) {
+      mkdirSync(profiles, { recursive: true })
+      writeJson(appConfig, { app: {
+        bundleName: manifest['app-harmony'].distribute.bundleName,
+        versionName: manifest.versionName,
+        versionCode: manifest.versionCode,
+        icon: '$media:layered_image',
+        label: '$string:app_name',
+        configuration: '$profile:mobile_text'
+      } })
+      writeJson(join(profiles, 'mobile_text.json'), { configuration: { fontSizeScale: 'followSystem' } })
+    }
+  }
   writeJson(join(project, 'manifest.json'), manifest)
   // HBuilderX selects the Web Vapor compiler and its Vue runtime before loading Vite.
   if (platform === 'web') writeFileSync(join(project, '.vapor'), '')

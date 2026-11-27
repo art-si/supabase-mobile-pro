@@ -124,8 +124,8 @@ function end(event: TouchEvent) {
   padding: max(10px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px)) 10px max(14px, env(safe-area-inset-left, 0px));
 }
 .mobile-image-viewer__heading { min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
-.mobile-image-viewer__heading h2 { margin: 0; font-size: max(16px, 1rem); line-height: 1.35; }
-.mobile-image-viewer__count { color: #c8cdd5; font-size: max(13px, .8125rem); font-variant-numeric: tabular-nums; }
+.mobile-image-viewer__heading h2 { margin: 0; font-size: var(--mobile-type-heading, max(16px, 1rem)); line-height: 1.35; }
+.mobile-image-viewer__count { color: #c8cdd5; font-size: var(--mobile-type-label, max(13px, .8125rem)); font-variant-numeric: tabular-nums; }
 .mobile-image-viewer__stage { position: relative; min-height: 0; overflow: hidden; display: grid; place-items: center; background: #101217; overscroll-behavior: contain; touch-action: pan-y pinch-zoom; }
 .mobile-image-viewer__stage img { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; visibility: hidden; }
 .mobile-image-viewer__stage img.mobile-image-viewer__loaded { visibility: visible; }
@@ -141,7 +141,7 @@ function end(event: TouchEvent) {
   background: #292f39;
 }
 .mobile-image-viewer__control.mobile-action:focus-visible { outline: 2px solid #d2e8ff; outline-offset: 2px; }
-.mobile-image-viewer__text-action.mobile-action { display: grid; place-items: center; padding: 8px 14px; text-align: center; font-size: max(14px, .875rem); }
+.mobile-image-viewer__text-action.mobile-action { display: grid; place-items: center; padding: 8px 14px; text-align: center; font-size: var(--mobile-type-action, max(14px, .875rem)); }
 .mobile-image-viewer__previous { display: flex; transform: rotate(180deg); }
-.mobile-image-viewer__feedback { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 12px; color: #e1e6ee; font-size: max(14px, .875rem); }
+.mobile-image-viewer__feedback { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 12px; color: #e1e6ee; font-size: var(--mobile-type-label, max(14px, .875rem)); }
 </style>

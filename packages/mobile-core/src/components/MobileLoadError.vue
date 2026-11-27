@@ -73,11 +73,11 @@ function retry() {
   /* #ifdef APP */
   display: flex;
   flex-direction: column;
-  font-size: 14px;
+  font-size: var(--mobile-type-label, 14px);
   /* #endif */
   /* #ifndef APP */
   display: grid;
-  font-size: .875rem;
+  font-size: var(--mobile-type-label, .875rem);
   /* #endif */
   min-width: 0;
   gap: 4px;
@@ -89,10 +89,10 @@ function retry() {
 .mobile-load-error__title {
   color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong)));
   /* #ifdef APP */
-  font-size: 15px;
+  font-size: var(--mobile-type-action, 15px);
   /* #endif */
   /* #ifndef APP */
-  font-size: .9375rem;
+  font-size: var(--mobile-type-action, .9375rem);
   /* #endif */
   font-weight: 700;
 }

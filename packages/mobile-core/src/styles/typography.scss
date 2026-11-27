@@ -1,0 +1,31 @@
+@use 'sass:list';
+@use 'sass:math';
+
+// Logical sizes at the default text setting, followed by the minimum browser size.
+$roles: (
+  title: (20, 18),
+  subtitle: (18, 17),
+  heading: (16, 15),
+  body: (16, 16),
+  input: (16, 16),
+  action: (15, 15),
+  name: (14, 14),
+  label: (13, 13),
+  caption: (12, 12),
+  nav: (12, 12),
+  value: (22, 20)
+);
+
+@mixin tokens() {
+  @each $role, $sizes in $roles {
+    $size: list.nth($sizes, 1);
+    $minimum: list.nth($sizes, 2);
+    --mobile-type-#{$role}: #{$size}px;
+    /* #ifdef H5 */
+    --mobile-type-#{$role}: max(#{$minimum}px, #{math.div($size, 16)}rem);
+    /* #endif */
+    /* #ifdef MP-WEIXIN */
+    --mobile-type-#{$role}: calc(#{$size}px * var(--mobile-text-scale, 1));
+    /* #endif */
+  }
+}

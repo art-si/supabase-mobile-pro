@@ -27,10 +27,10 @@ defineProps<{ label: string; block?: boolean }>()
   justify-content: center;
   min-height: 64px;
   /* #ifdef APP */
-  font-size: 14px;
+  font-size: var(--mobile-type-label, 14px);
   /* #endif */
   /* #ifndef APP */
-  font-size: max(14px, .875rem);
+  font-size: var(--mobile-type-label, max(14px, .875rem));
   /* #endif */
 }
 

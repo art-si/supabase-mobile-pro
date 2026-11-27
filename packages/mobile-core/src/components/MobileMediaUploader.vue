@@ -512,7 +512,7 @@ defineExpose({ uploading, choosing, choose: add });
   right: 5px;
   bottom: 4px;
   color: #fff;
-  font-size: 12px;
+  font-size: var(--mobile-type-caption, 12px);
 }
 .mobile-media-uploader__progress {
   line-height: 1.35;
@@ -527,7 +527,7 @@ defineExpose({ uploading, choosing, choose: add });
   gap: 6px;
   background: #000b;
   color: #fff;
-  font-size: max(12px, 0.75rem);
+  font-size: var(--mobile-type-caption, max(12px, 0.75rem));
   padding: 4px;
   text-align: center;
 }
@@ -540,30 +540,30 @@ defineExpose({ uploading, choosing, choose: add });
   border-radius: 50%;
   animation: media-spin 0.8s linear infinite;
 }
-.mobile-media-uploader--compact .mobile-media-uploader__progress { min-height: 24px; padding: 3px 2px; gap: 0; font-size: 12px; white-space: nowrap; }
+.mobile-media-uploader--compact .mobile-media-uploader__progress { min-height: 24px; padding: 3px 2px; gap: 0; font-size: var(--mobile-type-caption, 12px); white-space: nowrap; }
 .mobile-media-uploader--compact .mobile-media-uploader__spinner { display: none; }
-.mobile-media-uploader__progress-label { min-width: 0; overflow-wrap: anywhere; color: #fff; font-size: 12px; }
+.mobile-media-uploader__progress-label { min-width: 0; overflow-wrap: anywhere; color: #fff; font-size: var(--mobile-type-caption, 12px); }
 .mobile-media-uploader__retry.mobile-action {
   min-height: 44px;
   padding: 4px;
   width: 100%;
-  font-size: 0.8125rem;
+  font-size: var(--mobile-type-label, 0.8125rem);
   background: #173b3bf0;
   color: #fff;
   border-radius: 0;
 }
 .mobile-media-uploader__state {
-  font-size: 0.8125rem;
+  font-size: var(--mobile-type-label, 0.8125rem);
   text-align: center;
   color: var(--mobile-workspace-danger, var(--tms-red-strong, #b42318));
 }
 .mobile-media-uploader__error {
-  font-size: 0.875rem;
+  font-size: var(--mobile-type-label, 0.875rem);
   line-height: 1.5;
   color: var(--mobile-workspace-danger, var(--tms-red-strong, #b42318));
   overflow-wrap: anywhere;
 }
-.mobile-media-uploader__hint { font-size: .8125rem; line-height: 1.5; color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted))); }
+.mobile-media-uploader__hint { font-size: var(--mobile-type-label, .8125rem); line-height: 1.5; color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted))); }
 @keyframes media-spin {
   to {
     transform: rotate(360deg);

@@ -29,8 +29,8 @@ defineEmits<{ open: [provider: MapProvider, webOnly: boolean]; copy: [] }>()
 </template>
 <style scoped>
 .mobile-map-chooser { display: grid; gap: 16px; padding: 16px; min-width: 0; }
-.mobile-map-chooser__place { color: var(--tms-text); font-size: 1rem; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
-.mobile-map-chooser__note { color: var(--tms-muted); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
+.mobile-map-chooser__place { color: var(--tms-text); font-size: var(--mobile-type-heading, 1rem); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.mobile-map-chooser__note { color: var(--tms-muted); font-size: var(--mobile-type-label, .875rem); line-height: 1.5; overflow-wrap: anywhere; }
 .mobile-map-chooser__action.mobile-action { padding: 12px; border-radius: 14px; background: var(--tms-primary-soft); color: var(--tms-primary); font-weight: 600; }
-.mobile-map-chooser__copy.mobile-action { display: flex; align-items: center; justify-content: center; min-height: var(--tms-control-height,48px); padding: 8px; font-size: 1rem; line-height: 1.5; color: var(--tms-primary); }
+.mobile-map-chooser__copy.mobile-action { display: flex; align-items: center; justify-content: center; min-height: var(--tms-control-height,48px); padding: 8px; font-size: var(--mobile-type-action, 1rem); line-height: 1.5; color: var(--tms-primary); }
 </style>

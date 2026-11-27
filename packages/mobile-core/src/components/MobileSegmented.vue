@@ -78,7 +78,7 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
       @click="select(option.value)"
       @keydown="onKeyDown($event, index)"
       @keyup="onKeyUp($event, option.value)"
-    ><text>{{ option.label }}</text></button>
+    ><text class="mobile-segmented__label" :class="{ 'mobile-segmented__label--selected': option.value === modelValue }">{{ option.label }}</text></button>
   </view>
 </template>
 
@@ -90,7 +90,7 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
   min-width: 0;
   padding: 4px;
   border-radius: 14px;
-  font-size: max(22rpx, 12px, .875rem);
+  font-size: var(--mobile-type-name, max(22rpx, 12px, .875rem));
   background: var(--mobile-segmented-background, var(--tms-surface-muted, var(--smis-surface-muted)));
 }
 
@@ -109,7 +109,7 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
   padding: 4px;
   border-radius: 10px;
   color: var(--mobile-segmented-ink, var(--mobile-workspace-muted, var(--tms-text-secondary, var(--smis-text-secondary))));
-  font-size: max(22rpx, 12px, .875rem);
+  font-size: var(--mobile-type-name, max(22rpx, 12px, .875rem));
   font-weight: 620;
   line-height: 1.22;
   overflow-wrap: anywhere;
@@ -134,4 +134,8 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
     color: var(--mobile-segmented-selection-ink, var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary))));
   }
 }
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-segmented__label { font-size: var(--mobile-type-name, 14px); font-weight: 600; color: var(--mobile-workspace-muted, #566174); }
+.mobile-segmented__label--selected { font-weight: 700; color: var(--mobile-workspace-accent, #0f6b5b); }
+/* #endif */
 </style>
