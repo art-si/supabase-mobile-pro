@@ -40,7 +40,12 @@ defineProps<{ label: string; block?: boolean }>()
   width: var(--mobile-loading-size, 28px);
   height: var(--mobile-loading-size, 28px);
   border: var(--mobile-loading-stroke, 2px) solid var(--tms-primary-soft, var(--smis-primary-soft));
+  /* #ifdef APP */
+  border-top-color: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary)));
+  /* #endif */
+  /* #ifndef APP */
   border-top-color: currentColor;
+  /* #endif */
   border-radius: 50%;
   color: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary)));
   animation: mobile-loading-spin .8s linear infinite;

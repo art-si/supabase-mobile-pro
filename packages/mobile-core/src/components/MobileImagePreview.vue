@@ -41,5 +41,15 @@ defineExpose({ open })
 </template>
 
 <style scoped>
-.mobile-image-preview__error { display: block; color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted))); font-size: .875rem; line-height: 1.45; }
+.mobile-image-preview__error {
+  /* #ifndef APP */
+  display: block;
+  font-size: .875rem;
+  /* #endif */
+  /* #ifdef APP */
+  font-size: 14px;
+  /* #endif */
+  color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted)));
+  line-height: 1.45;
+}
 </style>

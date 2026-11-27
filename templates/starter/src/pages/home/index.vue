@@ -26,20 +26,29 @@ function showExample() {
 <style scoped>
 .starter-content {
   box-sizing: border-box;
-  width: min(100%, 560px);
+  width: 100%;
+  max-width: 560px;
+  /* #ifndef APP */
   margin-inline: auto;
   display: grid;
   gap: 1rem;
   padding: max(24px, var(--mobile-safe-top)) var(--mobile-workspace-inset) max(24px, var(--mobile-safe-bottom));
-}
-.starter-heading { font-size: 1.5rem; font-weight: 700; }
-/* #ifdef APP && VUE3-VAPOR */
-.starter-content {
+  /* #endif */
+  /* #ifdef APP */
   display: flex;
   flex-direction: column;
-  align-self: stretch;
+  align-self: center;
+  gap: 16px;
   padding: 24px 16px;
+  /* #endif */
 }
-.starter-heading { font-size: 24px; }
-/* #endif */
+.starter-heading {
+  /* #ifndef APP */
+  font-size: 1.5rem;
+  /* #endif */
+  /* #ifdef APP */
+  font-size: 24px;
+  /* #endif */
+  font-weight: 700;
+}
 </style>
