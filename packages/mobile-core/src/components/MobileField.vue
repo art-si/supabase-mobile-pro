@@ -76,7 +76,9 @@ provide(
 const hasCount = computed(
   () => props.showCount && !props.readonly && props.maxlength >= 0,
 );
+const fieldFocused = ref(false);
 const controlState = computed(() => ({
+  "mobile-field__control--focused": fieldFocused.value && !props.error && !props.disabled && !props.plain,
   "mobile-field__control--error": Boolean(props.error),
   "mobile-field__control--disabled": props.disabled,
   "mobile-field__control--plain": props.plain,
@@ -178,6 +180,8 @@ const type = computed(() => {
         :disabled="disabled"
         :focus="focus"
         :adjust-position="adjustPosition"
+        @focus="fieldFocused = true"
+        @blur="fieldFocused = false"
         @keyboardheightchange="reportKeyboard"
       />
       <view
@@ -217,6 +221,8 @@ const type = computed(() => {
           :disabled="disabled"
           :focus="focus"
           :adjust-position="adjustPosition"
+          @focus="fieldFocused = true"
+          @blur="fieldFocused = false"
           @keyboardheightchange="reportKeyboard"
           @confirm="$emit('confirm')"
         />
@@ -453,6 +459,7 @@ const type = computed(() => {
 .mobile-field__control--textarea { height: 100px; }
 .mobile-field__control--readonly { height: auto; }
 .mobile-field__control--disabled { opacity: 0.6; }
+.mobile-field__control--focused { border-color: var(--mobile-workspace-accent, var(--tms-primary, #126a5b)); }
 .mobile-field__control--error { border-color: var(--mobile-field-error, #e5484d); }
 .mobile-field__placeholder, .mobile-field__hint, .mobile-field__count { color: var(--mobile-workspace-muted, #66738a); }
 .mobile-field__required { margin-left: 4px; color: var(--mobile-field-error, #c52228); font-size: 14px; }

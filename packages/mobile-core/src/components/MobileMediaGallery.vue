@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { preventActionKey, activateButtonKey } from '../action-keyboard'
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { onHide, onShow } from '@dcloudio/uni-app'
 import MobileIcon from './MobileIcon.vue'
 import MobileImagePreview from './MobileImagePreview.vue'
@@ -9,9 +9,16 @@ import { captureVideoPoster, clearVideoPosterScope, createVideoPosterDelivery } 
 import { createUploadCancellation } from '../upload-progress'
 import type { MobileGalleryMedia } from '../gallery-media'
 import { useLongPressActionGuard } from '../long-press-action'
+// #ifdef APP
+import { systemInsetsKey, useSystemInsets } from '../system-insets'
+// #endif
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
 const props = defineProps<{ media: readonly MobileGalleryMedia[]; label: string; full?: boolean; compact?: boolean; busy?: boolean; scope?: string | number }>()
+const expanded = computed(() => props.full || (props.media.length === 1 && !props.compact))
+// #ifdef APP
+const insets = inject(systemInsetsKey, useSystemInsets, true)
+// #endif
 const emit = defineEmits<{ retry: []; ready: [value: boolean] }>()
 const allowAction = useLongPressActionGuard()
 const failed = ref<string[]>([]), loaded = ref<string[]>([]), attempt = ref(0)
@@ -72,6 +79,18 @@ function ratio(asset: MobileGalleryMedia) {
   const width = Number(size.width), height = Number(size.height)
   return width > 0 && height > 0 ? width / height : asset.kind === 'video' ? 16 / 9 : 4 / 3
 }
+function tileStyle(asset: MobileGalleryMedia) {
+  // #ifdef APP
+  if (expanded.value) {
+    const height = Number.parseFloat(insets.value['--mobile-window-height'] || '')
+    return {
+      aspectRatio: String(ratio(asset)),
+      maxHeight: height > 0 ? Math.round(height * .78) + 'px' : undefined
+    }
+  }
+  // #endif
+  return { '--gallery-ratio': String(ratio(asset)) }
+}
 function imageLoaded(asset: MobileGalleryMedia, event: unknown) {
   if (!loaded.value.includes(asset.id)) loaded.value.push(asset.id)
   const detail = (event as { detail?: { width?: number; height?: number } } | null)?.detail
@@ -99,8 +118,8 @@ function retry() { if (!allowAction()) return; failed.value = []; loaded.value =
 </script>
 <template>
   <view class="mobile-media-gallery">
-    <view class="mobile-media-gallery__grid" :class="{ 'is-full': full, 'is-single': media.length === 1, 'is-compact': compact }" :aria-label="label">
-      <view v-for="(asset,index) in media" :key="`${asset.id}-${asset.url || ''}-${attempt}`" class="mobile-media-gallery__item" :style="{ '--gallery-ratio': String(ratio(asset)) }">
+    <view class="mobile-media-gallery__grid" :class="{ 'mobile-media-gallery__grid--expanded': expanded }" :aria-label="label">
+      <view v-for="(asset,index) in media" :key="`${asset.id}-${asset.url || ''}-${attempt}`" class="mobile-media-gallery__item" :class="{ 'mobile-media-gallery__item--expanded': expanded }" :style="tileStyle(asset)">
         <button v-if="asset.url && !failed.includes(asset.id)" class="mobile-action mobile-media-gallery__preview" :aria-label="asset.kind === 'video' ? `播放视频，第${index + 1}项${duration(asset.duration) ? '，时长' + duration(asset.duration) : ''}` : `${label}，查看大图，第${index + 1}项`" @click="open(asset)" role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">
           <template v-if="asset.kind === 'video'">
             <image v-if="posters[asset.id]" class="mobile-media-gallery__image" :src="posters[asset.id]" :mode="full || (!compact && media.length === 1) ? 'aspectFit' : 'aspectFill'" aria-hidden="true" @load="imageLoaded(asset,$event)" @error="posterError(asset)" />
@@ -120,17 +139,25 @@ function retry() { if (!allowAction()) return; failed.value = []; loaded.value =
   </view>
 </template>
 <style scoped>
-.mobile-media-gallery { display: grid; gap: 8px; min-width: 0; }
-.mobile-media-gallery__grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; min-width: 0; }
-.mobile-media-gallery__grid.is-full, .mobile-media-gallery__grid.is-single:not(.is-compact) { grid-template-columns: minmax(0,1fr); }
+.mobile-media-gallery { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.mobile-media-gallery__grid { gap: 8px; min-width: 0; }
 .mobile-media-gallery__item { position: relative; min-width: 0; aspect-ratio: 1; overflow: hidden; border-radius: 12px; background: var(--tms-surface-muted,var(--tms-bg)); }
-.is-full .mobile-media-gallery__item, .is-single:not(.is-compact) .mobile-media-gallery__item { aspect-ratio: var(--gallery-ratio); max-height: 78vh; }
-.mobile-media-gallery__preview.mobile-action { display: block; width: 100%; height: 100%; min-width: 0; min-height: 48px; padding: 0; border-radius: inherit; background: transparent; color: var(--mobile-workspace-text,var(--tms-text)); }
-.mobile-media-gallery__image { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
-.mobile-media-gallery__play { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: #18211edb; color: #fff; }
+/* #ifndef APP */
+.mobile-media-gallery__grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.mobile-media-gallery__grid--expanded { grid-template-columns: minmax(0,1fr); }
+.mobile-media-gallery__item--expanded { aspect-ratio: var(--gallery-ratio); max-height: 78vh; }
+/* #endif */
+/* #ifdef APP */
+.mobile-media-gallery__grid { display: flex; flex-direction: row; flex-wrap: wrap; }
+.mobile-media-gallery__item { width: 31%; }
+.mobile-media-gallery__item--expanded { width: 100%; }
+/* #endif */
+.mobile-media-gallery__preview.mobile-action { display: flex; width: 100%; height: 100%; min-width: 0; min-height: 48px; padding: 0; border-radius: 12px; background: transparent; color: var(--mobile-workspace-text,var(--tms-text)); }
+.mobile-media-gallery__image { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.mobile-media-gallery__play { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: #18211edb; color: #fff; }
 .mobile-media-gallery__duration { position: absolute; right: 6px; bottom: 6px; border-radius: 4px; background: #18211edb; color: #fff; padding: 1px 5px; font-size: .75rem; line-height: 1.5; font-variant-numeric: tabular-nums; }
 .mobile-media-gallery__unavailable { display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 96px; height: 100%; gap: 8px; color: var(--mobile-workspace-muted,var(--tms-muted)); font-size: .875rem; padding: 8px; box-sizing: border-box; }
-.mobile-media-gallery__retry.mobile-action { justify-self: start; min-height: 48px; padding: 8px 0; color: var(--mobile-workspace-accent,var(--tms-primary)); font-size: .875rem; }
+.mobile-media-gallery__retry.mobile-action { align-self: flex-start; min-height: 48px; padding: 8px 0; color: var(--mobile-workspace-accent,var(--tms-primary)); font-size: .875rem; }
 .mobile-media-gallery__status { color: var(--mobile-workspace-muted,var(--tms-muted)); font-size: .8125rem; line-height: 1.5; }
 .mobile-media-gallery__recovery { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; column-gap: 12px; }
 </style>

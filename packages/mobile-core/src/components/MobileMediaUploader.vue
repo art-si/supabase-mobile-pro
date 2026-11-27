@@ -409,7 +409,7 @@ defineExpose({ uploading, choosing, choose: add });
               v-if="kind(item) === 'video'"
               class="mobile-media-uploader__play"
               ><wd-icon name="play-circle" size="30px" /><text
-                v-if="item.asset"
+                v-if="item.asset" class="mobile-media-uploader__duration"
                 >{{ duration(item.duration) }}</text
               ></view
             >
@@ -423,7 +423,7 @@ defineExpose({ uploading, choosing, choose: add });
                 class="mobile-media-uploader__spinner"
                 aria-hidden="true"
               />
-              <text>{{ progressLabel(item) }}</text>
+              <text class="mobile-media-uploader__progress-label">{{ progressLabel(item) }}</text>
             </view>
           </view>
         </template>
@@ -466,13 +466,14 @@ defineExpose({ uploading, choosing, choose: add });
 </template>
 <style scoped>
 .mobile-media-uploader {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
   min-width: 0;
 }
-/* A native hidden attribute can be overridden by the grid display rule. */
+/* Keep the picker mounted when a compact editor has no visible controls. */
 .mobile-media-uploader--empty { display: none; }
-.mobile-media-uploader--compact:not(.mobile-media-uploader--empty) { padding-block: 8px; }
+.mobile-media-uploader--compact { padding-top: 8px; padding-bottom: 8px; }
 .mobile-media-uploader__preview {
   position: relative;
   width: 100%;
@@ -492,7 +493,10 @@ defineExpose({ uploading, choosing, choose: add });
 .mobile-media-uploader__play {
   line-height: 1.35;
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -501,10 +505,12 @@ defineExpose({ uploading, choosing, choose: add });
   text-shadow: 0 1px 3px #000;
   font-size: 12px;
 }
-.mobile-media-uploader__play text {
+.mobile-media-uploader__duration {
   position: absolute;
   right: 5px;
   bottom: 4px;
+  color: #fff;
+  font-size: 12px;
 }
 .mobile-media-uploader__progress {
   line-height: 1.35;
@@ -534,22 +540,7 @@ defineExpose({ uploading, choosing, choose: add });
 }
 .mobile-media-uploader--compact .mobile-media-uploader__progress { min-height: 24px; padding: 3px 2px; gap: 0; font-size: 12px; white-space: nowrap; }
 .mobile-media-uploader--compact .mobile-media-uploader__spinner { display: none; }
-.mobile-media-uploader__progress text { min-width: 0; overflow-wrap: anywhere; }
-.mobile-media-uploader__done {
-  position: absolute;
-  right: 5px;
-  top: 5px;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(
-    --mobile-workspace-accent,
-    var(--tms-primary, var(--smis-primary))
-  );
-  color: var(--mobile-workspace-on-accent, #fff);
-}
+.mobile-media-uploader__progress-label { min-width: 0; overflow-wrap: anywhere; color: #fff; font-size: 12px; }
 .mobile-media-uploader__retry.mobile-action {
   min-height: 44px;
   padding: 4px;
@@ -571,37 +562,6 @@ defineExpose({ uploading, choosing, choose: add });
   overflow-wrap: anywhere;
 }
 .mobile-media-uploader__hint { font-size: .8125rem; line-height: 1.5; color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted))); }
-.mobile-media-uploader__order.mobile-action {
-  justify-self: start;
-  min-height: 44px;
-}
-.mobile-media-uploader__sheet {
-  padding: 16px;
-  display: grid;
-  gap: 12px;
-}
-.mobile-media-uploader__player {
-  width: 100%;
-  height: min(55vh, 420px);
-  background: #000;
-}
-.mobile-media-uploader__sort {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  min-width: 0;
-}
-.mobile-media-uploader__sort-image {
-  width: 64px;
-  height: 64px;
-  flex-shrink: 0;
-  border-radius: 8px;
-}
-.mobile-media-uploader__moves {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
 @keyframes media-spin {
   to {
     transform: rotate(360deg);
