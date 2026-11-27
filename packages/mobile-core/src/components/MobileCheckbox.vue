@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { activateButtonKey, preventActionKey } from '../action-keyboard'
+// #ifdef APP && VUE3-VAPOR
+import MobileIcon from './MobileIcon.vue'
+// #endif
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 
@@ -38,6 +41,17 @@ function toggle() {
     @keydown="preventActionKey"
     @keyup="activateButtonKey"
   >
+    <!-- #ifdef APP && VUE3-VAPOR -->
+    <view
+      class="mobile-checkbox__native-indicator"
+      :class="{ 'mobile-checkbox__native-indicator--checked': modelValue, 'mobile-checkbox__native-indicator--square': shape === 'square' }"
+      :style="{ width: indicatorSize, height: indicatorSize, backgroundColor: modelValue ? checkedColor : undefined, borderColor: modelValue ? checkedColor : uncheckedColor }"
+      aria-hidden="true"
+    >
+      <MobileIcon v-if="modelValue" name="check" :size="iconSize || indicatorSize" color="#ffffff" />
+    </view>
+    <!-- #endif -->
+    <!-- #ifndef APP -->
     <view class="mobile-checkbox__indicator" :style="{ '--mobile-checkbox-size': indicatorSize }" aria-hidden="true">
       <wd-checkbox
         :model-value="modelValue"
@@ -48,11 +62,13 @@ function toggle() {
         :custom-style="`--wot-checkbox-icon-size:${iconSize || indicatorSize};pointer-events:none;`"
       />
     </view>
+    <!-- #endif -->
     <slot />
   </button>
 </template>
 
 <style scoped>
+/* #ifndef APP */
 .mobile-checkbox {
   display: inline-flex;
   align-items: center;
@@ -73,4 +89,34 @@ function toggle() {
   flex: 0 0 var(--mobile-checkbox-size);
   pointer-events: none;
 }
+/* #endif */
+
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-checkbox {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 48px;
+  min-height: var(--mobile-checkbox-min-height, 48px);
+  padding: 0;
+  border-width: 0;
+  background-color: transparent;
+}
+.mobile-checkbox__native-indicator {
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-right: var(--mobile-checkbox-gap, 10px);
+  border-width: 1px;
+  border-style: solid;
+  border-color: #98a3b5;
+  border-radius: 50px;
+}
+.mobile-checkbox__native-indicator--square { border-radius: 4px; }
+.mobile-checkbox__native-indicator--checked {
+  border-color: var(--mobile-workspace-accent, #4f46e5);
+  background-color: var(--mobile-workspace-accent, #4f46e5);
+}
+/* #endif */
 </style>

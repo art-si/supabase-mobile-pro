@@ -16,6 +16,7 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* #ifndef APP */
   .mobile-group {
     --mobile-row-inset: var(--mobile-workspace-card-padding, 16px);
     min-width: 0;
@@ -24,6 +25,19 @@
     border: 1px solid var(--mobile-workspace-line, var(--tms-line, var(--smis-line)));
     border-radius: var(--mobile-workspace-card-radius, 20px);
   }
+  /* #endif */
+  /* #ifdef APP */
+  .mobile-group {
+    --mobile-row-inset: 16px;
+    min-width: 0;
+    overflow: hidden;
+    background-color: var(--mobile-workspace-surface, #ffffff);
+    border-width: 1px;
+    border-style: solid;
+    border-color: var(--mobile-workspace-line, #e4e5e9);
+    border-radius: var(--mobile-workspace-card-radius, 20px);
+  }
+  /* #endif */
 
   .mobile-group-section {
     display: grid;

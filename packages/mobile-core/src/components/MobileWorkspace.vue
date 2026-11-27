@@ -10,5 +10,5 @@ provide(systemInsetsKey, systemInsets)
 </script>
 
 <template>
-  <view :class="containerClass" :style="systemInsets"><slot /></view>
+  <view class="mobile-workspace" :class="containerClass" :style="systemInsets"><slot /></view>
 </template>

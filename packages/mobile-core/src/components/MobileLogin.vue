@@ -103,15 +103,13 @@ const nativeTheme = computed(() => THEME_PRESETS.find(
 ) ?? THEME_PRESETS[0])
 const primaryButtonStyle = computed(() => {
   // #ifdef VUE3-VAPOR
-  return 'background-color:' + nativeTheme.value.color + ';height:48px;border-radius:12px;'
+  return { backgroundColor: nativeTheme.value.color }
   // #endif
-  return ''
+  return {}
 })
 const themeVariables = computed(() => {
-  // Vapor applies the login form's compound CSS variable values during native layout.
-  // Use concrete paint values there so shadows and transitions cannot block the first frame.
-  // #ifdef VUE3-VAPOR
-  return { '--login-primary': nativeTheme.value.color }
+  // #ifdef APP && VUE3-VAPOR
+  return {}
   // #endif
   return Object.fromEntries(themeTokens.map(token => [
     '--login-' + token, 'var(--' + props.themeScope + '-' + token + ')'
@@ -231,7 +229,7 @@ function forgotPassword() {
 
 <template>
 <wd-config-provider :theme="themeName">
-  <view class="login-page page" :style="[themeVariables, systemInsets]">
+  <view class="login-page page" :class="'login-page--' + nativeTheme.id" :style="[themeVariables, systemInsets]">
     <view class="login-page__orb login-page__orb--one" />
     <view class="login-page__orb login-page__orb--two" />
     <view class="login-page__grid" />
@@ -255,21 +253,29 @@ function forgotPassword() {
       <text class="login-page__title" role="heading" aria-level="1">{{ brand.title }}</text>
       <text class="login-page__description">{{ brand.description }}</text>
       <view v-if="brand.benefits.length" class="login-page__trust">
-        <view v-for="benefit in brand.benefits" :key="benefit" class="login-page__trust-item"><text class="login-page__trust-dot" />{{ benefit }}</view>
+        <view v-for="benefit in brand.benefits" :key="benefit" class="login-page__trust-item">
+          <view class="login-page__trust-dot" />
+          <text class="login-page__trust-label">{{ benefit }}</text>
+        </view>
       </view>
     </view>
 
     <view id="mobile-login-form" class="login-form" role="form" :aria-label="brand.badge + '账号登录'">
       <view class="login-form__head">
-        <view>
+        <view class="login-form__head-copy">
           <text class="login-form__title" role="heading" aria-level="2">账号登录</text>
           <text id="mobile-login-hint" class="login-form__hint">{{ accountHint }}</text>
         </view>
         <text class="login-form__secure">安全登录</text>
       </view>
       <view class="login-form__control" :class="{ 'login-form__control--error': accountError }">
+        <!-- #ifdef APP && VUE3-VAPOR -->
+        <text class="login-form__label" @click="focusInput('account')">{{ accountLabel }}</text>
+        <!-- #endif -->
+        <!-- #ifndef APP -->
         <label class="login-form__label" :for="labelTarget('account')" @click="focusInput('account')">{{ accountLabel }}</label>
-        <view class="login-form__field" :class="{ 'login-form__field--focused': focusField === 'account' }">
+        <!-- #endif -->
+        <view class="login-form__field" :class="{ 'login-form__field--focused': focusField === 'account', 'login-form__field--error': accountError }">
           <MobileIcon name="user" size="34rpx" />
           <input
             :id="fieldIds.account"
@@ -306,14 +312,24 @@ function forgotPassword() {
             @keydown="preventActionKey"
             @keyup="activateActionKey($event, clearAccount)"
           >
+            <!-- #ifdef APP && VUE3-VAPOR -->
+            <MobileIcon name="close" size="34rpx" color="#66738a" />
+            <!-- #endif -->
+            <!-- #ifndef APP -->
             <wd-icon name="close-circle" size="34rpx" aria-hidden="true" />
+            <!-- #endif -->
           </button>
         </view>
         <text v-if="accountError" id="mobile-login-account-error" class="login-form__error" role="alert">{{ accountError }}</text>
       </view>
-      <view class="login-form__control" :class="{ 'login-form__control--error': passwordError }">
+      <view class="login-form__control login-form__control--password" :class="{ 'login-form__control--error': passwordError }">
+        <!-- #ifdef APP && VUE3-VAPOR -->
+        <text class="login-form__label" @click="focusInput('password')">登录密码</text>
+        <!-- #endif -->
+        <!-- #ifndef APP -->
         <label class="login-form__label" :for="labelTarget('password')" @click="focusInput('password')">登录密码</label>
-        <view class="login-form__field" :class="{ 'login-form__field--focused': focusField === 'password' }">
+        <!-- #endif -->
+        <view class="login-form__field" :class="{ 'login-form__field--focused': focusField === 'password', 'login-form__field--error': passwordError }">
           <MobileIcon name="lock" size="34rpx" />
           <input
             :id="fieldIds.password"
@@ -350,7 +366,15 @@ function forgotPassword() {
             @keydown="preventActionKey"
             @keyup="activateActionKey($event, togglePassword)"
           >
+            <!-- #ifdef APP && VUE3-VAPOR -->
+            <view class="login-form__eye">
+              <MobileIcon name="eye" size="34rpx" color="#66738a" />
+              <view v-if="!passwordVisible" class="login-form__eye-slash" />
+            </view>
+            <!-- #endif -->
+            <!-- #ifndef APP -->
             <wd-icon :name="passwordVisible ? 'eye' : 'eye-invisible'" size="34rpx" aria-hidden="true" />
+            <!-- #endif -->
           </button>
         </view>
         <text v-if="passwordError" id="mobile-login-password-error" class="login-form__error" role="alert">{{ passwordError }}</text>
@@ -364,14 +388,14 @@ function forgotPassword() {
             shape="square"
             indicator-size="32rpx"
             icon-size="22px"
-            checked-color="var(--login-primary)"
+            :checked-color="nativeTheme.color"
             :disabled="loading"
           >
             <text class="login-form__remember-label">记住我</text>
           </MobileCheckbox>
         </view>
         <MobileAction variant="link" @click="forgotPassword">
-          忘记密码？
+          <text class="login-form__link-label">忘记密码？</text>
         </MobileAction>
       </view>
 
@@ -410,7 +434,7 @@ function forgotPassword() {
         <!-- #endif -->
       </view>
       <view v-if="!!demo" class="login-form__demo">
-        <MobileAction variant="link" :disabled="loading || phoneLoading" @click="demo">进入演示</MobileAction>
+        <MobileAction variant="link" :disabled="loading || phoneLoading" @click="demo"><text class="login-form__link-label">进入演示</text></MobileAction>
       </view>
     </view>
 
@@ -433,14 +457,17 @@ function forgotPassword() {
       <text v-if="phoneError" class="login-page__phone-error" role="alert">{{ phoneError }}</text>
     </view>
     <!-- #endif -->
-    <view class="login-page__agreement">
+    <text class="login-page__agreement">
       {{ helpText }}
-    </view>
+    </text>
   </view>
 </wd-config-provider>
 </template>
 
 <style scoped lang="scss">
+@use '../styles/presets.scss' as presets;
+
+/* #ifndef APP */
 .login-page {
   --mobile-action-link-padding: 0 4rpx 0 18rpx;
   --mobile-action-link-active-color: var(--login-primary-deep);
@@ -890,25 +917,176 @@ function forgotPassword() {
   display: flex;
   justify-content: center;
 }
+/* #endif */
 
+/* #ifdef H5 && VUE3-VAPOR */
+.login-form__native-submit { color: #ffffff; width: 100%; height: 46px; border-radius: 10px; }
+/* #endif */
 
-/* #ifdef VUE3-VAPOR */
+/* #ifdef APP && VUE3-VAPOR */
+@include presets.native-login();
+
 .login-page {
-  padding: 52px 18px 28px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100vh;
+  padding: 44px 34rpx 18px;
+  overflow: hidden;
   background-color: #f5f5f7;
+  background-image: var(--login-native-background);
 }
+.login-page__orb {
+  position: absolute;
+  border-radius: 50%;
+}
+.login-page__orb--one {
+  top: -220rpx;
+  right: -220rpx;
+  width: 540rpx;
+  height: 540rpx;
+  border-width: 1px;
+  border-style: solid;
+  border-color: var(--login-native-ring);
+  background-color: var(--login-native-focus);
+}
+.login-page__orb--two {
+  left: -120rpx;
+  bottom: 120rpx;
+  width: 260rpx;
+  height: 260rpx;
+  background-color: #edf4f7;
+}
+.login-page__hero, .login-form, .login-page__agreement {
+  position: relative;
+  flex-shrink: 0;
+}
+.login-page__hero { padding: 0 14rpx; }
 .login-page__brand, .login-page__trust, .login-page__trust-item,
-.login-form__field, .login-form__options { flex-direction: row; }
-.login-page__mark-main, .login-page__badge { background-color: var(--login-primary); }
-.login-page__badge { color: #ffffff; }
-.login-page__eyebrow { color: var(--login-primary); }
-.login-page__title { color: #172033; }
-.login-page__description, .login-form__hint, .login-page__agreement { color: #526175; }
-.login-form { border-radius: 18px; background-color: #ffffff; padding: 18px; }
-.login-form__field { height: 48px; align-items: center; }
-.login-form__input { height: 44px; flex: 1; color: #172033; font-size: 16px; }
-.login-form__submit-label { color: #ffffff; font-size: 16px; font-weight: 600; }
-.login-form__native-submit { width: 100%; height: 48px; align-items: center; justify-content: center; }
-.login-form__error { color: #c52228; }
+.login-form__head, .login-form__field, .login-form__options {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+.login-page__mark { position: relative; width: 72rpx; height: 72rpx; flex-shrink: 0; }
+.login-page__mark-main {
+  position: absolute;
+  left: 5rpx;
+  top: 14rpx;
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 14rpx;
+  background-color: var(--login-primary);
+  box-shadow: var(--login-native-shadow);
+  transform: rotate(45deg);
+}
+.login-page__mark-dots { position: absolute; right: 0; top: 20rpx; width: 38rpx; height: 42rpx; }
+.login-page__mark-dot {
+  position: absolute;
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  background-color: #f59e0b;
+}
+.login-page__mark-dot--left { left: 0; top: 14rpx; }
+.login-page__mark-dot--top { left: 16rpx; top: 0; }
+.login-page__mark-dot--bottom { right: 0; bottom: 0; }
+.login-page__name { margin-left: 16rpx; color: #172033; font-size: 50rpx; font-weight: 700; }
+.login-page__badge {
+  margin-left: 16rpx;
+  padding: 4rpx 14rpx;
+  border-radius: 10rpx;
+  background-color: var(--login-primary);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.login-page__eyebrow { margin-top: 64rpx; color: var(--login-primary); font-size: 12px; font-weight: 700; }
+.login-page__title { margin-top: 18rpx; color: #172033; font-size: 46rpx; line-height: 1.18; font-weight: 700; }
+.login-page__description { max-width: 590rpx; margin-top: 18rpx; color: #748096; font-size: 13px; line-height: 1.65; font-weight: 500; }
+.login-page__trust { margin-top: 28rpx; flex-wrap: wrap; }
+.login-page__trust-item { margin-right: 28rpx; margin-bottom: 6rpx; }
+.login-page__trust-label { margin-left: 10rpx; color: #66738a; font-size: 12px; font-weight: 600; }
+.login-page__trust-dot { width: 9rpx; height: 9rpx; border-radius: 50%; background-color: #10b981; }
+
+.login-form {
+  margin-top: 48rpx;
+  padding: 32rpx;
+  border-radius: 30rpx;
+  background-color: #ffffff;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+}
+.login-form__head { align-items: flex-start; margin-bottom: 28rpx; }
+.login-form__head-copy { flex: 1; min-width: 0; }
+.login-form__title { color: #172033; font-size: 30rpx; font-weight: 700; }
+.login-form__hint { margin-top: 8rpx; color: #748096; font-size: 12px; }
+.login-form__secure {
+  flex-shrink: 0;
+  margin-left: 18rpx;
+  padding: 8rpx 14rpx;
+  border-radius: 50px;
+  background-color: #ecfdf5;
+  color: #059669;
+  font-size: 12px;
+  font-weight: 700;
+}
+.login-form__control--password { margin-top: 18rpx; }
+.login-form__label { margin-bottom: 10rpx; color: #66738a; font-size: 14px; font-weight: 600; }
+.login-form__field {
+  height: 98rpx;
+  min-height: 44px;
+  padding-left: 24rpx;
+  border-radius: 18rpx;
+  border-width: 1px;
+  border-style: solid;
+  border-color: #d4d4da;
+  background-color: #f2f2f4;
+}
+.login-form__field--focused {
+  border-color: var(--login-primary);
+  background-color: var(--login-native-focus);
+}
+.login-form__field--error { border-color: #e5484d; }
+.login-form__input { flex: 1; min-width: 0; height: 44px; margin-left: 14rpx; color: #172033; font-size: 14px; }
+.login-form__affordance {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background-color: transparent;
+  border-width: 0;
+}
+.login-form__eye { position: relative; align-items: center; justify-content: center; }
+.login-form__eye-slash { position: absolute; width: 16px; height: 1px; background-color: #66738a; transform: rotate(45deg); }
+.login-form__options { min-height: 44px; margin-top: 20rpx; justify-content: space-between; }
+.login-form__remember { --mobile-checkbox-gap: 8px; --mobile-checkbox-min-height: 44px; }
+.login-form__remember-label { color: #172033; font-size: 12px; }
+.login-form__link-label { color: var(--login-primary); font-size: 12px; font-weight: 700; }
+.login-form__button { margin-top: 24rpx; }
+.login-form__native-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 88rpx;
+  min-height: 44px;
+  padding: 0;
+  border-width: 0;
+  border-radius: 18rpx;
+  box-shadow: var(--login-native-shadow);
+}
+.login-form__submit-label { color: #ffffff; font-size: 14px; font-weight: 700; }
+.login-form__error { margin-top: 8rpx; color: #c52228; font-size: 12px; line-height: 1.4; }
+.login-form__notice { color: #748096; font-size: 12px; }
+.login-form__demo {
+  margin-top: 20rpx;
+  border-top: 1px solid #e5e5e9;
+  align-items: center;
+}
+.login-page__agreement { margin-top: auto; padding-top: 30rpx; color: #98a3b5; font-size: 12px; line-height: 1.6; text-align: center; }
 /* #endif */
 </style>

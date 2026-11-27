@@ -18,6 +18,7 @@ const emit = defineEmits<{ select: [index: number] }>()
   }">
     <template v-for="(item, index) in items" :key="index">
       <button v-if="selectable" class="mobile-action metric-grid__item metric-grid__action"
+        :class="{ 'metric-grid__item--divided': index > 0 }"
         role="button" tabindex="0" :aria-label="`${item.label} ${item.value}${item.unit ? ' ' + item.unit : ''}`"
         hover-class="mobile-action--pressed"
         @click="emit('select', index)" @keydown="preventActionKey"
@@ -27,10 +28,10 @@ const emit = defineEmits<{ select: [index: number] }>()
           <MobileInlineLabel icon="chevron" :label="item.label" :icon-size="11" icon-position="end" />
         </view>
       </button>
-      <view v-else class="metric-grid__item" :class="[item.tone && 'metric-grid__item--' + item.tone, { 'metric-grid__item--emphasis': item.emphasis }]">
+      <view v-else class="metric-grid__item" :class="[item.tone && 'metric-grid__item--' + item.tone, { 'metric-grid__item--emphasis': item.emphasis, 'metric-grid__item--summary': summary, 'metric-grid__item--divided': index > 0 && !summary }]">
         <text class="metric-grid__label">{{ item.label }}</text>
         <view class="metric-grid__value">
-          <text>{{ item.value }}</text>
+          <text class="metric-grid__number" :class="item.tone && 'metric-grid__number--' + item.tone">{{ item.value }}</text>
           <text v-if="item.unit" class="metric-grid__unit">{{ item.unit }}</text>
         </view>
       </view>
@@ -39,6 +40,7 @@ const emit = defineEmits<{ select: [index: number] }>()
 </template>
 
 <style scoped lang="scss">
+/* #ifndef APP */
 .metric-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -170,5 +172,40 @@ const emit = defineEmits<{ select: [index: number] }>()
   font-size: clamp(1.375rem, 6vw, 1.875rem);
   font-weight: 700;
 }
+/* #endif */
 
+/* #ifdef APP && VUE3-VAPOR */
+.metric-grid {
+  display: flex;
+  flex-direction: row;
+  background-color: var(--mobile-metric-grid-background, #ffffff);
+  border-radius: var(--mobile-metric-grid-radius, 0px);
+}
+.metric-grid__item {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--mobile-metric-height, 64px);
+  padding: 8px 4px;
+  border-width: 0;
+  border-radius: 0;
+  background-color: transparent;
+  align-items: center;
+  justify-content: center;
+}
+.metric-grid__item--divided {
+  border-left-width: 1px;
+  border-left-style: solid;
+  border-left-color: var(--mobile-workspace-line, #e4e5e9);
+}
+.metric-grid__label { margin-top: 4px; color: #566174; font-size: 12px; }
+.metric-grid__route { --mobile-inline-label-color: #566174; --mobile-inline-label-size: 12px; }
+.metric-grid__value, .metric-grid__number { color: #172033; font-size: 18px; font-weight: 700; }
+.metric-grid__value { flex-direction: row; align-items: center; }
+.metric-grid__unit { margin-left: 4px; color: #566174; font-size: 12px; }
+.metric-grid__number--danger { color: #c52228; }
+.metric-grid__number--warning { color: #d97706; }
+.metric-grid--summary { flex-wrap: wrap; }
+.metric-grid__item--summary { flex-basis: 47%; align-items: flex-start; padding: 10px 16px; }
+.metric-grid__item--emphasis { flex-basis: 100%; }
+/* #endif */
 </style>

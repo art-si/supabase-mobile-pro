@@ -118,4 +118,23 @@
     height: 1lh;
     /* #endif */
   }
+
+  /* #ifdef APP && VUE3-VAPOR */
+  .mobile-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border-width: 0;
+    background-color: transparent;
+  }
+  .mobile-action--disabled { opacity: 0.55; }
+  .mobile-action--link { min-height: 44px; padding: 0 8px; }
+  .mobile-action-group { display: flex; flex-direction: row; flex-wrap: wrap; }
+  .mobile-action-group .mobile-action { min-height: 44px; font-size: 14px; }
+  .mobile-inline-pair { display: flex; flex-direction: row; }
+  .mobile-inline-pair--icon-end { flex-direction: row-reverse; }
+  .mobile-inline-pair__label { display: flex; font-size: var(--mobile-inline-label-size, 14px); }
+  .mobile-inline-pair__icon { height: auto; }
+  /* #endif */
 }

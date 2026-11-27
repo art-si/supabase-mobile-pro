@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { preventActionKey, activateButtonKey } from '../action-keyboard'
+// #ifdef APP && VUE3-VAPOR
+import MobileIcon from './MobileIcon.vue'
+// #endif
 import { computed, provide, useSlots, ref, watch } from "vue";
 defineOptions({ options: { styleIsolation: "apply-shared" } });
 import { mobileFieldContext } from "../field-context";
@@ -76,6 +79,7 @@ const hasCount = computed(
 const controlState = computed(() => ({
   "mobile-field__control--error": Boolean(props.error),
   "mobile-field__control--disabled": props.disabled,
+  "mobile-field__control--plain": props.plain,
 }));
 const labelFor = computed(() => {
   // #ifdef H5
@@ -118,6 +122,13 @@ const type = computed(() => {
 
 <template>
   <view class="mobile-field" :class="{ 'mobile-field--plain': plain }">
+    <!-- #ifdef APP && VUE3-VAPOR -->
+    <view class="mobile-field__label">
+      <text class="mobile-field__label-text">{{ label }}</text>
+      <text v-if="required" class="mobile-field__required" aria-hidden="true">*</text>
+    </view>
+    <!-- #endif -->
+    <!-- #ifndef APP -->
     <label class="mobile-field__label" :for="labelFor" @click="focusField">
       <!-- #ifdef VUE3-VAPOR -->
       <text>{{ label }}</text><text v-if="required" class="mobile-field__required" aria-hidden="true">*</text>
@@ -135,6 +146,7 @@ const type = computed(() => {
       <template v-else>{{ label }}</template>
       <!-- #endif -->
     </label>
+    <!-- #endif -->
     <text v-if="required && $slots.default" class="mobile-field__requirement" :id="requirementId" hidden
       >必填</text
     >
@@ -186,6 +198,7 @@ const type = computed(() => {
               'mobile-field__control--numeric': ['numeric', 'decimal'].includes(
                 inputmode,
               ),
+              'mobile-field__control--affordance': (password && allowPasswordReveal) || Boolean(slots.suffix),
             },
           ]"
           :name="field"
@@ -217,11 +230,17 @@ const type = computed(() => {
           :aria-pressed="passwordVisible"
           @click="passwordVisible = !passwordVisible"
          role="button" :tabindex="(disabled) ? -1 : 0" :aria-disabled="(disabled) || undefined" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">
+          <!-- #ifdef APP && VUE3-VAPOR -->
+          <MobileIcon name="eye" size="20px" color="#66738a" />
+          <view v-if="!passwordVisible" class="mobile-field__eye-slash" />
+          <!-- #endif -->
+          <!-- #ifndef APP -->
           <wd-icon
             :name="passwordVisible ? 'eye' : 'eye-invisible'"
             size="22px"
             aria-hidden="true"
           />
+          <!-- #endif -->
         </button>
       </view>
     </slot>
@@ -246,6 +265,7 @@ const type = computed(() => {
 <style lang="scss">
 @use "../styles/form";
 
+/* #ifndef APP */
 .mobile-field {
   display: grid;
   gap: 7px;
@@ -403,18 +423,54 @@ const type = computed(() => {
   scroll-margin-block-end: var(--mobile-field-scroll-clearance, 100px);
 }
 /* #endif */
-/* #ifdef VUE3-VAPOR */
+/* #endif */
+/* #ifdef APP && VUE3-VAPOR */
 .mobile-field { display: flex; flex-direction: column; margin-bottom: 12px; }
-.mobile-field__label { flex-direction: row; margin-bottom: 6px; }
+.mobile-field__label { display: flex; flex-direction: row; align-items: center; margin-bottom: 6px; }
+.mobile-field__label-text { color: #172033; font-size: 14px; font-weight: 700; }
 .mobile-field__requirement { display: none; }
 .mobile-field__control {
+  width: 100%;
+  height: 44px;
   min-height: 44px;
   padding: 8px 12px;
   font-size: 16px;
-  border: 1px solid var(--mobile-workspace-line, #d1d5db);
+  border-width: 1px;
+  border-style: solid;
+  border-color: #d4d4da;
   border-radius: 10px;
   color: var(--mobile-workspace-ink, #172033);
-  background-color: var(--mobile-workspace-surface, #fff);
+  background-color: #f5f5f7;
+}
+.mobile-field__control--textarea { height: 100px; }
+.mobile-field__control--readonly { height: auto; }
+.mobile-field__control--disabled { opacity: 0.6; }
+.mobile-field__control--error { border-color: #e5484d; }
+.mobile-field__placeholder, .mobile-field__hint, .mobile-field__count { color: #66738a; }
+.mobile-field__required { margin-left: 4px; color: #c52228; font-size: 14px; }
+.mobile-field__error { margin-top: 4px; color: #c52228; font-size: 13px; }
+.mobile-field__details { flex-direction: row; justify-content: space-between; margin-top: 4px; }
+.mobile-field__hint, .mobile-field__count { font-size: 12px; }
+.mobile-field__input-wrap { position: relative; }
+.mobile-field__control--affordance { padding-right: 48px; }
+.mobile-field__suffix, .mobile-field__reveal {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-width: 0;
+  background-color: transparent;
+}
+.mobile-field__eye-slash { position: absolute; width: 18px; height: 1px; background-color: #66738a; transform: rotate(45deg); }
+.mobile-field__control--plain {
+  border-width: 0;
+  border-radius: 0;
+  background-color: transparent;
+  padding-left: 0;
+  padding-right: 0;
 }
 /* #endif */
 </style>

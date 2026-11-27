@@ -73,4 +73,9 @@ defineEmits<{ action: [] }>()
   max-width: 100%;
   /* #endif */
 }
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-section-heading__title { color: var(--mobile-workspace-ink, #172033); }
+.mobile-section-heading__description { margin-top: 3px; color: var(--mobile-workspace-muted, #566174); }
+.mobile-section-heading .mobile-action { background-color: transparent; border-width: 0; }
+/* #endif */
 </style>

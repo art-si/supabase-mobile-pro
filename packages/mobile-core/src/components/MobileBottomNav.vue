@@ -44,12 +44,12 @@ function go(item: NavItem) {
         @click="go(item)"
       >
         <view class="bottom-nav__content">
-          <view class="mobile-icon-box bottom-nav__icon-box" aria-hidden="true">
+          <view class="mobile-icon-box bottom-nav__icon-box" :class="{ 'bottom-nav__icon-box--action': item.action }" aria-hidden="true">
             <slot name="icon" :item="item" :active="item.key === props.active">
-              <MobileIcon :name="item.icon" :size="20" />
+              <MobileIcon :name="item.icon" :size="20" :color="item.action ? '#ffffff' : undefined" />
             </slot>
           </view>
-          <text class="bottom-nav__label">{{ item.label }}</text>
+          <text class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active }">{{ item.label }}</text>
         </view>
       </MobileAction>
     </view>
@@ -57,7 +57,7 @@ function go(item: NavItem) {
 </template>
 
 <style scoped lang="scss">
-/* #ifndef VUE3-VAPOR */
+/* #ifndef APP */
 .bottom-nav {
   --bottom-nav-accent: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary)));
   --bottom-nav-tint: var(--tms-primary-soft, var(--smis-primary-soft));
@@ -163,7 +163,7 @@ function go(item: NavItem) {
 
 /* #endif */
 
-/* #ifdef VUE3-VAPOR */
+/* #ifdef APP && VUE3-VAPOR */
 .bottom-nav {
   position: fixed;
   left: 0;
@@ -178,9 +178,9 @@ function go(item: NavItem) {
 .bottom-nav__item { flex: 1; min-height: 52px; justify-content: center; align-items: center; }
 .bottom-nav__content, .bottom-nav__icon-box { align-items: center; justify-content: center; }
 .bottom-nav__icon-box { width: 40px; height: 26px; border-radius: 13px; }
-.bottom-nav__label { font-size: 12px; color: var(--mobile-workspace-muted, #566174); }
-.bottom-nav__item--active .bottom-nav__label { font-weight: 700; color: var(--mobile-workspace-accent, #4f46e5); }
-.bottom-nav__item--action .bottom-nav__icon-box { background-color: var(--mobile-workspace-accent, #4f46e5); }
+.bottom-nav__label { margin-top: 3px; font-size: 12px; color: var(--mobile-workspace-muted, #566174); }
+.bottom-nav__label--active { font-weight: 700; color: var(--mobile-workspace-accent, #4f46e5); }
+.bottom-nav__icon-box--action { background-color: var(--mobile-workspace-accent, #4f46e5); }
 .bottom-nav__item--pressed { opacity: .75; }
 /* #endif */
 </style>

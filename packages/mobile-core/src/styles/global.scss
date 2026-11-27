@@ -28,8 +28,13 @@
   }
   /* #endif */
 
+  /* #ifndef APP */
   :root,
+  /* #endif */
   page,
+  /* #ifdef APP */
+  .mobile-workspace,
+  /* #endif */
   .wd-root-portal {
     --mobile-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
     --mobile-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
@@ -79,9 +84,15 @@
     --#{$prefix}-radius-md: 18rpx;
     --#{$prefix}-radius-lg: 26rpx;
     --#{$prefix}-radius-xl: 32rpx;
+    /* #ifndef APP */
     --#{$prefix}-control-height: max(88rpx, 44px);
-    --#{$prefix}-control-radius: 18rpx;
     --#{$prefix}-control-font-size: max(28rpx, 12px);
+    /* #endif */
+    /* #ifdef APP */
+    --#{$prefix}-control-height: 44px;
+    --#{$prefix}-control-font-size: 14px;
+    /* #endif */
+    --#{$prefix}-control-radius: 18rpx;
     --#{$prefix}-tabbar-space: calc(160rpx + var(--mobile-safe-bottom));
     --#{$prefix}-shadow-sm: 0 8rpx 24rpx rgba(15, 23, 42, 0.06);
     --#{$prefix}-shadow-md: 0 18rpx 44rpx rgba(15, 23, 42, 0.1);
@@ -167,6 +178,10 @@
     border: 0 !important;
     background: var(--#{$prefix}-primary) !important;
     box-shadow: var(--#{$prefix}-shadow-primary);
+    /* #ifdef APP */
+    --mobile-inline-label-color: #ffffff;
+    --mobile-inline-label-size: 14px;
+    /* #endif */
   }
 
   .#{$prefix}-secondary-action {

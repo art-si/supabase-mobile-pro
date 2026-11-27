@@ -1,5 +1,6 @@
 @use 'sass:map';
 @use 'sass:list';
+@use 'sass:color';
 @use '@wot-ui/ui/styles/theme/light.scss' as wot-light;
 
 // Add a palette here and its label in ../theme.ts to expose another preset.
@@ -40,11 +41,23 @@ $palettes: (
   --#{$prefix}-hero-gradient: linear-gradient(142deg, #{list.nth($shades, 10)} 0%, #{list.nth($shades, 7)} 48%, #{$bright} 112%);
   --#{$prefix}-shadow-primary: 0 14rpx 28rpx rgba(var(--#{$prefix}-primary-rgb), 0.23);
   --wot-feedback-accent: rgba(var(--#{$prefix}-primary-rgb), 0.08);
+  /* #ifdef APP */
+  --mobile-workspace-accent: #{list.nth($shades, 6)};
+  --mobile-workspace-focus: #{list.nth($shades, 6)};
+  --mobile-header-accessory-color: #{list.nth($shades, 6)};
+  --mobile-header-accessory-focus: #{list.nth($shades, 6)};
+  --mobile-header-pressed-background: #{list.nth($shades, 2)};
+  /* #endif */
 }
 
 @mixin apply($prefix) {
+  /* #ifndef APP */
   :root,
+  /* #endif */
   page,
+  /* #ifdef APP */
+  .mobile-workspace,
+  /* #endif */
   .wd-root-portal {
     @include palette(map.get($palettes, 'indigo'), $prefix);
   }
@@ -59,6 +72,23 @@ $palettes: (
     .wot-theme-#{$prefix}-#{$name} {
       @include wot-light.light-theme-vars();
       @include palette($preset, $prefix);
+    }
+  }
+}
+
+// Native Vapor requires concrete token values, including translucent colors.
+@mixin native-login() {
+  @each $name, $preset in $palettes {
+    $shades: map.get($preset, shades);
+    $primary: list.nth($shades, 6);
+    .login-page--#{$name} {
+      --login-primary: #{$primary};
+      --login-primary-soft: #{list.nth($shades, 2)};
+      --login-primary-deep: #{list.nth($shades, 9)};
+      --login-native-background: linear-gradient(to bottom, #{list.nth($shades, 2)}, #f5f5f7);
+      --login-native-ring: #{color.change($primary, $alpha: 0.12)};
+      --login-native-focus: #{color.change($primary, $alpha: 0.045)};
+      --login-native-shadow: 0 7px 14px #{color.change($primary, $alpha: 0.23)};
     }
   }
 }

@@ -11,6 +11,7 @@
 // without changing its route-specific selectors or its theme namespace.
 @mixin apply($class-prefix: 'mobile', $theme-prefix: 'tms', $page-class: '#{$class-prefix}-page') {
   .#{$page-class} {
+    /* #ifndef APP */
     --mobile-workspace-inset: clamp(14px, 4vw, 24px);
     --mobile-workspace-max-width: 560px;
     --mobile-workspace-card-radius: 20px;
@@ -73,6 +74,7 @@
     margin-inline: auto;
     box-sizing: border-box;
     background: var(--mobile-workspace-canvas);
+    /* #endif */
   }
 
   .#{$class-prefix}-content {
@@ -269,13 +271,29 @@
   }
   /* #endif */
 
-  /* #ifdef VUE3-VAPOR */
+  /* #ifdef APP && VUE3-VAPOR */
   .#{$page-class} {
     --mobile-workspace-inset: 16px;
+    --mobile-workspace-max-width: 560px;
+    --mobile-workspace-card-radius: 20px;
     --mobile-workspace-card-padding: 16px;
     --mobile-workspace-action-height: 44px;
+    --mobile-workspace-line: rgba(60, 60, 67, 0.1);
+    --mobile-workspace-surface: #ffffff;
+    --mobile-workspace-canvas: #f0f1f3;
+    --mobile-workspace-ink: #172033;
+    --mobile-workspace-muted: #566174;
+    --mobile-segmented-background: #e6e8ee;
+    --mobile-header-foreground: #172033;
+    --mobile-header-meta-color: #566174;
+    --mobile-header-accessory-background: #ffffff;
+    --mobile-header-accessory-border: rgba(60, 60, 67, 0.1);
+    --mobile-header-accessory-size: 44px;
+    --mobile-nav-height: 66px;
+    --mobile-metric-height: 76px;
     width: 100%;
-    background-color: var(--mobile-workspace-canvas, #f2f3f6);
+    min-height: 100vh;
+    background-color: var(--mobile-workspace-canvas);
   }
   .#{$class-prefix}-content {
     display: flex;
@@ -283,6 +301,17 @@
     padding: 16px 16px 28px;
   }
   .#{$class-prefix}-content--tabbed { padding-bottom: 84px; }
+  .#{$class-prefix}-stack { display: flex; flex-direction: column; }
+  .#{$class-prefix}-card {
+    padding: var(--mobile-workspace-card-padding, 16px);
+    border-radius: var(--mobile-workspace-card-radius, 20px);
+    border-width: 1px;
+    border-style: solid;
+    border-color: var(--mobile-workspace-line, #e4e5e9);
+    background-color: var(--mobile-workspace-surface, #ffffff);
+  }
+  .#{$class-prefix}-copy { font-size: 13px; color: var(--mobile-workspace-muted, #566174); }
+  .#{$class-prefix}-inline { display: flex; flex-direction: row; }
   .mobile-content-with-dock { padding-bottom: 112px; }
   .mobile-dock { left: 0; right: 0; bottom: 0; padding: 8px 16px; }
   /* #endif */
