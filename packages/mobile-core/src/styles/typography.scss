@@ -29,3 +29,14 @@ $roles: (
     /* #endif */
   }
 }
+
+@mixin web-text-inheritance() {
+  /* #ifdef H5 */
+  // Web Vapor sets each generated view and text to 16px. Two type selectors beat
+  // that default while every authored class for a specific text role still wins.
+  body :where(.mobile-workspace, .wd-root-portal) div:where([uni-view]),
+  body :where(.mobile-workspace, .wd-root-portal) span:where([uni-text]) {
+    font-size: inherit;
+  }
+  /* #endif */
+}
