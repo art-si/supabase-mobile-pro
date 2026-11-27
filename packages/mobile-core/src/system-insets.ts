@@ -2,6 +2,12 @@ import { onMounted, onUnmounted, shallowRef, type InjectionKey, type ShallowRef 
 
 export const systemInsetsKey: InjectionKey<ShallowRef<Record<string, string>>> = Symbol('mobile-system-insets')
 
+let readNativeTextStyles: (() => Record<string, string>) | undefined
+
+export function setNativeTextStyles(reader: () => Record<string, string>) {
+  readNativeTextStyles = reader
+}
+
 function getWindowInfo() {
   return typeof uni.getWindowInfo === 'function' ? uni.getWindowInfo() : uni.getSystemInfoSync()
 }
@@ -25,7 +31,7 @@ export function getCapsuleClearance(top = getSafeTop(getWindowInfo())) {
 }
 
 function nativeInsets(): Record<string, string> {
-  const styles: Record<string, string> = {}
+  const styles: Record<string, string> = readNativeTextStyles?.() ?? {}
   // #ifdef MP-WEIXIN || APP-PLUS || APP
   const windowInfo = getWindowInfo()
   // #ifdef APP && VUE3-VAPOR
@@ -37,6 +43,11 @@ function nativeInsets(): Record<string, string> {
   const bottom = Math.max(0, safeAreaInsets?.bottom ?? (safeArea ? screenHeight - safeArea.bottom : 0))
   const left = Math.max(0, safeAreaInsets?.left ?? safeArea?.left ?? 0)
   const right = Math.max(0, safeAreaInsets?.right ?? (safeArea ? screenWidth - safeArea.right : 0))
+  // #ifdef APP && VUE3-VAPOR
+  const pageInset = Math.min(24, Math.max(16, (windowInfo.windowWidth || screenWidth) * 0.04))
+  styles['--mobile-page-inset-left'] = Math.max(left, pageInset) + 'px'
+  styles['--mobile-page-inset-right'] = Math.max(right, pageInset) + 'px'
+  // #endif
   for (const [side, inset] of Object.entries({ top, bottom, left, right })) {
     // #ifdef APP && VUE3-VAPOR
     styles[`--mobile-safe-${side}`] = `${inset}px`
@@ -63,8 +74,12 @@ export function useSystemInsets() {
   onMounted(() => {
     refresh()
     uni.onWindowResize?.(refresh)
+    if (readNativeTextStyles) uni.onAppShow?.(refresh)
   })
-  onUnmounted(() => { uni.offWindowResize?.(refresh) })
+  onUnmounted(() => {
+    uni.offWindowResize?.(refresh)
+    if (readNativeTextStyles) uni.offAppShow?.(refresh)
+  })
   // #endif
   return styles
 }

@@ -1,0 +1,10 @@
+{
+  "id": "mobile-pro-harmony",
+  "displayName": "Mobile Pro Harmony platform services",
+  "version": "1.0.0",
+  "description": "System text settings and stateless native JSON transport for HarmonyOS",
+  "uni_modules": {
+    "dependencies": [],
+    "encrypt": []
+  }
+}

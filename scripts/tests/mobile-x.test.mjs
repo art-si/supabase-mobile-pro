@@ -118,7 +118,8 @@ test('app sources, public Pages output, and production WeChat identity are prese
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data))
   }
-  const recipe = { platforms: ['web', 'mp-weixin', 'app-android', 'app-harmony'], harmonyLocation: true }
+  const recipe = { platforms: ['web', 'mp-weixin', 'app-android', 'app-harmony'], harmonyLocation: true, harmonySystemText: true, harmonyServices: true,
+    manifest: { 'app-harmony': { distribute: { bundleName: 'io.mobilepro.test' } } } }
   write('mobile-x.json', recipe)
   write('package.json', { private: true })
   write('src/pages.json', { pages: [{ path: 'pages/login' }] })
@@ -172,6 +173,13 @@ test('app sources, public Pages output, and production WeChat identity are prese
   assert.match(readFileSync(join(harmony, 'uni_modules/mobile-pro-location/utssdk/app-harmony/module.json5'), 'utf8'), /ohos\.permission\.LOCATION/)
   assert.match(readFileSync(join(native, 'components/ClassConsumer.uvue'), 'utf8'), /styleIsolation: 'app'/)
   assert.match(readFileSync(join(native, 'components/Isolated.uvue'), 'utf8'), /styleIsolation: "isolated"/)
+  const nativeText = readFileSync(join(harmony, '_mobile-core/harmony-type-roles.ts'), 'utf8')
+  assert.match(nativeText, /"title": 20/)
+  assert.match(nativeText, /"body": 16/)
+  assert.match(nativeText, /"label": 13/)
+  assert.match(readFileSync(join(harmony, 'harmony-configs/AppScope/resources/base/profile/mobile_text.json'), 'utf8'), /followSystem/)
+  assert.ok(existsSync(join(harmony, 'uni_modules/mobile-pro-harmony/utssdk/app-harmony/HarmonyJson.ets')))
+  assert.ok(!existsSync(join(web, 'uni_modules/mobile-pro-harmony')))
   const actions = readFileSync(join(native, 'pages/actions.uvue'), 'utf8')
   assert.ok(actions.includes('<MobileAction><text class="mobile-action__label">查看 {{ count }} 项</text><view /></MobileAction>'))
   assert.ok(actions.includes('<text><text>回复</text><text>{{ name }}</text><text>：</text></text>'))

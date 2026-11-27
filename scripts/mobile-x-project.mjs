@@ -14,6 +14,7 @@ import {
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from '@vue/compiler-sfc'
+import { compileString, sassNull } from 'sass'
 import { importWebWotComponents, prepareWotForX } from './mobile-x-wot.mjs'
 
 const platformRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -243,15 +244,33 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     manifest['mp-weixin'].appid = 'touristappid'
     manifest.uniStatistics = { enable: false }
   }
+  if (platform === 'app-harmony' && recipe.harmonyServices) {
+    const plugin = 'mobile-pro-harmony'
+    cpSync(join(sharedRoot, '../uni_modules', plugin), join(project, 'uni_modules', plugin), { recursive: true, force: false, errorOnExist: true })
+    const sizes = {}
+    compileString("@use 'typography'; $_: collect-roles(typography.$roles);", {
+      loadPaths: [join(sharedRoot, 'styles')],
+      functions: { 'collect-roles($roles)': ([roles]) => {
+        for (const [role, pair] of roles.assertMap().contents) {
+          sizes[role.assertString().text] = pair.asList.first().assertNumber().value
+        }
+        return sassNull
+      } }
+    })
+    writeFileSync(join(project, '_mobile-core/harmony-type-roles.ts'),
+      'export const harmonyTypeRoles: Readonly<Record<string, number>> = ' + JSON.stringify(sizes, null, 2) + '\n')
+  }
   if (platform === 'app-harmony' && recipe.harmonySystemText) {
     const scope = join(project, 'harmony-configs', 'AppScope')
     const appConfig = join(scope, 'app.json5')
     const profiles = join(scope, 'resources', 'base', 'profile')
     // Hosts that supply their own AppScope retain control of their app configuration.
     if (!existsSync(appConfig)) {
+      const bundleName = manifest['app-harmony']?.distribute?.bundleName
+      if (!bundleName) throw Error('Configure the Harmony bundle name before enabling system text scaling.')
       mkdirSync(profiles, { recursive: true })
       writeJson(appConfig, { app: {
-        bundleName: manifest['app-harmony'].distribute.bundleName,
+        bundleName,
         versionName: manifest.versionName,
         versionCode: manifest.versionCode,
         icon: '$media:layered_image',

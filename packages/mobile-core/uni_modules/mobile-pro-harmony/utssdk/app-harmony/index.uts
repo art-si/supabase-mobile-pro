@@ -1,0 +1,21 @@
+import { HarmonyJson } from './HarmonyJson.ets'
+import { HarmonyJsonResponse } from '../interface.uts'
+
+export function getSystemFontScale(): number {
+  const context = UTSHarmony.getUIAbilityContext()
+  if (context == null) return 1
+  return context.config.fontSizeScale ?? 1
+}
+
+export function reserveJsonRequest(): number {
+  return HarmonyJson.nextId()
+}
+
+export async function sendJsonRequest(id: number, url: string, method: string, headers: string, body: string | null, timeoutMs: number): Promise<HarmonyJsonResponse> {
+  const reply = await HarmonyJson.send(id, url, method, headers, body, timeoutMs)
+  return { statusCode: reply.statusCode, headers: reply.headers, body: reply.body }
+}
+
+export function abortJsonRequest(id: number): void {
+  HarmonyJson.cancel(id)
+}

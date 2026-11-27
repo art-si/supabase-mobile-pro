@@ -182,7 +182,7 @@ export async function runMobileX(applicationRoot, args) {
   )
   const compilerLog = readFileSync(log, 'utf8')
   const engine = readCompilerMode(compilerLog, platform)
-  const nativePlugins = ['mobile-pro-credentials', 'mobile-pro-links', 'mobile-pro-location'].filter(
+  const nativePlugins = ['mobile-pro-credentials', 'mobile-pro-links', 'mobile-pro-location', 'mobile-pro-harmony'].filter(
     (name) => platform.startsWith('app-') && existsSync(join(project, 'uni_modules', name))
   )
   const views = verifyOutput(platform, out, nativePlugins)
