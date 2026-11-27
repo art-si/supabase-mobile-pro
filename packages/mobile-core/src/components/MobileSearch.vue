@@ -4,11 +4,12 @@ import {
   nextTick,
   onScopeDispose,
   ref,
+  shallowRef,
   watch,
   watchPostEffect,
 } from "vue";
 import { activateActionKey, preventActionKey, activateButtonKey } from "../action-keyboard"
-import { nativeFieldOf, useNativeFieldAttributes } from "../form-focus";
+import { useNativeFieldAttributes, type ElementTarget } from "../form-focus";
 import MobileIcon from "./MobileIcon.vue";
 import MobileLoadingStatus from "./MobileLoadingStatus.vue";
 import type { MobileIconName } from "../icons";
@@ -56,6 +57,8 @@ const visibleAction = computed(
 const active = ref(-1);
 const expanded = computed(() => open.value && !!props.suggestions?.length);
 const listId = computed(() => `${props.name}-suggestions`);
+const entry = ref<ElementTarget>();
+const editable = shallowRef<HTMLInputElement | HTMLTextAreaElement>();
 const field = useNativeFieldAttributes(() => ({
   "aria-label": props.label,
   "aria-disabled": props.disabled ? "true" : undefined,
@@ -68,7 +71,7 @@ const field = useNativeFieldAttributes(() => ({
     expanded.value && active.value >= 0
       ? `${listId.value}-${active.value}`
       : undefined,
-}));
+}), entry, editable);
 const text = computed({
   get: () => props.modelValue,
   set: (value: string) => emit("update:modelValue", value),
@@ -137,7 +140,7 @@ async function clear() {
   emit("clear");
   // #ifdef H5
   await nextTick();
-  nativeFieldOf(field.value)?.focus({ preventScroll: true });
+  editable.value?.focus({ preventScroll: true });
   // #endif
 }
 
@@ -150,7 +153,7 @@ function submit(value = text.value) {
 
 function submitAction() {
   // #ifdef H5
-  submit(nativeFieldOf(field.value)?.value);
+  submit(editable.value?.value);
   // #endif
   // #ifndef H5
   submit();
@@ -165,7 +168,7 @@ function confirm(event: { detail: { value: string } }) {
 
 // #ifdef H5
 watchPostEffect((cleanup) => {
-  const input = nativeFieldOf(field.value);
+  const input = editable.value;
   if (!input) return;
   let started = false;
   const isComposing = (event: KeyboardEvent) =>
@@ -264,7 +267,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
       :class="{ 'mobile-search--with-action': visibleAction }"
       role="search"
     >
-      <view class="mobile-search__entry">
+      <view ref="entry" class="mobile-search__entry">
         <MobileIcon
           class="mobile-search__icon"
           name="search"

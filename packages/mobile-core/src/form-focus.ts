@@ -30,7 +30,11 @@ export function tabStops(container: HTMLElement) {
 }
 
 /** Uni-app exposes some input attributes on its wrapper instead of the editable element. */
-export function useNativeFieldAttributes(read: () => Record<string, string | undefined>, fieldRoot?: Ref<ElementTarget>) {
+export function useNativeFieldAttributes(
+  read: () => Record<string, string | undefined>,
+  fieldRoot?: Ref<ElementTarget>,
+  editable?: Ref<HTMLInputElement | HTMLTextAreaElement | undefined>
+) {
   const control = ref<ElementTarget>()
   // #ifdef H5
   watchPostEffect((onCleanup) => {
@@ -39,6 +43,7 @@ export function useNativeFieldAttributes(read: () => Record<string, string | und
     const target = control.value
     const apply = () => {
       const input = nativeFieldOf(field) ?? nativeFieldOf(target)
+      if (editable) editable.value = input ?? undefined
       if (!input) return
       for (const [name, value] of Object.entries(attributes)) {
         if (value === undefined) input.removeAttribute(name)

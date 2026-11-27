@@ -183,7 +183,14 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
           source = "<script setup lang=\"ts\">\ndefineOptions({ styleIsolation: 'app' })\n</script>\n" + source
         }
       }
-      if (platform === 'web' && /\.u?vue$/.test(file)) source = importWebWotComponents(source, file, parse)
+      if (platform === 'web' && /\.u?vue$/.test(file)) {
+        source = importWebWotComponents(source, file, parse)
+        if (childrenOf(join(src, 'pages'), file)) {
+          source = source.replace(/<script\b[^>]*\bsetup\b[^>]*>/, tag =>
+            tag + "\nimport { useWebVaporPageLifecycle } from '@mobile-core/web-vapor-page'\nuseWebVaporPageLifecycle()\n"
+          )
+        }
+      }
       writeFileSync(target, convert(file, target, source))
     } else copyFileSync(file, target)
   }
