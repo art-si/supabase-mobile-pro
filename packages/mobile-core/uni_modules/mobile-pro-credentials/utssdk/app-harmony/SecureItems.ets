@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit'
 import { relationalStore } from '@kit.ArkData'
-import { BusinessError, util } from '@kit.BasicServicesKit'
+import { BusinessError } from '@kit.BasicServicesKit'
+import { util } from '@kit.ArkTS'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 import { asset } from '@kit.AssetStoreKit'
 
@@ -38,11 +39,12 @@ export class SecureItems {
     query.set(asset.Tag.RETURN_TYPE, asset.ReturnType.ALL)
     try {
       const rows = await asset.query(query)
-      const key = rows[0]?.get(asset.Tag.SECRET)
+      const key = rows[0]?.get(asset.Tag.SECRET) as Uint8Array | undefined
       if (!(key instanceof Uint8Array) || key.length !== 32) throw new Error('Invalid database key')
       return key
     } catch (error) {
-      if ((error as BusinessError).code !== asset.ErrorCode.NOT_FOUND) throw error
+      const code = (error as BusinessError).code
+      if (code !== asset.ErrorCode.NOT_FOUND) throw new Error('Could not load the database key')
     }
     const key = cryptoFramework.createRandom().generateRandomSync(32).data
     const attributes: asset.AssetMap = new Map()
@@ -53,9 +55,9 @@ export class SecureItems {
     try {
       await asset.add(attributes)
       return key
-    } catch (error) {
+    } catch (_error) {
       key.fill(0)
-      throw error
+      throw new Error('Could not store the database key')
     }
   }
 
