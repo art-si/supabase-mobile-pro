@@ -85,7 +85,7 @@ export function nativeLocationPermission(): 'granted' | 'denied' | 'prompt' | 'u
   }
 }
 
-export function captureNativeGcj02({ requirePrecise = false } = {}): Promise<LocationCoordinates & { address: unknown }> {
+export function captureNativeGcj02({ requirePrecise = false } = {}): Promise<LocationCoordinates & { address: unknown; reducedAccuracy?: boolean }> {
   let systemGps = false
   let geocode = true
   let hasPreciseLocation = () => uni.getAppAuthorizeSetting().locationAccuracy === 'full'
@@ -97,7 +97,7 @@ export function captureNativeGcj02({ requirePrecise = false } = {}): Promise<Loc
   if (!requirePrecise) return getHarmonyApproximateLocation().then(fix => {
     if (!validSystemFix(fix.longitude, fix.latitude, fix.accuracy))
       throw new Error('暂时无法获取有效坐标，请重新定位')
-    return { ...toGcj02Location(fix), address: null }
+    return { ...toGcj02Location(fix), address: null, reducedAccuracy: fix.reducedAccuracy }
   })
   hasPreciseLocation = hasPreciseHarmonyLocation
   // #endif

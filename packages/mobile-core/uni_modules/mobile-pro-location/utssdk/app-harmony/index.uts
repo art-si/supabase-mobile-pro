@@ -4,8 +4,13 @@ import { geoLocationManager } from '@kit.LocationKit'
 import { HarmonyLocationFix } from '../interface.uts'
 
 export function harmonyApproximateLocationState(): string {
-  if (deviceInfo.sdkApiVersion < 20) return 'unknown'
-  const status = abilityAccessCtrl.createAtManager().getSelfPermissionStatus('ohos.permission.APPROXIMATELY_LOCATION')
+  const context = UTSHarmony.getUIAbilityContext()
+  if (context == null) return 'unavailable'
+  const permission: Permissions = 'ohos.permission.APPROXIMATELY_LOCATION'
+  const manager = abilityAccessCtrl.createAtManager()
+  if (manager.checkAccessTokenSync(context.applicationInfo.accessTokenId, permission) == abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED) return 'granted'
+  if (deviceInfo.sdkApiVersion < 20) return 'prompt'
+  const status = manager.getSelfPermissionStatus(permission)
   switch (status) {
     case abilityAccessCtrl.PermissionStatus.GRANTED: return 'granted'
     case abilityAccessCtrl.PermissionStatus.NOT_DETERMINED: return 'prompt'
@@ -40,5 +45,5 @@ export async function getHarmonyApproximateLocation(): Promise<HarmonyLocationFi
     locatingTimeoutMs: 12000
   }
   const fix = await geoLocationManager.getCurrentLocation(request)
-  return { longitude: fix.longitude, latitude: fix.latitude, accuracy: fix.accuracy }
+  return { longitude: fix.longitude, latitude: fix.latitude, accuracy: fix.accuracy, reducedAccuracy: !hasPreciseHarmonyLocation() }
 }

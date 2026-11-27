@@ -75,7 +75,7 @@ test('Harmony keeps the first location prompt distinct from a refusal, and accep
   const harmony = { APP: true, APP_HARMONY: true, VUE3_VAPOR: true }
   const coordinates = load('coordinates', harmony, {})
   let state = 'prompt'
-  const fix = { longitude: 114, latitude: 30, accuracy: 1500 }
+  const fix = { longitude: 114, latitude: 30, accuracy: 120, reducedAccuracy: true }
   const fallback = { getAppAuthorizeSetting: () => ({ locationAuthorized: 'denied' }) }
   const location = load('location', harmony, fallback, {
     './coordinates': coordinates,
@@ -93,7 +93,7 @@ test('Harmony keeps the first location prompt distinct from a refusal, and accep
   assert.equal(location.nativeLocationPermission(), 'denied')
   const locationFix = await location.captureNativeGcj02()
   const [longitude, latitude] = coordinates.wgs84ToGcj02(fix.longitude, fix.latitude)
-  assert.deepEqual(locationFix, { longitude, latitude, accuracyM: 1500, address: null })
+  assert.deepEqual(locationFix, { longitude, latitude, accuracyM: 120, address: null, reducedAccuracy: true })
   fix.latitude = NaN
   await assert.rejects(location.captureNativeGcj02(), /有效坐标/)
 })

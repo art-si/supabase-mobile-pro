@@ -2,4 +2,5 @@ export type HarmonyLocationFix = {
   longitude: number
   latitude: number
   accuracy: number
+  reducedAccuracy: boolean
 }
