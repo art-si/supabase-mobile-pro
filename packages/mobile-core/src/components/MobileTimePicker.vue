@@ -35,13 +35,14 @@ function confirm() {
       <MobileTimeWheel v-if="wheelMounted" v-model="selection" />
     </view>
     <template #footer><view class="mobile-time__actions">
-      <MobileAction class="secondary" @click="visible = false">取消</MobileAction>
-      <MobileAction class="primary" @click="confirm">确定</MobileAction>
+      <MobileAction class="secondary mobile-time__button" @click="visible = false">取消</MobileAction>
+      <MobileAction class="primary mobile-time__button" @click="confirm">确定</MobileAction>
     </view></template>
   </MobileBottomSheet>
 </template>
 
 <style scoped>
 .mobile-time { padding: 0 16px 12px; color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong))); }
-.mobile-time__actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding-block: 12px; }
+.mobile-time__actions { display: flex; flex-direction: row; gap: 12px; padding-block: 12px; }
+.mobile-time__button { flex: 1; min-width: 0; }
 </style>

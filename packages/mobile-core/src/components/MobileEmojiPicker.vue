@@ -22,10 +22,17 @@ function choose(value:string){visible.value=false;emit('select',value)}
   </MobileBottomSheet>
 </template>
 <style scoped>
-.mobile-emoji-picker { display: grid; grid-template-columns: repeat(auto-fit,minmax(max(48px,3rem),1fr)); gap: 8px; padding: 16px; }
+.mobile-emoji-picker { gap: 8px; padding: 16px; }
+/* #ifndef APP && VUE3-VAPOR */
+.mobile-emoji-picker { display: grid; grid-template-columns: repeat(auto-fit,minmax(max(48px,3rem),1fr)); }
+/* #endif */
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-emoji-picker { display: flex; flex-direction: row; flex-wrap: wrap; }
+.mobile-emoji-picker__choice { flex-basis: 48px; flex-grow: 1; }
+/* #endif */
 .mobile-emoji-picker__categories { padding: 12px 16px 0; }
 @media (max-width: 22rem) {
   .mobile-emoji-picker__categories :deep(.mobile-segmented) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.mobile-emoji-picker__choice.mobile-action { display: grid; place-items: center; min-width: 48px; min-height: 48px; padding: 8px; font-size: 1.75rem; line-height: 1.2; background: var(--tms-surface-muted,var(--tms-bg)); border-radius: var(--tms-control-radius,12px); }
+.mobile-emoji-picker__choice.mobile-action { display: flex; align-items: center; justify-content: center; min-width: 48px; min-height: 48px; padding: 8px; font-size: 1.75rem; line-height: 1.2; background: var(--tms-surface-muted,var(--tms-bg)); border-radius: var(--tms-control-radius,12px); }
 </style>

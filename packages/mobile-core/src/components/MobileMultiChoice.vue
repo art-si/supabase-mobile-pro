@@ -2,6 +2,9 @@
 import { preventActionKey, activateButtonKey } from '../action-keyboard'
 import { computed, getCurrentInstance, ref, watch } from "vue";
 import { revealControl } from "../form-focus";
+// #ifdef APP && VUE3-VAPOR
+import MobileIcon from './MobileIcon.vue'
+// #endif
 import MobileField from "./MobileField.vue";
 import MobilePickerTrigger from "./MobilePickerTrigger.vue";
 import MobileBottomSheet from "./MobileBottomSheet.vue";
@@ -149,14 +152,22 @@ function confirm() {
         @click="toggle(name)"
        tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">
         <text class="mobile-multi-choice__name">{{ name }}</text
-        ><view aria-hidden="true"
-          ><wd-checkbox
+        ><view aria-hidden="true">
+          <!-- #ifdef APP && VUE3-VAPOR -->
+          <view class="mobile-multi-choice__check" :class="{ 'mobile-multi-choice__check--selected': selected.includes(name) }">
+            <MobileIcon v-if="selected.includes(name)" name="check" size="16px" />
+          </view>
+          <!-- #endif -->
+          <!-- #ifndef APP && VUE3-VAPOR -->
+          <wd-checkbox
             :model-value="selected.includes(name)"
             :readonly="true"
             type="circle"
             checked-color="var(--tms-primary,var(--lake))"
             custom-style="--wot-checkbox-icon-size:22px;pointer-events:none"
-        /></view>
+          />
+          <!-- #endif -->
+        </view>
       </button>
       <text v-if="!choices.length" class="mobile-multi-choice__hint"
         >没有匹配的预设，可在下方添加。</text
@@ -167,6 +178,7 @@ function confirm() {
         <view class="mobile-multi-choice__custom"
           ><MobileField
             v-model="custom"
+            class="mobile-multi-choice__input"
             :field="field + '-custom'"
             :label="`添加其他${label}`"
             placeholder="输入名称，可用顿号分隔"
@@ -188,7 +200,8 @@ function confirm() {
 </template>
 <style scoped>
 .mobile-multi-choice__list {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 .mobile-multi-choice__option {
@@ -208,18 +221,21 @@ function confirm() {
   overflow-wrap: anywhere;
 }
 .mobile-multi-choice__footer {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
   padding: 12px 16px;
   min-width: 0;
 }
 .mobile-multi-choice__custom {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: row;
   gap: 12px;
-  align-items: end;
+  align-items: flex-end;
 }
+.mobile-multi-choice__input { flex: 1; min-width: 0; }
 .mobile-multi-choice__custom .secondary {
+  flex-shrink: 0;
   min-height: 48px;
 }
 .mobile-multi-choice__hint {
@@ -231,4 +247,21 @@ function confirm() {
   font-size: var(--mobile-type-label, 14px);
   overflow-wrap: anywhere;
 }
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-multi-choice__option { flex-direction: row; }
+.mobile-multi-choice__name { flex: 1; font-size: var(--mobile-type-body, 16px); }
+.mobile-multi-choice__check {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--mobile-workspace-muted, #566174);
+  border-radius: 11px;
+  align-items: center;
+  justify-content: center;
+}
+.mobile-multi-choice__check--selected {
+  background-color: var(--mobile-workspace-accent, #0f6b5b);
+  border-color: var(--mobile-workspace-accent, #0f6b5b);
+  color: var(--mobile-workspace-on-accent, #ffffff);
+}
+/* #endif */
 </style>

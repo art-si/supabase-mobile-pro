@@ -28,7 +28,7 @@ defineEmits<{ open: [provider: MapProvider, webOnly: boolean]; copy: [] }>()
   </MobileBottomSheet>
 </template>
 <style scoped>
-.mobile-map-chooser { display: grid; gap: 16px; padding: 16px; min-width: 0; }
+.mobile-map-chooser { display: flex; flex-direction: column; gap: 16px; padding: 16px; min-width: 0; }
 .mobile-map-chooser__place { color: var(--tms-text); font-size: var(--mobile-type-heading, 1rem); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
 .mobile-map-chooser__note { color: var(--tms-muted); font-size: var(--mobile-type-label, .875rem); line-height: 1.5; overflow-wrap: anywhere; }
 .mobile-map-chooser__action.mobile-action { padding: 12px; border-radius: 14px; background: var(--tms-primary-soft); color: var(--tms-primary); font-weight: 600; }

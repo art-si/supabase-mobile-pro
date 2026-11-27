@@ -73,7 +73,7 @@ function key(event: KeyboardEvent, column: number) {
 
 <template>
   <view class="mobile-time-wheel" :class="{ 'mobile-time-wheel--compact': compact, 'mobile-time-wheel--initializing': !visualReady }">
-    <view class="mobile-time-wheel__labels" aria-hidden="true"><text>小时</text><text>分钟</text></view>
+    <view class="mobile-time-wheel__labels" aria-hidden="true"><text class="mobile-time-wheel__label">小时</text><text class="mobile-time-wheel__label">分钟</text></view>
     <picker-view class="mobile-time__wheel mobile-time-wheel__picker" :value="pickerValue" @change="change"
       :indicator-style="`height:${compact ? 44 : 48}px;box-shadow:inset 0 1px var(--mobile-workspace-line),inset 0 -1px var(--mobile-workspace-line);`"
       mask-style="background-image:none;">
@@ -93,10 +93,13 @@ function key(event: KeyboardEvent, column: number) {
 .mobile-time-wheel { --mobile-time-row-height: 48px; color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong))); }
 .mobile-time-wheel--initializing { visibility: hidden; }
 .mobile-time-wheel--compact { --mobile-time-row-height: 44px; }
-.mobile-time-wheel__labels { display: grid; grid-template-columns: 1fr 1fr; text-align: center; padding-block: 6px; color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted))); font-size: var(--mobile-type-label, .875rem); }
+.mobile-time-wheel__labels { display: flex; flex-direction: row; text-align: center; padding-block: 6px; color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted))); font-size: var(--mobile-type-label, .875rem); }
 .mobile-time-wheel__picker { height: 240px; font-size: var(--mobile-type-subtitle, max(18px, 1.125rem)); background: var(--mobile-workspace-surface, var(--tms-surface, var(--smis-surface))); }
 .mobile-time-wheel--compact .mobile-time-wheel__picker { height: 132px; }
 .mobile-time-wheel__option { display: flex; justify-content: center; align-items: center; height: var(--mobile-time-row-height); font-variant-numeric: tabular-nums; }
 .mobile-time-wheel__option--selected { color: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary))); font-weight: 700; }
+.mobile-time-wheel__label { flex: 1; text-align: center; color: var(--mobile-workspace-muted, #566174); font-size: var(--mobile-type-label, 13px); }
+/* #ifdef H5 */
 .mobile-time-wheel__picker :deep(uni-picker-view-column:focus-visible) { outline: 3px solid var(--mobile-workspace-accent); outline-offset: -3px; border-radius: 10px; }
+/* #endif */
 </style>
