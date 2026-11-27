@@ -58,7 +58,10 @@ watch(() => [props.scope, props.media.map(asset => `${asset.id}:${asset.url || '
   videoOpen.value = false; selected.value = null
   loadPosters()
 }, { immediate: true })
-watch(() => props.scope, (_scope, previous) => { if (previous != null) clearVideoPosterScope(previous) }, { flush: 'sync' })
+watch(() => props.scope, (_scope, previous) => {
+  imageViewer.value?.close()
+  if (previous != null) clearVideoPosterScope(previous)
+}, { flush: 'sync' })
 onHide(() => { visible = false; stopPosters() })
 onShow(() => { if (!visible) { visible = true; loadPosters() } })
 onBeforeUnmount(stopPosters)

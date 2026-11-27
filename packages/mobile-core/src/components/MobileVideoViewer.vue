@@ -65,17 +65,16 @@ onBeforeUnmount(stop)
   <!-- #endif -->
   <!-- #ifndef H5 -->
   <view v-if="shown" class="mobile-video-viewer mobile-video-viewer--native" role="dialog" aria-label="视频预览" aria-modal="true">
-    <view class="mobile-video-viewer__bar"><text>视频</text><button class="mobile-action mobile-action--icon mobile-video-viewer__close" aria-label="关闭视频预览" @click="close" role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey"><MobileIcon name="close" size="22px" /></button></view>
+    <view class="mobile-video-viewer__bar"><text class="mobile-video-viewer__title">视频</text><button class="mobile-action mobile-action--icon mobile-video-viewer__close" aria-label="关闭视频预览" @click="close" role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey"><MobileIcon name="close" size="22px" /></button></view>
     <view class="mobile-video-viewer__stage">
       <video v-if="!failed" :id="id" :key="attempt" :src="src" :poster="poster" class="mobile-video-viewer__player" controls autoplay :show-fullscreen-btn="false" object-fit="contain" @error="failed = true" />
-      <view v-else class="mobile-video-viewer__error"><text role="alert">视频暂时无法播放</text><button class="mobile-action mobile-video-viewer__retry" @click="retry" role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">重新播放</button></view>
+      <view v-else class="mobile-video-viewer__error"><text class="mobile-video-viewer__message" role="alert">视频暂时无法播放</text><button class="mobile-action mobile-video-viewer__retry" @click="retry" role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">重新播放</button></view>
     </view>
   </view>
   <!-- #endif -->
 </template>
 <style scoped>
-/* #ifdef H5 */
-/* #endif */
+/* #ifndef APP */
 .mobile-video-viewer { color: #f7f8fa; background: #181b21; border: 0; padding: 0; width: min(100%, 680px); height: 100vh; height: 100dvh; max-width: none; max-height: none; box-sizing: border-box; overscroll-behavior: contain; }
 .mobile-video-viewer[open], .mobile-video-viewer--native { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .mobile-video-viewer--native { position: fixed; inset: 0; width: 100%; z-index: 500; }
@@ -89,5 +88,28 @@ onBeforeUnmount(stop)
 .mobile-video-viewer--native .mobile-video-viewer__stage { box-sizing: border-box; padding-bottom: var(--mobile-safe-bottom, 0px); }
 .mobile-video-viewer__player { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 .mobile-video-viewer__error { display: grid; gap: 16px; justify-items: center; padding: 24px; font-size: 1rem; }
+/* #endif */
+/* #ifdef APP */
+.mobile-video-viewer--native {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 500;
+  display: flex;
+  flex-direction: column;
+  background-color: #181b21;
+  padding-top: var(--mobile-safe-top, 0px);
+  padding-bottom: var(--mobile-safe-bottom, 0px);
+}
+.mobile-video-viewer__bar { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 10px 14px; }
+.mobile-video-viewer__title { font-size: 16px; font-weight: 600; color: #f7f8fa; }
+.mobile-video-viewer__stage { flex: 1; min-height: 0; align-items: center; justify-content: center; background-color: #101217; }
+.mobile-video-viewer__player { width: 100%; height: 100%; }
+.mobile-video-viewer__error { align-items: center; gap: 16px; padding: 24px; }
+.mobile-video-viewer__message { color: #f7f8fa; font-size: 16px; }
+.mobile-video-viewer__close.mobile-action, .mobile-video-viewer__retry.mobile-action { align-items: center; justify-content: center; min-width: 48px; min-height: 48px; color: #ffffff; background-color: #292f39; border-radius: 12px; }
+/* #endif */
 .mobile-video-viewer__retry { padding: 10px 16px; }
 </style>

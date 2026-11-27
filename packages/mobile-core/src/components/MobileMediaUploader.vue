@@ -164,6 +164,7 @@ watch(
     queue.clear();
     clearAllPrepared();
     videoOpen.value = false;
+    imageViewer.value?.close();
     enqueuePending();
   },
   { flush: "sync" },

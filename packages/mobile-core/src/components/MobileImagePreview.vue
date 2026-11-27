@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, shallowRef } from 'vue'
+import { onBeforeUnmount, ref, shallowRef } from 'vue'
 import { onHide } from '@dcloudio/uni-app'
 // #ifdef H5
 import MobileImageViewer from './MobileImageViewer.vue'
@@ -12,7 +12,20 @@ const label = ref('')
 const images = shallowRef<string[]>([])
 const trigger = shallowRef<HTMLElement | null>(null)
 const failed = ref(false)
+let systemViewerRequested = false
 onHide(() => { index.value = -1 })
+
+function close() {
+  index.value = -1
+  if (!systemViewerRequested) return
+  systemViewerRequested = false
+  try {
+    uni.closePreviewImage({ fail: () => {} })
+  } catch {
+    // Some runtimes dispatch the dismissal and throw if the system viewer already closed.
+  }
+}
+onBeforeUnmount(close)
 
 function open(urls: readonly string[], title: string, start = 0, event?: Event) {
   if (!urls[start]) return
@@ -27,10 +40,14 @@ function open(urls: readonly string[], title: string, start = 0, event?: Event) 
     return
   }
   // #endif
-  uni.previewImage({ current: start, urls: [...urls], fail: () => { failed.value = true } })
+  systemViewerRequested = true
+  uni.previewImage({ current: start, urls: [...urls], fail: () => {
+    systemViewerRequested = false
+    failed.value = true
+  } })
 }
 
-defineExpose({ open })
+defineExpose({ open, close })
 </script>
 
 <template>
