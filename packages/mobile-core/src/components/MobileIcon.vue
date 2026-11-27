@@ -64,17 +64,24 @@ const glyphStyle = computed(() => {
 <style scoped lang="scss">
 .mobile-icon {
   flex: 0 0 auto;
+  /* #ifdef APP */
+  display: flex;
+  /* #endif */
+  /* #ifndef APP */
   display: inline-flex;
+  vertical-align: middle;
+  /* #endif */
   align-items: center;
   justify-content: center;
-  vertical-align: middle;
   line-height: 1;
 }
 
 .mobile-icon__glyph {
+  /* #ifndef APP */
   display: block;
-  font-family: 'Mobile Pro Icons' !important;
   font-size: inherit;
+  /* #endif */
+  font-family: 'Mobile Pro Icons' !important;
   font-style: normal;
   font-weight: 400 !important;
   font-synthesis: none;

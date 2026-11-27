@@ -98,7 +98,7 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
   const build = xProject
     ? (h5 ? { target: 'es2020' } : {})
     : { rolldownOptions: { checks: { pluginTimings: false } } }
-  const nativeX = xProject && ['android', 'ios'].includes(process.env.UNI_APP_PLATFORM)
+  const nativeX = xProject && ['android', 'ios', 'harmony'].includes(process.env.UNI_APP_PLATFORM)
   const alias = { '@mobile-core': mobileCore }
   if (xProject) {
     // HBuilderX and the legacy CLI provide different uni plugins and Vue runtimes.

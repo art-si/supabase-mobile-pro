@@ -26,18 +26,32 @@ withDefaults(defineProps<{
 
 <style scoped lang="scss">
 .mobile-empty {
+  /* #ifdef APP */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* #endif */
+  /* #ifndef APP */
   display: grid;
-  min-width: 0;
   justify-items: center;
+  /* #endif */
+  min-width: 0;
   gap: 12px;
   padding: 32px var(--mobile-workspace-card-padding, 16px);
   text-align: center;
 }
 
 .mobile-empty__copy {
+  /* #ifdef APP */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* #endif */
+  /* #ifndef APP */
   display: grid;
-  min-width: 0;
   justify-items: center;
+  /* #endif */
+  min-width: 0;
   gap: 8px;
   overflow-wrap: anywhere;
 }
@@ -52,16 +66,27 @@ withDefaults(defineProps<{
 
 .mobile-empty__title {
   color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong)));
+  /* #ifdef APP */
+  font-size: 16px;
+  /* #endif */
+  /* #ifndef APP */
   font-size: 1rem;
+  /* #endif */
   font-weight: 700;
   line-height: 1.4;
   text-wrap: balance;
 }
 
 .mobile-empty__description {
+  /* #ifdef APP */
+  max-width: 240px;
+  font-size: 14px;
+  /* #endif */
+  /* #ifndef APP */
   max-width: 30ch;
-  color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-text-muted, var(--smis-muted))));
   font-size: .875rem;
+  /* #endif */
+  color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-text-muted, var(--smis-muted))));
   line-height: 1.55;
   text-wrap: pretty;
 }

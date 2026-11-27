@@ -2,9 +2,9 @@ import { createCredentialStore } from './credential-store'
 
 interface DeviceAdapter {
   prepareDeviceCredentials(prefix: string, installKey: string): Promise<boolean>
-  readDeviceCredential(key: string): string
-  writeDeviceCredential(key: string, value: string): boolean
-  removeDeviceCredential(key: string): boolean
+  readDeviceCredential(key: string): string | Promise<string>
+  writeDeviceCredential(key: string, value: string): boolean | Promise<boolean>
+  removeDeviceCredential(key: string): boolean | Promise<boolean>
 }
 
 export function createDeviceCredentials(
@@ -30,7 +30,7 @@ export function createDeviceCredentials(
     return createCredentialStore({
       async read() {
         await prepare()
-        const result = JSON.parse(adapter.readDeviceCredential(key))
+        const result = JSON.parse(await adapter.readDeviceCredential(key))
         if (result?.ok !== true || (result.value !== null && typeof result.value !== 'string')) {
           throw new Error('Device credential read failed')
         }
@@ -38,12 +38,12 @@ export function createDeviceCredentials(
       },
       async write(value) {
         await prepare()
-        if (!adapter.writeDeviceCredential(key, value))
+        if (!(await adapter.writeDeviceCredential(key, value)))
           throw new Error('Device credential write failed')
       },
       async remove() {
         await prepare()
-        if (!adapter.removeDeviceCredential(key))
+        if (!(await adapter.removeDeviceCredential(key)))
           throw new Error('Device credential removal failed')
       }
     })

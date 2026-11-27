@@ -1,0 +1,19 @@
+import { SecureItems } from './SecureItems'
+
+export function prepareDeviceCredentials(_prefix: string, _installKey: string): Promise<boolean> {
+  const context = UTSHarmony.getUIAbilityContext()
+  if (context == null) return Promise.resolve(false)
+  return SecureItems.prepare(context)
+}
+
+export function readDeviceCredential(key: string): Promise<string> {
+  return SecureItems.read(key)
+}
+
+export function writeDeviceCredential(key: string, value: string): Promise<boolean> {
+  return SecureItems.write(key, value)
+}
+
+export function removeDeviceCredential(key: string): Promise<boolean> {
+  return SecureItems.remove(key)
+}

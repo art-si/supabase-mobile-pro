@@ -16,7 +16,9 @@ defineProps<{ label: string; block?: boolean }>()
 .mobile-loading-status {
   --mobile-inline-pair-gap: var(--mobile-loading-gap, 14rpx);
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted)));
+  /* #ifndef APP */
   line-height: inherit;
+  /* #endif */
 }
 
 .mobile-loading-status--block {
@@ -24,7 +26,12 @@ defineProps<{ label: string; block?: boolean }>()
   display: flex;
   justify-content: center;
   min-height: 64px;
+  /* #ifdef APP */
+  font-size: 14px;
+  /* #endif */
+  /* #ifndef APP */
   font-size: max(14px, .875rem);
+  /* #endif */
 }
 
 .mobile-loading-status__indicator {

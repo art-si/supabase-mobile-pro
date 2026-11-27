@@ -1,0 +1,11 @@
+import { abilityAccessCtrl } from '@kit.AbilityKit'
+
+export function hasPreciseHarmonyLocation(): boolean {
+  const context = UTSHarmony.getUIAbilityContext()
+  if (context == null) return false
+  const status = abilityAccessCtrl.createAtManager().checkAccessTokenSync(
+    context.applicationInfo.accessTokenId,
+    'ohos.permission.LOCATION'
+  )
+  return status == abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED
+}

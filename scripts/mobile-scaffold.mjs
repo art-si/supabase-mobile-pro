@@ -11,6 +11,7 @@ export function scaffoldMobileApp(platformRoot, target, source) {
   if (!isArchive && !isLocalTar) throw new Error('请使用固定到完整提交 SHA 的 HTTPS 源码包，或本地 file:*.tgz。不要使用分支或 latest。')
   const input = join(platformRoot, 'templates/starter')
   const platform = JSON.parse(readFileSync(join(platformRoot, 'package.json'), 'utf8'))
+  const targets = JSON.parse(readFileSync(join(input, 'mobile-x.json'), 'utf8')).platforms
   // Refuse an existing directory before copying any files.
   if (existsSync(directory)) throw new Error(`目录已存在，不会覆盖：${directory}`)
   mkdirSync(directory)
@@ -29,10 +30,7 @@ export function scaffoldMobileApp(platformRoot, target, source) {
       'typecheck': 'mobile-pro typecheck --noEmit --pretty false',
       'build:h5': 'mobile-pro uni build -p h5',
       'build:mp-weixin': 'mobile-pro uni build -p mp-weixin',
-      'build:x:web': 'mobile-pro x build web',
-      'build:x:mp-weixin': 'mobile-pro x build mp-weixin',
-      'build:x:app-android': 'mobile-pro x build app-android',
-      'build:x:app-ios': 'mobile-pro x build app-ios'
+      ...Object.fromEntries(targets.map((target) => ['build:x:' + target, 'mobile-pro x build ' + target]))
     },
     dependencies: { 'supabase-mobile-pro': source }
   }, null, 2) + '\n')

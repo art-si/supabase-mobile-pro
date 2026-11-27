@@ -1,0 +1,16 @@
+{
+  "module": {
+    "requestPermissions": [
+      {
+        "name": "ohos.permission.APPROXIMATELY_LOCATION",
+        "reason": "$string:mobile_pro_coarse_location",
+        "usedScene": { "when": "inuse" }
+      },
+      {
+        "name": "ohos.permission.LOCATION",
+        "reason": "$string:mobile_pro_precise_location",
+        "usedScene": { "when": "inuse" }
+      }
+    ]
+  }
+}

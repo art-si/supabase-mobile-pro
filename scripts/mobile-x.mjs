@@ -5,6 +5,7 @@ import {
   existsSync,
   openSync,
   readFileSync,
+  readdirSync,
   statSync,
   writeFileSync,
   writeSync
@@ -37,26 +38,49 @@ export function verifyOutput(platform, directory, nativePlugins = []) {
     for (const page of pages) for (const ext of ['js', 'wxml', 'json']) ensure(page + '.' + ext)
   } else {
     for (const name of ['manifest.json', 'app-config.js', 'app-service.js']) ensure(name)
+    const native = JSON.parse(readFileSync(join(directory, 'manifest.json'), 'utf8'))['uni-app-x']
+    if (native?.vapor !== true) throw Error('Native output does not declare Vapor: ' + directory)
     // Vapor bytecode resolves each compiled page and component by its bundleKey at runtime.
-    const service = readFileSync(join(directory, 'app-service.js'), 'utf8')
-    const bundles = new Set(
-      Array.from(service.matchAll(/\b(?:bundleKey["']?\s*:\s*)["']([\w$-]+)["']/g), (m) => m[1])
-    )
+    const sources = [join(directory, 'app-service.js')]
+    const harmony = platform === 'app-harmony'
+    if (harmony) {
+      for (const file of ['app-config.ets', 'app-service.ets', 'dynamic.ets']) ensure('import/' + file)
+      const assets = join(directory, 'assets')
+      for (const entry of readdirSync(assets, { recursive: true })) {
+        if (entry.endsWith('.js')) sources.push(join(assets, entry))
+      }
+    }
+    const bundles = new Set()
+    for (const source of sources) {
+      const code = readFileSync(source, 'utf8')
+      for (const match of code.matchAll(/\bbundleKey["']?\s*:\s*["']([\w$-]+)["']/g)) bundles.add(match[1])
+    }
     if (!bundles.size) throw Error('No Vapor view bytecode references in ' + directory)
     for (const key of bundles) {
-      ensure('bytes/' + key + (platform === 'app-ios' ? '.bytes' : '.cpp.bytes'))
+      ensure('bytes/' + key + (platform === 'app-android' ? '.cpp.bytes' : '.bytes'))
       ensure('bytes/' + key + '.style.bytes')
       if (platform === 'app-android') ensure('bytes/' + key + '.kt.bytes')
     }
     for (const plugin of nativePlugins) {
-      const prefix = 'uni_modules/' + plugin + '/utssdk/' + platform + '/src/'
-      ensure(prefix + (platform === 'app-ios' ? 'index.swift' : 'index.kt'))
+      const prefix = 'uni_modules/' + plugin + '/utssdk/' + platform + '/'
+      if (platform === 'app-harmony') {
+        ensure(prefix + 'index.ets')
+        continue
+      }
+      const nativeSource = prefix + 'src/'
+      ensure(nativeSource + (platform === 'app-ios' ? 'index.swift' : 'index.kt'))
       if (plugin === 'mobile-pro-credentials')
-        ensure(prefix + (platform === 'app-ios' ? 'SecureItems.swift' : 'SecureItems.java'))
-      if (plugin === 'mobile-pro-links' && platform === 'app-ios') ensure(prefix + 'ExternalLinks.swift')
+        ensure(nativeSource + (platform === 'app-ios' ? 'SecureItems.swift' : 'SecureItems.java'))
+      if (plugin === 'mobile-pro-links' && platform === 'app-ios') ensure(nativeSource + 'ExternalLinks.swift')
     }
     return { target: 'bytecode', bundles: bundles.size }
   }
+}
+
+export function verifyCompilerDiagnostics(log) {
+  const plain = log.replace(/\u001b\[[0-9;]*m/g, '').replace(/\uFEFF/g, '')
+  const error = plain.split(/\r?\n/).find((line) => /\[plugin:[^\]]+\]\s+ERROR\s*:/i.test(line))
+  if (error) throw Error('The uni-app x compiler reported an error: ' + error.trim())
 }
 
 export function readCompilerMode(log, platform) {
@@ -107,7 +131,7 @@ export async function runMobileX(applicationRoot, args) {
   const testMiniProgram = extra.length === 1 && extra[0] === '--test-mini-program'
   if (!['prepare', 'build'].includes(operation) || (extra.length && !testMiniProgram))
     throw Error(
-      'Usage: mobile-pro x <prepare|build> <web|mp-weixin|app-android|app-ios> [--test-mini-program]'
+      'Usage: mobile-pro x <prepare|build> <web|mp-weixin|app-android|app-ios|app-harmony> [--test-mini-program]'
     )
   if (operation === 'prepare') {
     console.log(prepareXProject(applicationRoot, platform, { testMiniProgram }))
@@ -154,8 +178,9 @@ export async function runMobileX(applicationRoot, args) {
     { cwd: compiler, env },
     log
   )
-  const engine = readCompilerMode(readFileSync(log, 'utf8'), platform)
-  const nativePlugins = ['mobile-pro-credentials', 'mobile-pro-links'].filter(
+  const compilerLog = readFileSync(log, 'utf8')
+  const engine = readCompilerMode(compilerLog, platform)
+  const nativePlugins = ['mobile-pro-credentials', 'mobile-pro-links', 'mobile-pro-location'].filter(
     (name) => platform.startsWith('app-') && existsSync(join(project, 'uni_modules', name))
   )
   const views = verifyOutput(platform, out, nativePlugins)
@@ -174,6 +199,7 @@ export async function runMobileX(applicationRoot, args) {
     deviceVerified: false
   }
   const name = platform + (testMiniProgram ? '-fixture' : '') + '-last-build.json'
+  verifyCompilerDiagnostics(compilerLog)
   writeFileSync(join(dirname(project), name), JSON.stringify(report, null, 2) + '\n')
   console.log(JSON.stringify(report))
 }

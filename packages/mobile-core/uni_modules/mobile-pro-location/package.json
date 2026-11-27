@@ -1,0 +1,7 @@
+{
+  "id": "mobile-pro-location",
+  "displayName": "Mobile Pro Harmony location permission",
+  "version": "1.0.0",
+  "description": "Check whether HarmonyOS granted precise location",
+  "uni_modules": { "dependencies": [], "encrypt": [] }
+}

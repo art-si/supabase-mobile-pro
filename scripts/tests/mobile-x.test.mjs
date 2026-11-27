@@ -13,7 +13,7 @@ import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { prepareXProject } from '../mobile-x-project.mjs'
-import { readCompilerMode, verifyOutput } from '../mobile-x.mjs'
+import { readCompilerMode, verifyCompilerDiagnostics, verifyOutput } from '../mobile-x.mjs'
 
 const platform = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -23,6 +23,8 @@ test('a native release contains bytecode for every referenced view', (t) => {
   for (const name of ['manifest.json', 'app-config.js', 'app-service.js']) {
     writeFileSync(join(dir, name), '{}')
   }
+  assert.throws(() => verifyOutput('app-android', dir), /does not declare Vapor/)
+  writeFileSync(join(dir, 'manifest.json'), '{"uni-app-x":{"vapor":true}}')
   assert.throws(() => verifyOutput('app-android', dir), /No Vapor view bytecode/)
   writeFileSync(join(dir, 'app-service.js'), 'use({bundleKey:"Login"});use({"bundleKey":"Home"})')
   mkdirSync(join(dir, 'bytes'))
@@ -39,12 +41,20 @@ test('a native release contains bytecode for every referenced view', (t) => {
   for (const key of ['Login', 'Home']) writeFileSync(join(dir, 'bytes', key + '.bytes'), 'iOS view')
   assert.deepEqual(verifyOutput('app-ios', dir), { target: 'bytecode', bundles: 2 })
   assert.throws(() => verifyOutput('app-ios', dir, ['mobile-pro-links']), /mobile-pro-links.*index\.swift/)
+  mkdirSync(join(dir, 'import'))
+  for (const file of ['app-config.ets', 'app-service.ets', 'dynamic.ets'])
+    writeFileSync(join(dir, 'import', file), 'export {}')
+  mkdirSync(join(dir, 'assets/pages/home'), { recursive: true })
+  writeFileSync(join(dir, 'assets/pages/home/index.js'), 'use({bundleKey:"Home"})')
+  writeFileSync(join(dir, 'app-service.js'), 'use({bundleKey:"Login"})')
+  assert.deepEqual(verifyOutput('app-harmony', dir), { target: 'bytecode', bundles: 2 })
+  assert.throws(() => verifyOutput('app-harmony', dir, ['mobile-pro-links']), /mobile-pro-links.*index\.ets/)
 })
 
 test('native builds require an explicit Vapor compiler banner', () => {
   const native = '编译器版本：5.34（uni-app x）蒸汽模式'
   const web = 'Compiler version: 5.34（uni-app x）VDOM模式'
-  for (const target of ['app-android', 'app-ios']) {
+  for (const target of ['app-android', 'app-ios', 'app-harmony']) {
     assert.deepEqual(readCompilerMode(native, target), { version: '5.34', mode: 'Vapor' })
     assert.throws(() => readCompilerMode(web, target), /Vapor is required/)
     assert.throws(() => readCompilerMode('Build complete. Project name: Vapor', target), /verify/)
@@ -52,6 +62,14 @@ test('native builds require an explicit Vapor compiler banner', () => {
   for (const target of ['web', 'mp-weixin']) {
     assert.deepEqual(readCompilerMode(web, target), { version: '5.34', mode: 'VDOM' })
   }
+})
+
+test('compiler errors cannot be treated as successful native builds', () => {
+  assert.doesNotThrow(() => verifyCompilerDiagnostics('[plugin:uni:app-uvue-css] WARNING: unused property'))
+  assert.throws(
+    () => verifyCompilerDiagnostics('\uFEFF\u001b[31m[plugin:uni:app-uvue-css] ERROR: display grid is unsupported\u001b[0m'),
+    /compiler reported an error.*display grid/
+  )
 })
 
 test('app sources, public Pages output, and production WeChat identity are preserved', (t) => {
@@ -62,7 +80,7 @@ test('app sources, public Pages output, and production WeChat identity are prese
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data))
   }
-  const recipe = { platforms: ['web', 'mp-weixin', 'app-android'] }
+  const recipe = { platforms: ['web', 'mp-weixin', 'app-android', 'app-harmony'], harmonyLocation: true }
   write('mobile-x.json', recipe)
   write('package.json', { private: true })
   write('src/pages.json', { pages: [{ path: 'pages/login' }] })
@@ -103,6 +121,9 @@ test('app sources, public Pages output, and production WeChat identity are prese
   }
   assert.throws(() => prepareXProject(root, 'app-ios'), /Unsupported application target/)
   const native = prepareXProject(root, 'app-android')
+  const harmony = prepareXProject(root, 'app-harmony')
+  assert.equal(JSON.parse(readFileSync(join(harmony, 'manifest.json'), 'utf8'))['uni-app-x'].vapor, true)
+  assert.match(readFileSync(join(harmony, 'uni_modules/mobile-pro-location/utssdk/app-harmony/module.json5'), 'utf8'), /ohos\.permission\.LOCATION/)
   assert.match(readFileSync(join(native, 'components/ClassConsumer.uvue'), 'utf8'), /styleIsolation: 'app'/)
   assert.match(readFileSync(join(native, 'components/Isolated.uvue'), 'utf8'), /styleIsolation: "isolated"/)
   const actions = readFileSync(join(native, 'pages/actions.uvue'), 'utf8')

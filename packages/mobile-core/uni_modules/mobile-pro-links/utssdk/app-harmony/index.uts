@@ -1,0 +1,16 @@
+import { Want } from '@kit.AbilityKit'
+import { OpenDeviceLink } from '../interface.uts'
+
+export const openDeviceLink: OpenDeviceLink = async (url) => {
+  const target = url.trim()
+  if (!/^(https?:\/\/[^/?#\s]+|mailto:[^\s?]+)/i.test(target) || /[\r\n]/.test(target)) return false
+  try {
+    const context = UTSHarmony.getUIAbilityContext()
+    if (context == null) return false
+    const want: Want = { action: 'ohos.want.action.viewData', uri: target }
+    await context.startAbility(want)
+    return true
+  } catch (_error) {
+    return false
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "string": [
+    { "name": "mobile_pro_coarse_location", "value": "根据当前位置提供定位相关服务" },
+    { "name": "mobile_pro_precise_location", "value": "在需要核对当前位置时获取精确坐标" }
+  ]
+}

@@ -37,8 +37,14 @@ function retry() {
 
 <style scoped lang="scss">
 .mobile-load-error {
+  /* #ifdef APP */
+  display: flex;
+  flex-direction: row;
+  /* #endif */
+  /* #ifndef APP */
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
+  /* #endif */
   gap: 12px;
   margin-bottom: 12px;
   padding: 14px var(--mobile-workspace-card-padding, 14px) 8px;
@@ -48,6 +54,7 @@ function retry() {
 }
 
 .mobile-load-error__icon {
+  flex-shrink: 0;
   width: 36px;
   height: 36px;
   border-radius: 10px;
@@ -55,19 +62,38 @@ function retry() {
   background: var(--tms-orange-soft, var(--smis-orange-soft));
 }
 
+.mobile-load-error__body {
+  /* #ifdef APP */
+  flex: 1;
+  min-width: 0;
+  /* #endif */
+}
+
 .mobile-load-error__copy {
+  /* #ifdef APP */
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+  /* #endif */
+  /* #ifndef APP */
   display: grid;
+  font-size: .875rem;
+  /* #endif */
   min-width: 0;
   gap: 4px;
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-text-muted, var(--smis-muted))));
-  font-size: .875rem;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
 .mobile-load-error__title {
   color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong)));
+  /* #ifdef APP */
+  font-size: 15px;
+  /* #endif */
+  /* #ifndef APP */
   font-size: .9375rem;
+  /* #endif */
   font-weight: 700;
 }
 
@@ -82,7 +108,9 @@ function retry() {
 }
 
 .mobile-load-error--inline {
+  /* #ifndef APP */
   grid-template-columns: minmax(0, 1fr);
+  /* #endif */
   padding: 0 8px 0 14px;
   border: 0;
   box-shadow: inset 0 0 0 1px var(--mobile-workspace-line, var(--tms-line, var(--smis-line)));
@@ -91,12 +119,17 @@ function retry() {
 .mobile-load-error--inline .mobile-load-error__body {
   display: flex;
   flex-wrap: wrap;
-  align-items: start;
+  align-items: flex-start;
   column-gap: 8px;
 }
 
 .mobile-load-error--inline .mobile-load-error__copy {
+  /* #ifdef APP */
+  flex: 1 1 140px;
+  /* #endif */
+  /* #ifndef APP */
   flex: 1 1 10em;
+  /* #endif */
   padding-block: 11px;
 }
 .mobile-load-error--inline .mobile-load-error__retry {

@@ -30,7 +30,13 @@ defineEmits<{ action: [] }>()
 }
 
 .mobile-section-heading__copy {
+  /* #ifdef APP */
+  display: flex;
+  flex-direction: column;
+  /* #endif */
+  /* #ifndef APP */
   display: grid;
+  /* #endif */
   flex: 1 1 132px;
   min-width: 0;
   gap: 3px;
@@ -39,20 +45,32 @@ defineEmits<{ action: [] }>()
 
 .mobile-section-heading__title {
   color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong)));
+  /* #ifdef APP */
+  font-size: 16px;
+  /* #endif */
+  /* #ifndef APP */
   font-size: max(16px, 1rem);
+  /* #endif */
   font-weight: 700;
   line-height: 1.35;
 }
 
 .mobile-section-heading__description {
   color: var(--mobile-workspace-muted, var(--tms-text-secondary, var(--smis-text-secondary)));
+  /* #ifdef APP */
+  font-size: 13px;
+  /* #endif */
+  /* #ifndef APP */
   font-size: max(13px, .8125rem);
+  /* #endif */
   line-height: 1.45;
 }
 
 .mobile-section-heading .mobile-action {
   --mobile-action-link-color: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary)));
   min-width: 44px;
+  /* #ifndef APP */
   max-width: 100%;
+  /* #endif */
 }
 </style>

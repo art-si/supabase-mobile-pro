@@ -1,4 +1,7 @@
 import { wgs84ToGcj02 } from './coordinates'
+// #ifdef APP-HARMONY && VUE3-VAPOR
+import { hasPreciseHarmonyLocation } from '@/uni_modules/mobile-pro-location'
+// #endif
 
 export interface LocationCoordinates {
   longitude: number
@@ -77,8 +80,14 @@ export function nativeLocationPermission(): 'granted' | 'denied' | 'prompt' | 'u
 export function captureNativeGcj02({ requirePrecise = false } = {}): Promise<LocationCoordinates & { address: unknown }> {
   let systemGps = false
   let geocode = true
+  let isHighAccuracy = true
+  let hasPreciseLocation = () => uni.getAppAuthorizeSetting().locationAccuracy === 'full'
   // #ifdef APP && VUE3-VAPOR
   systemGps = true
+  // #endif
+  // #ifdef APP-HARMONY && VUE3-VAPOR
+  isHighAccuracy = requirePrecise
+  hasPreciseLocation = hasPreciseHarmonyLocation
   // #endif
   // #ifdef APP-ANDROID && VUE3-VAPOR
   // Android's system provider rejects reverse geocoding. Consumers can resolve the GCJ02 point.
@@ -88,7 +97,7 @@ export function captureNativeGcj02({ requirePrecise = false } = {}): Promise<Loc
     const locate = () => uni.getLocation({
       type: systemGps ? 'wgs84' : 'gcj02',
       geocode,
-      isHighAccuracy: true,
+      isHighAccuracy,
       highAccuracyExpireTime: 12000,
       success({ longitude, latitude, accuracy, address }) {
         if (systemGps && (![longitude, latitude, accuracy].every(Number.isFinite)
@@ -98,7 +107,7 @@ export function captureNativeGcj02({ requirePrecise = false } = {}): Promise<Loc
         }
         if (systemGps && requirePrecise) {
           try {
-            if (uni.getAppAuthorizeSetting().locationAccuracy !== 'full')
+            if (!hasPreciseLocation())
               throw new Error('请在系统设置中允许应用访问精确位置后重试')
           } catch (error) {
             reject(error)

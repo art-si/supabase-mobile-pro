@@ -72,3 +72,22 @@ test('unavailable storage and malformed reads fail closed and preparation can be
   vault.adapter.removeDeviceCredential = () => false
   await assert.rejects(vault.session.remove(), /removal failed/)
 })
+
+test('asynchronous native storage completes writes and removal in call order', async () => {
+  const vault = fixture()
+  const write = vault.adapter.writeDeviceCredential
+  vault.adapter.writeDeviceCredential = async (key, value) => {
+    await new Promise((resolve) => setImmediate(resolve))
+    return write(key, value)
+  }
+  const read = vault.adapter.readDeviceCredential
+  vault.adapter.readDeviceCredential = async (key) => read(key)
+  const remove = vault.adapter.removeDeviceCredential
+  vault.adapter.removeDeviceCredential = async (key) => remove(key)
+  const writing = vault.session.write('fixture')
+  const reading = vault.session.read()
+  const removing = vault.session.remove()
+  assert.equal(await reading, 'fixture')
+  await Promise.all([writing, removing])
+  assert.equal(await vault.session.read(), null)
+})

@@ -19,7 +19,7 @@ import { prepareWotForX } from './mobile-x-wot.mjs'
 const platformRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const sharedRoot = join(platformRoot, 'packages/mobile-core/src')
 const sourceExtensions = new Set(['.vue', '.uvue', '.uts', '.ts', '.js', '.mjs', '.scss', '.css'])
-const targets = new Set(['web', 'mp-weixin', 'app-android', 'app-ios'])
+const targets = new Set(['web', 'mp-weixin', 'app-android', 'app-ios', 'app-harmony'])
 const childrenOf = (root, path) => path === root || path.startsWith(root + sep)
 const slash = (name) => name.split(sep).join('/')
 const xName = (name) => name.replace(/\.vue$/, '.uvue')
@@ -197,6 +197,14 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
 
   copyTree(src)
   copyTree(sharedRoot)
+  if (platform === 'app-harmony' && recipe.harmonyLocation) {
+    const plugin = 'mobile-pro-location'
+    cpSync(join(sharedRoot, '../uni_modules', plugin), join(project, 'uni_modules', plugin), {
+      recursive: true,
+      errorOnExist: true,
+      force: false
+    })
+  }
   if (platform.startsWith('app-') && recipe.nativeLinks) {
     const plugin = 'mobile-pro-links'
     cpSync(join(sharedRoot, '../uni_modules', plugin), join(project, 'uni_modules', plugin), {
