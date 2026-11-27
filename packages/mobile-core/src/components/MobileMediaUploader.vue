@@ -194,19 +194,21 @@ watch(
   },
   { flush: 'sync' },
 );
-function cancelPending() {
-  queue.clear();
+function cancelPending(showPaused = true) {
+  const canceled = queue.clear();
   queue.pause();
-  for (const item of items.value) {
-    if (item.asset || (item.error && !item.busy)) continue;
+  for (const item of canceled) {
+    if (!items.value.includes(item) || item.asset || (item.error && !item.busy)) continue;
     clearPrepared(item);
     item.busy = false;
     item.progress = undefined;
     item.stage = undefined;
     item.preparationProgress = undefined;
-    item.error = '上传已暂停，点击重试继续';
-    item.retryable = true;
-    item.needsLogin = false;
+    if (showPaused) {
+      item.error = '上传已暂停，点击重试继续';
+      item.retryable = true;
+      item.needsLogin = false;
+    }
   }
 }
 const deliverPoster = createVideoPosterDelivery(nextTick);
@@ -361,7 +363,7 @@ function visibleItem(index: number): MediaUploadEntry[] {
 }
 onBeforeUnmount(() => {
   disposed = true;
-  cancelPending();
+  cancelPending(false);
   clearAllPrepared();
 });
 defineExpose({ uploading, choosing, choose: add });

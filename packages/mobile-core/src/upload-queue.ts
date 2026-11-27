@@ -67,10 +67,12 @@ export function createUploadQueue<T extends { key: string }>(
       drain();
     },
     clear() {
+      const canceled = Array.from(jobs.values(), job => job.item);
       jobs.forEach((job) => job.controller.abort());
       jobs.clear();
       waiting.splice(0);
       paused = false;
+      return canceled;
     },
     remove(key: string) {
       const job = jobs.get(key);
