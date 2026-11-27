@@ -71,10 +71,10 @@ defineProps<{ label: string; tone: MobileStatusTone; hideDot?: boolean }>()
 /* #ifdef APP && VUE3-VAPOR */
 .status-tag {
   flex-direction: row;
-  flex-shrink: 0;
+  flex-shrink: 1;
+  min-width: 0;
   align-items: center;
   min-height: 24px;
-  max-width: 100%;
   padding: 4px 8px;
   border-radius: 14px;
 }

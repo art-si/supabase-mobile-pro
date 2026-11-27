@@ -95,9 +95,6 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
   const xProject = process.env.MOBILE_X_PROJECT
   const mobileCore = xProject ? join(xProject, '_mobile-core') : prepareMobileCore(applicationRoot)
   const h5 = process.env.UNI_PLATFORM === 'h5'
-  const build = xProject
-    ? (h5 ? { target: 'es2020' } : {})
-    : { rolldownOptions: { checks: { pluginTimings: false } } }
   const nativeX = xProject && ['android', 'ios', 'harmony'].includes(process.env.UNI_APP_PLATFORM)
   const alias = { '@mobile-core': mobileCore }
   if (xProject) {
@@ -123,7 +120,7 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
         }
       }
     },
-    build,
+    build: xProject ? {} : { rolldownOptions: { checks: { pluginTimings: false } } },
     plugins: [
       nativeX && {
         name: 'mobile-native-url-polyfill',
@@ -149,6 +146,12 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
         }
       },
       createUniPlugins(applicationRoot, uniPlugin),
+      xProject && h5 && {
+        name: 'mobile-x-web-target',
+        enforce: 'post',
+        // HBuilderX's H5 config hook resets the target to ES2015. Our media decoder uses BigInt.
+        config: () => ({ build: { target: 'es2020' } })
+      },
       nativeX && {
         name: 'mobile-native-app-service',
         enforce: 'post',

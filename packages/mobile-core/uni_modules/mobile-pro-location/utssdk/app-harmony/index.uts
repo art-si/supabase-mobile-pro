@@ -1,4 +1,16 @@
 import { abilityAccessCtrl } from '@kit.AbilityKit'
+import { deviceInfo } from '@kit.BasicServicesKit'
+
+export function harmonyApproximateLocationState(): string {
+  if (deviceInfo.sdkApiVersion < 20) return 'unknown'
+  const status = abilityAccessCtrl.createAtManager().getSelfPermissionStatus('ohos.permission.APPROXIMATELY_LOCATION')
+  switch (status) {
+    case abilityAccessCtrl.PermissionStatus.GRANTED: return 'granted'
+    case abilityAccessCtrl.PermissionStatus.NOT_DETERMINED: return 'prompt'
+    case abilityAccessCtrl.PermissionStatus.DENIED: return 'denied'
+    default: return 'unavailable'
+  }
+}
 
 export function hasPreciseHarmonyLocation(): boolean {
   const context = UTSHarmony.getUIAbilityContext()

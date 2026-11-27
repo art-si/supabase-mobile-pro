@@ -71,7 +71,7 @@
 // Opt out for size-constrained hosts; existing consumers keep the bundled font.
 @mixin apply($prefix, $embed-body-font: true) {
   @include presets.apply($prefix);
-  /* #ifndef VUE3-VAPOR */
+  /* #ifndef APP && VUE3-VAPOR */
   @if $embed-body-font {
     @include font.embed();
   }
@@ -127,8 +127,13 @@
     border: 1rpx solid var(--#{$prefix}-line);
     border-radius: var(--#{$prefix}-radius-lg);
     box-shadow: var(--#{$prefix}-shadow-sm);
+    /* #ifdef APP */
+    backdrop-filter: blur(18rpx);
+    /* #endif */
+    /* #ifndef APP */
     backdrop-filter: blur(18rpx) saturate(140%);
     -webkit-backdrop-filter: blur(18rpx) saturate(140%);
+    /* #endif */
   }
 
   .section-title {
@@ -142,7 +147,9 @@
   }
 
   .section-eyebrow {
+    /* #ifndef APP */
     display: block;
+    /* #endif */
     color: var(--#{$prefix}-muted);
     font-size: max(21rpx, 12px);
     font-weight: 700;
@@ -231,6 +238,16 @@
     outline: 4rpx solid rgba(var(--#{$prefix}-primary-rgb), 0.28);
     outline-offset: 4rpx;
   }
+
+  /* #ifdef H5 */
+  .#{$prefix}-primary-action,
+  .#{$prefix}-secondary-action,
+  .#{$prefix}-danger-action {
+    .mobile-inline-pair, .mobile-inline-pair__label, .wd-button__text {
+      font-size: var(--#{$prefix}-control-font-size);
+    }
+  }
+  /* #endif */
 
   .#{$prefix}-primary-action .wd-button__content,
   .#{$prefix}-secondary-action .wd-button__content,

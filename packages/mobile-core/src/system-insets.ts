@@ -26,7 +26,7 @@ export function getCapsuleClearance(top = getSafeTop(getWindowInfo())) {
 
 function nativeInsets(): Record<string, string> {
   const styles: Record<string, string> = {}
-  // #ifdef MP-WEIXIN || APP-PLUS || VUE3-VAPOR
+  // #ifdef MP-WEIXIN || APP-PLUS || APP
   const windowInfo = getWindowInfo()
   // #ifdef APP && VUE3-VAPOR
   if (windowInfo.windowHeight > 0) styles['--mobile-window-height'] = `${windowInfo.windowHeight}px`
@@ -37,10 +37,10 @@ function nativeInsets(): Record<string, string> {
   const left = Math.max(0, safeAreaInsets?.left ?? safeArea?.left ?? 0)
   const right = Math.max(0, safeAreaInsets?.right ?? (safeArea ? screenWidth - safeArea.right : 0))
   for (const [side, inset] of Object.entries({ top, bottom, left, right })) {
-    // #ifdef VUE3-VAPOR
+    // #ifdef APP && VUE3-VAPOR
     styles[`--mobile-safe-${side}`] = `${inset}px`
     // #endif
-    // #ifndef VUE3-VAPOR
+    // #ifndef APP && VUE3-VAPOR
     styles[`--mobile-safe-${side}`] = `max(${inset}px, env(safe-area-inset-${side}, 0px))`
     // #endif
   }
@@ -54,7 +54,7 @@ function nativeInsets(): Record<string, string> {
 
 export function useSystemInsets() {
   const styles = shallowRef(nativeInsets())
-  // #ifdef MP-WEIXIN || APP-PLUS || VUE3-VAPOR
+  // #ifdef MP-WEIXIN || APP-PLUS || APP
   const refresh = () => { styles.value = nativeInsets() }
   onMounted(() => {
     refresh()

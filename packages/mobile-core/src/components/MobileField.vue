@@ -130,10 +130,10 @@ const type = computed(() => {
     <!-- #endif -->
     <!-- #ifndef APP -->
     <label class="mobile-field__label" :for="labelFor" @click="focusField">
-      <!-- #ifdef VUE3-VAPOR -->
+      <!-- #ifdef APP && VUE3-VAPOR -->
       <text>{{ label }}</text><text v-if="required" class="mobile-field__required" aria-hidden="true">*</text>
       <!-- #endif -->
-      <!-- #ifndef VUE3-VAPOR -->
+      <!-- #ifndef APP && VUE3-VAPOR -->
       <template v-if="required"
         >{{ labelParts.prefix
         }}<text class="mobile-field__label-tail"

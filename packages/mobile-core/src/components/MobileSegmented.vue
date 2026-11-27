@@ -95,15 +95,21 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
 }
 
 .mobile-segmented .mobile-segmented__option {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* #ifndef APP */
   flex: 1 1 max(48px, 3.55em);
+  /* #endif */
+  /* #ifdef APP */
+  flex: 1 1 50px;
+  /* #endif */
   min-width: 0;
   min-height: 44px;
   padding: 4px;
   border-radius: 10px;
   color: var(--mobile-segmented-ink, var(--mobile-workspace-muted, var(--tms-text-secondary, var(--smis-text-secondary))));
-  font-size: inherit;
+  font-size: max(22rpx, 12px, .875rem);
   font-weight: 620;
   line-height: 1.22;
   overflow-wrap: anywhere;

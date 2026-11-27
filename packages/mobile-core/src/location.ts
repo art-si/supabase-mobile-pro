@@ -1,6 +1,6 @@
 import { wgs84ToGcj02 } from './coordinates'
 // #ifdef APP-HARMONY && VUE3-VAPOR
-import { hasPreciseHarmonyLocation } from '@/uni_modules/mobile-pro-location'
+import { harmonyApproximateLocationState, hasPreciseHarmonyLocation } from '@/uni_modules/mobile-pro-location'
 // #endif
 
 export interface LocationCoordinates {
@@ -68,6 +68,10 @@ export function captureBrowserGcj02(): Promise<LocationCoordinates> {
 
 export function nativeLocationPermission(): 'granted' | 'denied' | 'prompt' | 'unavailable' {
   try {
+    // #ifdef APP-HARMONY && VUE3-VAPOR
+    const coarse = harmonyApproximateLocationState()
+    if (coarse === 'granted' || coarse === 'prompt' || coarse === 'denied' || coarse === 'unavailable') return coarse
+    // #endif
     const state = uni.getAppAuthorizeSetting().locationAuthorized
     if (state === 'authorized') return 'granted'
     if (state === 'denied') return 'denied'

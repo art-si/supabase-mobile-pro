@@ -98,8 +98,8 @@ export function readCompilerMode(log, platform) {
       : undefined
   if (!version || !mode)
     throw Error('Could not verify the uni-app x compiler version and rendering mode in its output.')
-  if (platform.startsWith('app-') && mode !== 'Vapor')
-    throw Error('The native build used ' + mode + '. Vapor is required.')
+  if ((platform === 'web' || platform.startsWith('app-')) && mode !== 'Vapor')
+    throw Error('The ' + platform + ' build used ' + mode + '. Vapor is required.')
   return { version, mode }
 }
 
@@ -158,10 +158,11 @@ export async function runMobileX(applicationRoot, args) {
     VITE_ROOT_DIR: project
   }
   if (platform.startsWith('app-')) {
+    env.UNI_APP_X_VAPOR = 'true'
+    env.UNI_APP_X_DOM2 = 'true'
     env.UNI_APP_PLATFORM = platform.slice('app-'.length)
     // Export native resources locally. The signed application is built and run with its platform SDK.
     env.UNI_UTS_COMPILER_TYPE = 'local'
-    env.UNI_APP_X_DOM2 = 'true'
     env.UNI_APP_X_VAPOR_RENDER_TARGET = 'bytecode'
     env.UNI_APP_X_UVUE_SCRIPT_ENGINE = 'js'
   }

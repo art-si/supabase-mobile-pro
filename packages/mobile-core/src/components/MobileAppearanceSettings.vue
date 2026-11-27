@@ -39,7 +39,7 @@ function retry() {
 </template>
 
 <style scoped lang="scss">
-.mobile-appearance-settings { display: grid; min-width: 0; gap: 8px; }
+.mobile-appearance-settings { display: flex; flex-direction: column; min-width: 0; gap: 8px; }
 .mobile-appearance-settings__hint, .mobile-appearance-settings__feedback {
   margin-inline: 4px;
   color: var(--mobile-workspace-muted, var(--tms-text-secondary, var(--smis-text-secondary)));

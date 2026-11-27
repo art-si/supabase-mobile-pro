@@ -71,6 +71,26 @@ test('native precise check-in rejects reduced permission and propagates platform
   }
 })
 
+test('Harmony keeps the first location prompt distinct from a refusal, and accepts approximate access', () => {
+  const harmony = { APP: true, APP_HARMONY: true, VUE3_VAPOR: true }
+  const coordinates = load('coordinates', harmony, {})
+  let state = 'prompt'
+  const fallback = { getAppAuthorizeSetting: () => ({ locationAuthorized: 'denied' }) }
+  const location = load('location', harmony, fallback, {
+    './coordinates': coordinates,
+    '@/uni_modules/mobile-pro-location': {
+      harmonyApproximateLocationState: () => state,
+      hasPreciseHarmonyLocation: () => false
+    }
+  })
+  for (const expected of ['prompt', 'granted', 'denied', 'unavailable']) {
+    state = expected
+    assert.equal(location.nativeLocationPermission(), expected)
+  }
+  state = 'unknown'
+  assert.equal(location.nativeLocationPermission(), 'denied')
+})
+
 test('appearance uses the native OS, Mini Program host, and browser media listeners', () => {
   let changes = 0
   const refresh = () => { changes++ }

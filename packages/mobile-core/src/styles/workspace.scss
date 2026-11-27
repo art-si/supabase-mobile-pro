@@ -194,7 +194,12 @@
   .#{$page-class} .section-title {
     color: var(--mobile-workspace-ink);
     font-size: max(28rpx, 16px);
+    /* #ifndef APP */
     letter-spacing: -0.01em;
+    /* #endif */
+    /* #ifdef APP */
+    letter-spacing: -0.16px;
+    /* #endif */
     line-height: 1.35;
     overflow-wrap: anywhere;
   }

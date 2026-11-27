@@ -48,7 +48,7 @@ const iconStyle = computed(() => {
 const glyphTransform = computed(() => [opticalAlignment[iconName.value], props.alignToLabel ? labelAlignment[iconName.value] : undefined]
   .filter(Boolean).join(' ') || undefined)
 const glyphStyle = computed(() => {
-  // #ifdef VUE3-VAPOR
+  // #ifdef APP && VUE3-VAPOR
   return props.color ? { fontSize: iconSize.value, color: props.color } : { fontSize: iconSize.value }
   // #endif
   return glyphTransform.value ? { transform: glyphTransform.value } : {}

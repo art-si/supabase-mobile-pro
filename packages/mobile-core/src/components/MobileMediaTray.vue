@@ -12,6 +12,9 @@ defineProps<{ horizontal?: boolean; scrolling?: boolean }>()
 </template>
 
 <style scoped>
-.mobile-media-tray { display: block; width: 100%; min-width: 0; }
+.mobile-media-tray { width: 100%; min-width: 0; }
+/* #ifndef APP */
+.mobile-media-tray { display: block; }
+/* #endif */
 .mobile-media-tray--horizontal { height: 112px; }
 </style>

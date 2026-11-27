@@ -49,7 +49,7 @@ function select(id: string) {
         }"
       >
         <view class="theme-preview__heading" />
-        <view class="theme-preview__content"><view /><view /></view>
+        <view class="theme-preview__content"><view class="theme-preview__line" /><view class="theme-preview__line theme-preview__line--short" /></view>
         <view class="theme-preview__action" />
       </view>
       <text class="theme-picker__name">{{ option.name }}</text>
@@ -65,13 +65,23 @@ function select(id: string) {
 
 <style scoped lang="scss">
 .theme-picker__options {
+  /* #ifndef APP */
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.75rem), 1fr));
+  /* #endif */
+  /* #ifdef APP */
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  /* #endif */
   gap: 8px;
   min-width: 0;
 }
 
 .theme-picker__choice.mobile-action {
+  /* #ifdef APP */
+  flex: 1 1 92px;
+  /* #endif */
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -122,14 +132,14 @@ function select(id: string) {
   background: var(--theme-preview-surface);
 }
 
-.theme-preview__content view {
+.theme-preview__line {
   height: 3px;
   border-radius: 2px;
   background: var(--theme-preview-ink);
   opacity: .22;
 }
 
-.theme-preview__content view:last-child { width: 65%; }
+.theme-preview__line--short { width: 65%; }
 
 .theme-preview__action {
   width: 45%;
@@ -150,7 +160,12 @@ function select(id: string) {
   display: flex;
   align-items: center;
   gap: 4px;
+  /* #ifndef APP */
   min-height: 1.5em;
+  /* #endif */
+  /* #ifdef APP */
+  min-height: 18px;
+  /* #endif */
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted, #566174)));
   font-size: max(12px, .75rem);
   line-height: 1.5;

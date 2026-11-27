@@ -21,7 +21,7 @@ function activate() {
 </script>
 
 <template>
-  <!-- #ifdef VUE3-VAPOR -->
+  <!-- #ifdef APP && VUE3-VAPOR -->
   <view
     class="mobile-action"
     :class="{ 'mobile-action--link': variant === 'link', 'mobile-action--icon': variant === 'icon', 'mobile-action--disabled': disabled }"
@@ -42,7 +42,7 @@ function activate() {
     <slot />
   </view>
   <!-- #endif -->
-  <!-- #ifndef VUE3-VAPOR -->
+  <!-- #ifndef APP && VUE3-VAPOR -->
   <button
     class="mobile-action"
     :class="{ 'mobile-action--link': variant === 'link', 'mobile-action--icon': variant === 'icon' }"

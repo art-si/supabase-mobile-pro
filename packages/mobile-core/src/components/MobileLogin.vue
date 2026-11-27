@@ -102,7 +102,7 @@ const nativeTheme = computed(() => THEME_PRESETS.find(
   preset => props.themeName.endsWith('-' + preset.id)
 ) ?? THEME_PRESETS[0])
 const primaryButtonStyle = computed(() => {
-  // #ifdef VUE3-VAPOR
+  // #ifdef APP && VUE3-VAPOR
   return { backgroundColor: nativeTheme.value.color }
   // #endif
   return {}
@@ -401,7 +401,7 @@ function forgotPassword() {
 
       <text v-if="notice && !loginError" class="login-form__notice">{{ notice }}</text>
       <view class="login-form__button">
-        <!-- #ifdef VUE3-VAPOR -->
+        <!-- #ifdef APP && VUE3-VAPOR -->
         <button
           class="login-form__native-submit"
           :style="primaryButtonStyle"
@@ -411,7 +411,7 @@ function forgotPassword() {
           @click="submit"
         ><text class="login-form__submit-label">登录</text></button>
         <!-- #endif -->
-        <!-- #ifndef VUE3-VAPOR -->
+        <!-- #ifndef APP && VUE3-VAPOR -->
         <wd-button
           :custom-class="themeScope + '-primary-action'"
           aria-label="登录"

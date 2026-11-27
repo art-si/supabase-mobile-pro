@@ -42,13 +42,16 @@
   /* #endif */
 
   .mobile-group-section {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     min-width: 0;
     gap: 8px;
   }
 
   .mobile-group-title {
+    /* #ifndef APP */
     display: block;
+    /* #endif */
     margin: 0 0 8px;
     color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong)));
     font-size: 15px;
@@ -101,6 +104,7 @@
     outline-offset: -3px;
   }
 
+  /* #ifndef APP */
   .mobile-group > .mobile-row:first-child:focus-visible {
     border-top-left-radius: inherit;
     border-top-right-radius: inherit;
@@ -110,6 +114,7 @@
     border-bottom-left-radius: inherit;
     border-bottom-right-radius: inherit;
   }
+  /* #endif */
 
   .mobile-row__body {
     /* #ifndef APP */
@@ -189,7 +194,12 @@
 
   .mobile-row__trailing.mobile-row__value {
     flex-shrink: 1;
+    /* #ifndef APP */
     max-width: 65%;
+    /* #endif */
+    /* #ifdef APP */
+    flex: 0 1 45%;
+    /* #endif */
     font-variant-numeric: tabular-nums;
   }
 
@@ -202,7 +212,12 @@
 
   .mobile-row__trailing.mobile-amount {
     flex-shrink: 1;
+    /* #ifndef APP */
     max-width: 42%;
+    /* #endif */
+    /* #ifdef APP */
+    flex: 0 1 36%;
+    /* #endif */
   }
 
   .mobile-row__chevron {
@@ -218,7 +233,12 @@
   .mobile-row--stack-amount .mobile-row__body { flex-basis: 11rem; }
   .mobile-row--stack-amount .mobile-row__trailing.mobile-amount {
     flex-shrink: 0;
+    /* #ifndef APP */
     max-width: 100%;
+    /* #endif */
+    /* #ifdef APP */
+    flex: 0 1 auto;
+    /* #endif */
     text-align: start;
   }
   .mobile-row--stack-amount .mobile-row__chevron { margin-inline-start: auto; }
@@ -233,7 +253,7 @@
     .mobile-row--stack-amount .mobile-row__body { grid-column: 1 / -1; }
   }
 
-  /* #ifdef VUE3-VAPOR */
+  /* #ifdef APP && VUE3-VAPOR */
   .mobile-group-section { display: flex; flex-direction: column; margin-bottom: 16px; }
   .mobile-group { border-radius: 16px; background-color: var(--mobile-workspace-surface, #fff); }
   .mobile-row { display: flex; flex-direction: row; align-items: center; min-height: 48px; padding: 10px 16px; }

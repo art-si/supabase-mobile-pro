@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -70,17 +71,15 @@ test('a native release contains bytecode for every referenced view', (t) => {
   assert.throws(() => verifyOutput('app-harmony', dir, ['mobile-pro-links']), /mobile-pro-links.*index\.ets/)
 })
 
-test('native builds require an explicit Vapor compiler banner', () => {
+test('web and native builds require an explicit Vapor compiler banner', () => {
   const native = '编译器版本：5.34（uni-app x）蒸汽模式'
   const web = 'Compiler version: 5.34（uni-app x）VDOM模式'
-  for (const target of ['app-android', 'app-ios', 'app-harmony']) {
+  for (const target of ['web', 'app-android', 'app-ios', 'app-harmony']) {
     assert.deepEqual(readCompilerMode(native, target), { version: '5.34', mode: 'Vapor' })
     assert.throws(() => readCompilerMode(web, target), /Vapor is required/)
     assert.throws(() => readCompilerMode('Build complete. Project name: Vapor', target), /verify/)
   }
-  for (const target of ['web', 'mp-weixin']) {
-    assert.deepEqual(readCompilerMode(web, target), { version: '5.34', mode: 'VDOM' })
-  }
+  assert.deepEqual(readCompilerMode(web, 'mp-weixin'), { version: '5.34', mode: 'VDOM' })
 })
 
 test('compiler errors cannot be treated as successful native builds', () => {
@@ -128,6 +127,7 @@ test('app sources, public Pages output, and production WeChat identity are prese
   )
   for (const testMiniProgram of [false, true]) {
     const project = prepareXProject(root, 'mp-weixin', { testMiniProgram })
+    assert.equal(existsSync(join(project, '.vapor')), false)
     const manifest = JSON.parse(readFileSync(join(project, 'manifest.json'), 'utf8'))
     assert.equal(manifest['uni-app-x'].vapor, true)
     assert.equal(
@@ -141,6 +141,7 @@ test('app sources, public Pages output, and production WeChat identity are prese
     )
   }
   assert.throws(() => prepareXProject(root, 'app-ios'), /Unsupported application target/)
+  assert.equal(existsSync(join(prepareXProject(root, 'web'), '.vapor')), true)
   const native = prepareXProject(root, 'app-android')
   const harmony = prepareXProject(root, 'app-harmony')
   assert.equal(JSON.parse(readFileSync(join(harmony, 'manifest.json'), 'utf8'))['uni-app-x'].vapor, true)

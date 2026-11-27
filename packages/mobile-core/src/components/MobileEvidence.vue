@@ -277,14 +277,22 @@ defineExpose({ preview });
 
 <style scoped lang="scss">
 .mobile-evidence {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   gap: 12px;
 }
 .mobile-evidence__grid {
+  /* #ifndef APP */
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: start;
+  /* #endif */
+  /* #ifdef APP */
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  /* #endif */
+  align-items: flex-start;
   gap: 8px;
 }
 .mobile-evidence__status {
@@ -313,7 +321,9 @@ defineExpose({ preview });
 }
 .mobile-evidence--overlay-remove .mobile-evidence__item {
   position: relative;
+  /* #ifndef APP */
   display: block;
+  /* #endif */
   box-sizing: border-box;
   flex: 0 0 112px;
   width: 112px;
@@ -349,14 +359,17 @@ defineExpose({ preview });
 }
 .mobile-evidence--horizontal .mobile-evidence__grid {
   flex-wrap: nowrap;
+  /* #ifndef APP */
   min-width: 100%;
+  /* #endif */
 }
 .mobile-evidence--overlay-remove .mobile-action:focus-visible { outline-offset: -2px; }
 /* The complete 48px target stays inside its own 112px tile. It cannot cover
    the preview centre, adjacent attachments, a field label or the next row. */
 .mobile-evidence__remove-mark {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 28px;
   height: 28px;
   color: #fff;
@@ -366,8 +379,11 @@ defineExpose({ preview });
 }
 .mobile-evidence__item {
   min-width: 0;
-  display: grid;
-  grid-template-rows: auto;
+  display: flex;
+  flex-direction: column;
+  /* #ifdef APP */
+  width: 31%;
+  /* #endif */
   border: 1px solid
     var(
       --mobile-workspace-line,
@@ -377,7 +393,9 @@ defineExpose({ preview });
   background: var(--tms-surface-soft, var(--smis-surface-soft));
 }
 .mobile-action.mobile-evidence__preview {
+  /* #ifndef APP */
   display: block;
+  /* #endif */
   width: 100%;
   height: auto;
   aspect-ratio: 1;
@@ -387,14 +405,17 @@ defineExpose({ preview });
   line-height: 0;
 }
 .mobile-evidence__image {
+  /* #ifndef APP */
   display: block;
+  /* #endif */
   width: 100%;
   height: 100%;
 }
 .mobile-evidence__fallback {
-  display: grid;
-  place-content: center;
-  justify-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   gap: 2px;
   height: 100%;
   padding: 4px 2px;
@@ -411,8 +432,9 @@ defineExpose({ preview });
   font-weight: 650;
 }
 .mobile-action.mobile-evidence__original {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   height: auto;
   min-height: 44px;

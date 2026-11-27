@@ -418,7 +418,12 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   width: 100%;
   min-height: 48px;
   padding: 12px 16px;
+  /* #ifndef APP */
   text-align: start;
+  /* #endif */
+  /* #ifdef APP */
+  text-align: left;
+  /* #endif */
   border-radius: 0;
   color: var(
     --mobile-workspace-ink,
@@ -475,7 +480,9 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   );
 }
 .mobile-search__status {
+  /* #ifndef APP */
   display: block;
+  /* #endif */
   margin-top: 8px;
 }
 .mobile-search {
@@ -495,7 +502,8 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
     --mobile-workspace-action-height,
     max(44px, 84rpx)
   );
-  display: grid;
+  display: flex;
+  flex-direction: row;
   align-items: center;
   min-width: 0;
   background: var(
@@ -519,7 +527,12 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   display: flex;
   align-items: center;
   min-width: 0;
+  /* #ifndef APP */
   flex: 1 1 min(100%, 9rem);
+  /* #endif */
+  /* #ifdef APP */
+  flex: 1 1 144px;
+  /* #endif */
 }
 
 .mobile-search:focus-within {
@@ -550,8 +563,9 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
 }
 
 .mobile-search .mobile-search__submit {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-width: 44px;
   min-height: var(--mobile-search-height);
   padding-inline: 8px;
@@ -591,8 +605,9 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   padding-inline: 4px;
 }
 .mobile-search__submit--compact .mobile-search__action-label {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-width: 54px;
   height: 32px;
   padding-inline: 8px;
@@ -600,5 +615,13 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   color: #fff;
   background: var(--mobile-search-accent);
 }
-.mobile-search__suggestion-prefix { flex: 0 0 3.5rem; align-self: center; color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted))); font-size: .8125rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mobile-search__suggestion-prefix { align-self: center; color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted))); font-size: .8125rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mobile-search__suggestion-prefix {
+  /* #ifndef APP */
+  flex: 0 0 3.5rem;
+  /* #endif */
+  /* #ifdef APP */
+  flex: 0 0 56px;
+  /* #endif */
+}
 </style>

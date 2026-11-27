@@ -34,7 +34,7 @@ function select(id: string) {
 </template>
 
 <style scoped lang="scss">
-.theme-picker { display: grid; min-width: 0; gap: 8px; }
+.theme-picker { display: flex; flex-direction: column; min-width: 0; gap: 8px; }
 .theme-picker__label {
   --mobile-inline-pair-gap: 8px;
   display: flex;

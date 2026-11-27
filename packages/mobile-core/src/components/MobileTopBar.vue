@@ -90,7 +90,7 @@ function menu() {
 </template>
 
 <style scoped lang="scss">
-/* #ifndef VUE3-VAPOR */
+/* #ifndef APP && VUE3-VAPOR */
 .top-bar {
   --top-bar-ease: var(--tms-apple-ease, var(--smis-apple-ease));
   --top-bar-fast-duration: var(--tms-apple-duration-fast, var(--smis-apple-duration-fast));
@@ -260,7 +260,7 @@ function menu() {
 }
 /* #endif */
 
-/* #ifdef VUE3-VAPOR */
+/* #ifdef APP && VUE3-VAPOR */
 .top-bar {
   display: flex;
   flex-direction: row;

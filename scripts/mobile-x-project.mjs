@@ -235,6 +235,8 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     manifest.uniStatistics = { enable: false }
   }
   writeJson(join(project, 'manifest.json'), manifest)
+  // HBuilderX selects the Web Vapor compiler and its Vue runtime before loading Vite.
+  if (platform === 'web') writeFileSync(join(project, '.vapor'), '')
   const html = readFileSync(join(root, 'index.html'), 'utf8')
   writeFileSync(
     join(project, 'index.html'),
