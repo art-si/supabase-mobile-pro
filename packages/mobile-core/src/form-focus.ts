@@ -1,4 +1,4 @@
-import { nextTick, ref, watchPostEffect, type ComponentPublicInstance } from 'vue'
+import { nextTick, ref, watchPostEffect, type ComponentPublicInstance, type Ref } from 'vue'
 // #ifdef MP-WEIXIN
 import { getCapsuleClearance } from './system-insets'
 // #endif
@@ -30,17 +30,30 @@ export function tabStops(container: HTMLElement) {
 }
 
 /** Uni-app exposes some input attributes on its wrapper instead of the editable element. */
-export function useNativeFieldAttributes(read: () => Record<string, string | undefined>) {
+export function useNativeFieldAttributes(read: () => Record<string, string | undefined>, fieldRoot?: Ref<ElementTarget>) {
   const control = ref<ElementTarget>()
   // #ifdef H5
-  watchPostEffect(() => {
+  watchPostEffect((onCleanup) => {
     const attributes = read()
-    const input = nativeFieldOf(control.value)
-    if (!input) return
-    for (const [name, value] of Object.entries(attributes)) {
-      if (value === undefined) input.removeAttribute(name)
-      else input.setAttribute(name, value)
+    const field = elementOf(fieldRoot?.value)
+    const target = control.value
+    const apply = () => {
+      const input = nativeFieldOf(field) ?? nativeFieldOf(target)
+      if (!input) return
+      for (const [name, value] of Object.entries(attributes)) {
+        if (value === undefined) input.removeAttribute(name)
+        else input.setAttribute(name, value)
+      }
     }
+    apply()
+    // Web Vapor can mount Uni's editable input after the first template ref is delivered.
+    // #ifdef VUE3-VAPOR
+    if (field && typeof MutationObserver !== 'undefined') {
+      const observer = new MutationObserver(apply)
+      observer.observe(field, { childList: true, subtree: true })
+      onCleanup(() => observer.disconnect())
+    }
+    // #endif
   })
   // #endif
   return control

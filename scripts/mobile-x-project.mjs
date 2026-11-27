@@ -14,7 +14,7 @@ import {
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from '@vue/compiler-sfc'
-import { prepareWotForX } from './mobile-x-wot.mjs'
+import { importWebWotComponents, prepareWotForX } from './mobile-x-wot.mjs'
 
 const platformRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const sharedRoot = join(platformRoot, 'packages/mobile-core/src')
@@ -74,7 +74,7 @@ function findModule(stem) {
   throw Error('Shared external source not found: ' + stem)
 }
 
-function makeManifest(source, recipe) {
+function makeManifest(source, recipe, platform) {
   if (recipe.manifest?.['uni-app-x']?.vapor === false) {
     throw Error('Native uni-app x applications require Vapor.')
   }
@@ -87,7 +87,8 @@ function makeManifest(source, recipe) {
     locale: source.locale,
     fallbackLocale: source.fallbackLocale,
     ...recipe.manifest,
-    'uni-app-x': { styleIsolationVersion: '2', ...recipe.manifest?.['uni-app-x'], vapor: true },
+    // These apps author global theme and layout rules in App.vue. H5 v2 scopes them to App alone.
+    'uni-app-x': { styleIsolationVersion: platform === 'web' ? '1' : '2', ...recipe.manifest?.['uni-app-x'], vapor: true },
     web: { ...source.h5, ...recipe.manifest?.web },
     'mp-weixin': { ...source['mp-weixin'], ...recipe.manifest?.['mp-weixin'] },
     uniStatistics: recipe.manifest?.uniStatistics ?? source.uniStatistics
@@ -182,6 +183,7 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
           source = "<script setup lang=\"ts\">\ndefineOptions({ styleIsolation: 'app' })\n</script>\n" + source
         }
       }
+      if (platform === 'web' && /\.u?vue$/.test(file)) source = importWebWotComponents(source, file, parse)
       writeFileSync(target, convert(file, target, source))
     } else copyFileSync(file, target)
   }
@@ -229,7 +231,7 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     const target = outputFor(module)
     writeFileSync(target, convert(module, target, readFileSync(implementation, 'utf8')))
   }
-  const manifest = makeManifest(readJson(join(src, 'manifest.json')), recipe)
+  const manifest = makeManifest(readJson(join(src, 'manifest.json')), recipe, platform)
   if (testMiniProgram) {
     manifest['mp-weixin'].appid = 'touristappid'
     manifest.uniStatistics = { enable: false }

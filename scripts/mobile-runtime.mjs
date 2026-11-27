@@ -150,7 +150,9 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
         name: 'mobile-x-web-target',
         enforce: 'post',
         // HBuilderX's H5 config hook resets the target to ES2015. Our media decoder uses BigInt.
-        config: () => ({ build: { target: 'es2020' } })
+        config(config) {
+          config.build.target = 'es2020'
+        }
       },
       nativeX && {
         name: 'mobile-native-app-service',

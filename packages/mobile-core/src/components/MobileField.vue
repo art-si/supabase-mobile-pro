@@ -6,7 +6,7 @@ import MobileIcon from './MobileIcon.vue'
 import { computed, provide, useSlots, ref, watch } from "vue";
 defineOptions({ options: { styleIsolation: "apply-shared" } });
 import { mobileFieldContext } from "../field-context";
-import { nativeFieldOf, useNativeFieldAttributes } from "../form-focus";
+import { nativeFieldOf, useNativeFieldAttributes, type ElementTarget } from "../form-focus";
 
 const props = withDefaults(
   defineProps<{
@@ -87,6 +87,7 @@ const labelFor = computed(() => {
   // #endif
   return props.field;
 });
+const fieldRoot = ref<ElementTarget>();
 const control = useNativeFieldAttributes(() => ({
   id: nativeId.value,
   name: props.field,
@@ -96,11 +97,11 @@ const control = useNativeFieldAttributes(() => ({
   "aria-describedby": describedBy.value,
   autocomplete: props.autocomplete,
   inputmode: props.inputmode,
-}));
+}), computed(() => props.readonly || slots.default ? undefined : fieldRoot.value));
 
 function focusField() {
   // #ifdef H5
-  nativeFieldOf(control.value)?.focus();
+  (nativeFieldOf(fieldRoot.value) ?? nativeFieldOf(control.value))?.focus();
   // #endif
 }
 
@@ -121,7 +122,7 @@ const type = computed(() => {
 </script>
 
 <template>
-  <view class="mobile-field" :class="{ 'mobile-field--plain': plain }">
+  <view ref="fieldRoot" class="mobile-field" :class="{ 'mobile-field--plain': plain }">
     <!-- #ifdef APP && VUE3-VAPOR -->
     <view class="mobile-field__label">
       <text class="mobile-field__label-text">{{ label }}</text>
@@ -225,7 +226,7 @@ const type = computed(() => {
         <button
           v-if="password && allowPasswordReveal"
           class="mobile-action mobile-field__reveal"
-          :disabled="disabled"
+          :disabled="disabled || undefined"
           :aria-label="passwordVisible ? '隐藏密码' : '显示密码'"
           :aria-pressed="passwordVisible"
           @click="passwordVisible = !passwordVisible"
@@ -268,12 +269,15 @@ const type = computed(() => {
 /* #ifndef APP */
 .mobile-field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 7px;
   min-width: 0;
 }
 .mobile-field__input-wrap {
   position: relative;
   min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 .mobile-field__input-wrap--secret .mobile-field__control,
 .mobile-field__input-wrap--suffix .mobile-field__control {
@@ -322,6 +326,10 @@ const type = computed(() => {
 .mobile-field__label-tail {
   display: inline-block;
   white-space: nowrap;
+  font: inherit;
+  color: inherit;
+  vertical-align: top;
+  overflow: visible;
 }
 .mobile-field__required {
   margin-inline-start: 4px;

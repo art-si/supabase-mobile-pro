@@ -33,7 +33,7 @@ function toggle() {
     :aria-checked="modelValue"
     :aria-describedby="ariaDescribedby"
     :aria-invalid="ariaInvalid"
-    :disabled="disabled"
+    :disabled="disabled || undefined"
     :tabindex="disabled ? -1 : 0"
     :aria-disabled="disabled || undefined"
     hover-class="mobile-action--pressed"

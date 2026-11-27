@@ -10,6 +10,34 @@ import {
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 
+// Web Vapor does not emit the resolveComponent call that HBuilderX's easycom pass looks for.
+// Bind each Wot tag in the template so the compiler renders its component, including nested popups.
+export function importWebWotComponents(source, filename, parse) {
+  if (!source.includes('<wd-')) return source
+  const { descriptor } = parse(source, { filename })
+  const template = descriptor.template
+  if (!template) return source
+  const names = new Map()
+  const content = template.content.replace(/<!--[\s\S]*?-->|(<\/?)(wd-[\w-]+)(?=[\s/>])/g, (tag, prefix, name) => {
+    if (!name) return tag
+    const local = 'MobilePro' + name.split('-').map(part => part[0].toUpperCase() + part.slice(1)).join('')
+    names.set(name, local)
+    return prefix + local
+  })
+  if (!names.size) return source
+  const imports = [...names].map(([name, local]) =>
+    'import ' + local + " from '@wot-ui/ui/components/" + name + '/' + name + ".vue'"
+  ).join('\n') + '\n'
+  const start = template.loc.start.offset
+  const edited = source.slice(0, start) + content + source.slice(template.loc.end.offset)
+  if (!descriptor.scriptSetup) {
+    const language = descriptor.script?.lang
+    const tag = language ? '<script setup lang="' + language + '">' : '<script setup>'
+    return tag + '\n' + imports + '</script>\n' + edited
+  }
+  return edited.replace(/<script\b[^>]*\bsetup\b[^>]*>/, tag => tag + '\n' + imports)
+}
+
 // Wot 2.x keeps static WeChat component metadata in a second script block.
 // Vapor accepts that same metadata through defineOptions in the setup block.
 function adaptComponent(source, filename, { parse, babelParse, extractIdentifiers }, propsAt) {
@@ -128,7 +156,7 @@ export function prepareWotForX(project, applicationRoot, platform) {
   const compiler = require('@vue/compiler-sfc')
   const root = realpathSync(join(applicationRoot, 'node_modules/@wot-ui/ui'))
   const destination = join(project, '_wot')
-  const propsAt = platform?.startsWith('app-')
+  const propsAt = platform === 'web' || platform?.startsWith('app-')
     ? runtimePropNames(root, require('typescript'))
     : undefined
 
@@ -139,7 +167,9 @@ export function prepareWotForX(project, applicationRoot, platform) {
       const target = join(to, entry.name)
       if (entry.isDirectory()) copyDirectory(file, target)
       else if (entry.isFile() && entry.name.endsWith('.vue')) {
-        writeFileSync(target, adaptComponent(readFileSync(file, 'utf8'), file, compiler, propsAt))
+        let source = adaptComponent(readFileSync(file, 'utf8'), file, compiler, propsAt)
+        if (platform === 'web') source = importWebWotComponents(source, file, compiler.parse)
+        writeFileSync(target, source)
       } else if (entry.isFile()) copyFileSync(file, target)
       else throw Error('Unexpected Wot package entry: ' + file)
     }
