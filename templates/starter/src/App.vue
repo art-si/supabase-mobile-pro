@@ -1,4 +1,6 @@
 <script setup lang="ts">
+defineOptions({ name: 'MobileStarter' })
+
 // #ifdef APP && VUE3-VAPOR
 import { useNativeIconFont } from '@mobile-core/native-icon-font'
 useNativeIconFont()
