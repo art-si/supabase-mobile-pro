@@ -1,4 +1,7 @@
 import type { UploadSignal } from './upload-progress'
+// #ifndef H5
+import { isLocalMediaFile, readLocalMediaSize } from './native-media-file'
+// #endif
 
 /** Local-only upload preparation. Server validation/privacy processing is still required. */
 export class ImagePreparationError extends Error {
@@ -329,10 +332,10 @@ function releaseCopy(path: string, original: string) {
 }
 
 async function imageInfo(path: string, limits: UploadImageLimits, source = false, signal?: UploadSignal) {
-  const file = await operation<UniApp.GetFileInfoSuccess>((resolve, reject) =>
-    uni.getFileInfo({ filePath: path, success: resolve, fail: reject }), signal
+  const size = await operation<number>((resolve, reject) =>
+    readLocalMediaSize(uni, path, resolve, reject), signal
   )
-  checkBytes(file.size, limits)
+  checkBytes(size, limits)
   const info = await operation<UniApp.GetImageInfoSuccessData>((resolve, reject) =>
     uni.getImageInfo({ src: path, success: resolve, fail: reject }), signal
   )
@@ -348,7 +351,7 @@ async function prepareMiniImage(
   signal?: UploadSignal
 ): Promise<PreparedUploadImage> {
   // Only platform-selected local paths, not an external image download.
-  if (!/^(wxfile:|file:|https?:\/\/(tmp|usr)\/|\/(?!\/)|_doc\/)/.test(path)) throw fail()
+  if (!isLocalMediaFile(path)) throw fail()
   const info = await imageInfo(path, limits, true, signal)
   assertActive(signal)
   const size = uploadImageSize(info.width, info.height, limits)

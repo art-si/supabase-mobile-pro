@@ -35,6 +35,15 @@ test('native styles keep readable sizes and flex direction without rewriting web
   const web = await run(false)
   assert.deepEqual(web.nodes[0].selectors, [':root', 'page'])
   assert.equal(web.nodes[1].last.value, 'max(24rpx, 13px, .8125rem)')
+  const form = '.otp { flex: 3 1 max(128px, 8rem); min-height: max(52px, 3.25rem) } .hint { flex-basis: 9rem } .fluid { flex: 1 1 50% }'
+  const layouts = async (native) => (await postcss([normalizeMobileCss(platform, native)])
+    .process(form, { from: join(platform, 'Login.uvue') })).root
+  const controls = await layouts(true)
+  assert.equal(controls.nodes[0].first.value, '3 1 128px')
+  assert.equal(controls.nodes[0].last.value, '52px')
+  assert.equal(controls.nodes[1].first.value, '144px')
+  assert.equal(controls.nodes[2].first.value, '1 1 50%')
+  assert.equal((await layouts(false)).toString(), form)
 })
 
 test('a native release contains bytecode for every referenced view', (t) => {

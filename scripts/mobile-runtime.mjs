@@ -190,9 +190,9 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
   }
 }
 
-// Native controls use logical pixels. Keep the authored legibility floor when the
-// web stylesheet couples it to responsive units on its 375-point design canvas.
-function nativeFontSize(value) {
+// Native controls use logical pixels. Keep the authored floor when the web
+// stylesheet couples it to responsive units on its 375-point design canvas.
+function nativeLogicalSize(value) {
   const rem = /^([\d.]+)rem$/.exec(value)
   if (rem) return Number(rem[1]) * 16 + 'px'
   const maximum = /^max\(([^()]+)\)$/.exec(value)
@@ -216,8 +216,13 @@ export function normalizeMobileCss(project, native) {
         root.walkDecls('font', declaration => {
           if (declaration.value === 'inherit') declaration.remove()
         })
-        root.walkDecls('font-size', declaration => {
-          declaration.value = nativeFontSize(declaration.value)
+        root.walkDecls(/^(font-size|flex-basis|min-height)$/, declaration => {
+          declaration.value = nativeLogicalSize(declaration.value)
+        })
+        root.walkDecls('flex', declaration => {
+          // Keep the grow and shrink factors when an authored form row wraps.
+          const parts = /^(\d+(?:\.\d+)?\s+\d+(?:\.\d+)?\s+)(.+)$/.exec(declaration.value)
+          if (parts) declaration.value = parts[1] + nativeLogicalSize(parts[2])
         })
       }
       root.walkRules(rule => {

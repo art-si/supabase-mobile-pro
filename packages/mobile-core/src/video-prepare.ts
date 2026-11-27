@@ -1,4 +1,7 @@
 import type { UploadOptions, UploadSignal } from './upload-progress'
+// #ifndef H5
+import { isLocalMediaFile, readLocalMediaSize } from './native-media-file'
+// #endif
 // #ifdef H5
 import { createUploadCancellation } from './upload-progress'
 // #endif
@@ -142,14 +145,14 @@ function releaseVideoCopy(path: string, original: string) {
   if (path && path !== original) try { uni.getFileSystemManager().unlink({filePath:path,fail(){}}) } catch { /* Temporary files also expire with the platform. */ }
 }
 async function nativeBytes(path: string, maximum: number, signal?: UploadSignal) {
-  const file = await pending<UniApp.GetFileInfoSuccess>((resolve,reject) => uni.getFileInfo({filePath:path,success:resolve,fail:reject}),signal)
-  checkSize(file.size,maximum)
+  const size = await pending<number>((resolve,reject) => readLocalMediaSize(uni,path,resolve,reject),signal)
+  checkSize(size,maximum)
   const data = await pending<ArrayBuffer>((resolve,reject) => uni.getFileSystemManager().readFile({filePath:path,success:result => typeof result.data === 'string' ? reject() : resolve(result.data),fail:reject}),signal)
   checkAbort(signal); checkSize(data.byteLength,maximum)
   return {bytes:new Uint8Array(data),size:data.byteLength}
 }
 async function nativeVideo(path: string, maximum: number, options: VideoPreparationOptions): Promise<PreparedUploadVideo> {
-  if (!/^(wxfile:|file:|https?:\/\/(tmp|usr)\/|\/(?!\/)|_doc\/)/.test(path)) throw failed()
+  if (!isLocalMediaFile(path)) throw failed()
   const source = await nativeBytes(path,maximum,options.signal), original = inspectMp4Video(source.bytes)
   if (original?.compatible) return {path,size:source.size,dispose(){}}
   // Native APIs cannot report arbitrary container/audio codecs. Only normalize a readable
