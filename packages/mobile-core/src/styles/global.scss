@@ -4,6 +4,70 @@
 @use './icons.scss';
 @use './actions.scss';
 
+@mixin default-tokens($prefix, $embed-body-font) {
+  --mobile-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --mobile-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --mobile-safe-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+  --mobile-safe-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+  @if $embed-body-font {
+    --#{$prefix}-font-family: 'TMS Sans SC', 'HarmonyOS Sans SC', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  } @else {
+    --#{$prefix}-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'HarmonyOS Sans SC', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  }
+  --wot-typography-title-font-family: var(--#{$prefix}-font-family);
+  --wot-typography-body-font-family: var(--#{$prefix}-font-family);
+  --wot-typography-label-font-family: var(--#{$prefix}-font-family);
+  --wot-font-weight-medium: 500;
+  --wot-font-weight-semibold: 600;
+  --#{$prefix}-bg: #f5f5f7;
+  --#{$prefix}-panel: #fbfbfd;
+  --#{$prefix}-surface: #ffffff;
+  --#{$prefix}-surface-raised: #ffffff;
+  --#{$prefix}-surface-soft: #f8f8fa;
+  --#{$prefix}-surface-muted: #f2f2f4;
+  --#{$prefix}-material-thin: rgba(255, 255, 255, 0.68);
+  --#{$prefix}-material-regular: rgba(255, 255, 255, 0.9);
+  --#{$prefix}-text: #152033;
+  --#{$prefix}-text-strong: #172033;
+  --#{$prefix}-text-secondary: #748096;
+  --#{$prefix}-muted: #66738a;
+  --#{$prefix}-light: #98a3b5;
+  --#{$prefix}-line: rgba(60, 60, 67, 0.16);
+  --#{$prefix}-line-subtle: rgba(60, 60, 67, 0.1);
+  --#{$prefix}-green: #0f9f6e;
+  --#{$prefix}-green-strong: #059669;
+  --#{$prefix}-green-soft: #ecfdf5;
+  --#{$prefix}-orange: #ea8a14;
+  --#{$prefix}-orange-strong: #d97706;
+  --#{$prefix}-orange-soft: #fffbeb;
+  --#{$prefix}-red: #e5484d;
+  --#{$prefix}-red-strong: #c52228;
+  --#{$prefix}-red-soft: #fef2f2;
+  --#{$prefix}-info: #315ea8;
+  --#{$prefix}-info-soft: #eef5ff;
+  --#{$prefix}-disabled: #929daf;
+  --#{$prefix}-apple-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --#{$prefix}-apple-duration-fast: 120ms;
+  --#{$prefix}-apple-duration-standard: 220ms;
+  --#{$prefix}-radius-sm: 14rpx;
+  --#{$prefix}-radius-md: 18rpx;
+  --#{$prefix}-radius-lg: 26rpx;
+  --#{$prefix}-radius-xl: 32rpx;
+  /* #ifndef APP */
+  --#{$prefix}-control-height: max(88rpx, 44px);
+  --#{$prefix}-control-font-size: max(28rpx, 12px);
+  /* #endif */
+  /* #ifdef APP */
+  --#{$prefix}-control-height: 44px;
+  --#{$prefix}-control-font-size: 14px;
+  /* #endif */
+  --#{$prefix}-control-radius: 18rpx;
+  --#{$prefix}-tabbar-space: calc(160rpx + var(--mobile-safe-bottom));
+  --#{$prefix}-shadow-sm: 0 8rpx 24rpx rgba(15, 23, 42, 0.06);
+  --#{$prefix}-shadow-md: 0 18rpx 44rpx rgba(15, 23, 42, 0.1);
+  --#{$prefix}-shadow-floating: 0 20rpx 48rpx rgba(15, 23, 42, 0.12);
+}
+
 // Opt out for size-constrained hosts; existing consumers keep the bundled font.
 @mixin apply($prefix, $embed-body-font: true) {
   @include presets.apply($prefix);
@@ -29,75 +93,15 @@
   /* #endif */
 
   /* #ifndef APP */
-  :root,
-  /* #endif */
-  page,
-  /* #ifdef APP */
-  .mobile-workspace,
-  /* #endif */
-  .wd-root-portal {
-    --mobile-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
-    --mobile-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
-    --mobile-safe-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
-    --mobile-safe-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
-    @if $embed-body-font {
-      --#{$prefix}-font-family: 'TMS Sans SC', 'HarmonyOS Sans SC', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
-    } @else {
-      --#{$prefix}-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'HarmonyOS Sans SC', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
-    }
-    --wot-typography-title-font-family: var(--#{$prefix}-font-family);
-    --wot-typography-body-font-family: var(--#{$prefix}-font-family);
-    --wot-typography-label-font-family: var(--#{$prefix}-font-family);
-    --wot-font-weight-medium: 500;
-    --wot-font-weight-semibold: 600;
-    --#{$prefix}-bg: #f5f5f7;
-    --#{$prefix}-panel: #fbfbfd;
-    --#{$prefix}-surface: #ffffff;
-    --#{$prefix}-surface-raised: #ffffff;
-    --#{$prefix}-surface-soft: #f8f8fa;
-    --#{$prefix}-surface-muted: #f2f2f4;
-    --#{$prefix}-material-thin: rgba(255, 255, 255, 0.68);
-    --#{$prefix}-material-regular: rgba(255, 255, 255, 0.9);
-    --#{$prefix}-text: #152033;
-    --#{$prefix}-text-strong: #172033;
-    --#{$prefix}-text-secondary: #748096;
-    --#{$prefix}-muted: #66738a;
-    --#{$prefix}-light: #98a3b5;
-    --#{$prefix}-line: rgba(60, 60, 67, 0.16);
-    --#{$prefix}-line-subtle: rgba(60, 60, 67, 0.1);
-    --#{$prefix}-green: #0f9f6e;
-    --#{$prefix}-green-strong: #059669;
-    --#{$prefix}-green-soft: #ecfdf5;
-    --#{$prefix}-orange: #ea8a14;
-    --#{$prefix}-orange-strong: #d97706;
-    --#{$prefix}-orange-soft: #fffbeb;
-    --#{$prefix}-red: #e5484d;
-    --#{$prefix}-red-strong: #c52228;
-    --#{$prefix}-red-soft: #fef2f2;
-    --#{$prefix}-info: #315ea8;
-    --#{$prefix}-info-soft: #eef5ff;
-    --#{$prefix}-disabled: #929daf;
-    --#{$prefix}-apple-ease: cubic-bezier(0.22, 1, 0.36, 1);
-    --#{$prefix}-apple-duration-fast: 120ms;
-    --#{$prefix}-apple-duration-standard: 220ms;
-    --#{$prefix}-radius-sm: 14rpx;
-    --#{$prefix}-radius-md: 18rpx;
-    --#{$prefix}-radius-lg: 26rpx;
-    --#{$prefix}-radius-xl: 32rpx;
-    /* #ifndef APP */
-    --#{$prefix}-control-height: max(88rpx, 44px);
-    --#{$prefix}-control-font-size: max(28rpx, 12px);
-    /* #endif */
-    /* #ifdef APP */
-    --#{$prefix}-control-height: 44px;
-    --#{$prefix}-control-font-size: 14px;
-    /* #endif */
-    --#{$prefix}-control-radius: 18rpx;
-    --#{$prefix}-tabbar-space: calc(160rpx + var(--mobile-safe-bottom));
-    --#{$prefix}-shadow-sm: 0 8rpx 24rpx rgba(15, 23, 42, 0.06);
-    --#{$prefix}-shadow-md: 0 18rpx 44rpx rgba(15, 23, 42, 0.1);
-    --#{$prefix}-shadow-floating: 0 20rpx 48rpx rgba(15, 23, 42, 0.12);
+  :root, page, .wd-root-portal {
+    @include default-tokens($prefix, $embed-body-font);
   }
+  /* #endif */
+  /* #ifdef APP */
+  page, .mobile-workspace, .wd-root-portal {
+    @include default-tokens($prefix, $embed-body-font);
+  }
+  /* #endif */
 
   .page {
     min-height: 100vh;

@@ -66,6 +66,8 @@ test('native builds require an explicit Vapor compiler banner', () => {
 
 test('compiler errors cannot be treated as successful native builds', () => {
   assert.doesNotThrow(() => verifyCompilerDiagnostics('[plugin:uni:app-uvue-css] WARNING: unused property'))
+  assert.throws(() => verifyCompilerDiagnostics('条件编译失败: #ifdef/#ifndef 缺少配对的 #endif\nDONE Build complete.'), /条件编译失败/)
+  assert.throws(() => verifyCompilerDiagnostics('[plugin:uni:app-uvue-css] [parse-css-font] Missing required font-size.'), /Missing required font-size/)
   assert.throws(
     () => verifyCompilerDiagnostics('\uFEFF\u001b[31m[plugin:uni:app-uvue-css] ERROR: display grid is unsupported\u001b[0m'),
     /compiler reported an error.*display grid/

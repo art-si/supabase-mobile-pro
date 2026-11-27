@@ -115,7 +115,7 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
     ...(xProject ? { envDir: applicationRoot } : {}),
     resolve: { alias },
     css: {
-      ...(xProject ? { postcss: { plugins: [legacyFlexDirections(xProject)] } } : {}),
+      ...(xProject ? { postcss: { plugins: [normalizeMobileCss(xProject, nativeX)] } } : {}),
       preprocessorOptions: {
         scss: {
           quietDeps: true,
@@ -185,14 +185,20 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
   }
 }
 
-function legacyFlexDirections(project) {
+function normalizeMobileCss(project, native) {
   return {
-    postcssPlugin: 'mobile-pro-explicit-flex-direction',
+    postcssPlugin: 'mobile-pro-platform-css',
     Once(root) {
       const file = root.source?.input?.file
       if (!file) return
       const path = relative(project, file)
       if (path.startsWith('..' + sep) || path.split(sep).includes('node_modules')) return
+      if (native) {
+        // Vapor has no inherited font shorthand. This value makes its parser drop the whole sheet.
+        root.walkDecls('font', declaration => {
+          if (declaration.value === 'inherit') declaration.remove()
+        })
+      }
       root.walkRules(rule => {
         const declarations = rule.nodes.filter(node => node.type === 'decl')
         if (declarations.some(node => node.prop === 'flex-direction' || node.prop === 'flex-flow')) return

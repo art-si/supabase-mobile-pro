@@ -52,15 +52,15 @@ $palettes: (
 
 @mixin apply($prefix) {
   /* #ifndef APP */
-  :root,
-  /* #endif */
-  page,
-  /* #ifdef APP */
-  .mobile-workspace,
-  /* #endif */
-  .wd-root-portal {
+  :root, page, .wd-root-portal {
     @include palette(map.get($palettes, 'indigo'), $prefix);
   }
+  /* #endif */
+  /* #ifdef APP */
+  page, .mobile-workspace, .wd-root-portal {
+    @include palette(map.get($palettes, 'indigo'), $prefix);
+  }
+  /* #endif */
 
   @each $name, $preset in $palettes {
     .#{$prefix}-theme-#{$name},

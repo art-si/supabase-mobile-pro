@@ -79,7 +79,8 @@ export function verifyOutput(platform, directory, nativePlugins = []) {
 
 export function verifyCompilerDiagnostics(log) {
   const plain = log.replace(/\u001b\[[0-9;]*m/g, '').replace(/\uFEFF/g, '')
-  const error = plain.split(/\r?\n/).find((line) => /\[plugin:[^\]]+\]\s+ERROR\s*:/i.test(line))
+  const failure = /\[plugin:[^\]]+\]\s+(?:ERROR\s*:|\[parse-css-font\]\s+Missing required font-size)|条件编译失败\s*[:：]|conditional compilation failed\s*:/i
+  const error = plain.split(/\r?\n/).find((line) => failure.test(line))
   if (error) throw Error('The uni-app x compiler reported an error: ' + error.trim())
 }
 
