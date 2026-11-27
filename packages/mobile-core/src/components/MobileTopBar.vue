@@ -64,7 +64,7 @@ function menu() {
       tabindex="0"
       @click="back"
     >
-      <MobileIcon name="back" size="38rpx" />
+      <MobileIcon name="back" size="38rpx" tone="accent" />
     </MobileAction>
     <view v-else class="top-bar__spacer" />
     <view class="top-bar__copy">
@@ -83,7 +83,7 @@ function menu() {
       tabindex="0"
       @click="menu"
     >
-      <MobileIcon :name="menuIcon" size="38rpx" />
+      <MobileIcon :name="menuIcon" size="38rpx" tone="accent" />
     </MobileAction>
     <view v-else class="top-bar__spacer" />
   </view>

@@ -451,7 +451,7 @@ const type = computed(() => {
 .mobile-field__error { margin-top: 4px; color: var(--mobile-field-error, #c52228); font-size: 13px; }
 .mobile-field__details { flex-direction: row; justify-content: space-between; margin-top: 4px; }
 .mobile-field__hint, .mobile-field__count { font-size: 12px; }
-.mobile-field__input-wrap { position: relative; }
+.mobile-field__input-wrap { position: relative; align-self: stretch; width: 100%; min-width: 0; }
 .mobile-field__control--affordance { padding-right: 48px; }
 .mobile-field__suffix, .mobile-field__reveal {
   position: absolute;

@@ -35,6 +35,22 @@ function activate() {
 </script>
 
 <template>
+  <!-- #ifdef APP -->
+  <view class="mobile-picker-trigger"
+    :class="{ 'mobile-picker-trigger--compact': compact, 'mobile-picker-trigger--invalid': isInvalid, 'mobile-picker-trigger--icon-only': iconOnly }"
+    role="button" :tabindex="disabled ? -1 : 0" :aria-disabled="disabled || undefined" :aria-label="label"
+    :aria-description="valueDescription" aria-haspopup="dialog" :aria-expanded="expanded" :aria-invalid="isInvalid"
+    :aria-describedby="describedBy" hover-class="mobile-action--pressed" @click="activate"
+    @keydown="preventActionKey" @keyup="activateActionKey($event, activate)">
+    <text v-if="!iconOnly" class="mobile-picker-trigger__value"
+      :class="{ 'mobile-picker-trigger__value--hint': !value && !compact, 'mobile-picker-trigger__value--compact': compact }">{{ value || placeholder }}</text>
+    <view class="mobile-picker-trigger__caret" aria-hidden="true">
+      <MobileIcon name="chevron" size="12px" :tone="compact ? 'accent' : 'muted'" />
+    </view>
+    <text v-if="describedBy && valueDescription" :id="valueId" class="mobile-picker-trigger__description">{{ valueDescription }}</text>
+  </view>
+  <!-- #endif -->
+  <!-- #ifndef APP -->
   <button
     class="mobile-action mobile-picker-trigger"
     :class="{
@@ -64,11 +80,13 @@ function activate() {
       <MobileIcon name="chevron" size="12px" />
     </view>
   </button>
+  <!-- #endif -->
 </template>
 
 <style scoped lang="scss">
 @use '../styles/form';
 
+/* #ifndef APP */
 .mobile-picker-trigger { @include form.select-trigger; }
 .mobile-picker-trigger--invalid { @include form.error-border; }
 .mobile-picker-trigger--placeholder { color: var(--tms-muted, var(--smis-muted, #66738a)); }
@@ -91,4 +109,26 @@ function activate() {
   place-items: center;
 }
 .mobile-picker-trigger--icon-only { display: grid; place-items: center; width: 48px; min-width: 48px; min-height: 48px; padding: 0; background: transparent; border-color: transparent; }
+/* #endif */
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-picker-trigger {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #d4d4da;
+  border-radius: 10px;
+  background-color: var(--mobile-field-background, #f5f5f7);
+}
+.mobile-picker-trigger--compact { border-width: 0; background-color: var(--tms-primary-soft, #e6f4f1); }
+.mobile-picker-trigger--icon-only { width: 48px; justify-content: center; padding: 0; background-color: transparent; border-width: 0; }
+.mobile-picker-trigger--invalid { border: 1px solid #c52228; }
+.mobile-picker-trigger__value { flex-shrink: 1; color: var(--mobile-workspace-ink, #172033); font-size: 16px; }
+.mobile-picker-trigger__value--hint { color: var(--mobile-workspace-muted, #566174); }
+.mobile-picker-trigger__value--compact { color: var(--mobile-workspace-accent, #0f766e); font-size: 13px; font-weight: 600; }
+.mobile-picker-trigger__caret { flex-shrink: 0; margin-left: 8px; transform: rotate(90deg); }
+.mobile-picker-trigger__description { position: absolute; width: 1px; height: 1px; opacity: 0; }
+/* #endif */
 </style>

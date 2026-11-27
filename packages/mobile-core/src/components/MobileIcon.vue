@@ -27,6 +27,7 @@ const props = withDefaults(defineProps<{
   name: string
   size?: string | number
   color?: string
+  tone?: 'accent' | 'muted'
   containerClass?: string
   alignToLabel?: boolean
 }>(), { size: 36, color: '' })
@@ -35,6 +36,10 @@ const iconName = computed(() => Object.prototype.hasOwnProperty.call(iconGlyphs,
   ? props.name as MobileIconName
   : 'info')
 const iconSize = computed(() => typeof props.size === 'number' ? `${props.size}px` : props.size)
+const glyphClass = computed(() => {
+  if (props.tone) return 'mobile-icon__glyph--' + props.tone
+  return props.alignToLabel ? 'mobile-icon__glyph--label' : ''
+})
 const iconStyle = computed(() => {
   const size = iconSize.value
   const dimensions = { width: size, height: size, fontSize: size }
@@ -53,11 +58,11 @@ const glyphStyle = computed(() => {
 <template>
   <view
     class="mobile-icon"
-    :class="props.containerClass"
+    :class="props.containerClass || ''"
     :style="iconStyle"
     aria-hidden="true"
   >
-    <text class="mobile-icon__glyph" :class="{ 'mobile-icon__glyph--label': alignToLabel }" :style="glyphStyle">{{ iconGlyphs[iconName] }}</text>
+    <text class="mobile-icon__glyph" :class="glyphClass" :style="glyphStyle">{{ iconGlyphs[iconName] }}</text>
   </view>
 </template>
 
@@ -93,5 +98,7 @@ const glyphStyle = computed(() => {
 }
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-icon__glyph--label { color: var(--mobile-inline-label-color, #172033); }
+.mobile-icon__glyph--accent { color: var(--mobile-workspace-accent, #0f766e); }
+.mobile-icon__glyph--muted { color: var(--mobile-workspace-muted, #566174); }
 /* #endif */
 </style>

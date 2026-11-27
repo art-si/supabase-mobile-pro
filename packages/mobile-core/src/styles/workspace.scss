@@ -325,6 +325,6 @@
   .mobile-content-with-dock { padding-bottom: 112px; }
   .mobile-dock { display: flex; flex-direction: column; left: 0; right: 0; bottom: 0; padding: 8px 16px; }
   .mobile-dock__actions { display: flex; flex-direction: row; flex-wrap: wrap; }
-  .mobile-dock__action { flex: 1 1 120px; }
+  .mobile-dock__actions .mobile-dock__action { flex: 1 1 120px; }
   /* #endif */
 }

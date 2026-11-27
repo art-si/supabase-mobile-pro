@@ -6,8 +6,17 @@ import { activateActionKey, preventActionKey } from '../action-keyboard'
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
 
 interface MetricItem { label: string; value: string | number; unit?: string; tone?: 'danger' | 'warning'; emphasis?: boolean }
-defineProps<{ items: readonly MetricItem[]; selectable?: boolean; summary?: boolean }>()
+const props = defineProps<{ items: readonly MetricItem[]; selectable?: boolean; summary?: boolean }>()
 const emit = defineEmits<{ select: [index: number] }>()
+
+function summaryClass(item: MetricItem, index: number) {
+  return [
+    item.tone ? 'metric-grid__item--' + item.tone : '',
+    item.emphasis ? 'metric-grid__item--emphasis' : '',
+    props.summary ? 'metric-grid__item--summary' : '',
+    index > 0 && !props.summary ? 'metric-grid__item--divided' : ''
+  ].filter(Boolean).join(' ')
+}
 </script>
 
 <template>
@@ -20,7 +29,7 @@ const emit = defineEmits<{ select: [index: number] }>()
     <template v-for="(item, index) in items" :key="index">
       <!-- #ifdef APP -->
       <view v-if="selectable" class="metric-grid__item metric-grid__tap"
-        :class="{ 'metric-grid__item--divided': index > 0 }" role="button" tabindex="0"
+        :class="index > 0 ? 'metric-grid__item--divided' : ''" role="button" tabindex="0"
         :aria-label="`${item.label} ${item.value}${item.unit ? ' ' + item.unit : ''}`"
         hover-class="mobile-action--pressed" @click="emit('select', index)"
         @keydown="preventActionKey" @keyup="activateActionKey($event, () => emit('select', index))">
@@ -41,10 +50,10 @@ const emit = defineEmits<{ select: [index: number] }>()
         </view>
       </MobileAction>
       <!-- #endif -->
-      <view v-else class="metric-grid__item" :class="[item.tone && 'metric-grid__item--' + item.tone, { 'metric-grid__item--emphasis': item.emphasis, 'metric-grid__item--summary': summary, 'metric-grid__item--divided': index > 0 && !summary }]">
+      <view v-else class="metric-grid__item" :class="summaryClass(item, index)">
         <text class="metric-grid__label">{{ item.label }}</text>
         <view class="metric-grid__value">
-          <text class="metric-grid__number" :class="item.tone && 'metric-grid__number--' + item.tone">{{ item.value }}</text>
+          <text class="metric-grid__number" :class="item.tone ? 'metric-grid__number--' + item.tone : ''">{{ item.value }}</text>
           <text v-if="item.unit" class="metric-grid__unit">{{ item.unit }}</text>
         </view>
       </view>

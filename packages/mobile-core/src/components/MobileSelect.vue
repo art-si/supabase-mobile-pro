@@ -183,8 +183,13 @@ function choose(value: string) {
   min-width: 0;
 }
 .mobile-select--compact {
+  /* #ifndef APP */
   width: fit-content;
   max-width: 100%;
+  /* #endif */
+  /* #ifdef APP */
+  align-self: center;
+  /* #endif */
 }
 
 .mobile-select__option-list {
@@ -205,7 +210,9 @@ function choose(value: string) {
   border-top: 1px solid var(--tms-line-subtle, var(--smis-line-subtle));
   font-size: 16px;
   line-height: 1.35;
+  /* #ifndef APP */
   text-align: start;
+  /* #endif */
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -221,7 +228,9 @@ function choose(value: string) {
   outline-offset: -3px;
 }
 .mobile-select__empty {
+  /* #ifndef APP */
   display: block;
+  /* #endif */
   padding: 12px;
   color: var(--tms-muted, var(--smis-muted));
 }
