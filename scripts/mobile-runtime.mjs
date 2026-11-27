@@ -240,15 +240,28 @@ export function normalizeMobileCss(project, native) {
           rule.selectors = [...new Set(rule.selectors.map(selector => selector === ':root' ? 'page' : selector))]
         }
         const declarations = rule.nodes.filter(node => node.type === 'decl')
+        const display = declarations.find(node => node.prop === 'display')
+        let direction = 'row'
         if (native) {
+          const explicitRTL = declarations.some(node => node.prop === 'direction' && node.value === 'rtl')
           for (const node of declarations) {
-            if (node.prop === 'display' && node.value === 'inline-flex') node.value = 'flex'
+            if (node.prop === 'text-align' && ['start', 'end'].includes(node.value)) {
+              node.value = (node.value === 'start') === explicitRTL ? 'right' : 'left'
+            }
+            if (['align-items', 'align-self', 'justify-content'].includes(node.prop) && ['start', 'end'].includes(node.value)) {
+              node.value = 'flex-' + node.value
+            }
+          }
+          if (display?.value === 'inline-flex') display.value = 'flex'
+          if (display && ['block', 'inline-block'].includes(display.value)) {
+            display.value = 'flex'
+            direction = 'column'
           }
         }
+        if (!display || !/^(inline-)?flex$/.test(display.value)) return
         if (declarations.some(node => node.prop === 'flex-direction' || node.prop === 'flex-flow')) return
-        const display = declarations.find(node => node.prop === 'display' && /^(inline-)?flex$/.test(node.value))
-        // Existing authored flex rows follow the CSS default. x uses column even for explicit display:flex.
-        if (display) display.cloneAfter({ prop: 'flex-direction', value: 'row', important: false })
+        // The native default is column. CSS flex starts as a row, while ordinary blocks stack.
+        display.cloneAfter({ prop: 'flex-direction', value: direction, important: false })
       })
     }
   }

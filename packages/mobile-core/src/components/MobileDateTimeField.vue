@@ -32,6 +32,7 @@ const calendar = computed({
   <MobileField :field="field" :label="label" :error="error" :required="required">
     <view class="mobile-date-time">
       <MobilePickerTrigger
+        class="mobile-date-time__field"
         :id="field"
         :label="dateLabel"
         :value="day"
@@ -43,6 +44,7 @@ const calendar = computed({
       />
       <MobilePickerTrigger
         v-if="!dateOnly"
+        class="mobile-date-time__field"
         :id="field + '-time'"
         :label="timeLabel"
         :value="time"
@@ -71,13 +73,17 @@ const calendar = computed({
 </template>
 <style scoped>
 .mobile-date-time {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
 }
+.mobile-date-time__field { flex: 1 1 max(128px, 8rem); min-width: 0; }
+/* #ifndef APP && VUE3-VAPOR */
 .mobile-date-time picker {
   display: block;
   min-width: 0;
 }
+/* #endif */
 </style>

@@ -45,6 +45,14 @@ test('native styles keep readable sizes and flex direction without rewriting web
   assert.equal(controls.nodes[1].first.value, '144px')
   assert.equal(controls.nodes[2].first.value, '1 1 50%')
   assert.equal((await layouts(false)).toString(), form)
+  const flow = '.copy { display: block; text-align: start } .icon { display: inline-block } .rtl { direction: rtl; text-align: start; align-self: end }'
+  const runFlow = async native => (await postcss([normalizeMobileCss(platform, native)])
+    .process(flow, { from: join(platform, 'Content.uvue') })).root
+  const blocks = await runFlow(true)
+  assert.deepEqual(blocks.nodes[0].nodes.map(node => node.value), ['flex', 'column', 'left'])
+  assert.deepEqual(blocks.nodes[1].nodes.map(node => node.value), ['flex', 'column'])
+  assert.deepEqual(blocks.nodes[2].nodes.map(node => node.value), ['rtl', 'right', 'flex-end'])
+  assert.equal((await runFlow(false)).toString(), flow)
 })
 
 test('a native release contains bytecode for every referenced view', (t) => {

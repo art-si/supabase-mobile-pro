@@ -64,6 +64,16 @@ const popupStyle = computed(() => {
     + 'background:var(--mobile-workspace-surface,var(--tms-surface,var(--smis-surface,#fff)));'
     + (fit ? `bottom:${fit.bottom}px;--mobile-sheet-viewport-height:${fit.height}px;--mobile-sheet-safe-bottom:0px;` : '')
 })
+const panelSize = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  const height = bounds.value?.height || Number.parseFloat(systemInsets.value['--mobile-window-height'])
+  if (height > 0) {
+    const maxHeight = height + 'px'
+    return props.tall ? { maxHeight, height: Math.min(height * 0.9, 800) + 'px' } : { maxHeight }
+  }
+  // #endif
+  return {}
+})
 const bodyStyle = computed(() => props.bodyHeight === undefined ? undefined : { height: `${props.bodyHeight}px` })
 useOverlayFocus(visible, {
   panel: () => panel.value, initial: props.initialFocus, cancel: close,
@@ -88,7 +98,7 @@ function close() {
     :panel-style="popupStyle"
     @dismiss="close" @after-enter="emit('after-enter')" @after-leave="emit('after-leave')"
   >
-    <view :id="dialogId" ref="panel" class="mobile-sheet" :class="{ 'mobile-sheet--tall': tall }"
+    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
       <view class="mobile-sheet__header">
@@ -130,8 +140,10 @@ function close() {
 }
 
 .mobile-sheet--tall {
+  /* #ifndef APP && VUE3-VAPOR */
   height: min(90vh, 800px);
   height: min(90dvh, 800px);
+  /* #endif */
   background: var(--mobile-workspace-canvas, var(--tms-surface-soft, var(--smis-surface-soft, #f2f3f6)));
 }
 
@@ -143,8 +155,14 @@ function close() {
 }
 
 .mobile-sheet__header {
+  /* #ifndef APP && VUE3-VAPOR */
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  /* #endif */
+  /* #ifdef APP && VUE3-VAPOR */
+  display: flex;
+  flex-direction: row;
+  /* #endif */
   align-items: center;
   gap: 12px;
   padding-block: 8px;
@@ -152,6 +170,8 @@ function close() {
 }
 
 .mobile-sheet__title {
+  flex: 1;
+  min-width: 0;
   color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong)));
   font-size: var(--mobile-type-title, 1.25rem);
   font-weight: 700;
@@ -160,6 +180,10 @@ function close() {
 }
 
 .mobile-sheet__close.mobile-action {
+  flex-shrink: 0;
+  /* #ifdef APP && VUE3-VAPOR */
+  margin-left: 12px;
+  /* #endif */
   border-radius: 14px;
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted)));
   background: var(--tms-surface-soft, var(--smis-surface-soft, #f2f3f6));

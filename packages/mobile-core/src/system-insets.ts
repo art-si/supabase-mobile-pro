@@ -29,6 +29,7 @@ function nativeInsets(): Record<string, string> {
   // #ifdef MP-WEIXIN || APP-PLUS || APP
   const windowInfo = getWindowInfo()
   // #ifdef APP && VUE3-VAPOR
+  if (windowInfo.windowWidth > 0) styles['--mobile-window-width'] = `${windowInfo.windowWidth}px`
   if (windowInfo.windowHeight > 0) styles['--mobile-window-height'] = `${windowInfo.windowHeight}px`
   // #endif
   const { screenHeight, screenWidth, safeArea, safeAreaInsets } = windowInfo
