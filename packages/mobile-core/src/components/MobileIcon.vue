@@ -57,7 +57,7 @@ const glyphStyle = computed(() => {
     :style="iconStyle"
     aria-hidden="true"
   >
-    <text class="mobile-icon__glyph" :style="glyphStyle">{{ iconGlyphs[iconName] }}</text>
+    <text class="mobile-icon__glyph" :class="{ 'mobile-icon__glyph--label': alignToLabel }" :style="glyphStyle">{{ iconGlyphs[iconName] }}</text>
   </view>
 </template>
 
@@ -91,4 +91,7 @@ const glyphStyle = computed(() => {
   /* #endif */
   -webkit-font-smoothing: antialiased;
 }
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-icon__glyph--label { color: var(--mobile-inline-label-color, #172033); }
+/* #endif */
 </style>

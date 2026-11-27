@@ -104,8 +104,13 @@
   /* #endif */
 
   .page {
+    /* #ifndef APP */
     min-height: 100vh;
     min-height: 100dvh;
+    /* #endif */
+    /* #ifdef APP */
+    min-height: var(--mobile-window-height, 0px);
+    /* #endif */
     color: var(--#{$prefix}-text);
     background: var(--#{$prefix}-bg);
   }
@@ -151,6 +156,9 @@
     height: auto !important;
     min-height: var(--#{$prefix}-control-height) !important;
     padding: 8px 32rpx !important;
+    /* #ifdef APP */
+    padding: 0 16px !important;
+    /* #endif */
     border-radius: var(--#{$prefix}-control-radius) !important;
     font-size: var(--#{$prefix}-control-font-size) !important;
     font-weight: 700 !important;

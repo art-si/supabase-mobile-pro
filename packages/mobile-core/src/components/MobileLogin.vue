@@ -932,7 +932,7 @@ function forgotPassword() {
   flex-direction: column;
   box-sizing: border-box;
   width: 100%;
-  min-height: 100vh;
+  min-height: var(--mobile-window-height, 0px);
   padding: 44px 34rpx 18px;
   overflow: hidden;
   background-color: #f5f5f7;

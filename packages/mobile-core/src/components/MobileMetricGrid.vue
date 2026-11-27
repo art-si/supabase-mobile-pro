@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import MobileInlineLabel from './MobileInlineLabel.vue'
 import MobileAction from './MobileAction.vue'
+import { activateActionKey, preventActionKey } from '../action-keyboard'
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
 
@@ -17,6 +18,17 @@ const emit = defineEmits<{ select: [index: number] }>()
     'metric-grid--emphasis': summary && !selectable && items.some(item => item.emphasis)
   }">
     <template v-for="(item, index) in items" :key="index">
+      <!-- #ifdef APP -->
+      <view v-if="selectable" class="metric-grid__item metric-grid__tap"
+        :class="{ 'metric-grid__item--divided': index > 0 }" role="button" tabindex="0"
+        :aria-label="`${item.label} ${item.value}${item.unit ? ' ' + item.unit : ''}`"
+        hover-class="mobile-action--pressed" @click="emit('select', index)"
+        @keydown="preventActionKey" @keyup="activateActionKey($event, () => emit('select', index))">
+        <text class="metric-grid__number">{{ item.value }}</text>
+        <text class="metric-grid__caption">{{ item.label }}</text>
+      </view>
+      <!-- #endif -->
+      <!-- #ifndef APP -->
       <MobileAction v-if="selectable" class="metric-grid__item metric-grid__action"
         :class="{ 'metric-grid__item--divided': index > 0 }"
         :aria-label="`${item.label} ${item.value}${item.unit ? ' ' + item.unit : ''}`"
@@ -28,6 +40,7 @@ const emit = defineEmits<{ select: [index: number] }>()
           </view>
         </view>
       </MobileAction>
+      <!-- #endif -->
       <view v-else class="metric-grid__item" :class="[item.tone && 'metric-grid__item--' + item.tone, { 'metric-grid__item--emphasis': item.emphasis, 'metric-grid__item--summary': summary, 'metric-grid__item--divided': index > 0 && !summary }]">
         <text class="metric-grid__label">{{ item.label }}</text>
         <view class="metric-grid__value">
@@ -208,6 +221,8 @@ const emit = defineEmits<{ select: [index: number] }>()
   border-left-color: var(--mobile-workspace-line, #e4e5e9);
 }
 .metric-grid__label { margin-top: 4px; color: #566174; font-size: 12px; }
+.metric-grid__tap { align-items: center; justify-content: center; }
+.metric-grid__caption { margin-top: 5px; color: var(--mobile-workspace-muted, #566174); font-size: 13px; text-align: center; }
 .metric-grid__route { --mobile-inline-label-color: #566174; --mobile-inline-label-size: 12px; }
 .metric-grid__value, .metric-grid__number { color: #172033; font-size: 18px; font-weight: 700; }
 .metric-grid__value { flex-direction: row; align-items: center; }

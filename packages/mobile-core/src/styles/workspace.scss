@@ -302,7 +302,7 @@
     --mobile-nav-height: 66px;
     --mobile-metric-height: 76px;
     width: 100%;
-    min-height: 100vh;
+    min-height: var(--mobile-window-height, 0px);
     background-color: var(--mobile-workspace-canvas);
   }
   .#{$class-prefix}-content {

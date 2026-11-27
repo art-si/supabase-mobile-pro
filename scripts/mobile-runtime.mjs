@@ -185,7 +185,20 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
   }
 }
 
-function normalizeMobileCss(project, native) {
+// Native controls use logical pixels. Keep the authored legibility floor when the
+// web stylesheet couples it to responsive units on its 375-point design canvas.
+function nativeFontSize(value) {
+  const rem = /^([\d.]+)rem$/.exec(value)
+  if (rem) return Number(rem[1]) * 16 + 'px'
+  const maximum = /^max\(([^()]+)\)$/.exec(value)
+  if (!maximum) return value
+  const parts = maximum[1].split(',').map(part => /^([\d.]+)(px|rpx|rem)$/.exec(part.trim()))
+  if (parts.some(part => !part)) return value
+  const units = { px: 1, rem: 16, rpx: 0.5 }
+  return Math.max(...parts.map(([, number, unit]) => Number(number) * units[unit])) + 'px'
+}
+
+export function normalizeMobileCss(project, native) {
   return {
     postcssPlugin: 'mobile-pro-platform-css',
     Once(root) {
@@ -197,6 +210,9 @@ function normalizeMobileCss(project, native) {
         // Vapor has no inherited font shorthand. This value makes its parser drop the whole sheet.
         root.walkDecls('font', declaration => {
           if (declaration.value === 'inherit') declaration.remove()
+        })
+        root.walkDecls('font-size', declaration => {
+          declaration.value = nativeFontSize(declaration.value)
         })
       }
       root.walkRules(rule => {

@@ -10,12 +10,31 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { prepareXProject } from '../mobile-x-project.mjs'
+import { normalizeMobileCss } from '../mobile-runtime.mjs'
 import { readCompilerMode, verifyCompilerDiagnostics, verifyOutput } from '../mobile-x.mjs'
 
 const platform = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
+
+test('native styles keep readable sizes and flex direction without rewriting web typography', async () => {
+  const require = createRequire(import.meta.url)
+  const postcss = createRequire(require.resolve('vite/package.json'))('postcss')
+  const source = ':root, page { --ink: #172033 } .row { display: inline-flex; font: inherit; font-size: max(24rpx, 13px, .8125rem) } .large { font-size: 1.25rem } .dynamic { font-size: var(--title) }'
+  const run = async (native) => (await postcss([normalizeMobileCss(platform, native)])
+    .process(source, { from: join(platform, 'App.uvue') })).root
+  const native = await run(true)
+  assert.deepEqual(native.nodes[0].selectors, ['page'])
+  const styles = Object.fromEntries(native.nodes[1].nodes.map(({ prop, value }) => [prop, value]))
+  assert.deepEqual(styles, { display: 'flex', 'flex-direction': 'row', 'font-size': '13px' })
+  assert.equal(native.nodes[2].first.value, '20px')
+  assert.equal(native.nodes[3].first.value, 'var(--title)')
+  const web = await run(false)
+  assert.deepEqual(web.nodes[0].selectors, [':root', 'page'])
+  assert.equal(web.nodes[1].last.value, 'max(24rpx, 13px, .8125rem)')
+})
 
 test('a native release contains bytecode for every referenced view', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'mobile-pro-vapor-output-'))
