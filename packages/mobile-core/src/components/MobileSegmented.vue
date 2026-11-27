@@ -135,6 +135,19 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
   }
 }
 /* #ifdef APP && VUE3-VAPOR */
+.mobile-segmented { flex-direction: row; width: 100%; }
+.mobile-segmented__option {
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 50px;
+  min-height: var(--mobile-segmented-touch-height, 44px);
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  margin: 0;
+  border-radius: 10px;
+}
+.mobile-segmented__option--selected { background-color: var(--mobile-segmented-selection, #ffffff); }
 .mobile-segmented__label { font-size: var(--mobile-type-name, 14px); font-weight: 600; color: var(--mobile-workspace-muted, #566174); }
 .mobile-segmented__label--selected { font-weight: 700; color: var(--mobile-workspace-accent, #0f6b5b); }
 /* #endif */

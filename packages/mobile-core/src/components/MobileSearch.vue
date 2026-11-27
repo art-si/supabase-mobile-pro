@@ -627,4 +627,10 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   flex: 0 0 56px;
   /* #endif */
 }
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-search { min-height: 44px; }
+.mobile-search__entry { flex-direction: row; min-height: 44px; }
+.mobile-search__field { min-height: 44px; padding-left: 8px; padding-right: 8px; }
+.mobile-search__icon { margin-left: 12px; }
+/* #endif */
 </style>

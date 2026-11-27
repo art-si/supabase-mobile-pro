@@ -45,7 +45,7 @@ function activate() {
   <!-- #ifndef APP && VUE3-VAPOR -->
   <button
     class="mobile-action"
-    :class="{ 'mobile-action--link': variant === 'link', 'mobile-action--icon': variant === 'icon' }"
+    :class="{ 'mobile-action--link': variant === 'link', 'mobile-action--icon': variant === 'icon', 'mobile-action--disabled': disabled }"
     role="button"
     :tabindex="disabled ? -1 : 0"
     :disabled="disabled || undefined"

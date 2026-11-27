@@ -111,7 +111,7 @@ function close(outcome: 'cancel' | 'confirm') {
         </button>
         <button
           class="mobile-action mobile-confirm__button mobile-confirm__submit"
-          :class="{ 'mobile-confirm__submit--danger': destructive, 'mobile-confirm__button--disabled': busy }"
+          :class="{ 'mobile-confirm__submit--danger': destructive, 'mobile-confirm__submit--normal': !destructive, 'mobile-confirm__button--disabled': busy }"
           role="button"
           :tabindex="busy ? -1 : 0"
           :disabled="busy || undefined"
