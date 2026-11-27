@@ -152,6 +152,14 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
         // HBuilderX's H5 config hook resets the target to ES2015. Our media decoder uses BigInt.
         config(config) {
           config.build.target = 'es2020'
+        },
+        transform(source, id) {
+          if (!id.replaceAll('\\', '/').endsWith('/@dcloudio/uni-h5/dist-x-vapor/uni-h5.es.js')) return
+          // 5.34 activates nested resize sensors while a cached page's DOM is detached.
+          // Scope the guard to the affected SDK function in the generated Web bundle.
+          const unsafeReset = 'function useResizeSensorReset(rootRef) {\n  return () => {\n    const { firstElementChild, lastElementChild } = rootRef.value;'
+          if (source.includes(unsafeReset)) return source.replace(unsafeReset,
+            unsafeReset.replace('const { firstElementChild', 'if (!rootRef.value?.firstElementChild || !rootRef.value.lastElementChild) return;\n    const { firstElementChild'))
         }
       },
       nativeX && {
