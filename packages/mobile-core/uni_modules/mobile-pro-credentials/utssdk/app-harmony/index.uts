@@ -1,4 +1,4 @@
-import { SecureItems } from './SecureItems'
+import { SecureItems } from './SecureItems.ets'
 
 export function prepareDeviceCredentials(_prefix: string, _installKey: string): Promise<boolean> {
   const context = UTSHarmony.getUIAbilityContext()
