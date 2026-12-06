@@ -101,9 +101,10 @@ function end(event: TouchEvent) {
 </template>
 
 <style scoped lang="scss">
+@use '../styles/image-viewer' as viewer;
 .mobile-image-viewer {
-  color: #f7f8fa;
-  background: #181b21;
+  color: viewer.$ink;
+  background: viewer.$surface;
   border: 0;
   padding: 0;
   width: min(100%, 680px);
@@ -120,13 +121,13 @@ function end(event: TouchEvent) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: viewer.$control-gap;
   padding: max(10px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px)) 10px max(14px, env(safe-area-inset-left, 0px));
 }
 .mobile-image-viewer__heading { min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
 .mobile-image-viewer__heading h2 { margin: 0; font-size: var(--mobile-type-heading, max(16px, 1rem)); line-height: 1.35; }
-.mobile-image-viewer__count { color: #c8cdd5; font-size: var(--mobile-type-label, max(13px, .8125rem)); font-variant-numeric: tabular-nums; }
-.mobile-image-viewer__stage { position: relative; min-height: 0; overflow: hidden; display: grid; place-items: center; background: #101217; overscroll-behavior: contain; touch-action: pan-y pinch-zoom; }
+.mobile-image-viewer__count { color: viewer.$muted; font-size: var(--mobile-type-label, max(13px, .8125rem)); font-variant-numeric: tabular-nums; }
+.mobile-image-viewer__stage { position: relative; min-height: 0; overflow: hidden; display: grid; place-items: center; background: viewer.$stage; overscroll-behavior: contain; touch-action: pan-y pinch-zoom; }
 .mobile-image-viewer__stage img { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; visibility: hidden; }
 .mobile-image-viewer__stage img.mobile-image-viewer__loaded { visibility: visible; }
 .mobile-image-viewer__stage--zoomed { display: block; overflow: auto; touch-action: auto; }
@@ -134,14 +135,14 @@ function end(event: TouchEvent) {
 .mobile-image-viewer__footer { justify-content: center; flex-wrap: wrap; padding-top: 10px; padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)); }
 .mobile-image-viewer__control.mobile-action {
   --mobile-action-focus-color: #d2e8ff;
-  min-width: 44px;
-  min-height: 44px;
-  border-radius: 12px;
+  min-width: viewer.$control-size;
+  min-height: viewer.$control-size;
+  border-radius: viewer.$control-radius;
   color: #fff;
-  background: #292f39;
+  background: viewer.$control;
 }
 .mobile-image-viewer__control.mobile-action:focus-visible { outline: 2px solid #d2e8ff; outline-offset: 2px; }
 .mobile-image-viewer__text-action.mobile-action { display: grid; place-items: center; padding: 8px 14px; text-align: center; font-size: var(--mobile-type-action, max(14px, .875rem)); }
 .mobile-image-viewer__previous { display: flex; transform: rotate(180deg); }
-.mobile-image-viewer__feedback { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 12px; color: #e1e6ee; font-size: var(--mobile-type-label, max(14px, .875rem)); }
+.mobile-image-viewer__feedback { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 12px; color: viewer.$feedback; font-size: var(--mobile-type-label, max(14px, .875rem)); }
 </style>

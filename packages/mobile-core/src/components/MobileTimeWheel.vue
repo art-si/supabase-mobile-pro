@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+// #ifdef H5
+import MobileWebWheelColumn from './MobileWebWheelColumn.vue'
+// #endif
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 
-defineProps<{ compact?: boolean }>()
+const props = defineProps<{ compact?: boolean }>()
+const rowHeight = computed(() => props.compact ? 44 : 48)
 const selection = defineModel<number[]>({ required: true })
 const pickerValue = ref([0, 0])
 const visualReady = ref(false)
@@ -14,25 +18,11 @@ let disposed = false
 let activeColumn: 0 | 1 | undefined
 let applyingPickerChange = false
 
-// Uni's H5 picker measures its scrolling bounds during mount. Apply the
-// initial position after layout so the last hours/minutes can be centered.
 onMounted(async () => {
   await nextTick()
-  // #ifdef H5
-  await new Promise<void>(resolve => setTimeout(resolve, 100))
-  if (disposed) return
-  // Change the index once after the picker has measured its padding, then
-  // position it on the chosen value using the settled scroll bounds.
-  pickerValue.value = [(selection.value[0] + 1) % 24, (selection.value[1] + 1) % 60]
-  await nextTick()
-  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-  // #endif
   if (disposed) return
   pickerValue.value = [...selection.value]
   await nextTick()
-  // #ifdef H5
-  await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-  // #endif
   if (disposed) return
   ready = true
   visualReady.value = true
@@ -73,31 +63,46 @@ function key(event: KeyboardEvent, column: number) {
 
 <template>
   <view class="mobile-time-wheel" :class="{ 'mobile-time-wheel--compact': compact, 'mobile-time-wheel--initializing': !visualReady }">
-    <view class="mobile-time-wheel__labels" aria-hidden="true"><text class="mobile-time-wheel__label">小时</text><text class="mobile-time-wheel__label">分钟</text></view>
+    <view class="mobile-time-wheel__labels" aria-hidden="true"><text class="mobile-time-wheel__label" :class="{ 'mobile-time-wheel__label--initializing': !visualReady }">小时</text><text class="mobile-time-wheel__label" :class="{ 'mobile-time-wheel__label--initializing': !visualReady }">分钟</text></view>
+    <!-- #ifdef H5 -->
+    <view class="mobile-time__wheel mobile-time-wheel__web" :style="{ height: (compact ? 132 : 240) + 'px' }">
+      <MobileWebWheelColumn :options="hours" :value="selection[0]" label="小时" :row-height="rowHeight" :height="compact ? 132 : 240" @change="selection = [$event, selection[1]]" />
+      <MobileWebWheelColumn :options="minutes" :value="selection[1]" label="分钟" :row-height="rowHeight" :height="compact ? 132 : 240" @change="selection = [selection[0], $event]" />
+    </view>
+    <!-- #endif -->
+    <!-- #ifndef H5 -->
     <picker-view class="mobile-time__wheel mobile-time-wheel__picker" :value="pickerValue" @change="change"
-      :indicator-style="`height:${compact ? 44 : 48}px;box-shadow:inset 0 1px var(--mobile-workspace-line),inset 0 -1px var(--mobile-workspace-line);`"
+      :class="{ 'mobile-time-wheel__picker--compact': compact, 'mobile-time-wheel__picker--initializing': !visualReady }"
+      :indicator-style="`height:${rowHeight}px;box-shadow:inset 0 1px var(--mobile-workspace-line),inset 0 -1px var(--mobile-workspace-line);`"
       mask-style="background-image:none;">
       <picker-view-column role="spinbutton" aria-label="小时" :aria-valuenow="selection[0]" :aria-valuemin="0" :aria-valuemax="23"
         tabindex="0" @keydown="key($event, 0)" @touchstart="activeColumn = 0" @mousedown="activeColumn = 0" @wheel="activeColumn = 0">
-        <view v-for="(hour, index) in hours" :key="hour" class="mobile-time__option mobile-time-wheel__option" :class="{ 'mobile-time__option--selected': index === selection[0], 'mobile-time-wheel__option--selected': index === selection[0] }">{{ hour }}</view>
+        <view v-for="(hour, index) in hours" :key="hour" class="mobile-time__option mobile-time-wheel__option" :style="{ height: rowHeight + 'px' }" :class="{ 'mobile-time__option--selected': index === selection[0], 'mobile-time-wheel__option--selected': index === selection[0] }"><text class="mobile-time-wheel__digits" :class="{ 'mobile-time-wheel__digits--selected': index === selection[0] }">{{ hour }}</text></view>
       </picker-view-column>
       <picker-view-column role="spinbutton" aria-label="分钟" :aria-valuenow="selection[1]" :aria-valuemin="0" :aria-valuemax="59"
         tabindex="0" @keydown="key($event, 1)" @touchstart="activeColumn = 1" @mousedown="activeColumn = 1" @wheel="activeColumn = 1">
-        <view v-for="(minute, index) in minutes" :key="minute" class="mobile-time__option mobile-time-wheel__option" :class="{ 'mobile-time__option--selected': index === selection[1], 'mobile-time-wheel__option--selected': index === selection[1] }">{{ minute }}</view>
+        <view v-for="(minute, index) in minutes" :key="minute" class="mobile-time__option mobile-time-wheel__option" :style="{ height: rowHeight + 'px' }" :class="{ 'mobile-time__option--selected': index === selection[1], 'mobile-time-wheel__option--selected': index === selection[1] }"><text class="mobile-time-wheel__digits" :class="{ 'mobile-time-wheel__digits--selected': index === selection[1] }">{{ minute }}</text></view>
       </picker-view-column>
     </picker-view>
+    <!-- #endif -->
   </view>
 </template>
 
 <style scoped>
 .mobile-time-wheel { --mobile-time-row-height: 48px; color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong))); }
 .mobile-time-wheel--initializing { visibility: hidden; }
+.mobile-time-wheel__picker--initializing, .mobile-time-wheel__label--initializing { visibility: hidden; }
 .mobile-time-wheel--compact { --mobile-time-row-height: 44px; }
-.mobile-time-wheel__labels { display: flex; flex-direction: row; text-align: center; padding-block: 6px; color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted))); font-size: var(--mobile-type-label, .875rem); }
+.mobile-time-wheel__labels { display: flex; flex-direction: row; text-align: center; padding: 6px 0; color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted))); font-size: var(--mobile-type-label, .875rem); }
 .mobile-time-wheel__picker { height: 240px; font-size: var(--mobile-type-subtitle, max(18px, 1.125rem)); background: var(--mobile-workspace-surface, var(--tms-surface, var(--smis-surface))); }
-.mobile-time-wheel--compact .mobile-time-wheel__picker { height: 132px; }
+.mobile-time-wheel__picker--compact { height: 132px; }
+/* #ifdef H5 */
+.mobile-time-wheel__web { display: flex; flex-direction: row; background: var(--mobile-workspace-surface, var(--tms-surface, var(--smis-surface))); }
+/* #endif */
 .mobile-time-wheel__option { display: flex; justify-content: center; align-items: center; height: var(--mobile-time-row-height); font-variant-numeric: tabular-nums; }
 .mobile-time-wheel__option--selected { color: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary))); font-weight: 700; }
+.mobile-time-wheel__digits { color: var(--mobile-workspace-ink, #172033); font-size: var(--mobile-type-subtitle, 18px); font-weight: 400; }
+.mobile-time-wheel__digits--selected { color: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary))); font-weight: 700; }
 .mobile-time-wheel__label { flex: 1; text-align: center; color: var(--mobile-workspace-muted, #566174); font-size: var(--mobile-type-label, 13px); }
 /* #ifdef H5 */
 .mobile-time-wheel__picker :deep(uni-picker-view-column:focus-visible) { outline: 3px solid var(--mobile-workspace-accent); outline-offset: -3px; border-radius: 10px; }

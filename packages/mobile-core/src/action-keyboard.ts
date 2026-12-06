@@ -50,8 +50,13 @@ export function activateButtonKey(event: KeyboardEvent) {
   // #ifdef H5
   const target = actionControl(event)
   activateActionKey(event, () => {
-    if (!(target instanceof HTMLElement) || target.getAttribute('aria-disabled') === 'true' ||
-        target.hasAttribute('disabled')) return
+    if (!(target instanceof HTMLElement)) return
+    const ariaDisabled = target.getAttribute('aria-disabled')
+    if (ariaDisabled === 'true') return
+    // Uni Web's serialized disabled attribute can outlive its controlled state.
+    // Explicit aria-disabled reflects that state; native HTML disabling still wins.
+    const disabled = target.getAttribute('disabled')
+    if (target.matches(':disabled') || (ariaDisabled !== 'false' && disabled !== null && disabled !== 'false')) return
     target.click()
   })
   // #endif

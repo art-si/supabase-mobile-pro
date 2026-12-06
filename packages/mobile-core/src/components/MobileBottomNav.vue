@@ -1,6 +1,20 @@
 <script setup lang="ts">
 import MobileIcon from './MobileIcon.vue'
 import MobileAction from './MobileAction.vue'
+import { computed } from 'vue'
+// #ifdef APP && VUE3-VAPOR
+import { inject } from 'vue'
+import { systemInsetsKey, useSystemInsets } from '../system-insets'
+const nativeInsets = inject(systemInsetsKey, useSystemInsets, true)
+// #endif
+const barStyle = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  return { height: `${Math.max(64, 2.5 * Number.parseFloat(nativeInsets.value['--mobile-type-input'] || '16') + 24) - 9}px` }
+  // #endif
+  // #ifndef APP && VUE3-VAPOR
+  return {}
+  // #endif
+})
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
 
@@ -26,7 +40,7 @@ function go(item: NavItem) {
 
 <template>
   <view class="bottom-nav">
-    <view class="bottom-nav__bar" role="navigation" aria-label="主导航">
+    <view class="bottom-nav__bar" role="navigation" aria-label="主导航" :style="barStyle">
       <MobileAction
         v-for="item in items"
         :key="item.key"
@@ -46,7 +60,8 @@ function go(item: NavItem) {
         <view class="bottom-nav__content">
           <view class="mobile-icon-box bottom-nav__icon-box" :class="{ 'bottom-nav__icon-box--action': item.action }" aria-hidden="true">
             <slot name="icon" :item="item" :active="item.key === props.active">
-              <MobileIcon :name="item.icon" :size="20" :color="item.action ? '#ffffff' : undefined" />
+              <MobileIcon :name="item.icon" :size="20" :color="item.action ? '#ffffff' : undefined"
+                :tone="item.action ? undefined : item.key === props.active ? 'accent' : 'muted'" />
             </slot>
           </view>
           <text class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active }">{{ item.label }}</text>
@@ -120,20 +135,22 @@ function go(item: NavItem) {
   width: 100%;
   height: 100%;
   padding-top: 5px;
-  display: grid;
-  grid-template-rows: 28px auto;
-  align-content: start;
-  justify-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
   gap: 3px;
 }
 
 .bottom-nav__icon-box {
+  flex: none;
   width: 40px;
   height: 28px;
   border-radius: 14px;
 }
 
 .bottom-nav__label {
+  flex: none;
   max-width: 100%;
   font-size: var(--mobile-type-nav, max(11px, .75rem));
   text-align: center;
@@ -175,10 +192,10 @@ function go(item: NavItem) {
   border-top: 1px solid var(--mobile-workspace-line, #d5d9e0);
 }
 .bottom-nav__bar { display: flex; flex-direction: row; }
-.bottom-nav__item { flex: 1; min-height: 52px; justify-content: center; align-items: center; }
-.bottom-nav__content, .bottom-nav__icon-box { align-items: center; justify-content: center; }
-.bottom-nav__icon-box { width: 40px; height: 26px; border-radius: 13px; }
-.bottom-nav__label { margin-top: 3px; font-size: var(--mobile-type-nav, 12px); color: var(--mobile-workspace-muted, #566174); }
+.bottom-nav__item { flex: 1; height: 100%; min-height: 44px; border-radius: 12px; align-items: center; }
+.bottom-nav__content { box-sizing: border-box; width: 100%; height: 100%; padding-top: 5px; align-items: center; justify-content: flex-start; }
+.bottom-nav__icon-box { width: 40px; height: 28px; border-radius: 14px; align-items: center; justify-content: center; }
+.bottom-nav__label { margin-top: 3px; font-size: var(--mobile-type-nav, 12px); line-height: 1.12; font-weight: 600; color: var(--mobile-workspace-muted, #566174); }
 .bottom-nav__label--active { font-weight: 700; color: var(--mobile-workspace-accent, #4f46e5); }
 .bottom-nav__icon-box--action { background-color: var(--mobile-workspace-accent, #4f46e5); }
 .bottom-nav__item--pressed { opacity: .75; }

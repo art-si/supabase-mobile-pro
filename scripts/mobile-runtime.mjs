@@ -152,15 +152,12 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
         // HBuilderX's H5 config hook resets the target to ES2015. Our media decoder uses BigInt.
         config(config) {
           config.build.target = 'es2020'
+          // HBuilderX 5.34 still reads the router query in a single-page Vapor
+          // build, even when its single-page optimization disables the router.
+          if (config.define?.__UNI_FEATURE_PAGES__ === false)
+            config.define.__UNI_FEATURE_PAGES__ = true
         },
-        transform(source, id) {
-          if (!id.replaceAll('\\', '/').endsWith('/@dcloudio/uni-h5/dist-x-vapor/uni-h5.es.js')) return
-          // 5.34 activates nested resize sensors while a cached page's DOM is detached.
-          // Scope the guard to the affected SDK function in the generated Web bundle.
-          const unsafeReset = 'function useResizeSensorReset(rootRef) {\n  return () => {\n    const { firstElementChild, lastElementChild } = rootRef.value;'
-          if (source.includes(unsafeReset)) return source.replace(unsafeReset,
-            unsafeReset.replace('const { firstElementChild', 'if (!rootRef.value?.firstElementChild || !rootRef.value.lastElementChild) return;\n    const { firstElementChild'))
-        }
+        transform: prepareWebVaporRuntime
       },
       nativeX && {
         name: 'mobile-native-app-service',
@@ -198,9 +195,27 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
   }
 }
 
+// Reuse the running compiler's Web control rules without copying its CSS.
+export function prepareWebVaporRuntime(source, id) {
+  if (!id.split(sep).join('/').endsWith('/@dcloudio/uni-h5/dist-x-vapor/uni-h5.es.js')) return
+  const styles = ['input', 'textarea'].map(name => resolve(dirname(id), '../style/vapor', name + '.css')).filter(existsSync)
+  let result = source
+  const unsafeReset = 'function useResizeSensorReset(rootRef) {\n  return () => {\n    const { firstElementChild, lastElementChild } = rootRef.value;'
+  // 5.34 may resize a cached page while its DOM is detached.
+  if (result.includes(unsafeReset)) result = result.replace(unsafeReset,
+    unsafeReset.replace('const { firstElementChild', 'if (!rootRef.value?.firstElementChild || !rootRef.value.lastElementChild) return;\n    const { firstElementChild'))
+  // 5.38 separates these Web rules from style-x-vapor. Inner fields still need
+  // the official reset to inherit their authored font, color and dimensions.
+  if (styles.length) result = styles.map(file => 'import ' + JSON.stringify(file.split(sep).join('/')) + ';').join('\n') + '\n' + result
+  return result === source ? undefined : result
+}
+
 // Native controls use logical pixels. Keep the authored floor when the web
 // stylesheet couples it to responsive units on its 375-point design canvas.
 function nativeLogicalSize(value) {
+  // The same logical conversion applies inside calc(), including flex-basis.
+  value = value.replace(/(^|[\s(,+*\/-])(\d*\.?\d+)rem(?=[\s),+*\/-]|$)/g,
+    (_, before, size) => before + Number(size) * 16 + 'px')
   const token = /^var\((--mobile-type-[a-z-]+),\s*(.+)\)$/.exec(value)
   if (token) return 'var(' + token[1] + ', ' + nativeLogicalSize(token[2]) + ')'
   const rem = /^([\d.]+)rem$/.exec(value)
@@ -219,6 +234,15 @@ export function normalizeMobileCss(project, native) {
     Once(root) {
       const file = root.source?.input?.file
       if (!file) return
+      // The new Web wrapper centers its placeholder; the legacy component sheet
+      // still applies translateY(-50%). Cancel that second offset only for this SDK rule.
+      if (!native && file.split(sep).join('/').endsWith('/@dcloudio/uni-h5/style/vapor/input.css')) {
+        root.walkRules('.uni-input-placeholder', rule => {
+          if (rule.nodes.some(node => node.type === 'decl' && node.prop === 'top' && node.value === 'auto'))
+            rule.append({ prop: 'transform', value: 'none' })
+        })
+        return
+      }
       const path = relative(project, file)
       if (path.startsWith('..' + sep) || path.split(sep).includes('node_modules')) return
       if (native) {
@@ -226,9 +250,22 @@ export function normalizeMobileCss(project, native) {
         root.walkDecls('font', declaration => {
           if (declaration.value === 'inherit') declaration.remove()
         })
-        root.walkDecls(/^(font-size|flex-basis|min-height)$/, declaration => {
+        root.walkDecls(/^(font-size|flex-basis|(?:(?:min|max)-)?(?:width|height)|(?:padding|margin)(?:-[a-z-]+)?)$/, declaration => {
           declaration.value = nativeLogicalSize(declaration.value)
+            .replace(/(^|[\s(,+*\/-])(\d*\.?\d+)rem(?=[\s),+*\/-]|$)/g,
+              (_, before, size) => before + Number(size) * 16 + 'px')
         })
+        if (path.replaceAll('\\', '/').startsWith('_wot/components/wd-icon/')) {
+          root.walkDecls(/^(font-style|font-weight)$/, declaration => {
+            if (declaration.value === 'inherit')
+              declaration.value = declaration.prop === 'font-weight' ? '400' : 'normal'
+          })
+        }
+        if (path.replaceAll('\\', '/').startsWith('_wot/components/wd-popup/')) {
+          root.walkDecls('max-height', declaration => {
+            if (declaration.value === '100%') declaration.value = 'var(--mobile-window-height)'
+          })
+        }
         root.walkDecls('flex', declaration => {
           // Keep the grow and shrink factors when an authored form row wraps.
           const parts = /^(\d+(?:\.\d+)?\s+\d+(?:\.\d+)?\s+)(.+)$/.exec(declaration.value)

@@ -3,6 +3,21 @@ import { computed, nextTick, ref, watch } from 'vue'
 import MobileBottomSheet from './MobileBottomSheet.vue'
 import MobileTimeWheel from './MobileTimeWheel.vue'
 import MobileIcon from './MobileIcon.vue'
+// #ifdef APP && VUE3-VAPOR
+import MobileAction from './MobileAction.vue'
+import MobileControlRow from './MobileControlRow.vue'
+import { inject } from 'vue'
+import { systemInsetsKey, useSystemInsets } from '../system-insets'
+const nativeInsets = inject(systemInsetsKey, useSystemInsets, true)
+const nativeCalendarStyle = computed(() => {
+  const width = Number.parseFloat(nativeInsets.value['--mobile-window-width']) || uni.getWindowInfo().windowWidth
+  const inset = Math.min(16, Math.max(4, (width - 308) / 2))
+  return {
+    paddingLeft: Math.max(inset, Number.parseFloat(nativeInsets.value['--mobile-safe-left']) || 0) + 'px',
+    paddingRight: Math.max(inset, Number.parseFloat(nativeInsets.value['--mobile-safe-right']) || 0) + 'px'
+  }
+})
+// #endif
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 import { elementOf, type ElementTarget } from '../form-focus'
 import { CALENDAR_WEEKDAYS, monthDayNumbers } from '../month-calendar'
@@ -134,6 +149,74 @@ function onDayKey(event: KeyboardEvent) {
 </script>
 
 <template>
+  <!-- #ifdef APP && VUE3-VAPOR -->
+  <MobileBottomSheet v-model="visible" :title="title" :close-label="showTime ? '关闭日期时间选择' : '关闭日期选择'"
+    root-portal :z-index="180" :trigger-id="triggerId"
+    :dialog-id="triggerId ? `${triggerId}-date-dialog` : undefined"
+    initial-focus=".mobile-calendar__day[tabindex='0']">
+    <view class="mobile-calendar" :style="nativeCalendarStyle">
+      <view class="mobile-calendar__navigation">
+        <template v-for="step in steps" :key="step.delta">
+          <view v-if="step.delta === 1" class="mobile-calendar__period" role="status">
+            <text class="mobile-calendar__period-label">{{ year }}年</text><text class="mobile-calendar__period-label">{{ month + 1 }}月</text>
+          </view>
+          <MobileAction
+            class="mobile-action mobile-action--icon mobile-calendar__step" role="button"
+            :class="{ 'mobile-action--disabled': !canChangeMonth(step.delta) }" :aria-label="step.label"
+            :disabled="(!canChangeMonth(step.delta)) || undefined" :aria-disabled="!!(!canChangeMonth(step.delta))"
+            :tabindex="canChangeMonth(step.delta) ? 0 : -1" hover-class="mobile-action--pressed"
+            @click="changeMonth(step.delta)"
+          >
+            <view class="mobile-calendar__glyph" :class="{ 'mobile-calendar__glyph--previous': step.delta < 0 }">
+              <MobileIcon name="chevron" :size="13" color="var(--mobile-workspace-accent,#0f6b5b)" />
+              <MobileIcon v-if="Math.abs(step.delta) === 12" name="chevron" :size="13" color="var(--mobile-workspace-accent,#0f6b5b)" />
+            </view>
+          </MobileAction>
+        </template>
+      </view>
+
+      <view class="mobile-calendar__grid" aria-hidden="true">
+        <text v-for="weekday in CALENDAR_WEEKDAYS" :key="weekday" class="mobile-calendar__weekday">{{ weekday }}</text>
+      </view>
+      <view ref="grid" class="mobile-calendar__grid" role="group" :aria-label="period">
+        <template v-for="cell in days" :key="cell.key">
+          <MobileAction v-if="cell.value !== undefined" class="mobile-action mobile-calendar__day" role="button"
+            :class="{ 'mobile-action--disabled': cell.disabled }"
+            :tabindex="cell.value === cursor ? 0 : -1" :data-date="cell.value" :aria-label="cell.label"
+            :disabled="(cell.disabled) || undefined" :aria-disabled="!!(cell.disabled)"
+            :aria-pressed="cell.value === selected" :aria-current="cell.value === today ? 'date' : undefined"
+            hover-class="mobile-calendar__day--pressed" @click="pick(cell.value)"
+            @keydown="onDayKey"
+          >
+            <view class="mobile-calendar__number" :class="{ 'mobile-calendar__number--selected': cell.value === selected, 'mobile-calendar__number--today': cell.value === today }">
+              <text class="mobile-calendar__digits" :class="{ 'mobile-calendar__digits--today': cell.value === today, 'mobile-calendar__digits--selected': cell.value === selected, 'mobile-calendar__digits--disabled': cell.disabled }">{{ cell.number }}</text>
+            </view>
+          </MobileAction>
+          <view v-else class="mobile-calendar__blank" aria-hidden="true" />
+        </template>
+      </view>
+      <view v-if="showTime" class="mobile-calendar__time">
+        <text class="mobile-calendar__time-title">时间 · 24 小时制</text>
+        <MobileTimeWheel v-if="visible" v-model="time" compact />
+        <text v-if="timeError" class="mobile-calendar__time-error" role="alert">{{ timeError }}</text>
+      </view>
+    </view>
+    <template #footer>
+      <view class="mobile-calendar__footer">
+        <text class="mobile-calendar__selection" role="status">已选：{{ selectedLabel }}</text>
+        <MobileControlRow :field-basis="44" :action-basis="44" :field-grow="1" :action-grow="1" :gap="8" stretch>
+          <MobileAction class="mobile-action mobile-calendar__action mobile-calendar__action--cancel"
+            role="button" tabindex="0" hover-class="mobile-action--pressed"
+            @click="cancel"><text class="mobile-calendar__action-label mobile-calendar__action-label--cancel">取消</text></MobileAction>
+          <template #action><MobileAction class="mobile-action mobile-calendar__action mobile-calendar__action--confirm"
+            role="button" :tabindex="canConfirm ? 0 : -1" :class="{ 'mobile-action--disabled': !canConfirm }" :disabled="(!canConfirm) || undefined" :aria-disabled="!!(!canConfirm)" hover-class="mobile-action--pressed"
+            @click="confirm"><text class="mobile-calendar__action-label mobile-calendar__action-label--confirm">确定</text></MobileAction></template>
+        </MobileControlRow>
+      </view>
+    </template>
+  </MobileBottomSheet>
+  <!-- #endif -->
+  <!-- #ifndef APP && VUE3-VAPOR -->
   <MobileBottomSheet v-model="visible" :title="title" :close-label="showTime ? '关闭日期时间选择' : '关闭日期选择'"
     root-portal :z-index="180" :trigger-id="triggerId"
     :dialog-id="triggerId ? `${triggerId}-date-dialog` : undefined"
@@ -147,14 +230,13 @@ function onDayKey(event: KeyboardEvent) {
           <button
             class="mobile-action mobile-action--icon mobile-calendar__step" role="button"
             :class="{ 'mobile-action--disabled': !canChangeMonth(step.delta) }" :aria-label="step.label"
-            :disabled="!canChangeMonth(step.delta)" :aria-disabled="!canChangeMonth(step.delta) || undefined"
+            :disabled="(!canChangeMonth(step.delta)) || undefined" :aria-disabled="!!(!canChangeMonth(step.delta))"
             :tabindex="canChangeMonth(step.delta) ? 0 : -1" hover-class="mobile-action--pressed"
-            @click="changeMonth(step.delta)" @keydown="preventActionKey"
-            @keyup="activateActionKey($event, () => changeMonth(step.delta))"
+            @click="changeMonth(step.delta)" @keydown="preventActionKey" @keyup="activateActionKey($event, () => changeMonth(step.delta))"
           >
             <view class="mobile-calendar__glyph" :class="{ 'mobile-calendar__glyph--previous': step.delta < 0 }">
-              <MobileIcon name="chevron" :size="13" />
-              <MobileIcon v-if="Math.abs(step.delta) === 12" name="chevron" :size="13" />
+              <MobileIcon name="chevron" :size="13" color="var(--mobile-calendar-accent)" />
+              <MobileIcon v-if="Math.abs(step.delta) === 12" name="chevron" :size="13" color="var(--mobile-calendar-accent)" />
             </view>
           </button>
         </template>
@@ -168,13 +250,13 @@ function onDayKey(event: KeyboardEvent) {
           <button v-if="cell.value !== undefined" class="mobile-action mobile-calendar__day" role="button"
             :class="{ 'mobile-action--disabled': cell.disabled }"
             :tabindex="cell.value === cursor ? 0 : -1" :data-date="cell.value" :aria-label="cell.label"
-            :disabled="cell.disabled" :aria-disabled="cell.disabled || undefined"
+            :disabled="(cell.disabled) || undefined" :aria-disabled="!!(cell.disabled)"
             :aria-pressed="cell.value === selected" :aria-current="cell.value === today ? 'date' : undefined"
             hover-class="mobile-calendar__day--pressed" @click="pick(cell.value)"
             @keydown="onDayKey" @keyup="activateActionKey($event, () => pick(cell.value))"
           >
             <view class="mobile-calendar__number" :class="{ 'mobile-calendar__number--selected': cell.value === selected, 'mobile-calendar__number--today': cell.value === today }">
-              <text class="mobile-calendar__digits">{{ cell.number }}</text>
+              <text class="mobile-calendar__digits" :class="{ 'mobile-calendar__digits--today': cell.value === today, 'mobile-calendar__digits--selected': cell.value === selected, 'mobile-calendar__digits--disabled': cell.disabled }">{{ cell.number }}</text>
             </view>
           </button>
           <view v-else class="mobile-calendar__blank" aria-hidden="true" />
@@ -192,14 +274,15 @@ function onDayKey(event: KeyboardEvent) {
         <view class="mobile-calendar__actions">
           <button class="mobile-action mobile-calendar__action mobile-calendar__action--cancel"
             role="button" tabindex="0" hover-class="mobile-action--pressed"
-            @click="cancel" @keydown="preventActionKey" @keyup="activateActionKey($event, cancel)"><text class="mobile-calendar__action-label">取消</text></button>
+            @click="cancel" @keydown="preventActionKey" @keyup="activateActionKey($event, cancel)"><text class="mobile-calendar__action-label mobile-calendar__action-label--cancel">取消</text></button>
           <button class="mobile-action mobile-calendar__action mobile-calendar__action--confirm"
-            role="button" :tabindex="canConfirm ? 0 : -1" :class="{ 'mobile-action--disabled': !canConfirm }" :disabled="!canConfirm" :aria-disabled="!canConfirm || undefined" hover-class="mobile-action--pressed"
-            @click="confirm" @keydown="preventActionKey" @keyup="activateActionKey($event, confirm)"><text class="mobile-calendar__action-label">确定</text></button>
+            role="button" :tabindex="canConfirm ? 0 : -1" :class="{ 'mobile-action--disabled': !canConfirm }" :disabled="(!canConfirm) || undefined" :aria-disabled="!!(!canConfirm)" hover-class="mobile-action--pressed"
+            @click="confirm" @keydown="preventActionKey" @keyup="activateActionKey($event, confirm)"><text class="mobile-calendar__action-label mobile-calendar__action-label--confirm">确定</text></button>
         </view>
       </view>
     </template>
   </MobileBottomSheet>
+  <!-- #endif -->
 </template>
 
 <style scoped lang="scss">
@@ -214,7 +297,7 @@ function onDayKey(event: KeyboardEvent) {
 
 .mobile-calendar__navigation { display: flex; flex-direction: row; align-items: center; margin-bottom: 4px; }
 .mobile-calendar__step.mobile-action { flex: 0 0 44px; min-height: 44px; }
-.mobile-calendar__glyph { display: flex; justify-content: center; align-items: center; }
+.mobile-calendar__glyph { display: flex; flex-direction: row; justify-content: center; align-items: center; }
 .mobile-calendar__glyph--previous { transform: rotate(180deg); }
 .mobile-calendar__step.mobile-action { color: var(--mobile-calendar-accent); border-radius: 12px; }
 .mobile-calendar__period {
@@ -236,7 +319,7 @@ function onDayKey(event: KeyboardEvent) {
   width: 14.2857%;
   text-align: center;
 }
-.mobile-calendar__weekday { padding-block: 5px; font-size: var(--mobile-type-label, max(12px, .8125rem)); color: var(--mobile-workspace-muted, #566174); }
+.mobile-calendar__weekday { padding: 5px 0; font-size: var(--mobile-type-label, max(12px, .8125rem)); color: var(--mobile-workspace-muted, #566174); }
 .mobile-calendar__day.mobile-action {
   display: flex;
   min-width: 0;
@@ -245,10 +328,16 @@ function onDayKey(event: KeyboardEvent) {
   justify-content: center;
   border-radius: 12px;
   font-size: var(--mobile-type-action, max(14px, .9375rem));
-  font-variant-numeric: tabular-nums;
+
+/* #ifndef APP && VUE3-VAPOR */
+font-variant-numeric: tabular-nums;
+/* #endif */
+
   line-height: 1.2;
 }
+/* #ifndef APP && VUE3-VAPOR */
 .mobile-calendar__day.mobile-action:focus-visible, .mobile-calendar__step.mobile-action:focus-visible { outline-offset: -2px; }
+/* #endif */
 .mobile-calendar__number {
   display: flex;
   min-width: 34px;
@@ -267,17 +356,31 @@ function onDayKey(event: KeyboardEvent) {
   color: var(--mobile-workspace-muted, #566174);
   background: transparent;
 }
+/* #ifndef APP && VUE3-VAPOR */
 .mobile-calendar__day--pressed .mobile-calendar__number {
   background: var(--tms-primary-soft, var(--smis-primary-soft));
 }
 .mobile-calendar__day--pressed .mobile-calendar__number--selected { background: var(--mobile-calendar-accent); }
+/* #endif */
 
-.mobile-calendar__time { display: flex; flex-direction: column; gap: 8px; padding: 12px 4px 4px; border-top: 1px solid var(--mobile-workspace-line, var(--tms-line-subtle, var(--smis-line-subtle))); }
+.mobile-calendar__time { display: flex; flex-direction: column;
+/* #ifndef APP && VUE3-VAPOR */
+gap: 8px;
+/* #endif */
+ padding: 12px 4px 4px; border-top: 1px solid var(--mobile-workspace-line, var(--tms-line-subtle, var(--smis-line-subtle))); }
 .mobile-calendar__time-title { color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong))); font-size: var(--mobile-type-label, .875rem); font-weight: 650; }
 .mobile-calendar__time-error { color: var(--tms-red-strong, var(--smis-red-strong, #b42318)); font-size: var(--mobile-type-label, .8125rem); line-height: 1.4; }
 
-.mobile-calendar__footer { display: flex; flex-direction: column; gap: 8px; }
-.mobile-calendar__actions { display: flex; flex-direction: row; gap: 8px; }
+.mobile-calendar__footer { display: flex; flex-direction: column;
+/* #ifndef APP && VUE3-VAPOR */
+gap: 8px;
+/* #endif */
+ }
+.mobile-calendar__actions { display: flex; flex-direction: row;
+/* #ifndef APP && VUE3-VAPOR */
+gap: 8px;
+/* #endif */
+ }
 .mobile-calendar__selection { font-size: var(--mobile-type-label, max(12px, .8125rem)); color: var(--mobile-workspace-muted, #566174); }
 .mobile-calendar__action.mobile-action {
   display: flex;
@@ -300,16 +403,31 @@ function onDayKey(event: KeyboardEvent) {
   background: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary)));
 }
 .mobile-calendar__digits { font-size: var(--mobile-type-action, .9375rem); color: var(--mobile-workspace-ink, var(--tms-text-strong, #172033)); }
-.mobile-calendar__number--today .mobile-calendar__digits { font-weight: 700; }
-.mobile-calendar__number--selected .mobile-calendar__digits { color: var(--mobile-workspace-on-accent, #fff); font-weight: 700; }
-.mobile-calendar__day.mobile-action--disabled .mobile-calendar__digits { color: var(--mobile-workspace-muted, #566174); }
+.mobile-calendar__digits--today { font-weight: 700; }
+.mobile-calendar__digits--selected { color: var(--mobile-workspace-on-accent, #fff); font-weight: 700; }
+.mobile-calendar__digits--disabled { color: var(--mobile-workspace-muted, #566174); }
 .mobile-calendar__action-label { font-size: var(--mobile-type-action, .9375rem); font-weight: 700; }
-.mobile-calendar__action--cancel .mobile-calendar__action-label { color: var(--mobile-calendar-accent); }
-.mobile-calendar__action--confirm .mobile-calendar__action-label { color: var(--mobile-workspace-on-accent, #fff); }
+.mobile-calendar__action-label--cancel { color: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary))); }
+.mobile-calendar__action-label--confirm { color: var(--mobile-workspace-on-accent, #fff); }
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-calendar { padding: 8px 4px; }
+.mobile-calendar__step.mobile-action { flex-basis: 48px; min-width: 48px; }
 .mobile-calendar__weekday { padding: 5px 0; }
-.mobile-calendar__period-label { font-size: var(--mobile-type-heading, 16px); font-weight: 600; }
+.mobile-calendar__period-label { font-size: var(--mobile-type-heading, 16px); font-weight: 700; }
+.mobile-calendar__period-label { color: var(--mobile-workspace-ink, #182d27); }
+.mobile-calendar__number--today { border-color: var(--mobile-workspace-accent, #0f6b5b); }
+.mobile-calendar__number--selected { background-color: var(--mobile-workspace-accent, #0f6b5b); }
+/* Native max() is not a supported minimum; retain the H5 44px outer target. */
+.mobile-calendar__action.mobile-action { min-height: 32px; }
 .mobile-calendar__number { font-size: var(--mobile-type-action, 15px); }
+.mobile-calendar__digits, .mobile-calendar__action-label { font-size: var(--mobile-type-action, 15px); }
+.mobile-calendar__weekday, .mobile-calendar__selection, .mobile-calendar__time-title, .mobile-calendar__time-error { font-size: var(--mobile-type-label, 13px); }
+.mobile-calendar__weekday, .mobile-calendar__selection { line-height: 1.45; }
+.mobile-calendar__period-label { line-height: 1.25; }
+.mobile-calendar__digits { line-height: 1.2; }
+.mobile-calendar__day--pressed { opacity: 0.78; }
+.mobile-calendar__selection { margin-bottom: 8px; }
+.mobile-calendar__time-title { margin-bottom: 8px; }
+.mobile-calendar__time-error { margin-top: 8px; }
 /* #endif */
 </style>

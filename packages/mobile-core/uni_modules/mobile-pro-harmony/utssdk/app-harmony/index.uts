@@ -1,10 +1,35 @@
 import { HarmonyJson } from './HarmonyJson.ets'
-import { HarmonyJsonResponse } from '../interface.uts'
+import { HarmonyMultipart } from './HarmonyMultipart.ets'
+import { HarmonyVideoFrames } from './HarmonyVideoFrames.ets'
+import { HarmonyJsonResponse, HarmonyVideoFrameResponse } from '../interface.uts'
+import { AbilityConstant, Configuration, EnvironmentCallback } from '@kit.AbilityKit'
+
+let currentFontScale: number | null = null
+let fontEnvironmentId: number | null = null
+let onFontScaleChanged: (() => void) | null = null
 
 export function getSystemFontScale(): number {
+  if (currentFontScale != null) return currentFontScale
   const context = UTSHarmony.getUIAbilityContext()
   if (context == null) return 1
   return context.config.fontSizeScale ?? 1
+}
+
+export function watchSystemFontScale(callback: () => void): void {
+  onFontScaleChanged = callback
+  if (fontEnvironmentId != null) return
+  const context = UTSHarmony.getUIAbilityContext()
+  if (context == null) return
+  const environment: EnvironmentCallback = {
+    onConfigurationUpdated(config: Configuration): void {
+      const scale = config.fontSizeScale
+      if (scale == null || !Number.isFinite(scale) || scale <= 0) return
+      currentFontScale = scale
+      onFontScaleChanged?.()
+    },
+    onMemoryLevel(_level: AbilityConstant.MemoryLevel): void {}
+  }
+  fontEnvironmentId = context.getApplicationContext().on('environment', environment)
 }
 
 export function reserveJsonRequest(): number {
@@ -18,4 +43,34 @@ export async function sendJsonRequest(id: number, url: string, method: string, h
 
 export function abortJsonRequest(id: number): void {
   HarmonyJson.cancel(id)
+}
+
+export function reserveVideoPoster(): number {
+  return HarmonyVideoFrames.reserve()
+}
+
+export async function loadVideoPoster(id: number, source: string): Promise<HarmonyVideoFrameResponse> {
+  const reply = await HarmonyVideoFrames.capture(id, source)
+  return { poster: reply.poster, errorCode: reply.errorCode }
+}
+
+export function abortVideoPoster(id: number): void {
+  HarmonyVideoFrames.cancel(id)
+}
+
+export function reserveMultipartUpload(): number {
+  return HarmonyMultipart.nextId()
+}
+
+export async function sendMultipartUpload(id: number, path: string, url: string, field: string,
+  headers: string, fields: string, timeout: number, onProgress: (total: number, sent: number) => void): Promise<HarmonyJsonResponse> {
+  const context = UTSHarmony.getUIAbilityContext()
+  if (context == null) throw new Error('upload:fail unavailable')
+  const source = path.startsWith('file:') ? path : UTSHarmony.convert2AbsFullPath(path)
+  const reply = await HarmonyMultipart.send(id, context.cacheDir, source, url, field, headers, fields, timeout, onProgress)
+  return { statusCode: reply.statusCode, headers: reply.headers, body: reply.body }
+}
+
+export function abortMultipartUpload(id: number): void {
+  HarmonyMultipart.cancel(id)
 }

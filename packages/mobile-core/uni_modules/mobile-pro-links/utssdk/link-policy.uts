@@ -1,0 +1,6 @@
+export function isAllowedDeviceLink(target: string): boolean {
+  if (/\s/.test(target)) return false
+  if (/^https?:\/\/[^/?#\s]+(?:[/?#][^\s]*)?$/i.test(target)) return true
+  if (/^mailto:[^?\s]+(?:\?[^\s]*)?$/i.test(target)) return true
+  return /^baidumap:\/\/map\/(marker|direction|geocoder)\?[^#\s]+$/i.test(target)
+}

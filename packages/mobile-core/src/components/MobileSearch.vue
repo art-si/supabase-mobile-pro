@@ -1,4 +1,8 @@
 <script setup lang="ts">
+// #ifdef APP && VUE3-VAPOR
+import MobileAction from "./MobileAction.vue"
+// #endif
+
 import {
   computed,
   nextTick,
@@ -13,6 +17,11 @@ import { useNativeFieldAttributes, type ElementTarget } from "../form-focus";
 import MobileIcon from "./MobileIcon.vue";
 import MobileLoadingStatus from "./MobileLoadingStatus.vue";
 import type { MobileIconName } from "../icons";
+// #ifdef APP && VUE3-VAPOR
+import { inject } from "vue";
+import { systemInsetsKey, useSystemInsets } from "../system-insets";
+const systemInsets = inject(systemInsetsKey, useSystemInsets, true);
+// #endif
 
 defineOptions({ options: { styleIsolation: "shared" } });
 
@@ -50,6 +59,30 @@ const emit = defineEmits<{
   preview: [id: string];
 }>();
 const open = ref(true);
+const nativeLayout = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  const insets = systemInsets.value;
+  const height = Number.parseFloat(insets["--mobile-window-height"] || "") || 720;
+  const inputSize = Number.parseFloat(insets["--mobile-type-input"] || "") || 16;
+  // H5's 84rpx becomes 2.625rem: 44/63/84px at 100/150/200% text.
+  const control = { minHeight: Math.max(44, 42 * inputSize / 16) + "px" };
+  return {
+    control,
+    input: {
+      ...control,
+      // #ifdef APP-HARMONY
+      color: insets["--mobile-workspace-ink"] || "#172033",
+      fontFamily: "sans-serif",
+      fontSize: inputSize + "px",
+      // #endif
+    },
+    suggestions: { maxHeight: Math.min(320, height * 0.38) + "px" },
+  };
+  // #endif
+  // #ifndef APP && VUE3-VAPOR
+  return undefined;
+  // #endif
+});
 // Live search has no redundant submit affordance. Hosts can still request an explicit action.
 const visibleAction = computed(
   () => props.actionLabel ?? (props.live ? "" : "搜索"),
@@ -265,13 +298,15 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
     <view
       class="mobile-search"
       :class="{ 'mobile-search--with-action': visibleAction }"
+      :style="nativeLayout?.control"
       role="search"
     >
-      <view ref="entry" class="mobile-search__entry">
+      <view ref="entry" class="mobile-search__entry" :style="nativeLayout?.control">
         <MobileIcon
           class="mobile-search__icon"
           name="search"
-          size="31rpx"
+          tone="muted"
+          :size="15.5"
           aria-hidden="true"
         />
         <input
@@ -279,6 +314,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
           ref="field"
           v-model="text"
           class="mobile-search__field"
+          :style="nativeLayout?.input"
           :class="{ 'mobile-search__field--disabled': disabled }"
           :name="name"
           :aria-label="label"
@@ -294,22 +330,57 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
           @blur="reportKeyboard()"
           @keyboardheightchange="reportKeyboard"
         />
-        <view v-if="loading" class="mobile-search__loading" role="status" :aria-label="loadingLabel">
+        <view v-if="loading" class="mobile-search__loading" :style="nativeLayout?.control" role="status" :aria-label="loadingLabel">
           <MobileLoadingStatus label="" />
         </view>
-        <button
+        <!-- #ifdef APP && VUE3-VAPOR -->
+<MobileAction
           v-if="text"
           class="mobile-action mobile-action--icon mobile-search__clear"
+          :style="nativeLayout?.control"
+          aria-label="清除搜索"
+          :disabled="disabled"
+          @click="clear"
+         role="button" :tabindex="(disabled) ? -1 : 0" :aria-disabled="(disabled) || undefined" hover-class="mobile-action--pressed"  >
+          <MobileIcon name="close" tone="muted" size="30rpx" aria-hidden="true" />
+        </MobileAction>
+<!-- #endif -->
+<!-- #ifndef APP && VUE3-VAPOR -->
+<button
+          v-if="text"
+          class="mobile-action mobile-action--icon mobile-search__clear"
+          :style="nativeLayout?.control"
           aria-label="清除搜索"
           :disabled="disabled"
           @click="clear"
          role="button" :tabindex="(disabled) ? -1 : 0" :aria-disabled="(disabled) || undefined" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">
-          <MobileIcon name="close" size="30rpx" aria-hidden="true" />
+          <MobileIcon name="close" tone="muted" size="30rpx" aria-hidden="true" />
         </button>
+<!-- #endif -->
       </view>
-      <button
+      <!-- #ifdef APP && VUE3-VAPOR -->
+<MobileAction
         v-if="visibleAction"
         class="mobile-action mobile-search__submit"
+        :style="nativeLayout?.control"
+        :class="{ 'mobile-search__submit--compact': compactAction }"
+        :disabled="disabled"
+        :aria-disabled="disabled || undefined"
+        :tabindex="disabled ? -1 : 0"
+        role="button"
+        hover-class="mobile-action--pressed"
+        @click="submitAction"
+
+
+      >
+        <text class="mobile-search__action-label" :class="{ 'mobile-search__action-label--compact': compactAction }">{{ visibleAction }}</text>
+      </MobileAction>
+<!-- #endif -->
+<!-- #ifndef APP && VUE3-VAPOR -->
+<button
+        v-if="visibleAction"
+        class="mobile-action mobile-search__submit"
+        :style="nativeLayout?.control"
         :class="{ 'mobile-search__submit--compact': compactAction }"
         :disabled="disabled"
         :aria-disabled="disabled || undefined"
@@ -320,9 +391,23 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
         @keydown="preventActionKey"
         @keyup="activateActionKey($event, submitAction)"
       >
-        <text class="mobile-search__action-label">{{ visibleAction }}</text>
+        <text class="mobile-search__action-label" :class="{ 'mobile-search__action-label--compact': compactAction }">{{ visibleAction }}</text>
       </button>
+<!-- #endif -->
     </view>
+    <!-- #ifdef APP && VUE3-VAPOR -->
+    <scroll-view
+      v-if="expanded"
+      :id="listId"
+      class="mobile-search__suggestions"
+      :class="{ 'mobile-search__suggestions--floating': floatingSuggestions }"
+      :style="floatingSuggestions ? nativeLayout?.suggestions : undefined"
+      direction="vertical"
+      role="listbox"
+      :aria-label="`${label}建议`"
+    >
+    <!-- #endif -->
+    <!-- #ifndef APP && VUE3-VAPOR -->
     <view
       v-if="expanded"
       :id="listId"
@@ -330,12 +415,50 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
       role="listbox"
       :aria-label="`${label}建议`"
     >
-      <button
+    <!-- #endif -->
+      <!-- #ifdef APP && VUE3-VAPOR -->
+<MobileAction
         v-for="(item, index) in suggestions"
         :id="`${listId}-${index}`"
         :key="item.id"
         class="mobile-action mobile-search__suggestion"
-        :class="{ 'mobile-search__suggestion--active': active === index }"
+        :class="{ 'mobile-search__suggestion--active': active === index, 'mobile-search__suggestion--separated': index > 0 }"
+        role="option"
+        :aria-selected="active === index"
+        :tabindex="disabled ? -1 : 0"
+        :disabled="disabled"
+        hover-class="mobile-action--pressed"
+        @click="select(item.id)"
+
+
+      >
+        <text v-if="item.prefix" class="mobile-search__suggestion-prefix">{{ item.prefix }}</text>
+        <MobileIcon
+          v-if="suggestionIcon"
+          class="mobile-search__suggestion-icon"
+          :class="{ 'mobile-search__suggestion-icon--spaced': item.prefix }"
+          :name="suggestionIcon"
+          :tone="active === index ? 'accent' : 'muted'"
+          size="20px"
+          aria-hidden="true"
+        />
+        <view class="mobile-search__suggestion-body" :class="{ 'mobile-search__suggestion-body--spaced': item.prefix || suggestionIcon }">
+          <text class="mobile-search__suggestion-label">{{ item.label }}</text>
+          <text
+            v-if="item.description"
+            class="mobile-search__suggestion-description"
+            >{{ item.description }}</text
+          >
+        </view>
+      </MobileAction>
+<!-- #endif -->
+<!-- #ifndef APP && VUE3-VAPOR -->
+<button
+        v-for="(item, index) in suggestions"
+        :id="`${listId}-${index}`"
+        :key="item.id"
+        class="mobile-action mobile-search__suggestion"
+        :class="{ 'mobile-search__suggestion--active': active === index, 'mobile-search__suggestion--separated': index > 0 }"
         role="option"
         :aria-selected="active === index"
         :tabindex="disabled ? -1 : 0"
@@ -349,11 +472,13 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
         <MobileIcon
           v-if="suggestionIcon"
           class="mobile-search__suggestion-icon"
+          :class="{ 'mobile-search__suggestion-icon--spaced': item.prefix }"
           :name="suggestionIcon"
+          :tone="active === index ? 'accent' : 'muted'"
           size="20px"
           aria-hidden="true"
         />
-        <view class="mobile-search__suggestion-body">
+        <view class="mobile-search__suggestion-body" :class="{ 'mobile-search__suggestion-body--spaced': item.prefix || suggestionIcon }">
           <text class="mobile-search__suggestion-label">{{ item.label }}</text>
           <text
             v-if="item.description"
@@ -362,10 +487,17 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
           >
         </view>
       </button>
+<!-- #endif -->
+    <!-- #ifndef APP && VUE3-VAPOR -->
     </view>
+    <!-- #endif -->
+    <!-- #ifdef APP && VUE3-VAPOR -->
+    </scroll-view>
+    <!-- #endif -->
     <text
       v-if="open && suggestionStatus && (!floatingSuggestions || !expanded)"
       class="mobile-search__status"
+      :class="{ 'mobile-search__status--floating': floatingSuggestions }"
       role="status"
       aria-live="polite"
       >{{ suggestionStatus }}</text
@@ -377,7 +509,9 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
 .mobile-search-group {
   min-width: 0;
   position: relative;
+  overflow: visible;
 }
+/* #ifndef APP && VUE3-VAPOR */
 .mobile-search-group--floating .mobile-search__suggestions {
   position: absolute;
   top: 100%;
@@ -399,6 +533,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
     var(--tms-surface, var(--smis-surface))
   );
 }
+/* #endif */
 
 .mobile-search__suggestions {
   margin-top: 8px;
@@ -417,9 +552,12 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
 .mobile-search__suggestion {
   display: flex;
   align-items: center;
+  /* #ifndef APP && VUE3-VAPOR */
   gap: 12px;
+  /* #endif */
   width: 100%;
   min-height: 48px;
+  white-space: normal;
   padding: 12px 16px;
   /* #ifndef APP */
   text-align: start;
@@ -433,6 +571,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
     var(--tms-text-strong, var(--smis-text-strong))
   );
 }
+/* #ifndef APP && VUE3-VAPOR */
 .mobile-search__suggestion + .mobile-search__suggestion {
   border-top: 1px solid
     var(
@@ -440,13 +579,16 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
       var(--tms-line-subtle, var(--smis-line-subtle))
     );
 }
+/* #endif */
 .mobile-search__suggestion--active {
   background: var(
     --mobile-search-selection,
     var(--tms-primary-soft, var(--smis-primary-soft))
   );
+  /* #ifndef APP && VUE3-VAPOR */
   box-shadow: inset 3px 0
     var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary)));
+  /* #endif */
 }
 .mobile-search__suggestion-icon {
   flex: none;
@@ -455,28 +597,38 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
     var(--tms-text-secondary, var(--smis-text-secondary))
   );
 }
+/* #ifndef APP && VUE3-VAPOR */
 .mobile-search__suggestion--active .mobile-search__suggestion-icon {
   color: var(
     --mobile-workspace-accent,
     var(--tms-primary, var(--smis-primary))
   );
 }
+/* #endif */
 .mobile-search__suggestion-body {
   display: flex;
   flex-direction: column;
+  /* #ifndef APP && VUE3-VAPOR */
   gap: 4px;
+  /* #endif */
+  flex: 1;
   min-width: 0;
 }
 .mobile-search__suggestion-label {
   font-size: var(--mobile-type-body, 1rem);
   font-weight: 600;
+  line-height: 1.5;
+  /* #ifndef APP && VUE3-VAPOR */
   overflow-wrap: anywhere;
+  /* #endif */
 }
 .mobile-search__suggestion-description,
 .mobile-search__status {
   font-size: var(--mobile-type-label, 0.8125rem);
   line-height: 1.5;
+  /* #ifndef APP && VUE3-VAPOR */
   overflow-wrap: anywhere;
+  /* #endif */
   color: var(
     --mobile-workspace-muted,
     var(--tms-text-secondary, var(--smis-text-secondary))
@@ -538,14 +690,18 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   /* #endif */
 }
 
+/* #ifndef APP && VUE3-VAPOR */
 .mobile-search:focus-within {
   outline: 2px solid var(--mobile-workspace-focus, var(--mobile-search-accent));
   outline-offset: 2px;
 }
+/* #endif */
 
 .mobile-search__icon {
   flex: none;
+  /* #ifndef APP && VUE3-VAPOR */
   margin-inline-start: 12px;
+  /* #endif */
   color: var(--mobile-search-muted);
 }
 
@@ -553,7 +709,9 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   flex: 1;
   min-width: 0;
   min-height: var(--mobile-search-height);
+  /* #ifndef APP && VUE3-VAPOR */
   padding-inline: 8px;
+  /* #endif */
   color: var(--mobile-search-ink);
   font-size: var(--mobile-type-input, max(16px, 1rem));
 }
@@ -562,9 +720,15 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
 }
 
 .mobile-search__placeholder {
+  /* #ifdef APP && VUE3-VAPOR */
+  color: var(--mobile-workspace-muted, #566174);
+  /* #endif */
+  /* #ifndef APP && VUE3-VAPOR */
   color: var(--mobile-search-muted);
+  /* #endif */
 }
 
+/* #ifndef APP && VUE3-VAPOR */
 .mobile-search .mobile-search__submit {
   display: flex;
   align-items: center;
@@ -590,6 +754,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   min-height: var(--mobile-search-height);
   color: var(--mobile-search-muted);
 }
+/* #endif */
 .mobile-search__loading {
   display: flex;
   align-items: center;
@@ -600,6 +765,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   --mobile-loading-gap: 0;
   pointer-events: none;
 }
+/* #ifndef APP && VUE3-VAPOR */
 .mobile-search .mobile-search__submit {
   padding-inline-end: 11px;
 }
@@ -618,7 +784,16 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   color: #fff;
   background: var(--mobile-search-accent);
 }
-.mobile-search__suggestion-prefix { align-self: center; color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted))); font-size: var(--mobile-type-label, .8125rem); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* #endif */
+.mobile-search__suggestion-prefix {
+  align-self: center;
+  color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted)));
+  font-size: var(--mobile-type-label, .8125rem);
+  /* #ifndef APP && VUE3-VAPOR */
+  font-variant-numeric: tabular-nums;
+  /* #endif */
+  white-space: nowrap;
+}
 .mobile-search__suggestion-prefix {
   /* #ifndef APP */
   flex: 0 0 3.5rem;
@@ -632,5 +807,65 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
 .mobile-search__entry { flex-direction: row; min-height: 44px; }
 .mobile-search__field { min-height: 44px; padding-left: 8px; padding-right: 8px; }
 .mobile-search__icon { margin-left: 12px; }
+.mobile-search__submit {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding-left: 8px;
+  padding-right: 11px;
+  margin-left: auto;
+}
+.mobile-search__action-label {
+  font-size: var(--mobile-type-label, 13px);
+  font-weight: 650;
+  line-height: 1.5;
+  color: var(--mobile-search-accent);
+  text-align: center;
+}
+.mobile-search__clear {
+  flex: 0 0 44px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  margin: 0;
+}
+.mobile-search__submit--compact { padding-left: 4px; padding-right: 4px; }
+.mobile-search__action-label--compact {
+  min-width: 54px;
+  min-height: 32px;
+  padding-left: 8px;
+  padding-right: 8px;
+  border-radius: 8px;
+  color: #fff;
+  background: var(--mobile-search-accent);
+}
+.mobile-search__suggestions--floating {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  box-shadow: 0 4px 18px #0002;
+}
+.mobile-search__status--floating {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--mobile-workspace-surface, var(--tms-surface, var(--smis-surface)));
+}
+.mobile-search__suggestion { flex-direction: row; border-left: 3px solid transparent; padding-left: 13px; }
+.mobile-search__suggestion--separated { border-top: 1px solid var(--mobile-workspace-line, var(--tms-line-subtle, var(--smis-line-subtle))); }
+.mobile-search__suggestion--active { border-left-color: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary))); }
+.mobile-search__suggestion-icon--spaced, .mobile-search__suggestion-body--spaced { margin-left: 12px; }
+.mobile-search__suggestion-label { color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong))); }
+.mobile-search__suggestion-description { margin-top: 4px; }
 /* #endif */
 </style>

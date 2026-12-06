@@ -1,13 +1,32 @@
 <script setup lang="ts">
+// #ifdef APP && VUE3-VAPOR
+import MobileAction from "./MobileAction.vue"
+// #endif
+
+import { computed } from 'vue'
+// #ifdef APP && VUE3-VAPOR
+import { inject } from 'vue'
+import { systemInsetsKey, useSystemInsets } from '../system-insets'
+const systemInsets = inject(systemInsetsKey, useSystemInsets, true)
+// #endif
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 import MobileIcon from './MobileIcon.vue'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
-withDefaults(defineProps<{ message: string; title?: string; retryText?: string; inline?: boolean }>(), {
+const props = withDefaults(defineProps<{ message: string; title?: string; retryText?: string; inline?: boolean }>(), {
   title: '暂时无法读取数据',
   retryText: '重试'
 })
 const emit = defineEmits<{ retry: [] }>()
+const copyStyle = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  if (props.inline) {
+    const size = Number.parseFloat(systemInsets.value['--mobile-type-label'] || '13')
+    return { flexBasis: size * 10 + 8 + 'px' }
+  }
+  // #endif
+  return undefined
+})
 
 function retry() {
   emit('retry')
@@ -16,21 +35,36 @@ function retry() {
 
 <template>
   <view class="mobile-load-error" :class="{ 'mobile-load-error--inline': inline }">
-    <view v-if="!inline" class="mobile-icon-box mobile-load-error__icon" aria-hidden="true"><MobileIcon name="notice" size="20px" /></view>
-    <view class="mobile-load-error__body">
-      <view class="mobile-load-error__copy" role="alert">
+    <view v-if="!inline" class="mobile-icon-box mobile-load-error__icon" aria-hidden="true"><MobileIcon name="notice" size="20px" color="var(--tms-orange-strong, var(--smis-orange-strong))" /></view>
+    <view class="mobile-load-error__body" :class="{ 'mobile-load-error__body--inline': inline }">
+      <view class="mobile-load-error__copy" :class="{ 'mobile-load-error__copy--inline': inline }" :style="copyStyle" role="alert">
         <text class="mobile-load-error__title">{{ title }}</text>
-        <text>{{ message }}</text>
+        <text class="mobile-load-error__message">{{ message }}</text>
       </view>
-      <button
+      <!-- #ifdef APP && VUE3-VAPOR -->
+<MobileAction
         class="mobile-action mobile-action--link mobile-load-error__retry"
+        :class="{ 'mobile-load-error__retry--inline': inline }"
+        role="button"
+        tabindex="0"
+        hover-class="mobile-action--pressed"
+        @click="retry"
+
+
+      ><text class="mobile-load-error__retry-label">{{ retryText }}</text></MobileAction>
+<!-- #endif -->
+<!-- #ifndef APP && VUE3-VAPOR -->
+<button
+        class="mobile-action mobile-action--link mobile-load-error__retry"
+        :class="{ 'mobile-load-error__retry--inline': inline }"
         role="button"
         tabindex="0"
         hover-class="mobile-action--pressed"
         @click="retry"
         @keydown="preventActionKey"
         @keyup="activateActionKey($event, retry)"
-      >{{ retryText }}</button>
+      ><text class="mobile-load-error__retry-label">{{ retryText }}</text></button>
+<!-- #endif -->
     </view>
   </view>
 </template>
@@ -45,7 +79,9 @@ function retry() {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   /* #endif */
+  /* #ifndef APP && VUE3-VAPOR */
   gap: 12px;
+  /* #endif */
   margin-bottom: 12px;
   padding: 14px var(--mobile-workspace-card-padding, 14px) 8px;
   border: 1px solid var(--mobile-workspace-line, var(--tms-line, var(--smis-line)));
@@ -54,6 +90,9 @@ function retry() {
 }
 
 .mobile-load-error__icon {
+  /* #ifdef APP && VUE3-VAPOR */
+  margin-right: 12px;
+  /* #endif */
   flex-shrink: 0;
   width: 36px;
   height: 36px;
@@ -64,6 +103,8 @@ function retry() {
 
 .mobile-load-error__body {
   /* #ifdef APP */
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-width: 0;
   /* #endif */
@@ -80,10 +121,14 @@ function retry() {
   font-size: var(--mobile-type-label, .875rem);
   /* #endif */
   min-width: 0;
+  /* #ifndef APP && VUE3-VAPOR */
   gap: 4px;
+  /* #endif */
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-text-muted, var(--smis-muted))));
   line-height: 1.45;
+  /* #ifndef APP && VUE3-VAPOR */
   overflow-wrap: anywhere;
+  /* #endif */
 }
 
 .mobile-load-error__title {
@@ -95,6 +140,33 @@ function retry() {
   font-size: var(--mobile-type-action, .9375rem);
   /* #endif */
   font-weight: 700;
+  line-height: 1.45;
+}
+
+.mobile-load-error__message {
+  color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-text-muted, var(--smis-muted))));
+  /* #ifdef APP */
+  font-size: var(--mobile-type-label, 14px);
+  /* #endif */
+  /* #ifndef APP */
+  font-size: var(--mobile-type-label, .875rem);
+  /* #endif */
+  line-height: 1.45;
+  /* #ifdef APP && VUE3-VAPOR */
+  margin-top: 4px;
+  /* #endif */
+}
+
+.mobile-load-error__retry-label {
+  color: var(--mobile-action-link-color, var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary))));
+  /* #ifdef APP */
+  font-size: var(--mobile-action-link-font-size, var(--mobile-type-label, 13px));
+  /* #endif */
+  /* #ifndef APP */
+  font-size: var(--mobile-action-link-font-size, var(--mobile-type-label, .8125rem));
+  /* #endif */
+  font-weight: 700;
+  line-height: 1.25;
 }
 
 .mobile-load-error__retry {
@@ -116,28 +188,46 @@ function retry() {
   box-shadow: inset 0 0 0 1px var(--mobile-workspace-line, var(--tms-line, var(--smis-line)));
 }
 
-.mobile-load-error--inline .mobile-load-error__body {
+.mobile-load-error__body.mobile-load-error__body--inline {
   display: flex;
+  flex-direction: row;
   flex-wrap: wrap;
   align-items: flex-start;
+  /* #ifndef APP && VUE3-VAPOR */
   column-gap: 8px;
+  /* #endif */
 }
 
-.mobile-load-error--inline .mobile-load-error__copy {
+.mobile-load-error__copy.mobile-load-error__copy--inline {
   /* #ifdef APP */
   flex: 1 1 140px;
   /* #endif */
   /* #ifndef APP */
   flex: 1 1 10em;
   /* #endif */
-  padding-block: 11px;
+  padding-top: 11px;
+  padding-bottom: 11px;
 }
-.mobile-load-error--inline .mobile-load-error__retry {
+.mobile-load-error__retry.mobile-load-error__retry--inline {
   --mobile-action-link-padding: 0 8px;
   flex: none;
   justify-content: center;
+  /* #ifndef APP && VUE3-VAPOR */
   outline-offset: -2px;
+  /* #endif */
 }
+
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-load-error--inline {
+  box-sizing: border-box;
+  padding-left: 13px;
+  padding-right: 7px;
+  border: 1px solid var(--mobile-workspace-line, var(--tms-line, var(--smis-line)));
+}
+.mobile-load-error__body.mobile-load-error__body--inline { margin-left: -4px; margin-right: -4px; }
+.mobile-load-error__copy.mobile-load-error__copy--inline { box-sizing: border-box; padding-left: 4px; padding-right: 4px; }
+.mobile-load-error__retry.mobile-load-error__retry--inline { margin-left: 4px; margin-right: 4px; }
+/* #endif */
 
 /* #ifdef H5 */
 :global(uni-page-body:has(.bottom-nav) .mobile-load-error__retry) {

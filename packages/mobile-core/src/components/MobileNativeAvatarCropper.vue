@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { avatarCropFrame } from '../avatar-crop'
 import { uploadImageSize } from '../image-prepare'
 import { isLocalMediaFile } from '../native-media-file'
 import MobileAction from './MobileAction.vue'
+import MobileControlRow from './MobileControlRow.vue'
+import MobileIcon from './MobileIcon.vue'
+import { useSystemInsets } from '../system-insets'
 
 const props = defineProps<{ src: string; maxBytes: number; notice?: string }>()
 const emit = defineEmits<{ confirm: [result: { tempFilePath: string; dispose: () => void }]; cancel: [] }>()
@@ -11,7 +14,23 @@ const instance = getCurrentInstance()!
 const id = 'avatar-crop-' + instance.uid
 const edge = 768
 const screenEdge = ref(1), zoom = ref(1), ready = ref(false), saving = ref(false), error = ref('')
+const systemInsets = useSystemInsets()
+const viewport = ref({ width: 0, height: 0 })
+const compact = computed(() => viewport.value.height <= 450 && viewport.value.width >= 560)
+const short = computed(() => viewport.value.height <= 450)
+const toolsWidth = computed(() => Math.max(220, (viewport.value.width - 32) * .4))
+const frameStyle = computed(() => {
+  const safe = (side: string) => Math.max(0, Number.parseFloat(systemInsets.value['--mobile-safe-' + side]) || 0)
+  return { ...systemInsets.value, width: viewport.value.width + 'px', height: viewport.value.height + 'px',
+    paddingTop: 16 + safe('top') + 'px', paddingBottom: 16 + safe('bottom') + 'px',
+    paddingLeft: 16 + safe('left') + 'px', paddingRight: 16 + safe('right') + 'px' }
+})
+const toolsStyle = computed(() => compact.value
+  ? { width: toolsWidth.value + 'px', marginLeft: '20px' }
+  : { width: '100%', marginTop: '12px' })
 const stageStyle = computed(() => ({ width: screenEdge.value + 'px', height: screenEdge.value + 'px' }))
+const gridPositions = computed(() => [screenEdge.value / 3, screenEdge.value * 2 / 3])
+let measurement = 0
 type CanvasSurface = {
   getContext(type: '2d'): CanvasRenderingContext2D | null
   createImage(): HTMLImageElement
@@ -42,8 +61,27 @@ function draw() {
 }
 function resize() {
   const { windowWidth, windowHeight } = uni.getWindowInfo()
-  screenEdge.value = Math.max(1, Math.min(480, windowWidth - 32, windowHeight - 230))
+  viewport.value = { width: windowWidth, height: windowHeight }
+  const maximum = compact.value ? 320 : 480
+  screenEdge.value = Math.max(1, Math.min(maximum,
+    windowWidth - 32 - (compact.value ? toolsWidth.value + 20 : 0),
+    windowHeight - (compact.value ? 32 : 240)))
+  const revision = ++measurement
   draw()
+  void nextTick().then(() => {
+    if (disposed || revision !== measurement || typeof uni.createSelectorQuery !== 'function') return
+    const query = uni.createSelectorQuery().in(instance.proxy!)
+    query.select('.avatar-crop__workspace').boundingClientRect()
+    query.select('.avatar-crop__feedback').boundingClientRect()
+    query.exec((results) => {
+      if (disposed || revision !== measurement) return
+      const [workspace, feedback] = results as Array<{ width: number; height: number } | null>
+      if (!workspace || workspace.width <= 0 || workspace.height <= 0) return
+      const room = workspace.height - (feedback ? feedback.height + 8 : 0)
+      screenEdge.value = Math.max(1, Math.floor(Math.min(maximum, workspace.width, room)))
+      draw()
+    })
+  })
 }
 function magnify(value: number) {
   zoom.value = Math.min(4, Math.max(1, value))
@@ -123,43 +161,72 @@ function confirm() {
     error.value = '头像暂时无法保存，请重试。'
   }
 }
-onMounted(() => { uni.onWindowResize(resize); void initialize() })
+watch([systemInsets, ready, error], resize, { flush: 'post' })
+onMounted(() => { void initialize() })
 onBeforeUnmount(() => {
   disposed = true
-  uni.offWindowResize(resize)
+  measurement++
   if (photo) { photo.onload = null; photo.onerror = null }
 })
 </script>
 
 <template>
-  <view class="avatar-crop">
-    <text class="avatar-crop__title" role="heading" aria-level="2">调整头像</text>
-    <text class="avatar-crop__hint">拖动照片或双指缩放，调整头像位置</text>
-    <text v-if="notice" class="avatar-crop__hint" role="status">{{ notice }}</text>
-    <view class="avatar-crop__stage">
-      <canvas :id="id" type="2d" :style="stageStyle" aria-label="头像裁剪区域" @touchstart="start" @touchmove.stop.prevent="move" @touchend="start" @touchcancel="start" />
+  <view class="avatar-crop" :class="{ 'avatar-crop--compact': compact }" :style="frameStyle">
+    <view v-if="!short" class="avatar-crop__heading">
+      <text class="avatar-crop__title" role="heading" aria-level="2">调整头像</text>
+      <text class="avatar-crop__hint avatar-crop__hint--heading">拖动照片或双指缩放，调整头像位置</text>
+      <text v-if="notice" class="avatar-crop__hint avatar-crop__hint--heading" role="status">{{ notice }}</text>
     </view>
-    <text v-if="error" class="avatar-crop__hint" role="alert">{{ error }}</text>
-    <view class="avatar-crop__tools">
-      <MobileAction class="avatar-crop__control" :disabled="!ready || saving || zoom <= 1" @click="magnify(zoom - .25)">缩小</MobileAction>
-      <text class="avatar-crop__hint">{{ Math.round(zoom * 100) }}%</text>
-      <MobileAction class="avatar-crop__control" :disabled="!ready || saving || zoom >= 4" @click="magnify(zoom + .25)">放大</MobileAction>
-      <MobileAction class="avatar-crop__control" :disabled="!ready || saving" @click="rotate">旋转</MobileAction>
+    <view class="avatar-crop__workspace">
+      <view class="avatar-crop__stage" :style="stageStyle" @touchstart="start" @touchmove.stop.prevent="move" @touchend="start" @touchcancel="start">
+        <canvas :id="id" type="2d" :style="stageStyle" aria-label="头像裁剪区域" />
+        <view class="avatar-crop__border" :style="stageStyle" aria-hidden="true" />
+        <template v-for="position in gridPositions" :key="position">
+          <view class="avatar-crop__grid-v" :style="{ left: position + 'px', height: screenEdge + 'px' }" aria-hidden="true" />
+          <view class="avatar-crop__grid-h" :style="{ top: position + 'px', width: screenEdge + 'px' }" aria-hidden="true" />
+        </template>
+      </view>
+      <text v-if="error" class="avatar-crop__feedback" role="alert">{{ error }}</text>
+      <text v-else-if="!ready" class="avatar-crop__feedback" role="status">正在读取照片…</text>
     </view>
-    <view class="avatar-crop__actions">
-      <MobileAction class="avatar-crop__button avatar-crop__control" @click="emit('cancel')">取消</MobileAction>
-      <MobileAction class="primary avatar-crop__button" :disabled="!ready || saving" @click="confirm">{{ saving ? '正在保存…' : '使用头像' }}</MobileAction>
+    <view class="avatar-crop__tools" :style="toolsStyle">
+      <view class="avatar-crop__zoom">
+        <view class="avatar-crop__zoom-cell"><MobileAction class="avatar-crop__zoom-button" variant="icon" aria-label="缩小照片" :disabled="!ready || saving || zoom <= 1" @click="magnify(zoom - .25)"><text class="avatar-crop__minus" aria-hidden="true">−</text></MobileAction></view>
+        <view class="avatar-crop__zoom-cell avatar-crop__zoom-value"><text class="avatar-crop__zoom-label" role="status">{{ Math.round(zoom * 100) }}%</text></view>
+        <view class="avatar-crop__zoom-cell"><MobileAction class="avatar-crop__zoom-button" variant="icon" aria-label="放大照片" :disabled="!ready || saving || zoom >= 4" @click="magnify(zoom + .25)"><MobileIcon name="add" :size="20" color="#ffffff" /></MobileAction></view>
+        <view class="avatar-crop__zoom-cell"><MobileAction class="avatar-crop__zoom-button" variant="icon" aria-label="旋转头像" :disabled="!ready || saving" @click="rotate"><MobileIcon name="refresh" :size="22" color="#ffffff" /></MobileAction></view>
+      </view>
+      <view class="avatar-crop__actions"><MobileControlRow :field-basis="104" :action-basis="104" :field-grow="1" :action-grow="1" :gap="12" stretch>
+        <MobileAction class="avatar-crop__button avatar-crop__cancel" @click="emit('cancel')"><text class="avatar-crop__label">取消</text></MobileAction>
+        <template #action><MobileAction class="primary avatar-crop__button" :disabled="!ready || saving" @click="confirm"><text class="avatar-crop__label avatar-crop__label--confirm">{{ saving ? '正在保存…' : '使用头像' }}</text></MobileAction></template>
+      </MobileControlRow></view>
     </view>
   </view>
 </template>
 
 <style scoped>
-.avatar-crop { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 501; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px; padding-top: var(--mobile-safe-top, 16px); padding-bottom: var(--mobile-safe-bottom, 16px); background-color: #101217; }
-.avatar-crop__title { color: #ffffff; font-size: var(--mobile-type-subtitle, 20px); font-weight: 600; text-align: center; }
-.avatar-crop__hint { color: #e1e6ee; font-size: var(--mobile-type-label, 14px); text-align: center; }
-.avatar-crop__stage { flex: 1; min-height: 0; align-items: center; justify-content: center; }
-.avatar-crop__tools, .avatar-crop__actions { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; }
-.avatar-crop__actions { width: 100%; }
-.avatar-crop__control { background-color: #292f39; color: #ffffff; border-radius: 12px; min-height: 48px; padding: 8px 12px; }
-.avatar-crop__button { flex: 1; min-height: 48px; }
+.avatar-crop { position: fixed; top: 0; left: 0; z-index: 501; box-sizing: border-box; display: flex; flex-direction: column; align-items: stretch; background-color: #080a0c; }
+.avatar-crop.avatar-crop--compact { flex-direction: row; }
+.avatar-crop__heading { display: flex; flex-direction: column; align-items: stretch; margin-bottom: 12px; }
+.avatar-crop__title { width: 100%; color: #ffffff; font-size: var(--mobile-type-subtitle, 18px); font-weight: 650; line-height: 1.4; text-align: center; }
+.avatar-crop__hint { color: #ffffff; font-size: var(--mobile-type-label, 14px); font-weight: 400; line-height: 1.4; text-align: center; }
+.avatar-crop__hint--heading { width: 100%; margin-top: 6px; }
+.avatar-crop__workspace { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; align-items: center; justify-content: center; }
+.avatar-crop__stage { position: relative; flex-shrink: 0; }
+.avatar-crop__border { position: absolute; top: 0; left: 0; box-sizing: border-box; border: 1px solid #ffffff99; }
+.avatar-crop__grid-v { position: absolute; top: 0; width: 1px; background-color: #ffffff55; }
+.avatar-crop__grid-h { position: absolute; left: 0; height: 1px; background-color: #ffffff55; }
+.avatar-crop__feedback { color: #ffffff; font-size: var(--mobile-type-body, 16px); line-height: 1.5; text-align: center; margin-top: 8px; }
+.avatar-crop__tools { display: flex; flex-direction: column; justify-content: center; }
+.avatar-crop__zoom { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; margin: -6px; }
+.avatar-crop__zoom-cell { padding: 6px; flex-shrink: 0; }
+.avatar-crop__zoom-value { min-height: 48px; justify-content: center; }
+.avatar-crop__zoom-label { color: #ffffff; font-size: var(--mobile-type-body, 16px); line-height: 1.5; text-align: center; }
+.avatar-crop__minus { color: #ffffff; font-size: var(--mobile-type-body, 16px); font-weight: 400; line-height: 1.5; }
+.avatar-crop__zoom-button.mobile-action { width: 48px; height: 48px; min-width: 48px; padding: 0; border-radius: 24px; background-color: #ffffff20; }
+.avatar-crop__actions { width: 100%; max-width: 480px; align-self: center; margin-top: 12px; }
+.avatar-crop__button.mobile-action { width: 100%; min-height: 48px; padding: 10px 12px; border-radius: 12px; }
+.avatar-crop__cancel.mobile-action { background-color: #ffffff20; }
+.avatar-crop__label { color: #ffffff; font-size: var(--mobile-type-action, 15px); line-height: 1.45; font-weight: 650; text-align: center; }
+.avatar-crop__label.avatar-crop__label--confirm { color: var(--mobile-workspace-on-accent, #ffffff); }
 </style>

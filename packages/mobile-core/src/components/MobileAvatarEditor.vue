@@ -1,4 +1,8 @@
 <script setup lang="ts">
+// #ifdef APP && VUE3-VAPOR
+import MobileAction from "./MobileAction.vue"
+// #endif
+
 import { preventActionKey, activateButtonKey } from '../action-keyboard'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import MobileAvatar from './MobileAvatar.vue'
@@ -86,12 +90,29 @@ onBeforeUnmount(()=>{disposed=true;queue.clear();releaseRaw?.();clearCropFile()}
 </script>
 <template>
   <view class="mobile-avatar-editor">
-    <button class="mobile-action mobile-avatar-editor__row" aria-label="更换头像" :disabled="disabled||busy" :aria-busy="busy" @click="choose" role="button" :tabindex="(disabled||busy) ? -1 : 0" :aria-disabled="(disabled||busy) || undefined" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">
+    <!-- #ifdef APP && VUE3-VAPOR -->
+<MobileAction class="mobile-action mobile-avatar-editor__row" aria-label="更换头像" :disabled="disabled||busy" :aria-busy="busy" @click="choose" role="button" :tabindex="(disabled||busy) ? -1 : 0" :aria-disabled="(disabled||busy) || undefined" hover-class="mobile-action--pressed"  >
+      <MobileAvatar :src="local||model?.url" :name="name" :size="72"><slot /></MobileAvatar>
+      <view class="mobile-avatar-editor__copy"><text class="mobile-avatar-editor__title">头像</text><text class="mobile-avatar-editor__hint" role="status">{{uploading?(progress!=null&&progress<100?`正在上传 ${Math.floor(progress)}%`:'正在处理头像…'):selecting?'正在选择…':'点击更换头像'}}</text></view>
+      <MobileIcon name="camera" :size="22" />
+    </MobileAction>
+<!-- #endif -->
+<!-- #ifndef APP && VUE3-VAPOR -->
+<button class="mobile-action mobile-avatar-editor__row" aria-label="更换头像" :disabled="disabled||busy" :aria-busy="busy" @click="choose" role="button" :tabindex="(disabled||busy) ? -1 : 0" :aria-disabled="(disabled||busy) || undefined" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">
       <MobileAvatar :src="local||model?.url" :name="name" :size="72"><slot /></MobileAvatar>
       <view class="mobile-avatar-editor__copy"><text class="mobile-avatar-editor__title">头像</text><text class="mobile-avatar-editor__hint" role="status">{{uploading?(progress!=null&&progress<100?`正在上传 ${Math.floor(progress)}%`:'正在处理头像…'):selecting?'正在选择…':'点击更换头像'}}</text></view>
       <MobileIcon name="camera" :size="22" />
     </button>
-    <view class="mobile-avatar-editor__actions"><button class="mobile-action mobile-action--link" v-if="model" :disabled="disabled||busy" @click="reset" role="button" :tabindex="(disabled||busy) ? -1 : 0" :aria-disabled="(disabled||busy) || undefined" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">恢复默认头像</button><button class="mobile-action mobile-action--link" v-if="error&&pending" @click="retry" role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">{{needsLogin?'登录后继续':'重试上传'}}</button></view>
+<!-- #endif -->
+    <view class="mobile-avatar-editor__actions">
+      <!-- #ifdef APP && VUE3-VAPOR -->
+      <MobileAction v-if="model" variant="link" :disabled="disabled||busy" @click="reset"><text class="mobile-avatar-editor__action-label">恢复默认头像</text></MobileAction>
+      <MobileAction v-if="error&&pending" variant="link" @click="retry"><text class="mobile-avatar-editor__action-label">{{needsLogin?'登录后继续':'重试上传'}}</text></MobileAction>
+      <!-- #endif -->
+      <!-- #ifndef APP && VUE3-VAPOR -->
+      <button class="mobile-action mobile-action--link" v-if="model" :disabled="disabled||busy" @click="reset" role="button" :tabindex="(disabled||busy) ? -1 : 0" :aria-disabled="(disabled||busy) || undefined" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">恢复默认头像</button><button class="mobile-action mobile-action--link" v-if="error&&pending" @click="retry" role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">{{needsLogin?'登录后继续':'重试上传'}}</button>
+      <!-- #endif -->
+    </view>
     <text v-if="error" class="mobile-avatar-editor__error" role="alert">{{error}}</text>
     <view v-if="visible" ref="panel" class="mobile-avatar-editor__dialog" role="dialog" aria-modal="true" aria-label="调整头像" tabindex="-1">
       <!-- #ifdef H5 -->
@@ -120,6 +141,15 @@ onBeforeUnmount(()=>{disposed=true;queue.clear();releaseRaw?.();clearCropFile()}
 .mobile-avatar-editor__actions:empty{display:none}
 .mobile-avatar-editor__error{font-size: var(--mobile-type-label, .875rem);line-height:1.5;color:var(--mobile-workspace-danger,var(--tms-red-strong,#b42318))}
 .mobile-avatar-editor__dialog{position:fixed;top:0;right:0;bottom:0;left:0;z-index:500;background:#000}
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-avatar-editor__row.mobile-action{flex-direction:row;min-height:72px}
+.mobile-avatar-editor__copy{margin-left:16px;margin-right:16px}
+.mobile-avatar-editor__title{color:var(--mobile-workspace-ink,#172033);line-height:1.5}
+.mobile-avatar-editor__hint{margin-top:6px;color:var(--mobile-workspace-muted,#66738a);line-height:1.5}
+.mobile-avatar-editor__actions{flex-direction:row;margin-top:8px}
+.mobile-avatar-editor__action-label{color:var(--mobile-workspace-accent,#126a5b);font-size:var(--mobile-action-link-font-size,13px);font-weight:700;line-height:1.25}
+.mobile-avatar-editor__error{margin-top:8px;color:var(--mobile-workspace-danger,#b42318)}
+/* #endif */
 /* #ifndef APP */
 .mobile-avatar-editor__row.mobile-action{text-align:start}
 .mobile-avatar-editor__dialog{--wot-button-primary-bg:var(--mobile-workspace-accent,var(--tms-primary,#126a5b));--wot-button-primary-bg-active:var(--mobile-workspace-accent,var(--tms-primary,#126a5b));--wot-img-cropper-footer-padding:16px max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}

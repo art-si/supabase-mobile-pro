@@ -52,6 +52,8 @@ export function useOverlayFocus(visible: Readonly<Ref<boolean>>, options: Option
     const panel = getPanel()
     if (panel?.getClientRects().length) {
       const controls = tabStops(panel)
+      // Lazy mounting must not replace a focus choice made inside the panel meanwhile.
+      if (controls.some(control => control === document.activeElement)) return
       const { initial } = options
       const preferred = initial && controls.find((item) => item.matches(initial))
       const target = preferred || controls[0] || panel

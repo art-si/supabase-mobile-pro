@@ -174,17 +174,17 @@ defineExpose({ reload, fitFences })
   <view ref="root" class="mobile-map">
     <view :id="id" class="mobile-map__canvas" role="region" :aria-label="label" @pointerdown="emit('interact')" @wheel.passive="emit('interact')" @keydown="emit('interact')" />
     <view v-if="pending" class="mobile-map__loading" role="status"><slot name="loading"><text>正在加载地图…</text></slot></view>
-    <view v-if="$slots.search" class="mobile-map__search"><slot name="search" /></view>
-    <view v-if="$slots.controls" class="mobile-map__controls"><slot name="controls" /></view>
-    <view v-if="$slots.status" class="mobile-map__status"><slot name="status" /></view>
-    <view v-if="$slots.selection" class="mobile-map__selection"><slot name="selection" /></view>
+    <view v-if="!!$slots.search" class="mobile-map__search"><slot name="search" /></view>
+    <view v-if="!!$slots.controls" class="mobile-map__controls"><slot name="controls" /></view>
+    <view v-if="!!$slots.status" class="mobile-map__status"><slot name="status" /></view>
+    <view v-if="!!$slots.selection" class="mobile-map__selection"><slot name="selection" /></view>
   </view>
 </template>
 
 <style scoped>
 .mobile-map { position: relative; width: 100%; height: var(--mobile-map-height, 100%); min-height: 220px; isolation: isolate; background: var(--mobile-workspace-canvas); overflow: hidden; }
 .mobile-map__canvas { position: absolute; inset: 0; }
-.mobile-map__search { position: absolute; inset: 12px 12px auto; z-index: 110; max-width: var(--mobile-map-search-max-width, 360px); }
+.mobile-map__search { position: absolute; inset: 12px 12px auto; z-index: 110; max-width: var(--mobile-map-search-max-width, 360px); overflow: visible; }
 .mobile-map__loading { position: absolute; inset: 0; display: grid; place-items: center; z-index: 90; background: var(--mobile-workspace-canvas); color: var(--mobile-workspace-muted); pointer-events: none; }
 .mobile-map__controls { position: absolute; right: 12px; bottom: max(30px, env(safe-area-inset-bottom)); z-index: 100; display: flex; flex-direction: column; gap: 10px; }
 .mobile-map__status { position: absolute; top: 76px; left: 12px; right: 72px; z-index: 95; max-width: 360px; pointer-events: none; }

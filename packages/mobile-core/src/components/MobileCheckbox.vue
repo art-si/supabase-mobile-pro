@@ -26,6 +26,34 @@ function toggle() {
 </script>
 
 <template>
+  <!-- #ifdef APP && VUE3-VAPOR -->
+  <view
+    class="mobile-action mobile-checkbox"
+    :class="{ 'mobile-action--disabled': disabled }"
+    role="checkbox"
+    :aria-label="ariaLabel"
+    :aria-checked="modelValue"
+    :aria-describedby="ariaDescribedby"
+    :aria-invalid="ariaInvalid"
+    :tabindex="disabled ? -1 : 0"
+    :aria-disabled="disabled || undefined"
+    :hover-class="disabled ? 'none' : 'mobile-action--pressed'"
+    @click="toggle"
+    @keydown="preventActionKey"
+    @keyup="activateButtonKey"
+  >
+    <view
+      class="mobile-checkbox__native-indicator"
+      :class="{ 'mobile-checkbox__native-indicator--checked': modelValue, 'mobile-checkbox__native-indicator--square': shape === 'square' }"
+      :style="{ width: indicatorSize, height: indicatorSize, backgroundColor: modelValue ? checkedColor : undefined, borderColor: modelValue ? checkedColor : uncheckedColor }"
+      aria-hidden="true"
+    >
+      <MobileIcon v-if="modelValue" name="check" :size="iconSize || indicatorSize" color="#ffffff" />
+    </view>
+    <slot />
+  </view>
+  <!-- #endif -->
+  <!-- #ifndef APP && VUE3-VAPOR -->
   <button
     class="mobile-action mobile-checkbox"
     role="checkbox"
@@ -41,16 +69,6 @@ function toggle() {
     @keydown="preventActionKey"
     @keyup="activateButtonKey"
   >
-    <!-- #ifdef APP && VUE3-VAPOR -->
-    <view
-      class="mobile-checkbox__native-indicator"
-      :class="{ 'mobile-checkbox__native-indicator--checked': modelValue, 'mobile-checkbox__native-indicator--square': shape === 'square' }"
-      :style="{ width: indicatorSize, height: indicatorSize, backgroundColor: modelValue ? checkedColor : undefined, borderColor: modelValue ? checkedColor : uncheckedColor }"
-      aria-hidden="true"
-    >
-      <MobileIcon v-if="modelValue" name="check" :size="iconSize || indicatorSize" color="#ffffff" />
-    </view>
-    <!-- #endif -->
     <!-- #ifndef APP -->
     <view class="mobile-checkbox__indicator" :style="{ '--mobile-checkbox-size': indicatorSize }" aria-hidden="true">
       <wd-checkbox
@@ -65,6 +83,7 @@ function toggle() {
     <!-- #endif -->
     <slot />
   </button>
+  <!-- #endif -->
 </template>
 
 <style scoped>
@@ -97,6 +116,8 @@ function toggle() {
   flex-direction: row;
   align-items: center;
   justify-content: flex-start;
+  align-self: flex-start;
+  flex-shrink: 1;
   min-width: 48px;
   min-height: var(--mobile-checkbox-min-height, 48px);
   padding: 0;

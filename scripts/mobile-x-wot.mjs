@@ -151,7 +151,10 @@ function runtimePropNames(root, ts) {
   }
 }
 
-export function prepareWotForX(project, applicationRoot, platform) {
+export function prepareWotForX(project, applicationRoot, platform, nativeTemplate) {
+  const native = platform?.startsWith('app-')
+  if (native && typeof nativeTemplate !== 'function')
+    throw Error('Native Wot components require the shared Vapor template adapter.')
   const require = createRequire(join(applicationRoot, 'package.json'))
   const compiler = require('@vue/compiler-sfc')
   const root = realpathSync(join(applicationRoot, 'node_modules/@wot-ui/ui'))
@@ -169,6 +172,9 @@ export function prepareWotForX(project, applicationRoot, platform) {
       else if (entry.isFile() && entry.name.endsWith('.vue')) {
         let source = adaptComponent(readFileSync(file, 'utf8'), file, compiler, propsAt)
         if (platform === 'web') source = importWebWotComponents(source, file, compiler.parse)
+        // Dependency templates also contain truthy strings, slot functions and optional props.
+        // Native Vapor requires a real boolean for every dynamic condition.
+        if (native) source = nativeTemplate(source, file)
         writeFileSync(target, source)
       } else if (entry.isFile()) copyFileSync(file, target)
       else throw Error('Unexpected Wot package entry: ' + file)

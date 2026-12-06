@@ -14,17 +14,52 @@ const props = defineProps<{
   count?: number
   total?: number
   canLoadMore?: boolean
+  autoLoad?: boolean
+  autoLoadKey?: string | number
   error?: string
   errorTitle?: string
   retryText?: string
   loadingLabel?: string
   moreText?: string
 }>()
-defineEmits<{ more: [] }>()
+const emit = defineEmits<{ more: [automatic?: boolean] }>()
 
 // #ifdef H5
 const container = ref<HTMLElement>()
 let keyboardRequest: AbortController | undefined
+let requestedKey: string | number | undefined
+let hasRequestedKey = false
+
+// Opt in for Web pages whose native reach-bottom hook is unavailable. A cursor
+// key prevents a stationary footer from repeatedly requesting the same page.
+watch([
+  container, () => props.autoLoad, () => props.autoLoadKey, () => props.count,
+  () => props.canLoadMore, () => props.loading, () => props.error
+], (_, __, onCleanup) => {
+  const element = container.value
+  if (!element) {
+    // Loading/error renders may briefly detach this same footer. Keep its
+    // cursor gate until the list actually crosses an empty-cursor boundary.
+    if (props.autoLoadKey === '' || (!props.canLoadMore && props.count === 0))
+      hasRequestedKey = false
+    return
+  }
+  if (!props.autoLoad || !props.canLoadMore || props.loading || props.error ||
+      typeof IntersectionObserver === 'undefined') return
+  const key = props.autoLoadKey ?? props.count
+  if (hasRequestedKey && requestedKey === key) return
+  let active = true
+  const observer = new IntersectionObserver(entries => {
+    if (!active || !entries.some(entry => entry.isIntersecting) || !element.isConnected ||
+        !props.canLoadMore || props.loading || props.error) return
+    requestedKey = key
+    hasRequestedKey = true
+    observer.disconnect()
+    emit('more', true)
+  }, { rootMargin: '0px 0px 64px 0px' })
+  observer.observe(element)
+  onCleanup(() => { active = false; observer.disconnect() })
+}, { immediate: true, flush: 'post' })
 
 function stopRestoringFocus() {
   keyboardRequest?.abort()
@@ -62,9 +97,9 @@ function rememberKeyboardRequest(event: KeyboardEvent) {
       <slot v-if="loading" name="loading">
         <MobileLoadingStatus :label="loadingLabel || '正在加载更多…'" />
       </slot>
-      <view v-else-if="finished && count" class="mobile-inline-pair" role="status">
+      <view v-else-if="finished && count" class="mobile-inline-pair mobile-list-footer__summary" role="status">
         <view class="mobile-list-footer__line" aria-hidden="true" />
-        <text>{{ total !== undefined && count < total ? '已加载' : '已加载全部' }} {{ count }} 条</text>
+        <text class="mobile-list-footer__count">{{ total !== undefined && count < total ? '已加载' : '已加载全部' }} {{ count }} 条</text>
         <view class="mobile-list-footer__line" aria-hidden="true" />
       </view>
       <MobileAction v-else variant="link" @click="$emit('more')">{{ moreText || '加载更多' }}</MobileAction>
@@ -86,8 +121,20 @@ function rememberKeyboardRequest(event: KeyboardEvent) {
   font-size: var(--mobile-type-label, max(13px, .8125rem));
 }
 
-.mobile-list-footer .mobile-inline-pair { --mobile-inline-pair-gap: 8px; }
+.mobile-list-footer__summary { --mobile-inline-pair-gap: 8px; }
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-list-footer__count {
+  min-width: 0;
+  flex-shrink: 1;
+  margin-left: 8px;
+  margin-right: 8px;
+  color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-text-muted)));
+  font-size: var(--mobile-type-label, 13px);
+  line-height: 1.25;
+}
+/* #endif */
 .mobile-list-footer__line {
+  flex-shrink: 0;
   width: 18px;
   height: 1px;
   background: var(--mobile-workspace-line, var(--tms-line, var(--smis-line)));

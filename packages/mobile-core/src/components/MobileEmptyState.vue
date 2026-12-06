@@ -8,19 +8,21 @@ withDefaults(defineProps<{
   title: string
   description?: string
   announce?: 'status' | 'alert'
-}>(), { announce: 'status' })
+  showActions?: boolean
+}>(), { announce: 'status', showActions: false })
 </script>
 
 <template>
   <view class="mobile-empty">
     <view class="mobile-empty__copy" :role="announce">
       <slot name="illustration">
-        <view class="mobile-icon-box mobile-empty__icon" aria-hidden="true"><MobileIcon :name="icon" size="22px" /></view>
+        <view class="mobile-icon-box mobile-empty__icon" aria-hidden="true"><MobileIcon :name="icon" size="22px" tone="accent" /></view>
       </slot>
       <text class="mobile-empty__title" role="heading" aria-level="2">{{ title }}</text>
       <text v-if="description" class="mobile-empty__description">{{ description }}</text>
     </view>
-    <slot />
+    <view v-if="showActions" class="mobile-empty__actions"><slot /></view>
+    <slot v-else />
   </view>
 </template>
 
@@ -33,27 +35,48 @@ withDefaults(defineProps<{
   /* #endif */
   /* #ifndef APP */
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
+  justify-content: center;
+  gap: 12px;
   /* #endif */
   min-width: 0;
-  gap: 12px;
   padding: 32px var(--mobile-workspace-card-padding, 16px);
   text-align: center;
 }
 
 .mobile-empty__copy {
+  width: 100%;
   /* #ifdef APP */
   display: flex;
   flex-direction: column;
   align-items: center;
+  align-self: stretch;
   /* #endif */
   /* #ifndef APP */
   display: grid;
   justify-items: center;
-  /* #endif */
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   overflow-wrap: anywhere;
+  /* #endif */
+  min-width: 0;
+  text-align: center;
+}
+
+.mobile-empty__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: stretch;
+  width: 100%;
+  min-width: 0;
+  /* #ifndef APP */
+  gap: 12px;
+  /* #endif */
+  /* #ifdef APP */
+  margin-top: 12px;
+  /* #endif */
 }
 
 .mobile-empty__icon {
@@ -65,29 +88,34 @@ withDefaults(defineProps<{
 }
 
 .mobile-empty__title {
+  width: 100%;
+  text-align: center;
   color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong)));
   /* #ifdef APP */
   font-size: var(--mobile-type-heading, 16px);
+  margin-top: 8px;
   /* #endif */
   /* #ifndef APP */
   font-size: var(--mobile-type-heading, 1rem);
+  text-wrap: balance;
   /* #endif */
   font-weight: 700;
   line-height: 1.4;
-  text-wrap: balance;
 }
 
 .mobile-empty__description {
+  text-align: center;
+  max-width: var(--mobile-empty-description-width, 240px);
   /* #ifdef APP */
-  max-width: 240px;
-  font-size: var(--mobile-type-label, 14px);
+  font-size: var(--mobile-type-label, 13px);
+  margin-top: 8px;
   /* #endif */
   /* #ifndef APP */
-  max-width: 30ch;
-  font-size: var(--mobile-type-label, .875rem);
+  font-size: var(--mobile-type-label, .8125rem);
+  text-wrap: pretty;
+  white-space: pre-line;
   /* #endif */
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-text-muted, var(--smis-muted))));
   line-height: 1.55;
-  text-wrap: pretty;
 }
 </style>

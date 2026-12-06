@@ -1,4 +1,8 @@
 <script setup lang="ts">
+// #ifdef APP && VUE3-VAPOR
+import MobileAction from "./MobileAction.vue"
+// #endif
+
 import { preventActionKey, activateButtonKey } from '../action-keyboard'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import MobileEvidence from "./MobileEvidence.vue";
@@ -34,6 +38,7 @@ const props = withDefaults(
     disabled?: boolean;
     active?: boolean;
     uploadLabel?: string;
+    addButtonVariant?: "solid";
     hideAddButton?: boolean;
     compact?: boolean;
     /** Host-owned native camera adapter; shared components have no plugin dependency. */
@@ -383,7 +388,10 @@ defineExpose({ uploading, choosing, choose: add });
       overlay-remove
       reorderable
       status-overlay
+      :status-visible="items.map(item => Boolean(item.error || item.needsLogin))"
+      status-interactive
       :upload-label="uploadLabel"
+      :add-button-variant="addButtonVariant"
       :hide-add-button="hideAddButton"
       :compact="compact"
       remove-label="移除"
@@ -405,12 +413,12 @@ defineExpose({ uploading, choosing, choose: add });
               @error="onError"
             />
             <view v-else class="mobile-media-uploader__fallback"
-              ><MobileIcon name="photo" :size="26"
+              ><MobileIcon name="photo" tone="muted" :size="26"
             /></view>
             <view
               v-if="kind(item) === 'video'"
               class="mobile-media-uploader__play"
-              ><wd-icon name="play-circle" size="30px" /><text
+              ><MobileIcon name="play" size="30px" color="#ffffff" /><text
                 v-if="item.asset" class="mobile-media-uploader__duration"
                 >{{ duration(item.duration) }}</text
               ></view
@@ -418,10 +426,11 @@ defineExpose({ uploading, choosing, choose: add });
             <view
               v-if="item.busy || (!item.asset && !item.error)"
               class="mobile-media-uploader__progress"
+              :class="{ 'mobile-media-uploader__progress--compact': compact }"
               role="status"
             >
               <view
-                v-if="item.busy"
+                v-if="item.busy && !compact"
                 class="mobile-media-uploader__spinner"
                 aria-hidden="true"
               />
@@ -432,17 +441,36 @@ defineExpose({ uploading, choosing, choose: add });
       </template>
       <template #status="{ index }">
         <template v-for="item in visibleItem(index)" :key="item.key">
-          <button
+          <!-- #ifdef APP && VUE3-VAPOR -->
+<MobileAction
             v-if="item.needsLogin"
             class="mobile-action mobile-action--link mobile-media-uploader__retry"
             aria-label="登录后继续上传"
             @click="retry(index)"
-             role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">去登录</button>
-          <button
+             role="button" tabindex="0" hover-class="mobile-action--pressed"  ><text class="mobile-media-uploader__retry-label">去登录</text></MobileAction>
+<!-- #endif -->
+<!-- #ifndef APP && VUE3-VAPOR -->
+<button
+            v-if="item.needsLogin"
+            class="mobile-action mobile-action--link mobile-media-uploader__retry"
+            aria-label="登录后继续上传"
+            @click="retry(index)"
+             role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey"><text class="mobile-media-uploader__retry-label">去登录</text></button>
+<!-- #endif -->
+          <!-- #ifdef APP && VUE3-VAPOR -->
+<MobileAction
             v-else-if="item.error && item.retryable !== false"
             class="mobile-action mobile-action--link mobile-media-uploader__retry"
             @click="retry(index)"
-             role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">重试上传</button>
+             role="button" tabindex="0" hover-class="mobile-action--pressed"  ><text class="mobile-media-uploader__retry-label">重试上传</text></MobileAction>
+<!-- #endif -->
+<!-- #ifndef APP && VUE3-VAPOR -->
+<button
+            v-else-if="item.error && item.retryable !== false"
+            class="mobile-action mobile-action--link mobile-media-uploader__retry"
+            @click="retry(index)"
+             role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey"><text class="mobile-media-uploader__retry-label">重试上传</text></button>
+<!-- #endif -->
           <text v-else-if="item.error" class="mobile-media-uploader__state"
             >请移除重选</text
           >
@@ -470,7 +498,9 @@ defineExpose({ uploading, choosing, choose: add });
 .mobile-media-uploader {
   display: flex;
   flex-direction: column;
+  /* #ifndef APP && VUE3-VAPOR */
   gap: 12px;
+  /* #endif */
   min-width: 0;
 }
 /* Keep the picker mounted when a compact editor has no visible controls. */
@@ -480,7 +510,9 @@ defineExpose({ uploading, choosing, choose: add });
   position: relative;
   width: 100%;
   height: 100%;
+  /* #ifndef APP && VUE3-VAPOR */
   aspect-ratio: 1;
+  /* #endif */
   overflow: hidden;
   background: var(--mobile-workspace-sunken, var(--tms-bg, var(--smis-bg)));
 }
@@ -524,7 +556,9 @@ defineExpose({ uploading, choosing, choose: add });
   display: flex;
   align-items: center;
   justify-content: center;
+  /* #ifndef APP && VUE3-VAPOR */
   gap: 6px;
+  /* #endif */
   background: #000b;
   color: #fff;
   font-size: var(--mobile-type-caption, max(12px, 0.75rem));
@@ -540,9 +574,15 @@ defineExpose({ uploading, choosing, choose: add });
   border-radius: 50%;
   animation: media-spin 0.8s linear infinite;
 }
+/* #ifndef APP && VUE3-VAPOR */
 .mobile-media-uploader--compact .mobile-media-uploader__progress { min-height: 24px; padding: 3px 2px; gap: 0; font-size: var(--mobile-type-caption, 12px); white-space: nowrap; }
 .mobile-media-uploader--compact .mobile-media-uploader__spinner { display: none; }
-.mobile-media-uploader__progress-label { min-width: 0; overflow-wrap: anywhere; color: #fff; font-size: var(--mobile-type-caption, 12px); }
+/* #endif */
+.mobile-media-uploader__progress-label { min-width: 0; color: #fff; font-size: var(--mobile-type-caption, 12px); line-height: 1.35;
+  /* #ifndef APP && VUE3-VAPOR */
+  overflow-wrap: anywhere;
+  /* #endif */
+}
 .mobile-media-uploader__retry.mobile-action {
   min-height: 44px;
   padding: 4px;
@@ -561,7 +601,9 @@ defineExpose({ uploading, choosing, choose: add });
   font-size: var(--mobile-type-label, 0.875rem);
   line-height: 1.5;
   color: var(--mobile-workspace-danger, var(--tms-red-strong, #b42318));
+  /* #ifndef APP && VUE3-VAPOR */
   overflow-wrap: anywhere;
+  /* #endif */
 }
 .mobile-media-uploader__hint { font-size: var(--mobile-type-label, .8125rem); line-height: 1.5; color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted))); }
 @keyframes media-spin {
@@ -569,9 +611,20 @@ defineExpose({ uploading, choosing, choose: add });
     transform: rotate(360deg);
   }
 }
+/* #ifdef H5 */
 @media (prefers-reduced-motion: reduce) {
   .mobile-media-uploader__spinner {
     animation: none;
   }
 }
+/* #endif */
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-media-uploader__progress { flex-direction: row; }
+.mobile-media-uploader__spinner { margin-right: 6px; }
+.mobile-media-uploader__progress--compact { min-height: 24px; padding: 3px 2px; }
+.mobile-media-uploader__hint, .mobile-media-uploader__error { margin-top: 12px; }
+.mobile-media-uploader__state, .mobile-media-uploader__error { color: var(--mobile-workspace-danger, #b42318); }
+.mobile-media-uploader__hint { color: var(--mobile-workspace-muted, #566174); }
+.mobile-media-uploader__retry-label { font-size: var(--mobile-type-label, 13px); font-weight: 700; line-height: 1.25; text-align: center; color: #fff; }
+/* #endif */
 </style>

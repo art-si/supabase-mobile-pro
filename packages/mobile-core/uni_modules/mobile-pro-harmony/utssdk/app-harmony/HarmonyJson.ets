@@ -2,7 +2,15 @@ import { rcp } from '@kit.RemoteCommunicationKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 
 export class JsonReply {
-  constructor(public statusCode: number, public headers: string, public body: string) {}
+  statusCode: number
+  headers: string
+  body: string
+
+  constructor(statusCode: number, headers: string, body: string) {
+    this.statusCode = statusCode
+    this.headers = headers
+    this.body = body
+  }
 }
 
 export class HarmonyJson {

@@ -1,26 +1,61 @@
 <script setup lang="ts">
+import MobileAvatar from './MobileAvatar.vue'
+// #ifdef APP && VUE3-VAPOR
+import { inject } from 'vue'
+import { systemInsetsKey, useSystemInsets } from '../system-insets'
+// #endif
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
-withDefaults(defineProps<{ label: string; block?: boolean; bare?: boolean }>(), { block: true })
+const props = withDefaults(defineProps<{
+  label: string
+  block?: boolean
+  bare?: boolean
+  row?: 'avatar' | 'text'
+  fieldHeights?: readonly number[]
+}>(), { block: true })
+// #ifdef APP && VUE3-VAPOR
+const insets = inject(systemInsetsKey, useSystemInsets, true)
+// #endif
+function panelStyle() {
+  // #ifdef APP && VUE3-VAPOR
+  if (props.block && !props.bare) {
+    return {
+      padding: insets.value['--mobile-workspace-card-padding'] || '16px',
+      borderRadius: insets.value['--mobile-workspace-card-radius'] || '20px',
+      backgroundColor: insets.value['--mobile-workspace-surface'] || '#ffffff',
+    }
+  }
+  // #endif
+  return undefined
+}
 </script>
 
 <template>
   <view
     class="mobile-skeleton"
     :class="{ 'mobile-skeleton--panel': block && !bare }"
+    :style="panelStyle()"
     role="status"
     :aria-label="label"
   >
-    <view v-if="block" class="mobile-skeleton__card" aria-hidden="true">
-      <view class="mobile-skeleton__header">
-        <view class="mobile-skeleton__shape mobile-skeleton__avatar" />
-        <view class="mobile-skeleton__lines">
+    <view v-if="block && fieldHeights?.length" class="mobile-skeleton__form" aria-hidden="true">
+      <view v-for="(height, index) in fieldHeights" :key="index" class="mobile-skeleton__field"
+        :class="{ 'mobile-skeleton__field--following': index > 0 }">
+        <view class="mobile-skeleton__shape mobile-skeleton__line mobile-skeleton__field-label" />
+        <view class="mobile-skeleton__shape mobile-skeleton__field-control" :style="{ height: height + 'px' }" />
+      </view>
+    </view>
+    <view v-else-if="block" class="mobile-skeleton__card" aria-hidden="true">
+      <view class="mobile-skeleton__header" :class="{ 'mobile-skeleton__header--row': row }">
+        <MobileAvatar v-if="row === 'avatar'" :size="36" compact />
+        <view v-else-if="!row" class="mobile-skeleton__shape mobile-skeleton__avatar" />
+        <view class="mobile-skeleton__lines" :class="{ 'mobile-skeleton__lines--no-avatar': row === 'text' }">
           <view class="mobile-skeleton__shape mobile-skeleton__line mobile-skeleton__line--title" />
           <view class="mobile-skeleton__shape mobile-skeleton__line mobile-skeleton__line--short" />
         </view>
       </view>
-      <slot>
+      <slot v-if="!row">
         <view class="mobile-skeleton__shape mobile-skeleton__line" />
-        <view class="mobile-skeleton__shape mobile-skeleton__line mobile-skeleton__line--title" />
+        <view class="mobile-skeleton__shape mobile-skeleton__line mobile-skeleton__line--title mobile-skeleton__line--following" />
       </slot>
     </view>
     <view v-else class="mobile-skeleton__shape mobile-skeleton__placeholder" aria-hidden="true" />
@@ -36,20 +71,40 @@ withDefaults(defineProps<{ label: string; block?: boolean; bare?: boolean }>(), 
   background: var(--mobile-workspace-surface, var(--tms-surface, var(--smis-surface, #fff)));
 }
 .mobile-skeleton__card, .mobile-skeleton__lines { display: flex; flex-direction: column; min-width: 0; }
-.mobile-skeleton__card { gap: var(--mobile-skeleton-card-gap, 10px); }
-.mobile-skeleton__lines { gap: var(--mobile-skeleton-line-gap, 10px); }
 .mobile-skeleton__header {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: var(--mobile-skeleton-header-gap, 12px);
   margin-bottom: var(--mobile-skeleton-header-margin, 6px);
 }
 .mobile-skeleton__shape { background: var(--tms-surface-muted, var(--smis-surface-muted, #edf2ee)); }
-.mobile-skeleton__avatar { flex: none; width: var(--mobile-skeleton-avatar-size, 44px); aspect-ratio: 1; border-radius: 50%; }
-.mobile-skeleton__header .mobile-skeleton__lines { flex: 1; }
+.mobile-skeleton__avatar { flex: none; width: var(--mobile-skeleton-avatar-size, 44px); height: var(--mobile-skeleton-avatar-size, 44px); border-radius: 50%; }
+.mobile-skeleton__lines { flex: 1; }
 .mobile-skeleton__line { height: var(--mobile-skeleton-line-height, .75rem); border-radius: var(--mobile-skeleton-line-radius, 6px); }
 .mobile-skeleton__line--title { width: var(--mobile-skeleton-title-width, 66%); }
 .mobile-skeleton__line--short { width: var(--mobile-skeleton-short-width, 40%); }
 .mobile-skeleton__placeholder { width: 35%; max-width: 120px; height: 12px; margin: 12px auto; border-radius: 6px; }
+.mobile-skeleton__form, .mobile-skeleton__field { display: flex; flex-direction: column; min-width: 0; }
+.mobile-skeleton__field--following { margin-top: 24px; }
+.mobile-skeleton__field-label { width: 56px; margin-bottom: 8px; }
+.mobile-skeleton__field-control { border-radius: var(--tms-control-radius, 14px); }
+/* #ifndef APP && VUE3-VAPOR */
+.mobile-skeleton__card { gap: var(--mobile-skeleton-card-gap, 10px); }
+.mobile-skeleton__lines { gap: var(--mobile-skeleton-line-gap, 10px); }
+.mobile-skeleton__header { gap: var(--mobile-skeleton-header-gap, 12px); }
+/* #endif */
+/* #ifdef APP && VUE3-VAPOR */
+/* Native layout needs explicit avatar height and gaps to retain the H5 card geometry. */
+.mobile-skeleton__header {
+  flex-shrink: 0;
+  min-height: var(--mobile-skeleton-avatar-size, 44px);
+  margin-bottom: calc(var(--mobile-skeleton-header-margin, 6px) + var(--mobile-skeleton-card-gap, 10px));
+}
+.mobile-skeleton__lines { margin-left: var(--mobile-skeleton-header-gap, 12px); }
+.mobile-skeleton__line { flex-shrink: 0; height: var(--mobile-skeleton-line-height, 12px); }
+.mobile-skeleton__line--short { margin-top: var(--mobile-skeleton-line-gap, 10px); }
+.mobile-skeleton__line--following { margin-top: var(--mobile-skeleton-card-gap, 10px); }
+/* #endif */
+.mobile-skeleton__header--row { min-height: 44px; margin-bottom: 0; }
+.mobile-skeleton__lines--no-avatar { margin-left: 0; }
 </style>

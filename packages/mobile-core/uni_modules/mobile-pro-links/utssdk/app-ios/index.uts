@@ -1,7 +1,10 @@
 import { OpenDeviceLink } from '../interface.uts'
+import { isAllowedDeviceLink } from '../link-policy.uts'
 
 export const openDeviceLink: OpenDeviceLink = (url) => {
+  const target = url.trim()
+  if (!isAllowedDeviceLink(target)) return Promise.resolve(false)
   return new Promise<boolean>((resolve, _reject) => {
-    ExternalLinks.open(url, (opened: boolean) => { resolve(opened) })
+    ExternalLinks.open(target, (opened: boolean) => { resolve(opened) })
   })
 }

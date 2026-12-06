@@ -1,4 +1,8 @@
 <script setup lang="ts">
+// #ifdef APP && VUE3-VAPOR
+import MobileAction from "./MobileAction.vue"
+// #endif
+
 import { computed, getCurrentInstance, ref, watch } from "vue";
 import { activateActionKey, preventActionKey } from "../action-keyboard";
 import MobileBottomSheet from "./MobileBottomSheet.vue";
@@ -144,7 +148,32 @@ function choose(value: string) {
         />
       </template>
       <view :id="optionListId" class="mobile-select__option-list">
-        <button
+        <!-- #ifdef APP && VUE3-VAPOR -->
+<MobileAction
+          v-for="choice in choices"
+          :key="choice.id"
+          class="mobile-action mobile-select__option"
+          :class="{
+            'mobile-select__option--selected': !compact && choice.id === model,
+          }"
+          role="button"
+          tabindex="0"
+          :aria-pressed="!compact && choice.id === model"
+          hover-class="mobile-action--pressed"
+          @click="choose(choice.id)"
+        >
+          <text class="mobile-select__option-label" :class="{ 'mobile-select__option-label--selected': !compact && choice.id === model }">{{ choice.name }}</text>
+          <MobileIcon
+            v-if="!compact && choice.id === model"
+            name="check"
+            size="20px"
+            color="var(--mobile-workspace-accent, #0f6b5b)"
+            aria-hidden="true"
+          />
+        </MobileAction>
+<!-- #endif -->
+<!-- #ifndef APP && VUE3-VAPOR -->
+<button
           v-for="choice in choices"
           :key="choice.id"
           class="mobile-action mobile-select__option"
@@ -167,6 +196,7 @@ function choose(value: string) {
             aria-hidden="true"
           />
         </button>
+<!-- #endif -->
         <text
           v-if="!choices.length"
           class="mobile-select__empty"
@@ -193,7 +223,7 @@ function choose(value: string) {
 }
 
 .mobile-select__option-list {
-  padding: 0 max(16px, var(--mobile-safe-right, 0px)) 8px
+  padding: var(--mobile-select-options-top, 0px) max(16px, var(--mobile-safe-right, 0px)) 8px
     max(16px, var(--mobile-safe-left, 0px));
   color: var(--tms-text-strong, var(--smis-text-strong, #172033));
   font-family: var(--tms-font-family, var(--smis-font-family, sans-serif));
@@ -207,7 +237,7 @@ function choose(value: string) {
   min-height: 52px;
   width: 100%;
   padding: 10px 12px;
-  border-top: 1px solid var(--tms-line-subtle, var(--smis-line-subtle));
+  border-top: var(--mobile-select-option-border-width, 1px) solid var(--tms-line-subtle, var(--smis-line-subtle));
   font-size: var(--mobile-type-body, 16px);
   line-height: 1.35;
   /* #ifndef APP */
@@ -234,4 +264,24 @@ function choose(value: string) {
   padding: 12px;
   color: var(--tms-muted, var(--smis-muted));
 }
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-select__option-list {
+  padding-top: var(--mobile-select-options-top, 0px);
+  padding-bottom: 8px;
+  padding-left: var(--mobile-page-inset-left, 16px);
+  padding-right: var(--mobile-page-inset-right, 16px);
+}
+.mobile-action.mobile-select__option {
+  min-height: calc(52px - var(--mobile-select-option-border-width, 1px));
+  border-top-width: var(--mobile-select-option-border-width, 1px);
+  padding-top: 0;
+  padding-bottom: 0;
+  border-color: var(--mobile-workspace-line, #dbe4df);
+}
+.mobile-action.mobile-select__option--selected {
+  background-color: var(--tms-primary-soft, #e6f1ed);
+}
+.mobile-select__option-label { color: var(--mobile-workspace-ink, #172033); }
+.mobile-select__option-label--selected { color: var(--mobile-workspace-accent, #0f6b5b); font-weight: 650; }
+/* #endif */
 </style>

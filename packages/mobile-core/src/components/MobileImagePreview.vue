@@ -4,6 +4,9 @@ import { onHide } from '@dcloudio/uni-app'
 // #ifdef H5
 import MobileImageViewer from './MobileImageViewer.vue'
 // #endif
+// #ifdef APP-HARMONY && VUE3-VAPOR
+import MobileHarmonyImageViewer from './MobileHarmonyImageViewer.vue'
+// #endif
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 
@@ -30,6 +33,11 @@ onBeforeUnmount(close)
 function open(urls: readonly string[], title: string, start = 0, event?: Event) {
   if (!urls[start]) return
   failed.value = false
+  // #ifdef APP-HARMONY && VUE3-VAPOR
+  label.value = title
+  images.value = [...urls]
+  index.value = start
+  // #endif
   // #ifdef H5
   if (typeof HTMLDialogElement !== 'undefined' && typeof HTMLDialogElement.prototype.showModal === 'function') {
     const target = event?.currentTarget ?? document.activeElement
@@ -40,11 +48,13 @@ function open(urls: readonly string[], title: string, start = 0, event?: Event) 
     return
   }
   // #endif
+  // #ifndef APP-HARMONY && VUE3-VAPOR
   systemViewerRequested = true
   uni.previewImage({ current: start, urls: [...urls], fail: () => {
     systemViewerRequested = false
     failed.value = true
   } })
+  // #endif
 }
 
 defineExpose({ open, close })
@@ -54,6 +64,9 @@ defineExpose({ open, close })
   <text v-if="failed" class="mobile-image-preview__error" role="alert">图片预览失败，请重新打开。</text>
   <!-- #ifdef H5 -->
   <MobileImageViewer v-model="index" :images="images" :label="label" :trigger="trigger" />
+  <!-- #endif -->
+  <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
+  <MobileHarmonyImageViewer v-model="index" :images="images" :label="label" />
   <!-- #endif -->
 </template>
 

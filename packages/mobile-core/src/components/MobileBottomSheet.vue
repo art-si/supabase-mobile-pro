@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { computed, inject, provide, ref, watch } from 'vue'
+// #ifdef APP && VUE3-VAPOR
+import MobileAction from "./MobileAction.vue"
+import { useNativeOverlayPresentation } from '../overlay-identity'
+import { onBackPress } from '@dcloudio/uni-app'
+import { nextTick } from 'vue'
+// #endif
+
+import { computed, inject, provide, ref, useSlots, watch } from 'vue'
 import { sheetVisibilityKey } from '../overlay-identity'
 import MobileIcon from './MobileIcon.vue'
 import MobileSheetFrame from './MobileSheetFrame.vue'
@@ -22,16 +29,24 @@ const props = withDefaults(defineProps<{
   rootPortal?: boolean
   zIndex?: number
   bodyHeight?: number
+  bodyScrollTarget?: string
   keyboardHeight?: number
   refreshable?: boolean
   refreshing?: boolean
   refreshStyle?: 'black' | 'white'
 }>(), { zIndex: 40 })
 const emit = defineEmits<{ 'after-enter': []; 'after-leave': []; refresh: [] }>()
+const slots = useSlots()
+// Probe slot presence in JS; expose only a boolean to the native render condition.
+function hasToolbar() { return Boolean(slots.toolbar) }
+function hasFooter() { return Boolean(slots.footer) }
 const panel = ref<HTMLElement | { $el?: unknown }>()
 const systemInsets = inject(systemInsetsKey, useSystemInsets, true)
 const parentSheet = inject(sheetVisibilityKey, undefined)
 provide(sheetVisibilityKey, visible)
+// #ifdef APP && VUE3-VAPOR
+const { host: nativeOverlayHost, presented: nativePresented, zIndex: nativeZIndex, isTop: nativeIsTop } = useNativeOverlayPresentation(() => visible.value, () => props.zIndex)
+// #endif
 const lockScroll = computed(() => {
   // #ifdef H5
   return !parentSheet?.value
@@ -40,7 +55,7 @@ const lockScroll = computed(() => {
 })
 const visualBounds = useVisibleViewport(() => visible.value)
 const bounds = computed(() => {
-  // #ifdef MP-WEIXIN
+  // #ifdef MP-WEIXIN || APP && VUE3-VAPOR
   if (props.keyboardHeight) {
     const current = uni.getWindowInfo().windowHeight
     const height = Math.max(0, Math.min(current, nativeHeight - props.keyboardHeight))
@@ -49,7 +64,7 @@ const bounds = computed(() => {
   // #endif
   return visualBounds.value
 })
-// #ifdef MP-WEIXIN
+// #ifdef MP-WEIXIN || APP && VUE3-VAPOR
 let nativeHeight = 0
 watch(visible, (open) => {
   if (open) nativeHeight = uni.getWindowInfo().windowHeight
@@ -59,22 +74,46 @@ watch(visible, (open) => {
 const popupStyle = computed(() => {
   const insets = props.rootPortal ? Object.entries(systemInsets.value).map(([key, val]) => `${key}:${val};`).join('') : ''
   const fit = bounds.value
+  const viewport = fit ? `bottom:${fit.bottom}px;--mobile-sheet-viewport-height:${fit.height}px;--mobile-sheet-safe-bottom:0px;` : ''
+  // #ifdef APP && VUE3-VAPOR
+  const bottom = fit ? '0px' : systemInsets.value['--mobile-safe-bottom'] || '0px'
+  return 'width:100%;max-width:560px;border-top-left-radius:24px;border-top-right-radius:24px;overflow:hidden;'
+    + `padding-bottom:${bottom};background-color:var(--mobile-workspace-surface,#fff);${insets}${viewport}`
+  // #endif
   return `width:100%;max-width:var(--mobile-workspace-max-width,560px);margin-inline:auto;border-radius:24px 24px 0 0;overflow:hidden;${insets}`
     + 'padding-bottom:var(--mobile-sheet-safe-bottom,var(--mobile-safe-bottom,env(safe-area-inset-bottom,0px)));'
     + 'background:var(--mobile-workspace-surface,var(--tms-surface,var(--smis-surface,#fff)));'
-    + (fit ? `bottom:${fit.bottom}px;--mobile-sheet-viewport-height:${fit.height}px;--mobile-sheet-safe-bottom:0px;` : '')
+    + viewport
 })
 const panelSize = computed(() => {
   // #ifdef APP && VUE3-VAPOR
   const height = bounds.value?.height || Number.parseFloat(systemInsets.value['--mobile-window-height'])
   if (height > 0) {
-    const maxHeight = height + 'px'
-    return props.tall ? { maxHeight, height: Math.min(height * 0.9, 800) + 'px' } : { maxHeight }
+    const safeTop = Number.parseFloat(systemInsets.value['--mobile-safe-top'] || '0')
+    const safeBottom = bounds.value ? 0 : Number.parseFloat(systemInsets.value['--mobile-safe-bottom'] || '0')
+    const available = Math.max(0, height - safeTop - safeBottom)
+    const maxHeight = available + 'px'
+    return props.tall ? { maxHeight, height: Math.min(available * 0.9, 800) + 'px' } : { maxHeight }
   }
   // #endif
   return {}
 })
 const bodyStyle = computed(() => props.bodyHeight === undefined ? undefined : { height: `${props.bodyHeight}px` })
+// #ifdef APP && VUE3-VAPOR
+// Keep native conditional slot content in this component's own render scope.
+watch(nativePresented, async (open, previous) => {
+  if (!open && previous === undefined) return
+  await nextTick()
+  if (open !== nativePresented.value) return
+  if (open) emit('after-enter')
+  else emit('after-leave')
+}, { immediate: true })
+onBackPress(() => {
+  if (!visible.value || !nativeIsTop()) return false
+  close()
+  return true
+})
+// #endif
 useOverlayFocus(visible, {
   panel: () => panel.value, initial: props.initialFocus, cancel: close,
   trigger: () => {
@@ -91,6 +130,47 @@ function close() {
 </script>
 
 <template>
+  <!-- #ifdef APP && VUE3-VAPOR -->
+  <Teleport v-if="nativePresented" :to="nativeOverlayHost?.selector || ''" :disabled="!nativeOverlayHost">
+  <view class="mobile-native-sheet" :style="{ zIndex: nativeZIndex }">
+    <view class="mobile-native-sheet__scrim" aria-hidden="true" @click="close" @touchmove.stop.prevent />
+    <view class="mobile-native-sheet__surface" :style="popupStyle">
+    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall }"
+      role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
+    >
+      <view class="mobile-sheet__header">
+        <text class="mobile-sheet__title" role="heading" aria-level="2">{{ title }}</text>
+        <!-- #ifdef APP && VUE3-VAPOR -->
+<MobileAction
+          class="mobile-action mobile-action--icon mobile-sheet__close"
+          role="button" :tabindex="busy ? -1 : 0" :disabled="busy" :aria-label="closeLabel"
+          hover-class="mobile-action--pressed"
+          @click="close"
+        ><MobileIcon name="close" size="20px" color="var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted, #66738a)))" aria-hidden="true" /></MobileAction>
+<!-- #endif -->
+<!-- #ifndef APP && VUE3-VAPOR -->
+<button
+          class="mobile-action mobile-action--icon mobile-sheet__close"
+          role="button" :tabindex="busy ? -1 : 0" :disabled="busy" :aria-label="closeLabel"
+          hover-class="mobile-action--pressed"
+          @click="close" @keydown="preventActionKey" @keyup="activateActionKey($event, close)"
+        ><MobileIcon name="close" size="20px" color="var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted, #66738a)))" aria-hidden="true" /></button>
+<!-- #endif -->
+      </view>
+      <view v-if="hasToolbar()" class="mobile-sheet__toolbar"><slot name="toolbar" /></view>
+      <scroll-view class="mobile-sheet__body" :class="{ 'mobile-sheet__body--tall': tall }" :style="bodyStyle" scroll-y enhanced :show-scrollbar="false"
+        :scroll-into-view="bodyScrollTarget"
+        :refresher-enabled="refreshable && !busy" :refresher-triggered="refreshing"
+        :refresher-default-style="refreshStyle || 'black'" refresher-background="transparent"
+        @refresherrefresh="emit('refresh')"><slot /></scroll-view>
+      <view v-if="hasFooter()" class="mobile-sheet__footer"><slot name="footer" /></view>
+      <slot name="overlay" />
+    </view>
+    </view>
+  </view>
+  </Teleport>
+  <!-- #endif -->
+  <!-- #ifndef APP && VUE3-VAPOR -->
   <MobileSheetFrame
     :open="visible"
     :root-portal="rootPortal" :z-index="zIndex" :lock-scroll="lockScroll"
@@ -103,25 +183,43 @@ function close() {
     >
       <view class="mobile-sheet__header">
         <text class="mobile-sheet__title" role="heading" aria-level="2">{{ title }}</text>
-        <button
+        <!-- #ifdef APP && VUE3-VAPOR -->
+<MobileAction
+          class="mobile-action mobile-action--icon mobile-sheet__close"
+          role="button" :tabindex="busy ? -1 : 0" :disabled="busy" :aria-label="closeLabel"
+          hover-class="mobile-action--pressed"
+          @click="close"
+        ><MobileIcon name="close" size="20px" color="var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted, #66738a)))" aria-hidden="true" /></MobileAction>
+<!-- #endif -->
+<!-- #ifndef APP && VUE3-VAPOR -->
+<button
           class="mobile-action mobile-action--icon mobile-sheet__close"
           role="button" :tabindex="busy ? -1 : 0" :disabled="busy" :aria-label="closeLabel"
           hover-class="mobile-action--pressed"
           @click="close" @keydown="preventActionKey" @keyup="activateActionKey($event, close)"
-        ><MobileIcon name="close" size="20px" aria-hidden="true" /></button>
+        ><MobileIcon name="close" size="20px" color="var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted, #66738a)))" aria-hidden="true" /></button>
+<!-- #endif -->
       </view>
-      <view v-if="$slots.toolbar" class="mobile-sheet__toolbar"><slot name="toolbar" /></view>
-      <scroll-view class="mobile-sheet__body" :style="bodyStyle" scroll-y enhanced :show-scrollbar="false"
+      <view v-if="hasToolbar()" class="mobile-sheet__toolbar"><slot name="toolbar" /></view>
+      <scroll-view class="mobile-sheet__body" :class="{ 'mobile-sheet__body--tall': tall }" :style="bodyStyle" scroll-y enhanced :show-scrollbar="false"
+        :scroll-into-view="bodyScrollTarget"
         :refresher-enabled="refreshable && !busy" :refresher-triggered="refreshing"
         :refresher-default-style="refreshStyle || 'black'" refresher-background="transparent"
         @refresherrefresh="emit('refresh')"><slot /></scroll-view>
-      <view v-if="$slots.footer" class="mobile-sheet__footer"><slot name="footer" /></view>
+      <view v-if="hasFooter()" class="mobile-sheet__footer"><slot name="footer" /></view>
       <slot name="overlay" />
     </view>
   </MobileSheetFrame>
+  <!-- #endif -->
 </template>
 
 <style scoped lang="scss">
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-native-sheet { display: flex; flex-direction: column; position: fixed; left: 0; top: 0; right: 0; bottom: 0; justify-content: flex-end; align-items: center; }
+.mobile-native-sheet__scrim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(0,0,0,.55); }
+.mobile-native-sheet__surface { position: relative; width: 100%; }
+/* #endif */
+
 .mobile-sheet {
   --mobile-sheet-surface: var(--mobile-workspace-surface, var(--tms-surface, var(--smis-surface, #fff)));
   --mobile-sheet-line: var(--mobile-workspace-line, var(--tms-line-subtle, var(--smis-line-subtle)));
@@ -155,17 +253,12 @@ function close() {
 }
 
 .mobile-sheet__header {
-  /* #ifndef APP && VUE3-VAPOR */
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  /* #endif */
-  /* #ifdef APP && VUE3-VAPOR */
   display: flex;
   flex-direction: row;
-  /* #endif */
   align-items: center;
   gap: 12px;
-  padding-block: 8px;
+  padding-top: 8px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--mobile-sheet-line);
 }
 
@@ -192,13 +285,29 @@ function close() {
 .mobile-sheet__body { flex: 0 1 auto; min-height: 0; overscroll-behavior: contain; }
 /* #ifdef H5 */
 // Bound Uni's percentage-height scroll wrapper to the flex item's available space.
-.mobile-sheet__body { display: grid; grid-template-rows: minmax(0, 1fr); }
+.mobile-sheet__body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 /* #endif */
-.mobile-sheet--tall .mobile-sheet__body { flex: 1; height: 0; }
-.mobile-sheet__toolbar { padding-block: 8px; }
+.mobile-sheet__body.mobile-sheet__body--tall { flex: 1; height: 0; }
+.mobile-sheet__toolbar { padding-top: 8px; padding-bottom: 8px; }
 
 .mobile-sheet__footer {
-  padding-block: 8px 10px;
+  padding-top: 8px;
+  padding-bottom: 10px;
   border-top: 1px solid var(--mobile-sheet-line);
 }
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-sheet { background-color: var(--mobile-workspace-surface, #fff); }
+.mobile-sheet--tall { background-color: var(--mobile-workspace-canvas, #f2f3f6); }
+.mobile-sheet__header, .mobile-sheet__toolbar, .mobile-sheet__footer {
+  padding-left: var(--mobile-page-inset-left, 16px);
+  padding-right: var(--mobile-page-inset-right, 16px);
+  background-color: var(--mobile-workspace-surface, #fff);
+}
+.mobile-sheet__header, .mobile-sheet__footer { border-color: var(--mobile-workspace-line, #dbe4df); }
+.mobile-sheet__title { color: var(--mobile-workspace-ink, #172033); }
+.mobile-sheet__close.mobile-action {
+  min-width: var(--mobile-sheet-close-size, 44px);
+  min-height: var(--mobile-sheet-close-size, 44px);
+}
+/* #endif */
 </style>

@@ -1,13 +1,15 @@
 import Intent from 'android.content.Intent'
 import Uri from 'android.net.Uri'
 import { OpenDeviceLink } from '../interface.uts'
+import { isAllowedDeviceLink } from '../link-policy.uts'
 
 export const openDeviceLink: OpenDeviceLink = (url) => {
   try {
-    const uri = Uri.parse(url)
+    const target = url.trim()
+    if (!isAllowedDeviceLink(target)) return Promise.resolve(false)
+    const uri = Uri.parse(target)
     const scheme = uri.getScheme()?.toLowerCase()
     const mail = scheme == 'mailto'
-    if (!mail && ((scheme != 'https' && scheme != 'http') || uri.getHost() == null)) return Promise.resolve(false)
     const activity = UTSAndroid.getUniActivity()
     if (activity == null) return Promise.resolve(false)
     activity.startActivity(new Intent(mail ? Intent.ACTION_SENDTO : Intent.ACTION_VIEW, uri))

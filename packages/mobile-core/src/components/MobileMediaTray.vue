@@ -4,10 +4,18 @@ defineProps<{ horizontal?: boolean; scrolling?: boolean }>()
 </script>
 
 <template>
+  <!-- #ifdef APP && VUE3-VAPOR -->
+  <scroll-view v-if="horizontal" class="mobile-media-tray mobile-media-tray--horizontal"
+    :direction="scrolling === false ? 'none' : 'horizontal'" :show-scrollbar="false">
+    <slot />
+  </scroll-view>
+  <!-- #endif -->
+  <!-- #ifndef APP && VUE3-VAPOR -->
   <scroll-view v-if="horizontal" class="mobile-media-tray mobile-media-tray--horizontal"
     :scroll-x="scrolling !== false" :scroll-y="false" :show-scrollbar="false" enhanced>
     <slot />
   </scroll-view>
+  <!-- #endif -->
   <view v-else class="mobile-media-tray"><slot /></view>
 </template>
 

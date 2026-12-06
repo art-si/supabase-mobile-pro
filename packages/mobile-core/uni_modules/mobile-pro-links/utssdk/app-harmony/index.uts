@@ -1,14 +1,20 @@
-import { Want } from '@kit.AbilityKit'
+import { Want, OpenLinkOptions } from '@kit.AbilityKit'
 import { OpenDeviceLink } from '../interface.uts'
+import { isAllowedDeviceLink } from '../link-policy.uts'
 
 export const openDeviceLink: OpenDeviceLink = async (url) => {
   const target = url.trim()
-  if (!/^(https?:\/\/[^/?#\s]+|mailto:[^\s?]+)/i.test(target) || /[\r\n]/.test(target)) return false
+  if (!isAllowedDeviceLink(target)) return false
   try {
     const context = UTSHarmony.getUIAbilityContext()
     if (context == null) return false
-    const want: Want = { action: 'ohos.want.action.viewData', uri: target }
-    await context.startAbility(want)
+    if (/^mailto:/i.test(target)) {
+      const want: Want = { action: 'ohos.want.action.viewData', uri: target }
+      await context.startAbility(want)
+    } else {
+      const options: OpenLinkOptions = { appLinkingOnly: false }
+      await context.openLink(target, options)
+    }
     return true
   } catch (_error) {
     return false

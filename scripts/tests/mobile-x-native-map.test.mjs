@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve, sep } from 'node:path'
+import { test } from 'node:test'
+import { nativeMapProvider, prepareHarmonyAmapKey, prepareNativeMapProvider, prepareNativeMapRuntimeProvider, verifyAmapPlugin, withoutTencentMapModule } from '../mobile-x-native-map.mjs'
+
+test('native provider selection keeps H5 and WeChat on their own engine', () => {
+  for (const platform of ['app-harmony', 'app-android', 'app-ios']) {
+    assert.equal(nativeMapProvider({}, platform), 'tencent')
+    assert.equal(nativeMapProvider({ nativeMap: 'amap' }, platform), 'amap')
+  }
+  for (const platform of ['web', 'mp-weixin']) assert.equal(nativeMapProvider({ nativeMap: 'amap' }, platform), undefined)
+  assert.throws(() => nativeMapProvider({ nativeMap: 'unknown' }, 'app-harmony'), /Unsupported/)
+  const harmonyFirst = { nativeMap: { 'app-harmony': 'amap' } }
+  assert.equal(nativeMapProvider(harmonyFirst, 'app-harmony'), 'amap')
+  assert.equal(nativeMapProvider(harmonyFirst, 'app-android'), 'tencent')
+  assert.equal(nativeMapProvider(harmonyFirst, 'app-ios'), 'tencent')
+  assert.throws(() => nativeMapProvider({ nativeMap: { 'mp-weixin': 'amap' } }, 'app-harmony'), /Unsupported native map target/)
+})
+
+test('switching one native platform removes its Tencent module without changing other apps or modules', () => {
+  const modules = { 'uni-map': { tencent: {} }, 'uni-location': { system: {} } }
+  const native = { distribute: { modules } }
+  const original = { 'app-harmony': native, 'app-android': native }
+  const staged = withoutTencentMapModule(original, 'app-harmony')
+  assert.deepEqual(staged['app-harmony'].distribute.modules, { 'uni-location': { system: {} } })
+  assert.deepEqual(staged['app-android'].distribute.modules, modules)
+  assert.deepEqual(original['app-harmony'].distribute.modules['uni-map'], { tencent: {} })
+})
+
+test('the shared native map stages the real AMap component and context together', () => {
+  const source = readFileSync(new URL('../../packages/mobile-core/src/components/MobileNativeMap.vue', import.meta.url), 'utf8')
+  assert.equal(prepareNativeMapProvider(source, 'tencent'), source)
+  const amap = prepareNativeMapProvider(source, 'amap')
+  assert.match(amap, /<amap\s/)
+  const runtime = readFileSync(new URL('../../packages/mobile-core/src/native-map.ts', import.meta.url), 'utf8')
+  assert.equal(prepareNativeMapRuntimeProvider(runtime, 'tencent'), runtime)
+  assert.ok(prepareNativeMapRuntimeProvider(runtime, 'amap').includes("configuredNativeMapProvider = 'amap' as NativeMapProvider"))
+  assert.ok(amap.includes('v-if="canMount"'))
+  assert.match(amap, /:polylines="polylines"/)
+  assert.match(amap, /uni\.createAmapContext\(props\.mapId, scope\)/)
+  assert.doesNotMatch(amap, /<map\s|uni\.createMapContext\(/)
+  assert.match(amap, /createNativeMapLoadDeadline/)
+  assert.throws(() => prepareNativeMapProvider('<map />', 'amap'), /no longer matches/)
+})
+
+test('missing, old, or platform-incomplete AMap source cannot silently compile a fallback', t => {
+  const parent = resolve(tmpdir())
+  const root = mkdtempSync(join(parent, 'mobile-pro-amap-'))
+  t.after(() => {
+    assert.ok(root.startsWith(parent + sep) && root.slice(parent.length + 1).startsWith('mobile-pro-amap-'))
+    rmSync(root, { recursive: true, force: true })
+  })
+  assert.throws(() => verifyAmapPlugin(root, 'app-harmony'), /AMAP_NATIVE_PLUGIN_REQUIRED/)
+  const metadata = join(root, 'package.json')
+  writeFileSync(metadata, JSON.stringify({ id: 'uni-map-amap', version: '1.0.0' }))
+  assert.throws(() => verifyAmapPlugin(root, 'app-harmony'), /AMAP_NATIVE_PLUGIN_VERSION/)
+  writeFileSync(metadata, JSON.stringify({ id: 'uni-map-amap', version: '1.5.1' }))
+  assert.throws(() => verifyAmapPlugin(root, 'app-harmony'), /AMAP_NATIVE_PLATFORM_REQUIRED/)
+  const native = join(root, 'utssdk/app-harmony')
+  mkdirSync(native, { recursive: true })
+  assert.throws(() => verifyAmapPlugin(root, 'app-harmony'), /AMAP_NATIVE_PLATFORM_REQUIRED/)
+  writeFileSync(join(native, 'presence-check.uts'), '// File presence fixture; never used to build or run a map.')
+  assert.equal(verifyAmapPlugin(root, 'app-harmony'), root)
+})
+
+test('Harmony AMap requires a native SDK key and only updates staged JSON5 metadata', t => {
+  const parent = resolve(tmpdir())
+  const root = mkdtempSync(join(parent, 'mobile-pro-amap-'))
+  t.after(() => {
+    assert.ok(root.startsWith(parent + sep) && root.slice(parent.length + 1).startsWith('mobile-pro-amap-'))
+    rmSync(root, { recursive: true, force: true })
+  })
+  const file = join(root, 'module.json5')
+  assert.throws(() => prepareHarmonyAmapKey(file, 'local-fixture'), /AMAP_HARMONY_CONFIG_REQUIRED/)
+  writeFileSync(file, '{ module: { metadata: false } }')
+  assert.throws(() => prepareHarmonyAmapKey(file, 'local-fixture'), /AMAP_HARMONY_CONFIG_INVALID/)
+  const source = `{
+    module: { // host configuration uses JSON5
+      metadata: [{ name: 'other', value: 'retain' }],
+      requestPermissions: [{ name: 'ohos.permission.INTERNET' }],
+    },
+  }`
+  writeFileSync(file, source)
+  assert.throws(() => prepareHarmonyAmapKey(file, ' '), /AMAP_HARMONY_API_KEY_REQUIRED/)
+  assert.equal(readFileSync(file, 'utf8'), source)
+
+  prepareHarmonyAmapKey(file, ' first-fixture ')
+  prepareHarmonyAmapKey(file, 'second-fixture')
+  const staged = readFileSync(file, 'utf8')
+  assert.deepEqual(JSON.parse(staged).module, {
+    metadata: [{ name: 'other', value: 'retain' }, { name: 'AMAP_API_KEY', value: 'second-fixture' }],
+    requestPermissions: [{ name: 'ohos.permission.INTERNET' }]
+  })
+  prepareHarmonyAmapKey(file)
+  assert.equal(readFileSync(file, 'utf8'), staged)
+})

@@ -1,22 +1,52 @@
 import { onMounted, onUnmounted, shallowRef, type InjectionKey, type ShallowRef } from 'vue'
+// #ifdef APP && VUE3-VAPOR
+import { getCurrentInstance } from 'vue'
+import { onReady, onResize, onShow } from '@dcloudio/uni-app'
+
+const pageRefreshers = new WeakMap<object, Set<() => void>>()
+
+function useNativeWindowRefresh(refresh: () => void) {
+  const page = getCurrentInstance()?.root
+  if (!page) return
+  let listeners = pageRefreshers.get(page)
+  if (!listeners) {
+    const group = new Set<() => void>()
+    pageRefreshers.set(page, group)
+    const update = () => { for (const listener of group) listener() }
+    onReady(update, page)
+    onResize(update, page)
+    onShow(update, page)
+    listeners = group
+  }
+  const group = listeners
+  group.add(refresh)
+  onUnmounted(() => { group.delete(refresh) })
+}
+// #endif
 
 export const systemInsetsKey: InjectionKey<ShallowRef<Record<string, string>>> = Symbol('mobile-system-insets')
 
 let readNativeTextStyles: (() => Record<string, string>) | undefined
+const insetRefreshers = new Set<() => void>()
 
 export function setNativeTextStyles(reader: () => Record<string, string>) {
   readNativeTextStyles = reader
+}
+
+export function refreshSystemInsets() {
+  for (const refresh of insetRefreshers) refresh()
 }
 
 function getWindowInfo() {
   return typeof uni.getWindowInfo === 'function' ? uni.getWindowInfo() : uni.getSystemInfoSync()
 }
 
-function getSafeTop({ statusBarHeight, safeArea, safeAreaInsets }: ReturnType<typeof getWindowInfo>) {
+export function getSafeTop(windowInfo = getWindowInfo()) {
+  const { statusBarHeight, safeArea, safeAreaInsets } = windowInfo
   return Math.max(statusBarHeight || 0, safeAreaInsets?.top ?? safeArea?.top ?? 0)
 }
 
-export function getCapsuleClearance(top = getSafeTop(getWindowInfo())) {
+export function getCapsuleClearance(top = getSafeTop()) {
   // #ifdef MP-WEIXIN
   try {
     const capsule = uni.getMenuButtonBoundingClientRect()
@@ -32,11 +62,20 @@ export function getCapsuleClearance(top = getSafeTop(getWindowInfo())) {
 
 function nativeInsets(): Record<string, string> {
   const styles: Record<string, string> = readNativeTextStyles?.() ?? {}
+  const inputSize = Number.parseFloat(styles['--mobile-type-input'] || '')
+  if (Number.isFinite(inputSize)) {
+    styles['--mobile-control-content-height'] = `${inputSize * 1.45 + 16}px`
+    styles['--mobile-multiline-content-height'] = `${Math.round((inputSize * 4.2 + 22) * 100) / 100}px`
+  }
   // #ifdef MP-WEIXIN || APP-PLUS || APP
   const windowInfo = getWindowInfo()
   // #ifdef APP && VUE3-VAPOR
   if (windowInfo.windowWidth > 0) styles['--mobile-window-width'] = `${windowInfo.windowWidth}px`
   if (windowInfo.windowHeight > 0) styles['--mobile-window-height'] = `${windowInfo.windowHeight}px`
+  const nameSize = Number.parseFloat(styles['--mobile-type-name'] || '')
+  if (Number.isFinite(nameSize) && nameSize > 0) {
+    styles['--mobile-segmented-option-basis'] = Math.max(48, nameSize * 3.55) + 'px'
+  }
   // #endif
   const { screenHeight, screenWidth, safeArea, safeAreaInsets } = windowInfo
   const top = getSafeTop(windowInfo)
@@ -60,7 +99,12 @@ function nativeInsets(): Record<string, string> {
 
   // #ifdef MP-WEIXIN
   const host = uni.getAppBaseInfo?.() as { fontSizeScaleFactor?: number; fontSizeSetting?: number } | undefined
-  const scale = Number(host?.fontSizeScaleFactor) || Number(host?.fontSizeSetting) / 16
+  // Prefer the host's user font size in px. DevTools can report a conflicting
+  // scale factor (0.47 with the default 16px setting); it must not shrink all text.
+  const fontSize = Number(host?.fontSizeSetting)
+  const scale = Number.isFinite(fontSize) && fontSize > 0
+    ? fontSize / 16
+    : Number(host?.fontSizeScaleFactor)
   if (Number.isFinite(scale) && scale > 0) styles['--mobile-text-scale'] = String(scale)
   styles['--mobile-capsule-top'] = `${getCapsuleClearance(top)}px`
   // #endif
@@ -71,14 +115,21 @@ export function useSystemInsets() {
   const styles = shallowRef(nativeInsets())
   // #ifdef MP-WEIXIN || APP-PLUS || APP
   const refresh = () => { styles.value = nativeInsets() }
+  // #ifdef APP && VUE3-VAPOR
+  useNativeWindowRefresh(refresh)
+  // #endif
   onMounted(() => {
     refresh()
+    insetRefreshers.add(refresh)
+    // #ifndef APP && VUE3-VAPOR
     uni.onWindowResize?.(refresh)
-    if (readNativeTextStyles) uni.onAppShow?.(refresh)
+    // #endif
   })
   onUnmounted(() => {
+    insetRefreshers.delete(refresh)
+    // #ifndef APP && VUE3-VAPOR
     uni.offWindowResize?.(refresh)
-    if (readNativeTextStyles) uni.offAppShow?.(refresh)
+    // #endif
   })
   // #endif
   return styles

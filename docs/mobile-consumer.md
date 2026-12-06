@@ -23,6 +23,12 @@ pnpm dev:h5
 3. 执行 `pnpm typecheck`、项目已有单测、`pnpm build:h5` 和 `pnpm build:mp-weixin`。有原生端的项目独立做 Capacitor 同步及真机冒烟。核查生成目录未进 Git、旧包可回退、线上静态产物没有被测试覆盖。
 4. Fishing 首验重点：加载/登录、表单/确认弹层、深浅色与大字、跨标签切换账号与迟到响应。设计入口验证可用后，在同次变更把 Fishing AGENTS.md 改为公共入口并删除旧 Skills 副本。司机端、货主端与 SMIS 随后分别更新，不用一次升级掩盖回归。
 
+## 鸿蒙原生高德地图
+
+在业务仓的 `mobile-x.json` 用 `"nativeMap": { "app-harmony": "amap" }` 选择鸿蒙高德。把从 DCloud 插件市场导入的官方 `uni-map-amap` 1.5.1 保存在本机共享目录，构建时用 `MOBILE_AMAP_PLUGIN_DIR` 指向其包含 `package.json` 的目录。插件仍可由 Pro 的共享插件目录提供。
+
+用 `AMAP_HARMONY_API_KEY` 传入高德鸿蒙 SDK Key，须匹配实际安装包的包名与签名。构建将它写入生成项目的 `harmony-configs/entry/src/main/module.json5` 中的 `AMAP_API_KEY`，保留已有权限与其他元数据。不设置该变量时，构建读取已经配置在宿主本地文件中的 `AMAP_API_KEY`。Key 保存在本机私有配置。鸿蒙高德构建找不到插件或 Key 时会报告缺项。
+
 ## 发布验收
 
 - `pnpm test:platform`：无需安装业务端，检查独立/混合版本 CLI、创建模板、生成目录归属及重复同步。

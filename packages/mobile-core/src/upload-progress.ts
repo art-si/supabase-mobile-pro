@@ -7,6 +7,19 @@ export interface UploadSignal {
   ): void;
   removeEventListener(type: "abort", listener: () => void): void;
 }
+type MultipartUploadTask = Pick<UniApp.UploadTask, 'abort' | 'onProgressUpdate' | 'offProgressUpdate'>
+type MultipartUploadOptions = Pick<UniApp.UploadFileOption, 'url' | 'header' | 'formData' | 'timeout'> & {
+  filePath: string
+  name: string
+  success: NonNullable<UniApp.UploadFileOption['success']>
+  fail: NonNullable<UniApp.UploadFileOption['fail']>
+}
+type MultipartUpload = (options: MultipartUploadOptions) => MultipartUploadTask
+let multipartUpload: MultipartUpload = options => uni.uploadFile(options)
+
+export function setMultipartUpload(next: MultipartUpload) { multipartUpload = next }
+export function uploadMultipart(options: MultipartUploadOptions) { return multipartUpload(options) }
+
 export interface UploadOptions {
   onProgress?: (percentage: number) => void;
   onStage?: (stage: 'preparing' | 'uploading') => void;
@@ -40,7 +53,7 @@ export function createUploadCancellation(parent?: UploadSignal) {
 }
 /** Exposes only actual transport progress; cancellation also settles a stalled native bridge. */
 export function trackUpload(
-  task: UniApp.UploadTask,
+  task: MultipartUploadTask,
   options: UploadOptions,
   abort: () => void,
 ) {

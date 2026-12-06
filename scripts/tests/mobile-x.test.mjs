@@ -10,12 +10,13 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
+import { parse } from '@vue/compiler-sfc'
 import { fileURLToPath } from 'node:url'
 import { prepareXProject } from '../mobile-x-project.mjs'
-import { normalizeMobileCss } from '../mobile-runtime.mjs'
+import { normalizeMobileCss, prepareWebVaporRuntime } from '../mobile-runtime.mjs'
 import { readCompilerMode, verifyCompilerDiagnostics, verifyOutput } from '../mobile-x.mjs'
 
 const platform = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -36,7 +37,16 @@ test('native styles keep readable sizes and flex direction without rewriting web
   const web = await run(false)
   assert.deepEqual(web.nodes[0].selectors, [':root', 'page'])
   assert.equal(web.nodes[1].last.value, 'max(24rpx, 13px, .8125rem)')
-  const form = '.otp { flex: 3 1 max(128px, 8rem); min-height: max(52px, 3.25rem) } .hint { flex-basis: 9rem } .fluid { flex: 1 1 50% }'
+  const placeholder = '.uni-input-placeholder { top: auto !important; color: gray }'
+  const vendorFile = join(platform, 'node_modules/@dcloudio/uni-h5/style/vapor/input.css')
+  const fix = await postcss([normalizeMobileCss(platform, false)]).process(placeholder, { from: vendorFile })
+  assert.equal(fix.root.first.last.prop, 'transform')
+  assert.equal(fix.root.first.last.value, 'none')
+  const nativeVendor = await postcss([normalizeMobileCss(platform, true)]).process(placeholder, { from: vendorFile })
+  assert.equal(nativeVendor.css, placeholder)
+  const authored = await postcss([normalizeMobileCss(platform, false)]).process(placeholder, { from: join(platform, 'Field.uvue') })
+  assert.equal(authored.css, placeholder)
+  const form = '.otp { flex: 3 1 max(128px, 8rem); min-height: max(52px, 3.25rem) } .hint { flex-basis: 9rem } .fluid { flex: 1 1 50% } .profile { flex: 1 1 calc(56px + var(--fishing-gap) + 8rem) }'
   const layouts = async (native) => (await postcss([normalizeMobileCss(platform, native)])
     .process(form, { from: join(platform, 'Login.uvue') })).root
   const controls = await layouts(true)
@@ -44,6 +54,7 @@ test('native styles keep readable sizes and flex direction without rewriting web
   assert.equal(controls.nodes[0].last.value, '52px')
   assert.equal(controls.nodes[1].first.value, '144px')
   assert.equal(controls.nodes[2].first.value, '1 1 50%')
+  assert.equal(controls.nodes[3].first.value, '1 1 calc(56px + var(--fishing-gap) + 128px)')
   assert.equal((await layouts(false)).toString(), form)
   const flow = '.copy { display: block; text-align: start } .icon { display: inline-block } .rtl { direction: rtl; text-align: start; align-self: end }'
   const runFlow = async native => (await postcss([normalizeMobileCss(platform, native)])
@@ -53,6 +64,24 @@ test('native styles keep readable sizes and flex direction without rewriting web
   assert.deepEqual(blocks.nodes[1].nodes.map(node => node.value), ['flex', 'column'])
   assert.deepEqual(blocks.nodes[2].nodes.map(node => node.value), ['rtl', 'right', 'flex-end'])
   assert.equal((await runFlow(false)).toString(), flow)
+})
+
+test('Web Vapor uses its running SDK input rules and retains the legacy detached-page guard', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'mobile-pro-web-vapor-css-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const sdk = join(root, '@dcloudio/uni-h5')
+  const runtime = join(sdk, 'dist-x-vapor/uni-h5.es.js')
+  const source = 'export const sdk = true'
+  assert.equal(prepareWebVaporRuntime(source, runtime), undefined)
+  const legacy = 'function useResizeSensorReset(rootRef) {\n  return () => {\n    const { firstElementChild, lastElementChild } = rootRef.value;'
+  assert.match(prepareWebVaporRuntime(legacy, runtime), /if \(\!rootRef\.value\?\.firstElementChild/)
+  const styles = join(sdk, 'style/vapor')
+  mkdirSync(styles, { recursive: true })
+  for (const name of ['input', 'textarea']) writeFileSync(join(styles, name + '.css'), '/* SDK style fixture */')
+  const transformed = prepareWebVaporRuntime(source, runtime)
+  for (const name of ['input', 'textarea']) assert.ok(transformed.includes('import ' + JSON.stringify(join(styles, name + '.css').split(sep).join('/'))))
+  assert.ok(transformed.endsWith(source))
+  assert.equal(prepareWebVaporRuntime(source, join(sdk, 'unrelated.js')), undefined)
 })
 
 test('a native release contains bytecode for every referenced view', (t) => {
@@ -98,6 +127,11 @@ test('web and native builds require an explicit Vapor compiler banner', () => {
     assert.throws(() => readCompilerMode('Build complete. Project name: Vapor', target), /verify/)
   }
   assert.deepEqual(readCompilerMode(web, 'mp-weixin'), { version: '5.34', mode: 'VDOM' })
+  const miniProgram = 'Compiler version: 5.38（uni-app x）'
+  assert.deepEqual(readCompilerMode(miniProgram, 'mp-weixin'), { version: '5.38', mode: 'MiniProgram' })
+  for (const target of ['web', 'app-android', 'app-ios', 'app-harmony']) {
+    assert.throws(() => readCompilerMode(miniProgram, target), /verify/)
+  }
 })
 
 test('compiler errors cannot be treated as successful native builds', () => {
@@ -139,6 +173,11 @@ test('app sources, public Pages output, and production WeChat identity are prese
     '<template><MobileAction>查看 {{ count }} 项<view /></MobileAction><text>回复<text>{{ name }}</text>：</text></template>'
   )
   write('docs/index.html', 'public entry')
+  const nativePermissions = { module: { requestPermissions: [{ name: 'ohos.permission.CAMERA' }] } }
+  write('harmony-configs/entry/src/main/module.json5', nativePermissions)
+  write('harmony-configs/entry/src/main/resources/base/element/permissions.json', {
+    string: [{ name: 'camera_reason', value: 'Capture a selected image' }]
+  })
   symlinkSync(
     realpathSync(join(platform, 'node_modules')),
     join(root, 'node_modules'),
@@ -168,6 +207,27 @@ test('app sources, public Pages output, and production WeChat identity are prese
   assert.match(dialog, /<MobileProWdPopup\b/)
   const native = prepareXProject(root, 'app-android')
   const harmony = prepareXProject(root, 'app-harmony')
+  assert.deepEqual(JSON.parse(readFileSync(join(harmony, 'harmony-configs/entry/src/main/module.json5'), 'utf8')), nativePermissions)
+  assert.ok(existsSync(join(harmony, 'harmony-configs/entry/src/main/resources/base/element/permissions.json')))
+  assert.equal(existsSync(join(web, 'harmony-configs')), false)
+  assert.equal(existsSync(join(native, 'harmony-configs')), false)
+  // Optional third-party props and slot functions must not escape the native bool contract.
+  for (const staged of [native, harmony]) {
+    for (const component of ['wd-popup', 'wd-button']) {
+      const path = join(staged, '_wot/components', component, component + '.vue')
+      const { descriptor } = parse(readFileSync(path, 'utf8'), { filename: path })
+      const conditions = []
+      function visit(node) {
+        for (const prop of node.props ?? []) {
+          if (prop.type === 7 && ['if', 'else-if', 'show'].includes(prop.name)) conditions.push(prop.exp.content)
+        }
+        for (const child of node.children ?? []) visit(child)
+      }
+      visit(descriptor.template.ast)
+      assert.ok(conditions.length, component + ' must exercise conditional rendering')
+      for (const condition of conditions) assert.ok(condition.trim().startsWith('!!('), component + ': ' + condition)
+    }
+  }
   assert.equal(JSON.parse(readFileSync(join(harmony, 'manifest.json'), 'utf8'))['uni-app-x'].vapor, true)
   assert.equal(JSON.parse(readFileSync(join(harmony, 'manifest.json'), 'utf8'))['uni-app-x'].styleIsolationVersion, '2')
   assert.match(readFileSync(join(harmony, 'uni_modules/mobile-pro-location/utssdk/app-harmony/module.json5'), 'utf8'), /ohos\.permission\.LOCATION/)

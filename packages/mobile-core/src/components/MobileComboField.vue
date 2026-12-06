@@ -12,6 +12,7 @@ const props = defineProps<{
   disabled?: boolean
   error?: string
   focus?: boolean
+  noBottomSpace?: boolean
 }>()
 const model = defineModel<string>({ default: '' })
 const selection = computed({
@@ -22,5 +23,5 @@ const selection = computed({
 <template>
   <MobileMultiChoice v-model="selection" :field="field" :label="label" :input-label="inputLabel"
     :placeholder="placeholder" :options="options" :maxlength="maxlength" :disabled="disabled"
-    :error="error" :focus="focus" single :max-selected="1" />
+    :error="error" :focus="focus" :no-bottom-space="noBottomSpace" single :max-selected="1" />
 </template>

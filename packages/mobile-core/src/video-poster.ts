@@ -2,6 +2,9 @@ import type { UploadSignal } from './upload-progress'
 // #ifdef MP-WEIXIN
 import { decodeWeixinVideoPoster } from './video-poster-mini'
 // #endif
+// #ifdef APP-HARMONY
+import { decodeHarmonyVideoPoster } from './video-poster-harmony'
+// #endif
 
 export interface VideoPosterOptions {
   /** An account/session boundary. Omit it to disable the reusable frame cache. */
@@ -156,11 +159,16 @@ function decodeVideoPoster(path: string, registerCancel: (cancel: () => void) =>
   // #ifdef MP-WEIXIN
   return decodeWeixinVideoPoster(path, registerCancel)
   // #endif
+  // #ifdef APP-HARMONY
+  return decodeHarmonyVideoPoster(path, registerCancel)
+  // #endif
   // #ifndef H5
   // #ifndef MP-WEIXIN
+  // #ifndef APP-HARMONY
   // chooseMedia supplies a genuine thumbTempFilePath for newly selected native videos.
-  // Remote native media needs a stored poster; no unsupported thumbnail API is invented.
+  // Other native targets require their platform poster adapter or a stored cover.
   return Promise.resolve('')
+  // #endif
   // #endif
   // #endif
 }

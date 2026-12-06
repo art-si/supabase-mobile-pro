@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url'
 import { parse } from '@vue/compiler-sfc'
 import { compileString, sassNull } from 'sass'
 import { importWebWotComponents, prepareWotForX } from './mobile-x-wot.mjs'
+import { nativeMapProvider, prepareHarmonyAmapKey, prepareNativeMapProvider, prepareNativeMapRuntimeProvider, verifyAmapPlugin, withoutTencentMapModule } from './mobile-x-native-map.mjs'
 
 const platformRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const sharedRoot = join(platformRoot, 'packages/mobile-core/src')
@@ -27,13 +28,30 @@ const xName = (name) => name.replace(/\.vue$/, '.uvue')
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''))
 const writeJson = (path, value) => writeFileSync(path, JSON.stringify(value, null, 2) + '\n')
 
-// Explicit text spans preserve inline styling in mixed text and render compound actions' labels
-// in a native view. Keep interpolation, conditional branches, and existing text spans intact.
-function wrapNativeTextRuns(source, filename) {
-  if (!/<(?:MobileAction|mobile-action|text)\b/.test(source)) return source
+export function prepareNativeTemplate(source, filename) {
+  if (!/<(?:MobileAction|mobile-action|text)\b|\bv-(?:if|else-if|show)\s*=|(?:\:|v-bind:)style\s*=/.test(source)) return source
   const { descriptor } = parse(source, { filename })
   const spans = []
+  const attribute = value => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
+  let helper = '__mobileProActionLabelClasses'
+  while (new RegExp('\\b' + helper + '\\b').test(source)) helper += '_'
+  let runtimeLabels = false
   function visit(node, wrap = false, action = false) {
+    for (const prop of node.props ?? []) {
+      if (prop.type === 7 && prop.name === 'bind' && prop.arg?.type === 4 && prop.arg.isStatic && prop.arg.content === 'style' && prop.exp?.loc) {
+        // Native Vapor normalizes an array to an object, but a standalone null,
+        // undefined or false style reaches Object.keys(undefined) in its renderer.
+        // Keep Vue's optional-style semantics without modifying the vendor runtime.
+        spans.push({ start: prop.exp.loc.start.offset, end: prop.exp.loc.end.offset, style: true })
+      }
+      if (prop.type !== 7 || !['if', 'else-if', 'show'].includes(prop.name)) continue
+      const loc = prop.exp?.loc
+      if (loc) {
+        // Native Vapor requires a boolean, while Vue conditions also accept strings,
+        // lengths and objects. Keep that truthiness and protect leading newlines from ASI.
+        spans.push({ start: loc.start.offset, end: loc.end.offset, condition: true })
+      }
+    }
     let run
     for (const child of node.children ?? []) {
       const text = child.type === 2 || child.type === 5 // Vue TEXT and INTERPOLATION
@@ -47,16 +65,61 @@ function wrapNativeTextRuns(source, filename) {
         run = undefined
         const compoundAction = child.tag === 'MobileAction' || child.tag === 'mobile-action'
         const mixedText = child.tag === 'text' && child.children.some((part) => part.type === 1)
-        const sameAction = compoundAction || (action && child.tag === 'template')
-        visit(child, sameAction || mixedText || (wrap && child.tag === 'template'), sameAction)
+        let childAction = child.tag === 'template' ? action : false
+        if (compoundAction) {
+          const className = child.props.find(prop => prop.type === 6 && prop.name === 'class')?.value?.content || ''
+          const classes = className.split(/\s+/)
+          const variant = child.props.find(prop => prop.type === 6 && prop.name === 'variant')?.value?.content
+          const boundClass = child.props.find(prop => prop.type === 7 && prop.name === 'bind' && prop.arg?.content === 'class')?.exp?.content
+          const boundVariant = child.props.find(prop => prop.type === 7 && prop.name === 'bind' && prop.arg?.content === 'variant')?.exp?.content
+          const tone = ['danger', 'secondary', 'primary', 'text-action'].find(kind =>
+            classes.some(name => name === kind || (kind !== 'text-action' && name.endsWith('-' + kind + '-action'))))
+          const disabled = child.props.find(prop =>
+            (prop.type === 6 && prop.name === 'disabled') ||
+            (prop.type === 7 && prop.name === 'bind' && prop.arg?.content === 'disabled'))
+          childAction = {
+            tone: tone === 'text-action' ? 'text' : tone || (variant === 'link' ? 'link' : undefined),
+            className, boundClass, variant, boundVariant,
+            disabled: disabled?.type === 7 ? disabled.exp?.content : disabled ? 'true' : undefined
+          }
+        }
+        visit(child, Boolean(childAction) || mixedText || (wrap && child.tag === 'template'), childAction)
       }
     }
   }
   if (descriptor.template?.ast) visit(descriptor.template.ast)
-  for (const { start, end, action } of spans.reverse()) {
-    const label = source.slice(start, end)
-    const opening = action ? '<text class="mobile-action__label">' : '<text>'
-    if (label.trim()) source = source.slice(0, start) + opening + label + '</text>' + source.slice(end)
+  for (const { start, end, action, condition, style } of spans.reverse()) {
+    const contents = source.slice(start, end)
+    if (style) {
+      source = source.slice(0, start) + '[(' + contents + '\n)]' + source.slice(end)
+      continue
+    }
+    if (condition) {
+      source = source.slice(0, start) + '!!(' + contents + '\n)' + source.slice(end)
+      continue
+    }
+    let opening = '<text>'
+    if (action) {
+      if (action.boundClass || action.boundVariant) {
+        runtimeLabels = true
+        const classes = '[' + JSON.stringify(action.className) + ', (' + (action.boundClass || 'undefined') + ')]'
+        const variant = action.boundVariant ? '(' + action.boundVariant + ')' : JSON.stringify(action.variant || 'plain')
+        const expression = `${helper}(${classes}, ${variant}, (${action.disabled || 'false'}))`
+        opening = '<text class="mobile-action__label" :class="' + attribute(expression) + '">'
+      } else {
+        const modifier = action.tone ? ' mobile-action__label--' + action.tone : ''
+        const disabled = action.disabled && attribute(action.disabled)
+        const binding = disabled ? ` :class="{ 'mobile-action__label--disabled': (${disabled}) }"` : ''
+        opening = '<text class="mobile-action__label' + modifier + '"' + binding + '>'
+      }
+    }
+    if (contents.trim()) source = source.slice(0, start) + opening + contents + '</text>' + source.slice(end)
+  }
+  if (runtimeLabels) {
+    const imported = `\nimport { nativeActionLabelClasses as ${helper} } from '@mobile-core/native-action-label'\n`
+    if (descriptor.scriptSetup) source = source.replace(/<script\b[^>]*\bsetup\b[^>]*>/, '$&' + imported)
+    else if (!descriptor.script) source = '<script setup lang="ts">' + imported + '</script>\n' + source
+    else throw Error('Native action labels require a setup script: ' + filename)
   }
   return source
 }
@@ -107,6 +170,10 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     throw Error('Unsupported application target: ' + platform)
   if (testMiniProgram && platform !== 'mp-weixin')
     throw Error('The tourist test identity is only valid for a WeChat simulator project.')
+  const mapProvider = nativeMapProvider(recipe, platform)
+  const amapPlugin = mapProvider === 'amap'
+    ? verifyAmapPlugin(resolve(process.env.MOBILE_AMAP_PLUGIN_DIR || join(sharedRoot, '../uni_modules/uni-map-amap')), platform)
+    : undefined
   const parent = join(root, 'dist', 'uni-app-x')
   mkdirSync(parent, { recursive: true })
   const project = mkdtempSync(join(parent, 'project-'))
@@ -160,8 +227,12 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     mkdirSync(dirname(target), { recursive: true })
     if (sourceExtensions.has(extname(file))) {
       let source = readFileSync(file, 'utf8')
+      if (file === join(sharedRoot, 'components/MobileNativeMap.vue') && mapProvider)
+        source = prepareNativeMapProvider(source, mapProvider)
+      if (file === join(sharedRoot, 'native-map.ts') && mapProvider)
+        source = prepareNativeMapRuntimeProvider(source, mapProvider)
       if (platform.startsWith('app-') && /\.u?vue$/.test(file))
-        source = wrapNativeTextRuns(source, file)
+        source = prepareNativeTemplate(source, file)
       if (
         file.endsWith('.vue') &&
         /\bstyleIsolation:\s*['"](?:shared|apply-shared)['"]/.test(source)
@@ -209,6 +280,24 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
 
   copyTree(src)
   copyTree(sharedRoot)
+  if (amapPlugin) cpSync(amapPlugin, join(project, 'uni_modules/uni-map-amap'), {
+    recursive: true, force: false, errorOnExist: true
+  })
+  if (platform === 'app-harmony') {
+    const nativeConfigs = join(root, 'harmony-configs')
+    function stageNativeConfig(from, to) {
+      const info = lstatSync(from)
+      if (info.isSymbolicLink()) throw Error('Check symbolic link before staging Harmony configuration: ' + from)
+      if (info.isDirectory()) {
+        mkdirSync(to, { recursive: true })
+        for (const name of readdirSync(from)) stageNativeConfig(join(from, name), join(to, name))
+      } else if (info.isFile()) copyFileSync(from, to)
+    }
+    if (existsSync(nativeConfigs)) stageNativeConfig(nativeConfigs, join(project, 'harmony-configs'))
+    if (mapProvider === 'amap') {
+      prepareHarmonyAmapKey(join(project, 'harmony-configs/entry/src/main/module.json5'), process.env.AMAP_HARMONY_API_KEY)
+    }
+  }
   if (platform === 'app-harmony' && recipe.harmonyLocation) {
     const plugin = 'mobile-pro-location'
     cpSync(join(sharedRoot, '../uni_modules', plugin), join(project, 'uni_modules', plugin), {
@@ -239,7 +328,8 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     const target = outputFor(module)
     writeFileSync(target, convert(module, target, readFileSync(implementation, 'utf8')))
   }
-  const manifest = makeManifest(readJson(join(src, 'manifest.json')), recipe, platform)
+  const configuredManifest = makeManifest(readJson(join(src, 'manifest.json')), recipe, platform)
+  const manifest = mapProvider === 'amap' ? withoutTencentMapModule(configuredManifest, platform) : configuredManifest
   if (testMiniProgram) {
     manifest['mp-weixin'].appid = 'touristappid'
     manifest.uniStatistics = { enable: false }
@@ -308,6 +398,6 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     join(project, 'node_modules'),
     process.platform === 'win32' ? 'junction' : 'dir'
   )
-  prepareWotForX(project, root, platform)
+  prepareWotForX(project, root, platform, prepareNativeTemplate)
   return project
 }

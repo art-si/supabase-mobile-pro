@@ -2,10 +2,12 @@
 import { preventActionKey, activateButtonKey } from '../action-keyboard'
 // #ifdef APP && VUE3-VAPOR
 import MobileIcon from './MobileIcon.vue'
+import { systemInsetsKey, useSystemInsets } from '../system-insets'
+const nativeInsets = inject(systemInsetsKey, useSystemInsets, true)
 // #endif
-import { computed, provide, useSlots, ref, watch } from "vue";
+import { computed, inject, onScopeDispose, provide, useSlots, ref, watch } from "vue";
 defineOptions({ options: { styleIsolation: "apply-shared" } });
-import { mobileFieldContext } from "../field-context";
+import { mobileFieldContext, mobileFieldFocusReporter } from "../field-context";
 import { nativeFieldOf, useNativeFieldAttributes, type ElementTarget } from "../form-focus";
 
 const props = withDefaults(
@@ -19,18 +21,25 @@ const props = withDefaults(
     hint?: string;
     showCount?: boolean;
     required?: boolean;
+    showLabel?: boolean;
+    showRequiredMark?: boolean;
+    surface?: boolean;
+    noBottomSpace?: boolean;
     disabled?: boolean;
     focus?: boolean;
     password?: boolean;
     allowPasswordReveal?: boolean;
     multiline?: boolean;
+    multilineMinHeight?: number;
+    multilineRows?: number;
     plain?: boolean;
     adjustPosition?: boolean;
+    insetFocusRing?: boolean;
     readonly?: boolean;
     inputmode?: "text" | "numeric" | "decimal" | "tel" | "email";
     autocomplete?: string;
   }>(),
-  { maxlength: 120, inputmode: "text", autocomplete: "off", adjustPosition: true },
+  { maxlength: 120, inputmode: "text", autocomplete: "off", adjustPosition: true, showLabel: true, showRequiredMark: true },
 );
 
 const model = defineModel<string>({ default: "" });
@@ -77,12 +86,108 @@ const hasCount = computed(
   () => props.showCount && !props.readonly && props.maxlength >= 0,
 );
 const fieldFocused = ref(false);
+const reportFocus = inject(mobileFieldFocusReporter, undefined);
+function setFieldFocused(focused: boolean) {
+  fieldFocused.value = focused;
+  reportFocus?.(focused);
+}
+onScopeDispose(() => {
+  if (fieldFocused.value) reportFocus?.(false);
+});
+// #ifdef APP && VUE3-VAPOR
+const showFocusRing = computed(() => fieldFocused.value && !props.disabled && !props.plain);
+const focusRingClasses = computed(() => ({
+  "mobile-field__focus-ring--surface": props.surface,
+  "mobile-field__focus-ring--inset": props.insetFocusRing,
+  "mobile-field__focus-ring--error": Boolean(props.error),
+}));
+// #endif
 const controlState = computed(() => ({
   "mobile-field__control--focused": fieldFocused.value && !props.error && !props.disabled && !props.plain,
   "mobile-field__control--error": Boolean(props.error),
   "mobile-field__control--disabled": props.disabled,
   "mobile-field__control--plain": props.plain,
+  "mobile-field__control--surface": props.surface,
+  "mobile-field__control--grouped-textarea": props.multiline && !props.plain,
 }));
+const inputState = computed(() => ({
+  ...controlState.value,
+  'mobile-field__control--numeric': ['numeric', 'decimal'].includes(props.inputmode),
+  'mobile-field__control--affordance': (props.password && props.allowPasswordReveal) || Boolean(slots.suffix),
+}));
+const inputWrapState = computed(() => ({
+  'mobile-field__input-wrap--secret': props.password && props.allowPasswordReveal,
+  'mobile-field__input-wrap--suffix': Boolean(slots.suffix),
+  'mobile-field__input-wrap--surface': props.surface,
+  'mobile-field__input-wrap--error': Boolean(props.error),
+}));
+const inputTextStyle = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  const size = Number.parseFloat(nativeInsets.value['--mobile-type-input'] || '16');
+  return {
+    color: nativeInsets.value['--mobile-workspace-ink'] || '#172033',
+    fontFamily: 'sans-serif',
+    fontSize: `${size}px`,
+    // #ifndef APP-HARMONY
+    lineHeight: `${size * 1.4}px`,
+    // #endif
+  };
+  // #endif
+  // #ifndef APP && VUE3-VAPOR
+  return {};
+  // #endif
+});
+const placeholderClass = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  return undefined;
+  // #endif
+  // #ifndef APP && VUE3-VAPOR
+  return 'mobile-field__placeholder';
+  // #endif
+});
+const placeholderStyle = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  const size = Number.parseFloat(nativeInsets.value['--mobile-type-input'] || '16');
+  return `color:${nativeInsets.value['--mobile-workspace-muted'] || '#66738a'};font-size:${size}px;`;
+  // #endif
+  // #ifndef APP && VUE3-VAPOR
+  return undefined;
+  // #endif
+});
+const textareaStyle = computed(() => {
+  const explicit = props.multilineMinHeight !== undefined || props.multilineRows !== undefined;
+  const minimum = props.multilineMinHeight ?? 100;
+  const lines = Math.max(1, props.multilineRows ?? 3);
+  let style: Record<string, string> = explicit ? {
+    height: `max(${minimum}px, calc(${Math.round(lines * 140) / 100}em + 22px))`, minHeight: '0px'
+  } : {};
+  // #ifdef APP && VUE3-VAPOR
+  if (!props.plain) {
+    const inputSize = Number.parseFloat(nativeInsets.value['--mobile-type-input'] || '16');
+    const height = `${Math.round(Math.max(minimum, lines * 1.4 * inputSize + 22) * 100) / 100}px`;
+    style = { height: explicit ? height : `var(--mobile-field-grouped-textarea-height, ${height})`, minHeight: '0px' };
+  } else {
+    const windowHeight = Number.parseFloat(nativeInsets.value['--mobile-window-height'] || '0');
+    const inputSize = Number.parseFloat(nativeInsets.value['--mobile-type-input'] || '16');
+    const height = explicit ? Math.max(minimum, lines * 1.4 * inputSize + 22)
+      : windowHeight > 0 ? Math.max(52, Math.min(84, windowHeight * 0.11)) : 84;
+    style = { height: `${Math.round(height * 100) / 100}px`, minHeight: '0px' };
+  }
+  // #endif
+  return style;
+});
+const textareaWrapStyle = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  return props.plain ? { ...textareaStyle.value, overflow: 'hidden' } : textareaStyle.value;
+  // #endif
+  return undefined;
+});
+const textareaControlStyle = computed(() => {
+  // #ifndef APP && VUE3-VAPOR
+  return textareaStyle.value;
+  // #endif
+  return undefined;
+});
 const labelFor = computed(() => {
   // #ifdef H5
   if (!props.readonly && !slots.default) return nativeId.value;
@@ -124,15 +229,15 @@ const type = computed(() => {
 </script>
 
 <template>
-  <view ref="fieldRoot" class="mobile-field" :class="{ 'mobile-field--plain': plain }">
+  <view ref="fieldRoot" class="mobile-field" :class="{ 'mobile-field--plain': plain, 'mobile-field--grouped': !plain, 'mobile-field--no-bottom-space': noBottomSpace }">
     <!-- #ifdef APP && VUE3-VAPOR -->
-    <view class="mobile-field__label">
+    <view v-if="showLabel" class="mobile-field__label">
       <text class="mobile-field__label-text">{{ label }}</text>
-      <text v-if="required" class="mobile-field__required" aria-hidden="true">*</text>
+      <text v-if="required && showRequiredMark" class="mobile-field__required" aria-hidden="true">*</text>
     </view>
     <!-- #endif -->
     <!-- #ifndef APP -->
-    <label class="mobile-field__label" :for="labelFor" @click="focusField">
+    <label v-if="showLabel" class="mobile-field__label" :for="labelFor" @click="focusField">
       <!-- #ifdef APP && VUE3-VAPOR -->
       <text>{{ label }}</text><text v-if="required" class="mobile-field__required" aria-hidden="true">*</text>
       <!-- #endif -->
@@ -141,7 +246,7 @@ const type = computed(() => {
         >{{ labelParts.prefix
         }}<text class="mobile-field__label-tail"
           >{{ labelParts.last
-          }}<text class="mobile-field__required" aria-hidden="true"
+          }}<text v-if="showRequiredMark" class="mobile-field__required" aria-hidden="true"
             >*</text
           ></text
         ></template
@@ -161,13 +266,16 @@ const type = computed(() => {
       >
         {{ model || "—" }}
       </text>
+      <view v-else-if="multiline" class="mobile-field__input-wrap mobile-field__textarea-wrap"
+        :class="{ 'mobile-field__textarea-wrap--framed': !plain, 'mobile-field__input-wrap--surface': surface, 'mobile-field__input-wrap--error': Boolean(error) }"
+        :style="textareaWrapStyle">
       <textarea
-        v-else-if="multiline"
         ref="control"
         :id="field"
         v-model="model"
         class="mobile-field__control mobile-field__control--textarea"
         :class="controlState"
+        :style="textareaControlStyle"
         :name="field"
         :aria-label="inputLabel || label"
         :aria-invalid="Boolean(error)"
@@ -180,32 +288,26 @@ const type = computed(() => {
         :disabled="disabled"
         :focus="focus"
         :adjust-position="adjustPosition"
-        @focus="fieldFocused = true"
-        @blur="fieldFocused = false"
+        @focus="setFieldFocused(true)"
+        @blur="setFieldFocused(false)"
         @keyboardheightchange="reportKeyboard"
       />
+        <!-- #ifdef APP && VUE3-VAPOR -->
+        <view v-if="showFocusRing" class="mobile-field__focus-ring" :class="focusRingClasses" aria-hidden="true" />
+        <!-- #endif -->
+      </view>
       <view
         v-else
-        class="mobile-field__input-wrap"
-        :class="{
-          'mobile-field__input-wrap--secret': password && allowPasswordReveal,
-          'mobile-field__input-wrap--suffix': Boolean(slots.suffix),
-        }"
+        class="mobile-field__input-wrap mobile-field__input-wrap--single"
+        :class="inputWrapState"
       >
         <input
           ref="control"
           :id="field"
           v-model="model"
-          class="mobile-field__control"
-          :class="[
-            controlState,
-            {
-              'mobile-field__control--numeric': ['numeric', 'decimal'].includes(
-                inputmode,
-              ),
-              'mobile-field__control--affordance': (password && allowPasswordReveal) || Boolean(slots.suffix),
-            },
-          ]"
+          class="mobile-field__control mobile-field__control--single"
+          :class="inputState"
+          :style="inputTextStyle"
           :name="field"
           :aria-label="inputLabel || label"
           :aria-invalid="Boolean(error)"
@@ -216,19 +318,43 @@ const type = computed(() => {
           :password="password && !passwordVisible"
           :autocomplete="autocomplete"
           :placeholder="placeholder"
-          placeholder-class="mobile-field__placeholder"
+          :placeholder-class="placeholderClass"
+          :placeholder-style="placeholderStyle"
           :maxlength="maxlength"
           :disabled="disabled"
           :focus="focus"
           :adjust-position="adjustPosition"
-          @focus="fieldFocused = true"
-          @blur="fieldFocused = false"
+          @focus="setFieldFocused(true)"
+          @blur="setFieldFocused(false)"
           @keyboardheightchange="reportKeyboard"
           @confirm="$emit('confirm')"
         />
+        <!-- #ifdef APP && VUE3-VAPOR -->
+        <view v-if="showFocusRing" class="mobile-field__focus-ring" :class="focusRingClasses" aria-hidden="true" />
+        <!-- #endif -->
         <view v-if="slots.suffix && !password" class="mobile-field__suffix"
           ><slot name="suffix"
         /></view>
+        <!-- #ifdef APP && VUE3-VAPOR -->
+        <view
+          v-if="password && allowPasswordReveal"
+          class="mobile-action mobile-field__reveal"
+          :class="{ 'mobile-action--disabled': disabled }"
+          role="button"
+          :tabindex="disabled ? -1 : 0"
+          :aria-disabled="disabled || undefined"
+          :aria-label="passwordVisible ? '隐藏密码' : '显示密码'"
+          :aria-pressed="passwordVisible"
+          :hover-class="disabled ? 'none' : 'mobile-action--pressed'"
+          @click="!disabled && (passwordVisible = !passwordVisible)"
+          @keydown="preventActionKey"
+          @keyup="activateButtonKey"
+        >
+          <MobileIcon name="eye" size="20px" color="var(--mobile-workspace-muted, #66738a)" />
+          <view v-if="!passwordVisible" class="mobile-field__eye-slash" />
+        </view>
+        <!-- #endif -->
+        <!-- #ifndef APP && VUE3-VAPOR -->
         <button
           v-if="password && allowPasswordReveal"
           class="mobile-action mobile-field__reveal"
@@ -249,6 +375,7 @@ const type = computed(() => {
           />
           <!-- #endif -->
         </button>
+        <!-- #endif -->
       </view>
     </slot>
     <text
@@ -271,6 +398,28 @@ const type = computed(() => {
 
 <style lang="scss">
 @use "../styles/form";
+
+/* #ifndef MP-WEIXIN */
+.mobile-field,
+.mobile-field__input-wrap {
+  overflow: visible;
+}
+/* #endif */
+
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-field__focus-ring {
+  position: absolute;
+  top: var(--mobile-field-focus-edge, -3px);
+  right: var(--mobile-field-focus-edge, -3px);
+  bottom: var(--mobile-field-focus-edge, -3px);
+  left: var(--mobile-field-focus-edge, -3px);
+  box-sizing: border-box;
+  border-width: 2px;
+  border-style: solid;
+  border-color: var(--tms-primary, var(--smis-primary, #0f766e));
+  pointer-events: none;
+}
+/* #endif */
 
 /* #ifndef APP */
 .mobile-field {
@@ -352,6 +501,7 @@ const type = computed(() => {
 }
 .mobile-field__details {
   display: flex;
+  flex-direction: row;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 12px;
@@ -365,6 +515,7 @@ const type = computed(() => {
 }
 .mobile-field__hint {
   min-width: 0;
+  max-width: 100%;
   overflow-wrap: anywhere;
 }
 .mobile-field__count {
@@ -383,7 +534,7 @@ const type = computed(() => {
 
 .mobile-field__control--textarea {
   display: block;
-  height: auto;
+  height: var(--mobile-field-grouped-textarea-height, auto);
   min-height: 80px;
   padding-block: 10px;
 }
@@ -404,8 +555,20 @@ const type = computed(() => {
   @include form.error-border;
 }
 .mobile-field__control:focus-within {
+  /* #ifdef MP-WEIXIN */
+  outline: none;
+  /* #endif */
+  /* #ifndef MP-WEIXIN */
   @include form.focus;
+  /* #endif */
 }
+/* #ifdef MP-WEIXIN */
+// Draw with the control so the native editing surface keeps all four edges.
+.mobile-field__control.mobile-field__control--focused {
+  border: 2px solid var(--tms-primary, var(--smis-primary, #0f766e));
+  outline: none;
+}
+/* #endif */
 // Composite editors own their surface and focus ring. Keep this styling in the
 // field itself so WeChat component isolation cannot bring back a second frame.
 .mobile-field--plain { gap: 6px; }
@@ -440,8 +603,11 @@ const type = computed(() => {
 /* #endif */
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-field { display: flex; flex-direction: column; margin-bottom: 12px; }
-.mobile-field__label { display: flex; flex-direction: row; align-items: center; margin-bottom: 6px; }
-.mobile-field__label-text { color: var(--mobile-workspace-ink, #172033); font-size: var(--mobile-type-label, 14px); font-weight: 700; }
+.mobile-field--no-bottom-space { margin-bottom: 0; }
+.mobile-field--plain { margin-bottom: 0; }
+.mobile-field__label { display: flex; flex-direction: row; align-items: center; margin-bottom: 7px; }
+.mobile-field--plain .mobile-field__label { margin-bottom: 6px; }
+.mobile-field__label-text { color: var(--mobile-workspace-ink, #172033); font-size: var(--mobile-type-label, 14px); font-weight: 650; line-height: 1.4; }
 .mobile-field__requirement { display: none; }
 .mobile-field__control {
   width: 100%;
@@ -449,37 +615,100 @@ const type = computed(() => {
   min-height: var(--tms-control-height, 44px);
   padding: 8px 12px;
   font-size: var(--mobile-type-input, 16px);
+  font-weight: 400;
+  /* #ifndef APP-HARMONY */
+  line-height: 1.4;
+  /* #endif */
   border-width: 1px;
   border-style: solid;
   border-color: var(--mobile-field-line, #d4d4da);
-  border-radius: 10px;
+  border-radius: var(--tms-control-radius, 10px);
   color: var(--mobile-workspace-ink, #172033);
   background-color: var(--mobile-field-background, #f5f5f7);
 }
-.mobile-field__control--textarea { height: 100px; }
+.mobile-field__control--surface {
+  background-color: var(--mobile-workspace-surface, #ffffff);
+  border-color: var(--mobile-workspace-muted, #66738a);
+  border-radius: var(--tms-control-radius, 12px);
+}
+.mobile-field__input-wrap--single,
+.mobile-field__textarea-wrap--framed {
+  box-sizing: border-box;
+  height: var(--tms-control-height, 44px);
+  border: 1px solid var(--mobile-field-line, #d4d4da);
+  border-radius: var(--tms-control-radius, 10px);
+  background-color: var(--mobile-field-background, #f5f5f7);
+}
+.mobile-field__input-wrap--single.mobile-field__input-wrap--surface,
+.mobile-field__textarea-wrap--framed.mobile-field__input-wrap--surface {
+  background-color: var(--mobile-workspace-surface, #ffffff);
+  border-color: var(--mobile-workspace-muted, #66738a);
+}
+.mobile-field__input-wrap--single.mobile-field__input-wrap--error,
+.mobile-field__textarea-wrap--framed.mobile-field__input-wrap--error { border-color: var(--mobile-field-error, #c52228); }
+.mobile-field__control--single,
+.mobile-field__control--grouped-textarea {
+  height: 100%;
+  min-height: 0;
+  border-width: 0;
+  background-color: transparent;
+}
+.mobile-field__control--textarea { padding-top: 10px; padding-bottom: 10px; line-height: 1.4; }
+.mobile-field__control--plain.mobile-field__control--textarea {
+  height: 100%;
+  min-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+}
 .mobile-field__control--readonly { height: auto; }
+/* #ifdef APP-HARMONY */
+.mobile-field__control--readonly { line-height: 1.4; }
+/* #endif */
 .mobile-field__control--disabled { opacity: 0.6; }
-.mobile-field__control--focused { border-color: var(--mobile-workspace-accent, var(--tms-primary, #126a5b)); }
-.mobile-field__control--error { border-color: var(--mobile-field-error, #e5484d); }
+.mobile-field__focus-ring { border-radius: var(--mobile-field-focus-radius, 13px); }
+.mobile-field__focus-ring--surface { border-radius: var(--mobile-field-surface-focus-radius, 15px); }
+.mobile-field__focus-ring--error {
+  top: -3px;
+  right: -3px;
+  bottom: -3px;
+  left: -3px;
+  border-radius: var(--mobile-field-error-focus-radius, 17px);
+}
+.mobile-field__focus-ring--error.mobile-field__focus-ring--surface {
+  border-radius: var(--mobile-field-error-surface-focus-radius, 15px);
+}
+/* #ifdef APP-HARMONY && VUE3-VAPOR */
+.mobile-field__focus-ring--inset {
+  /* Keep the full frame within the control when a native row clips its contents. */
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  left: 1px;
+}
+/* #endif */
+.mobile-field__control.mobile-field__control--error { border-color: var(--mobile-field-error, #e5484d); }
 .mobile-field__placeholder, .mobile-field__hint, .mobile-field__count { color: var(--mobile-workspace-muted, #66738a); }
 .mobile-field__required { margin-left: 4px; color: var(--mobile-field-error, #c52228); font-size: var(--mobile-type-label, 14px); }
-.mobile-field__error { margin-top: 4px; color: var(--mobile-field-error, #c52228); font-size: var(--mobile-type-label, 13px); }
-.mobile-field__details { flex-direction: row; justify-content: space-between; margin-top: 4px; }
-.mobile-field__hint, .mobile-field__count { font-size: var(--mobile-type-caption, 12px); }
+.mobile-field__error { margin-top: 7px; color: var(--mobile-field-error, #c52228); font-size: var(--mobile-type-label, 13px); line-height: 1.45; }
+.mobile-field__details { flex-direction: row; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; min-width: 0; margin-top: 7px; }
+.mobile-field__hint, .mobile-field__count { font-size: var(--mobile-type-caption, 12px); line-height: 1.45; }
+.mobile-field__hint { min-width: 0; flex-shrink: 1; }
+.mobile-field__count { margin-left: auto; }
 .mobile-field__input-wrap { position: relative; align-self: stretch; width: 100%; min-width: 0; }
 .mobile-field__control--affordance { padding-right: 48px; }
 .mobile-field__suffix, .mobile-field__reveal {
   position: absolute;
-  right: 0;
+  right: 4px;
   top: 0;
-  width: 44px;
-  height: 44px;
+  bottom: 0;
+  width: 48px;
+  height: auto;
   align-items: center;
   justify-content: center;
   border-width: 0;
   background-color: transparent;
 }
-.mobile-field__eye-slash { position: absolute; width: 18px; height: 1px; background-color: #66738a; transform: rotate(45deg); }
+.mobile-field__eye-slash { position: absolute; width: 18px; height: 1px; background-color: var(--mobile-workspace-muted, #66738a); transform: rotate(45deg); }
 .mobile-field__control--plain {
   border-width: 0;
   border-radius: 0;

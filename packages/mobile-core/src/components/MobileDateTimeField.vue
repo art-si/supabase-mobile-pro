@@ -4,6 +4,7 @@ import MobileField from "./MobileField.vue";
 import MobilePickerTrigger from "./MobilePickerTrigger.vue";
 import MobileCalendarDate from "./MobileCalendarDate.vue";
 import MobileTimePicker from "./MobileTimePicker.vue";
+import MobileControlRow from "./MobileControlRow.vue";
 defineOptions({ options: { styleIsolation: "apply-shared" } });
 const props = defineProps<{
   field: string;
@@ -13,6 +14,7 @@ const props = defineProps<{
   dateOnly?: boolean;
   disableFuture?: boolean;
   required?: boolean;
+  noBottomSpace?: boolean;
 }>();
 const day = defineModel<string>("date", { required: true });
 const time = defineModel<string>("time", { default: "" });
@@ -29,8 +31,8 @@ const calendar = computed({
 });
 </script>
 <template>
-  <MobileField :field="field" :label="label" :error="error" :required="required">
-    <view class="mobile-date-time">
+  <MobileField :field="field" :label="label" :error="error" :required="required" :no-bottom-space="noBottomSpace">
+    <MobileControlRow class="mobile-date-time" :field-grow="1" :action-grow="1" :action-basis="128" :gap="8" :has-action="!dateOnly">
       <MobilePickerTrigger
         class="mobile-date-time__field"
         :id="field"
@@ -42,8 +44,7 @@ const calendar = computed({
         :disabled="disabled"
         @click="visible = true"
       />
-      <MobilePickerTrigger
-        v-if="!dateOnly"
+      <template #action><MobilePickerTrigger
         class="mobile-date-time__field"
         :id="field + '-time'"
         :label="timeLabel"
@@ -53,8 +54,8 @@ const calendar = computed({
         :disabled="disabled"
         :aria-controls="timeVisible ? `${field}-time-dialog` : undefined"
         @click="timeVisible = true"
-      />
-    </view>
+      /></template>
+    </MobileControlRow>
   </MobileField>
   <MobileCalendarDate
     v-model="calendar"
@@ -72,14 +73,7 @@ const calendar = computed({
   />
 </template>
 <style scoped>
-.mobile-date-time {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-}
-.mobile-date-time__field { flex: 1 1 max(128px, 8rem); min-width: 0; }
+.mobile-date-time__field { min-width: 0; }
 /* #ifndef APP && VUE3-VAPOR */
 .mobile-date-time picker {
   display: block;

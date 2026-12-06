@@ -1,7 +1,11 @@
-import { abortJsonRequest, getSystemFontScale, reserveJsonRequest, sendJsonRequest } from '@/uni_modules/mobile-pro-harmony'
+import {
+  abortJsonRequest, getSystemFontScale, reserveJsonRequest, sendJsonRequest, watchSystemFontScale,
+  abortMultipartUpload, reserveMultipartUpload, sendMultipartUpload,
+} from '@/uni_modules/mobile-pro-harmony'
+import { setMultipartUpload } from './upload-progress'
 import { harmonyTypeRoles } from './harmony-type-roles'
 import { setJsonTransport } from './json-request'
-import { setNativeTextStyles } from './system-insets'
+import { refreshSystemInsets, setNativeTextStyles } from './system-insets'
 
 function decodeBody(body: string): unknown {
   if (!body) return ''
@@ -20,6 +24,33 @@ export function installHarmonyServices() {
     if (!Number.isFinite(scale) || scale <= 0) return {}
     return Object.fromEntries(Object.entries(harmonyTypeRoles).map(([role, size]) =>
       ['--mobile-type-' + role, String(Math.round(size * scale * 100) / 100) + 'px']))
+  })
+  watchSystemFontScale(refreshSystemInsets)
+  setMultipartUpload(options => {
+    const id = reserveMultipartUpload()
+    const listeners = new Set<(event: UniApp.OnProgressUpdateResult) => void>()
+    let active = true
+    sendMultipartUpload(id, options.filePath, options.url, options.name,
+      JSON.stringify(options.header ?? {}), JSON.stringify(options.formData ?? {}), options.timeout ?? 60000,
+      (totalBytesExpectedToSend, totalBytesSent) => {
+        if (!active || totalBytesExpectedToSend <= 0) return
+        const progress = 100 * totalBytesSent / totalBytesExpectedToSend
+        for (const listener of listeners) listener({ progress, totalBytesExpectedToSend, totalBytesSent })
+      }).then(reply => {
+      if (active) options.success({ statusCode: reply.statusCode, data: reply.body, header: decodeHeaders(reply.headers) })
+    }, failure => {
+      if (active) options.fail({ errMsg: String(failure?.message || failure) })
+    }).finally(() => { active = false; listeners.clear() })
+    return {
+      abort() {
+        if (!active) return
+        active = false
+        listeners.clear()
+        abortMultipartUpload(id)
+      },
+      onProgressUpdate(listener) { listeners.add(listener) },
+      offProgressUpdate(listener) { if (listener) listeners.delete(listener); else listeners.clear() },
+    }
   })
   setJsonTransport(options => {
     const id = reserveJsonRequest()

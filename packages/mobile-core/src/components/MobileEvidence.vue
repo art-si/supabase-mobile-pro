@@ -7,6 +7,25 @@ import MobileInlineLabel from "./MobileInlineLabel.vue";
 import MobileMediaTray from "./MobileMediaTray.vue";
 import MobileImagePreview from "./MobileImagePreview.vue";
 import { useMediaReorder } from "../media-reorder";
+// #ifdef APP && VUE3-VAPOR
+import { getCurrentInstance, inject, onMounted, onBeforeUnmount } from "vue";
+import { systemInsetsKey, useSystemInsets } from "../system-insets";
+const nativeInsets = inject(systemInsetsKey, useSystemInsets, true);
+const nativeScope = getCurrentInstance()?.proxy;
+const nativeWidth = ref(0);
+let measurement = 0;
+function measureNativeWidth() {
+  const current = ++measurement;
+  if (!nativeScope) return;
+  uni.createSelectorQuery().in(nativeScope).select('.mobile-evidence').boundingClientRect((result) => {
+    const box = Array.isArray(result) ? result[0] : result;
+    const width = Number(box?.width);
+    if (current === measurement && Number.isFinite(width) && width > 0) nativeWidth.value = width;
+  }).exec();
+}
+onMounted(() => { void nextTick(measureNativeWidth); });
+onBeforeUnmount(() => { measurement++; });
+// #endif
 
 defineOptions({ options: { styleIsolation: "shared" } });
 
@@ -15,6 +34,7 @@ const props = withDefaults(
     images: readonly string[];
     label: string;
     uploadLabel?: string;
+    addButtonVariant?: "solid";
     hideAddButton?: boolean;
     compact?: boolean;
     limit?: number;
@@ -28,6 +48,8 @@ const props = withDefaults(
     allowRemoveWhileBusy?: boolean;
     overlayRemove?: boolean;
     statusOverlay?: boolean;
+    statusVisible?: readonly boolean[];
+    statusInteractive?: boolean;
     reorderable?: boolean;
   }>(),
   { uploadLabel: "拍照上传", limit: 5, removeLabel: "删除" },
@@ -62,9 +84,45 @@ const thumbnails = ref<Thumbnail[]>([]);
 // An original-image action needs its own row instead of being clipped by the compact tray.
 const horizontalTray = computed(() => props.compact && props.overlayRemove &&
   (props.customPreview || !thumbnails.value.some((item) => item.failed)));
-const trayStyle = computed(() => horizontalTray.value
+const trayStyle = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  if (!horizontalTray.value) {
+    const edge = props.overlayRemove ? 6 : 4;
+    return { margin: `-${edge}px` };
+  }
+  // #endif
+  return horizontalTray.value
   ? { width: `${thumbnails.value.length * 112 + Math.max(0, thumbnails.value.length - 1) * 12}px` }
-  : {});
+  : {};
+});
+// #ifdef APP && VUE3-VAPOR
+watch([nativeInsets, horizontalTray, () => props.overlayRemove, () => thumbnails.value.length], () => {
+  void nextTick(measureNativeWidth);
+});
+// #endif
+function tileStyle(index: number) {
+  const dragged = reorder.style(index);
+  // #ifdef APP && VUE3-VAPOR
+  const size = props.overlayRemove ? '112px' : nativeWidth.value > 0
+    ? `${Math.max(0, (nativeWidth.value - 16) / 3)}px` : '31%';
+  const spacing = props.overlayRemove ? '6px' : '4px';
+  return { ...dragged, width: size, flexShrink: 0,
+    margin: horizontalTray.value ? '0px' : spacing,
+    marginRight: horizontalTray.value ? (index < thumbnails.value.length - 1 ? '12px' : '0px') : spacing,
+    ...(props.overlayRemove && !(thumbnails.value[index]?.failed && !props.customPreview) ? { height: '112px' } : {}) };
+  // #endif
+  // #ifndef APP && VUE3-VAPOR
+  return dragged;
+  // #endif
+}
+const nativePreviewStyle = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  return { height: `${props.overlayRemove ? 110 : nativeWidth.value > 0 ? Math.max(0, (nativeWidth.value - 16) / 3 - 2) : 64}px` };
+  // #endif
+  // #ifndef APP && VUE3-VAPOR
+  return undefined;
+  // #endif
+});
 
 function createThumbnail(url: string, index: number): Thumbnail {
   const item = reactive<Thumbnail>({
@@ -153,16 +211,18 @@ defineExpose({ preview });
     :class="{ 'mobile-evidence--overlay-remove': overlayRemove, 'mobile-evidence--reorderable': reorderable && !disabled, 'mobile-evidence--compact': compact, 'mobile-evidence--horizontal': horizontalTray }"
   >
     <MobileMediaTray v-if="thumbnails.length" :horizontal="horizontalTray" :scrolling="!reorder.dragging.value">
-    <view class="mobile-evidence__grid" :style="trayStyle">
+    <view class="mobile-evidence__grid" :class="{ 'mobile-evidence__grid--horizontal': horizontalTray }" :style="trayStyle">
       <view
         v-for="(thumbnail, index) in thumbnails"
         :key="thumbnail.key"
         class="mobile-evidence__item"
         :class="{ 'mobile-evidence__item--dragging': reorder.from.value === index, 'mobile-evidence__item--target': reorder.dragging.value && reorder.target.value === index && reorder.from.value !== index, 'mobile-evidence__item--original': thumbnail.failed && !customPreview }"
-        :style="reorder.style(index)"
+        :style="tileStyle(index)"
       >
-        <button
+        <!-- #ifdef APP && VUE3-VAPOR -->
+<view
           class="mobile-action mobile-evidence__preview tms-evidence-preview"
+          :style="nativePreviewStyle"
           :data-reorder-index="index" :aria-description="reorderable ? '长按或拖动可交换位置，键盘按 Alt 加方向键调整' : undefined"
           @touchstart="reorder.touchStart(index, $event)" @touchmove="reorder.touchMove" @touchend="reorder.end" @touchcancel="reorder.cancel"
           @contextmenu="reorder.context" @dragstart.prevent
@@ -191,8 +251,56 @@ defineExpose({ preview });
               class="mobile-evidence__fallback"
               aria-hidden="true"
             >
-              <MobileIcon name="photo" size="16px" />
-              <text>加载失败</text>
+              <MobileIcon name="photo" tone="muted" size="16px" />
+              <text class="mobile-evidence__fallback-label">加载失败</text>
+              <text class="mobile-evidence__retry-copy">重试加载</text>
+            </view>
+            <image
+              v-else
+              class="mobile-evidence__image"
+              :src="thumbnail.url"
+              mode="aspectFill"
+              lazy-load
+              aria-hidden="true"
+              @error="thumbnail.onError"
+            />
+          </slot>
+        </view>
+<!-- #endif -->
+<!-- #ifndef APP && VUE3-VAPOR -->
+<button
+          class="mobile-action mobile-evidence__preview tms-evidence-preview"
+          :style="nativePreviewStyle"
+          :data-reorder-index="index" :aria-description="reorderable ? '长按或拖动可交换位置，键盘按 Alt 加方向键调整' : undefined"
+          @touchstart="reorder.touchStart(index, $event)" @touchmove="reorder.touchMove" @touchend="reorder.end" @touchcancel="reorder.cancel"
+          @contextmenu="reorder.context" @dragstart.prevent
+          role="button"
+          tabindex="0"
+          :aria-label="
+            props.mediaKinds?.[index] === 'video'
+              ? `预览视频 ${index + 1}`
+              : thumbnail.failed
+                ? `缩略图加载失败，重新加载第 ${index + 1} 张${label}`
+                : `预览第 ${index + 1} 张${label}`
+          "
+          hover-class="mobile-action--pressed"
+          @click="openThumbnail(index, $event)"
+          @keydown="previewKey(index, $event)"
+          @keyup="activateActionKey($event, () => openThumbnail(index, $event))"
+        >
+          <slot
+            name="preview"
+            :index="index"
+            :url="thumbnail.url"
+            :on-error="thumbnail.onError"
+          >
+            <view
+              v-if="thumbnail.failed"
+              class="mobile-evidence__fallback"
+              aria-hidden="true"
+            >
+              <MobileIcon name="photo" tone="muted" size="16px" />
+              <text class="mobile-evidence__fallback-label">加载失败</text>
               <text class="mobile-evidence__retry-copy">重试加载</text>
             </view>
             <image
@@ -206,7 +314,9 @@ defineExpose({ preview });
             />
           </slot>
         </button>
-        <button
+<!-- #endif -->
+        <!-- #ifdef APP && VUE3-VAPOR -->
+<view
           v-if="thumbnail.failed && !customPreview"
           class="mobile-action mobile-evidence__original"
           role="button"
@@ -217,15 +327,56 @@ defineExpose({ preview });
           @keydown="preventActionKey"
           @keyup="activateActionKey($event, () => preview(index, $event))"
         >
-          预览原图
+          <text class="mobile-evidence__original-label">预览原图</text>
+        </view>
+<!-- #endif -->
+<!-- #ifndef APP && VUE3-VAPOR -->
+<button
+          v-if="thumbnail.failed && !customPreview"
+          class="mobile-action mobile-evidence__original"
+          role="button"
+          tabindex="0"
+          :aria-label="`预览第 ${index + 1} 张${label}原图`"
+          hover-class="mobile-action--pressed"
+          @click="preview(index, $event)"
+          @keydown="preventActionKey"
+          @keyup="activateActionKey($event, () => preview(index, $event))"
+        >
+          <text class="mobile-evidence__original-label">预览原图</text>
         </button>
+<!-- #endif -->
         <view
-          v-if="$slots.status"
+          v-if="!!$slots.status && (statusVisible?.[index] ?? true)"
           class="mobile-evidence__status"
-          :class="{ 'mobile-evidence__status--overlay': statusOverlay }"
+          :class="{ 'mobile-evidence__status--overlay': statusOverlay, 'mobile-evidence__status--interactive': statusInteractive, 'mobile-evidence__status--original': overlayRemove && thumbnail.failed && !customPreview }"
           ><slot name="status" :index="index"
         /></view>
-        <button
+        <!-- #ifdef APP && VUE3-VAPOR -->
+<view
+          v-if="!readonly"
+          class="mobile-action mobile-action--icon mobile-evidence__remove tms-evidence-remove"
+          :class="{ 'mobile-evidence__remove--overlay': overlayRemove, 'mobile-action--disabled': removeUnavailable }"
+          role="button"
+          :tabindex="removeUnavailable ? -1 : 0"
+          :aria-label="
+            props.mediaKinds?.[index] === 'video'
+              ? `${removeLabel}视频 ${index + 1}`
+              : `${removeLabel}第 ${index + 1} 张${label}`
+          "
+          :aria-disabled="removeUnavailable || undefined"
+          hover-class="mobile-action--pressed"
+          @click.stop="remove(index)"
+          @keydown="preventActionKey"
+          @keyup="activateActionKey($event, () => remove(index, true))"
+        >
+          <view v-if="overlayRemove" class="mobile-evidence__remove-mark"
+            ><MobileIcon name="close" size="16px" color="#fff"
+          /></view>
+          <MobileIcon v-else name="close" size="16px" />
+        </view>
+<!-- #endif -->
+<!-- #ifndef APP && VUE3-VAPOR -->
+<button
           v-if="!readonly"
           class="mobile-action mobile-action--icon mobile-evidence__remove tms-evidence-remove"
           :class="{ 'mobile-evidence__remove--overlay': overlayRemove }"
@@ -248,12 +399,38 @@ defineExpose({ preview });
           /></view>
           <MobileIcon v-else name="close" size="16px" />
         </button>
+<!-- #endif -->
       </view>
     </view>
     </MobileMediaTray>
-    <button
+    <!-- #ifdef APP && VUE3-VAPOR -->
+<view
       v-if="!readonly && !hideAddButton && images.length < props.limit"
       class="mobile-action mobile-evidence__add evidence-grid__add"
+      :class="{ 'mobile-evidence__add--separated': thumbnails.length > 0, 'mobile-evidence__add--solid': addButtonVariant === 'solid', 'mobile-action--disabled': uploadUnavailable }"
+      role="button"
+      :tabindex="uploadUnavailable ? -1 : 0"
+      :aria-disabled="uploadUnavailable || undefined"
+      :aria-busy="uploading"
+      hover-class="mobile-action--pressed"
+      @click="upload"
+      @keydown="preventActionKey"
+      @keyup="activateActionKey($event, upload)"
+    >
+      <MobileIcon
+        name="camera"
+        size="18px"
+        color="var(--mobile-workspace-accent, #0f766e)"
+        align-to-label
+      />
+      <text class="mobile-evidence__add-label">{{ uploading && !allowUploadWhileBusy ? '正在处理…' : uploadLabel }}</text>
+    </view>
+<!-- #endif -->
+<!-- #ifndef APP && VUE3-VAPOR -->
+<button
+      v-if="!readonly && !hideAddButton && images.length < props.limit"
+      class="mobile-action mobile-evidence__add evidence-grid__add"
+      :class="{ 'mobile-evidence__add--separated': thumbnails.length > 0, 'mobile-evidence__add--solid': addButtonVariant === 'solid' }"
       role="button"
       :tabindex="uploadUnavailable ? -1 : 0"
       :disabled="uploadUnavailable"
@@ -270,6 +447,7 @@ defineExpose({ preview });
         :label="uploading && !allowUploadWhileBusy ? '正在处理…' : uploadLabel"
       />
     </button>
+<!-- #endif -->
     <MobileImagePreview ref="viewer" />
     <text class="mobile-evidence__announcement" role="status" aria-live="polite">{{ reorder.announcement.value }}</text>
   </view>
@@ -280,7 +458,9 @@ defineExpose({ preview });
   display: flex;
   flex-direction: column;
   min-width: 0;
+  /* #ifndef APP && VUE3-VAPOR */
   gap: 12px;
+  /* #endif */
 }
 .mobile-evidence__grid {
   /* #ifndef APP */
@@ -293,7 +473,9 @@ defineExpose({ preview });
   flex-wrap: wrap;
   /* #endif */
   align-items: flex-start;
+  /* #ifndef APP && VUE3-VAPOR */
   gap: 8px;
+  /* #endif */
 }
 .mobile-evidence__status {
   display: flex;
@@ -310,6 +492,7 @@ defineExpose({ preview });
   z-index: 2;
   pointer-events: none;
 }
+/* #ifndef APP && VUE3-VAPOR */
 .mobile-evidence__status--overlay :deep(.mobile-action) {
   pointer-events: auto;
 }
@@ -364,6 +547,7 @@ defineExpose({ preview });
   /* #endif */
 }
 .mobile-evidence--overlay-remove .mobile-action:focus-visible { outline-offset: -2px; }
+/* #endif */
 /* The complete 48px target stays inside its own 112px tile. It cannot cover
    the preview centre, adjacent attachments, a field label or the next row. */
 .mobile-evidence__remove-mark {
@@ -398,7 +582,9 @@ defineExpose({ preview });
   /* #endif */
   width: 100%;
   height: auto;
+  /* #ifndef APP && VUE3-VAPOR */
   aspect-ratio: 1;
+  /* #endif */
   min-height: 64px;
   overflow: hidden;
   border-radius: 11px;
@@ -416,7 +602,9 @@ defineExpose({ preview });
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  /* #ifndef APP && VUE3-VAPOR */
   gap: 2px;
+  /* #endif */
   height: 100%;
   padding: 4px 2px;
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted)));
@@ -475,9 +663,64 @@ defineExpose({ preview });
   font-size: var(--mobile-type-body, max(25rpx, 13px));
   font-weight: 650;
 }
+.mobile-action.mobile-evidence__add--solid {
+  min-height: 48px;
+  border-style: solid;
+}
+/* #ifndef APP && VUE3-VAPOR */
 .mobile-evidence--reorderable .mobile-evidence__preview { cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* #endif */
 .mobile-evidence__item--dragging { position: relative; opacity: .9; box-shadow: 0 4px 16px #0004; }
+/* #ifndef APP && VUE3-VAPOR */
 .mobile-evidence__item--dragging .mobile-evidence__preview { cursor: grabbing; }
 .mobile-evidence__item--target { outline: 3px solid var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary))); outline-offset: 2px; }
-.mobile-evidence__announcement { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* #endif */
+.mobile-evidence__announcement { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; white-space: nowrap;
+  /* #ifndef APP && VUE3-VAPOR */
+  clip-path: inset(50%);
+  /* #endif */
+}
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-action.mobile-evidence__add {
+  box-sizing: border-box;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.mobile-evidence__add-label {
+  margin-left: 8px;
+  color: var(--mobile-workspace-accent, #0f766e);
+  font-size: var(--mobile-type-body, 16px);
+  font-weight: 650;
+}
+.mobile-evidence__grid--horizontal { flex-wrap: nowrap; }
+.mobile-evidence__item { position: relative; }
+.mobile-action.mobile-evidence__preview { min-height: 0; }
+.mobile-evidence__remove.mobile-evidence__remove--overlay {
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: 3;
+  width: 48px;
+  height: 48px;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+}
+.mobile-evidence__add--separated { margin-top: 12px; }
+.mobile-evidence__status--interactive { pointer-events: auto; }
+.mobile-evidence__status--original { bottom: 44px; }
+.mobile-evidence__fallback-label, .mobile-evidence__retry-copy, .mobile-evidence__original-label {
+  font-size: var(--mobile-type-caption, 12px);
+  line-height: 1.2;
+  text-align: center;
+}
+.mobile-evidence__fallback-label { margin-top: 2px; color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted))); }
+.mobile-evidence__retry-copy { margin-top: 2px; }
+.mobile-evidence__original-label { color: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary))); font-weight: 650; }
+.mobile-evidence__item--target { border-color: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary))); }
+/* #endif */
 </style>

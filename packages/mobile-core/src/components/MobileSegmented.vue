@@ -1,4 +1,8 @@
 <script setup lang="ts" generic="Value extends string">
+// #ifdef APP && VUE3-VAPOR
+import MobileAction from "./MobileAction.vue"
+// #endif
+
 import { computed, ref } from 'vue'
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 import { elementOf, type ElementTarget } from '../form-focus'
@@ -63,7 +67,25 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
 <template>
   <view ref="group" class="mobile-segmented" :class="{ 'mobile-segmented--enabled': !disabled }" role="group"
     :aria-label="label" @focusout="leave">
-    <button
+    <!-- #ifdef APP && VUE3-VAPOR -->
+<MobileAction
+      v-for="(option, index) in options"
+      :key="option.value"
+      class="mobile-action mobile-segmented__option"
+      :class="{ 'mobile-segmented__option--selected': option.value === modelValue }"
+      role="button"
+      :aria-pressed="option.value === modelValue"
+      :disabled="disabled"
+      :aria-disabled="disabled || undefined"
+      :tabindex="tabIndex(index)"
+      hover-class="mobile-action--pressed"
+      @focus="focused = index"
+      @click="select(option.value)"
+      @keydown="onKeyDown($event, index)"
+    ><text class="mobile-segmented__label" :class="{ 'mobile-segmented__label--selected': option.value === modelValue }">{{ option.label }}</text></MobileAction>
+<!-- #endif -->
+<!-- #ifndef APP && VUE3-VAPOR -->
+<button
       v-for="(option, index) in options"
       :key="option.value"
       class="mobile-action mobile-segmented__option"
@@ -79,6 +101,7 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
       @keydown="onKeyDown($event, index)"
       @keyup="onKeyUp($event, option.value)"
     ><text class="mobile-segmented__label" :class="{ 'mobile-segmented__label--selected': option.value === modelValue }">{{ option.label }}</text></button>
+<!-- #endif -->
   </view>
 </template>
 
@@ -94,6 +117,7 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
   background: var(--mobile-segmented-background, var(--tms-surface-muted, var(--smis-surface-muted)));
 }
 
+/* #ifndef APP && VUE3-VAPOR */
 .mobile-segmented .mobile-segmented__option {
   display: flex;
   align-items: center;
@@ -134,20 +158,25 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
     color: var(--mobile-segmented-selection-ink, var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary))));
   }
 }
+/* #endif */
 /* #ifdef APP && VUE3-VAPOR */
-.mobile-segmented { flex-direction: row; width: 100%; }
+.mobile-segmented { flex-direction: row; width: 100%; padding: 2px; }
 .mobile-segmented__option {
   flex-grow: 1;
   flex-shrink: 1;
-  flex-basis: 50px;
+  flex-basis: var(--mobile-segmented-option-basis, 50px);
   min-height: var(--mobile-segmented-touch-height, 44px);
   align-items: center;
   justify-content: center;
-  padding: 4px;
-  margin: 0;
+  box-sizing: border-box;
+  padding: 0 4px;
+  margin: 2px;
   border-radius: 10px;
 }
-.mobile-segmented__option--selected { background-color: var(--mobile-segmented-selection, #ffffff); }
+.mobile-segmented__option--selected {
+  background-color: var(--mobile-segmented-selection, var(--mobile-workspace-surface, #ffffff));
+  box-shadow: 0 1px 3px rgba(21, 32, 51, 0.12);
+}
 .mobile-segmented__label { font-size: var(--mobile-type-name, 14px); font-weight: 600; color: var(--mobile-workspace-muted, #566174); }
 .mobile-segmented__label--selected { font-weight: 700; color: var(--mobile-workspace-accent, #0f6b5b); }
 /* #endif */

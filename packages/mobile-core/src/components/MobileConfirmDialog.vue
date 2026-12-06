@@ -1,8 +1,14 @@
 <script setup lang="ts">
+// #ifdef APP && VUE3-VAPOR
+import MobileAction from "./MobileAction.vue"
+// #endif
+
 import { computed, ref, watch } from 'vue'
 // #ifdef APP && VUE3-VAPOR
 import { inject } from 'vue'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
+import { useNativeOverlayPresentation } from '../overlay-identity'
+import { onBackPress } from '@dcloudio/uni-app'
 // #endif
 import { nextConfirmMessageId } from '../overlay-identity'
 // #ifdef H5
@@ -10,6 +16,8 @@ import { useOverlayScrollLock } from '../overlay-scroll'
 // #endif
 import { useOverlayFocus } from '../overlay-focus'
 import { activateActionKey, preventActionKey } from '../action-keyboard'
+import { popupPositionStyle, popupScrimStyle } from '../popup-presentation'
+import MobileControlRow from './MobileControlRow.vue'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 
@@ -27,12 +35,28 @@ const emit = defineEmits<{ cancel: []; confirm: []; 'after-close': [] }>()
 
 // #ifdef APP && VUE3-VAPOR
 const insets = inject(systemInsetsKey, useSystemInsets, true)
+const { zIndex: nativeZIndex, isTop: nativeIsTop } = useNativeOverlayPresentation(() => visible.value, () => 70)
+onBackPress(() => {
+  if (!visible.value || !nativeIsTop()) return false
+  close('cancel')
+  return true
+})
 // #endif
+const popupZIndex = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  return nativeZIndex.value
+  // #endif
+  return 70
+})
 const panelSize = computed(() => {
   // #ifdef APP && VUE3-VAPOR
   const width = Number.parseFloat(insets.value['--mobile-window-width'])
   const height = Number.parseFloat(insets.value['--mobile-window-height'])
-  if (width > 0 && height > 0) return { width: Math.min(width * .84, 360) + 'px', maxHeight: height * .8 + 'px' }
+  if (width > 0 && height > 0) {
+    const horizontal = Math.max(16, Number.parseFloat(insets.value['--mobile-safe-left']) || 0, Number.parseFloat(insets.value['--mobile-safe-right']) || 0)
+    const vertical = Math.max(16, Number.parseFloat(insets.value['--mobile-safe-top']) || 0, Number.parseFloat(insets.value['--mobile-safe-bottom']) || 0)
+    return { width: Math.min(width * .84, 360, Math.max(0, width - 2 * horizontal)) + 'px', maxHeight: Math.max(0, height - 2 * vertical) + 'px' }
+  }
   // #endif
   return {}
 })
@@ -71,12 +95,13 @@ function close(outcome: 'cancel' | 'confirm') {
   <wd-popup
     :model-value="visible"
     position="center"
-    :z-index="70"
+    :z-index="popupZIndex"
     :duration="220"
     :lock-scroll="usePopupLock"
     transition="fade"
     :close-on-click-modal="!busy"
-    custom-style="background:transparent;overflow:visible;"
+    :custom-style="popupPositionStyle('center') + 'background:transparent;overflow:visible;'"
+    :modal-style="popupScrimStyle()"
     @update:model-value="close('cancel')"
     @after-leave="afterLeave"
   >
@@ -91,11 +116,31 @@ function close(outcome: 'cancel' | 'confirm') {
       :aria-describedby="message ? messageId : undefined"
       :aria-busy="busy || undefined"
     >
-      <text class="mobile-confirm__title" role="heading" aria-level="2">{{ title }}</text>
-      <text v-if="message" :id="messageId" class="mobile-confirm__message">{{ message }}</text>
-      <slot />
+      <text class="mobile-confirm__title" :class="{ 'mobile-confirm__title--with-copy': message || $slots.default }" role="heading" aria-level="2">{{ title }}</text>
+      <scroll-view v-if="message || $slots.default" class="mobile-confirm__body" scroll-y enhanced :show-scrollbar="false">
+        <view class="mobile-confirm__copy">
+          <text v-if="message" :id="messageId" class="mobile-confirm__message">{{ message }}</text>
+          <slot />
+        </view>
+      </scroll-view>
       <view class="mobile-confirm__actions">
-        <button
+        <MobileControlRow :field-basis="104" :action-basis="104" :field-grow="1" :action-grow="1" :gap="10" stretch>
+        <!-- #ifdef APP && VUE3-VAPOR -->
+<MobileAction
+          class="mobile-action mobile-confirm__button mobile-confirm__cancel"
+          :class="{ 'mobile-confirm__button--disabled': busy }"
+          role="button"
+          :tabindex="busy ? -1 : 0"
+          :disabled="busy || undefined"
+          :aria-disabled="busy || undefined"
+          hover-class="mobile-action--pressed"
+          @click="close('cancel')"
+        >
+          <text class="mobile-confirm__cancel-label">{{ cancelText }}</text>
+        </MobileAction>
+<!-- #endif -->
+<!-- #ifndef APP && VUE3-VAPOR -->
+<button
           class="mobile-action mobile-confirm__button mobile-confirm__cancel"
           :class="{ 'mobile-confirm__button--disabled': busy }"
           role="button"
@@ -109,7 +154,24 @@ function close(outcome: 'cancel' | 'confirm') {
         >
           <text class="mobile-confirm__cancel-label">{{ cancelText }}</text>
         </button>
-        <button
+<!-- #endif -->
+        <template #action>
+        <!-- #ifdef APP && VUE3-VAPOR -->
+<MobileAction
+          class="mobile-action mobile-confirm__button mobile-confirm__submit"
+          :class="{ 'mobile-confirm__submit--danger': destructive, 'mobile-confirm__submit--normal': !destructive, 'mobile-confirm__button--disabled': busy }"
+          role="button"
+          :tabindex="busy ? -1 : 0"
+          :disabled="busy || undefined"
+          :aria-disabled="busy || undefined"
+          hover-class="mobile-action--pressed"
+          @click="close('confirm')"
+        >
+          <text class="mobile-confirm__submit-label" :class="{ 'mobile-confirm__submit-label--danger': destructive }">{{ confirmText }}</text>
+        </MobileAction>
+<!-- #endif -->
+<!-- #ifndef APP && VUE3-VAPOR -->
+<button
           class="mobile-action mobile-confirm__button mobile-confirm__submit"
           :class="{ 'mobile-confirm__submit--danger': destructive, 'mobile-confirm__submit--normal': !destructive, 'mobile-confirm__button--disabled': busy }"
           role="button"
@@ -123,32 +185,34 @@ function close(outcome: 'cancel' | 'confirm') {
         >
           <text class="mobile-confirm__submit-label" :class="{ 'mobile-confirm__submit-label--danger': destructive }">{{ confirmText }}</text>
         </button>
+<!-- #endif -->
+        </template>
+        </MobileControlRow>
       </view>
     </view>
   </wd-popup>
 </template>
 
 <style scoped lang="scss">
+$button-padding: 8px;
+$button-border: 1px;
+
 .mobile-confirm {
   --mobile-confirm-accent: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary)));
   --mobile-confirm-accent-rgb: var(--tms-primary-rgb, var(--smis-primary-rgb));
-  /* #ifndef APP && VUE3-VAPOR */
-  display: grid;
-  /* #endif */
-  /* #ifdef APP && VUE3-VAPOR */
   display: flex;
   flex-direction: column;
-  /* #endif */
   box-sizing: border-box;
   /* #ifndef APP && VUE3-VAPOR */
   width: min(84vw, 360px, calc(100vw - 2 * max(16px, var(--mobile-safe-left, 0px), var(--mobile-safe-right, 0px))));
   max-height: 80vh;
   max-height: calc(100dvh - 2 * max(16px, var(--mobile-safe-top, 0px), var(--mobile-safe-bottom, 0px)));
   /* #endif */
+  /* #ifndef APP && VUE3-VAPOR */
   gap: 12px;
+  /* #endif */
   padding: 20px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   border-radius: 12px;
   background: var(--mobile-workspace-surface, var(--tms-surface, var(--smis-surface)));
   box-shadow: var(--tms-shadow-floating, var(--smis-shadow-floating));
@@ -156,7 +220,15 @@ function close(outcome: 'cancel' | 'confirm') {
   text-align: start;
 }
 
+.mobile-confirm__body { flex: 0 1 auto; min-height: 0; width: 100%; }
+.mobile-confirm__copy { display: flex; flex-direction: column; }
+/* #ifndef APP && VUE3-VAPOR */
+.mobile-confirm__body { display: grid; grid-template-rows: minmax(0, 1fr); overscroll-behavior: contain; }
+.mobile-confirm__copy { display: grid; gap: 12px; }
+/* #endif */
+
 .mobile-confirm__title {
+  flex-shrink: 0;
   color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong)));
   font-size: var(--mobile-type-subtitle, 1.0625rem);
   font-weight: 700;
@@ -171,35 +243,27 @@ function close(outcome: 'cancel' | 'confirm') {
 }
 
 .mobile-confirm__actions {
-  /* #ifndef APP && VUE3-VAPOR */
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
-  /* #endif */
-  /* #ifdef APP && VUE3-VAPOR */
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  /* #endif */
-  gap: 10px;
+  flex-shrink: 0;
   margin-top: 2px;
 }
 
 .mobile-confirm__button.mobile-action {
-  /* #ifndef APP && VUE3-VAPOR */
-  display: grid;
-  place-items: center;
-  width: 100%;
-  /* #endif */
-  /* #ifdef APP && VUE3-VAPOR */
   display: flex;
   align-items: center;
   justify-content: center;
-  flex: 1 1 104px;
-  /* #endif */
+  width: 100%;
+  text-align: center;
   min-width: 0;
+  flex-grow: 1;
+  /* #ifndef APP && VUE3-VAPOR */
   min-height: max(44px, var(--tms-control-height, var(--smis-control-height)));
-  padding: 8px;
-  border: 1px solid transparent;
+  /* #endif */
+  /* #ifdef APP && VUE3-VAPOR */
+  // Native min-height excludes padding and borders even with border-box.
+  min-height: calc(var(--tms-control-height, var(--smis-control-height, 44px)) - #{2 * ($button-padding + $button-border)});
+  /* #endif */
+  padding: $button-padding;
+  border: $button-border solid transparent;
   border-radius: var(--tms-control-radius, var(--smis-control-radius));
   font-size: var(--mobile-type-action, .875rem);
   font-weight: 700;
@@ -233,9 +297,11 @@ function close(outcome: 'cancel' | 'confirm') {
 }
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-confirm { width: 84%; max-width: 360px; }
-.mobile-confirm__message { margin-top: 12px; }
-.mobile-confirm__actions { margin-top: 12px; }
-.mobile-confirm__cancel { margin-right: 8px; }
+.mobile-confirm__title--with-copy { margin-bottom: 12px; }
+.mobile-confirm__actions { margin-top: 14px; }
+.mobile-confirm__cancel.mobile-action { border-color: var(--mobile-workspace-line, #dbe4df); }
+.mobile-confirm__submit--normal.mobile-action { background-color: var(--mobile-workspace-accent, #0f6b5b); }
+.mobile-confirm__submit--danger.mobile-action { background-color: var(--tms-red-soft, #fef2f2); }
 .mobile-confirm__cancel-label, .mobile-confirm__submit-label { font-size: var(--mobile-type-action, 15px); font-weight: 700; }
 .mobile-confirm__cancel-label { color: var(--mobile-workspace-accent, #0f6b5b); }
 .mobile-confirm__submit-label { color: var(--mobile-workspace-on-accent, #ffffff); }

@@ -1,6 +1,11 @@
 <script setup lang="ts">
-// #ifdef H5
+import { popupPositionStyle, popupScrimStyle } from '../popup-presentation'
 import { nextTick, ref, watch } from 'vue'
+// #ifdef APP && VUE3-VAPOR
+import { onBackPress } from '@dcloudio/uni-app'
+import { useNativeOverlayPresentation } from '../overlay-identity'
+// #endif
+// #ifdef H5
 import WdRootPortal from '@wot-ui/ui/components/wd-root-portal/wd-root-portal.vue'
 import { useOverlayScrollLock } from '../overlay-scroll'
 import { elementOf, type ElementTarget } from '../form-focus'
@@ -18,9 +23,32 @@ const props = defineProps<{
 const emit = defineEmits<{ dismiss: []; 'after-enter': []; 'after-leave': [] }>()
 const enterDuration = 300
 const leaveDuration = 200
+// #ifdef APP && VUE3-VAPOR
+const { host: nativeOverlayHost, presented: nativePresented, zIndex: nativeZIndex, isTop: nativeIsTop } = useNativeOverlayPresentation(() => props.open, () => props.zIndex)
+watch(nativePresented, async (open, previous) => {
+  if (!open && previous === undefined) return
+  await nextTick()
+  if (open !== nativePresented.value) return
+  if (open) emit('after-enter')
+  else emit('after-leave')
+}, { immediate: true })
+onBackPress(() => {
+  if (!props.open || !nativeIsTop()) return false
+  dismiss()
+  return true
+})
+// #endif
 
 function dismiss() {
   if (props.open && props.dismissible) emit('dismiss')
+}
+
+function popupPortal(requested?: boolean) {
+  // #ifdef APP && VUE3-VAPOR
+  // Native rendering uses the workspace root Teleport target above.
+  return false
+  // #endif
+  return requested
 }
 
 // #ifdef H5
@@ -80,10 +108,19 @@ watch(() => props.open, async (open, _, onCleanup) => {
     </view>
   </component>
   <!-- #endif -->
-  <!-- #ifndef H5 -->
-  <wd-popup :model-value="open" position="bottom" :root-portal="rootPortal" :z-index="zIndex"
+  <!-- #ifdef APP && VUE3-VAPOR -->
+  <Teleport v-if="nativePresented" :to="nativeOverlayHost?.selector || ''" :disabled="!nativeOverlayHost">
+  <view class="mobile-native-sheet-frame" :style="{ zIndex: nativeZIndex }">
+    <view class="mobile-native-sheet-frame__scrim" aria-hidden="true" @click="dismiss" @touchmove.stop.prevent />
+    <view class="mobile-native-sheet-frame__surface" :style="panelStyle"><slot /></view>
+  </view>
+  </Teleport>
+  <!-- #endif -->
+  <!-- #ifndef H5 || APP && VUE3-VAPOR -->
+  <wd-popup :model-value="open" position="bottom" :root-portal="popupPortal(rootPortal)" :z-index="zIndex"
     :duration="open ? enterDuration : leaveDuration" :lock-scroll="lockScroll"
-    :close-on-click-modal="dismissible" :custom-style="panelStyle"
+    :close-on-click-modal="dismissible" :custom-style="popupPositionStyle('bottom') + panelStyle"
+    :modal-style="popupScrimStyle()"
     @update:model-value="dismiss" @after-enter="emit('after-enter')" @after-leave="emit('after-leave')">
     <slot />
   </wd-popup>
@@ -91,6 +128,11 @@ watch(() => props.open, async (open, _, onCleanup) => {
 </template>
 
 <style scoped>
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-native-sheet-frame { display: flex; flex-direction: column; position: fixed; left: 0; top: 0; right: 0; bottom: 0; justify-content: flex-end; align-items: center; }
+.mobile-native-sheet-frame__scrim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(0,0,0,.55); }
+.mobile-native-sheet-frame__surface { position: relative; width: 100%; }
+/* #endif */
 /* #ifdef H5 */
 .mobile-sheet-frame {
   position: fixed;

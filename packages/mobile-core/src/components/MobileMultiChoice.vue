@@ -1,4 +1,8 @@
 <script setup lang="ts">
+// #ifdef APP && VUE3-VAPOR
+import MobileAction from "./MobileAction.vue"
+// #endif
+
 import { preventActionKey, activateButtonKey } from '../action-keyboard'
 import { computed, getCurrentInstance, ref, watch } from "vue";
 import { revealControl } from "../form-focus";
@@ -23,6 +27,7 @@ const props = withDefaults(
     disabled?: boolean;
     error?: string;
     focus?: boolean;
+    noBottomSpace?: boolean;
   }>(),
   { maxlength: 60, maxSelected: 8 },
 );
@@ -105,7 +110,7 @@ function confirm() {
 }
 </script>
 <template>
-  <MobileField :field="field" :label="label" :error="$props.error">
+  <MobileField :field="field" :label="label" :error="$props.error" :no-bottom-space="noBottomSpace">
     <MobilePickerTrigger
       :id="field"
       :label="inputLabel || `选择${label}`"
@@ -143,7 +148,42 @@ function confirm() {
       role="group"
       :aria-label="`${label}多选列表`"
     >
-      <button
+      <!-- #ifdef APP && VUE3-VAPOR -->
+<MobileAction
+        v-for="name in choices"
+        :key="name"
+        class="mobile-action mobile-multi-choice__option"
+        role="checkbox"
+        :aria-checked="selected.includes(name)"
+        @click="toggle(name)"
+       tabindex="0" hover-class="mobile-action--pressed"  >
+        <text class="mobile-multi-choice__name">{{ name }}</text
+        ><view aria-hidden="true">
+          <!-- #ifdef APP && VUE3-VAPOR -->
+          <view class="mobile-multi-choice__check" :class="{ 'mobile-multi-choice__check--selected': selected.includes(name) }">
+            <MobileIcon v-if="selected.includes(name)" name="check" size="16px" color="var(--mobile-workspace-on-accent,#ffffff)" />
+          </view>
+          <!-- #endif -->
+          <!-- #ifndef APP && VUE3-VAPOR -->
+          <wd-checkbox
+            :model-value="selected.includes(name)"
+            :readonly="true"
+            type="circle"
+            checked-color="var(--tms-primary,var(--lake))"
+            custom-style="--wot-checkbox-icon-size:22px;pointer-events:none">
+            <!-- #ifdef MP-WEIXIN -->
+            <template #icon>
+              <wd-icon :name="selected.includes(name) ? 'check-circle-fill' : 'uncheck-circle'" size="22px"
+                :color="selected.includes(name) ? 'var(--tms-primary,var(--lake))' : 'var(--wot-checkbox-unchecked-color,var(--wot-coolgrey-3,#e5e6eb))'" />
+            </template>
+            <!-- #endif -->
+          </wd-checkbox>
+          <!-- #endif -->
+        </view>
+      </MobileAction>
+<!-- #endif -->
+<!-- #ifndef APP && VUE3-VAPOR -->
+<button
         v-for="name in choices"
         :key="name"
         class="mobile-action mobile-multi-choice__option"
@@ -155,7 +195,7 @@ function confirm() {
         ><view aria-hidden="true">
           <!-- #ifdef APP && VUE3-VAPOR -->
           <view class="mobile-multi-choice__check" :class="{ 'mobile-multi-choice__check--selected': selected.includes(name) }">
-            <MobileIcon v-if="selected.includes(name)" name="check" size="16px" />
+            <MobileIcon v-if="selected.includes(name)" name="check" size="16px" color="var(--mobile-workspace-on-accent,#ffffff)" />
           </view>
           <!-- #endif -->
           <!-- #ifndef APP && VUE3-VAPOR -->
@@ -164,11 +204,18 @@ function confirm() {
             :readonly="true"
             type="circle"
             checked-color="var(--tms-primary,var(--lake))"
-            custom-style="--wot-checkbox-icon-size:22px;pointer-events:none"
-          />
+            custom-style="--wot-checkbox-icon-size:22px;pointer-events:none">
+            <!-- #ifdef MP-WEIXIN -->
+            <template #icon>
+              <wd-icon :name="selected.includes(name) ? 'check-circle-fill' : 'uncheck-circle'" size="22px"
+                :color="selected.includes(name) ? 'var(--tms-primary,var(--lake))' : 'var(--wot-checkbox-unchecked-color,var(--wot-coolgrey-3,#e5e6eb))'" />
+            </template>
+            <!-- #endif -->
+          </wd-checkbox>
           <!-- #endif -->
         </view>
       </button>
+<!-- #endif -->
       <text v-if="!choices.length" class="mobile-multi-choice__hint"
         >没有匹配的预设，可在下方添加。</text
       >
@@ -180,20 +227,36 @@ function confirm() {
             v-model="custom"
             class="mobile-multi-choice__input"
             :field="field + '-custom'"
+            inset-focus-ring
             :label="`添加其他${label}`"
             placeholder="输入名称，可用顿号分隔"
             :maxlength="maxlength"
+            :adjust-position="false"
+            @keyboard="keyboardHeight = $event"
             @confirm="add"
-          /><button class="mobile-action secondary" @click="add"
-             role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">添加</button></view
-        >
+          />
+          <!-- #ifdef APP && VUE3-VAPOR -->
+          <MobileAction class="secondary mobile-multi-choice__add" @click="add">添加</MobileAction>
+          <!-- #endif -->
+          <!-- #ifndef APP && VUE3-VAPOR -->
+          <button class="mobile-action secondary" @click="add"
+             role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">添加</button>
+          <!-- #endif -->
+        </view>
         <text v-if="error" class="mobile-multi-choice__error" role="alert">{{
           error
         }}</text>
+        <!-- #ifdef APP && VUE3-VAPOR -->
+        <MobileAction class="primary mobile-multi-choice__confirm" @click="confirm">确定{{
+            !single && selected.length ? `（已选 ${selected.length} 项）` : ""
+          }}</MobileAction>
+        <!-- #endif -->
+        <!-- #ifndef APP && VUE3-VAPOR -->
         <button class="mobile-action primary" @click="confirm"
            role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">确定{{
             !single && selected.length ? `（已选 ${selected.length} 项）` : ""
           }}</button>
+        <!-- #endif -->
       </view></template
     >
   </MobileBottomSheet>
@@ -248,12 +311,19 @@ function confirm() {
   overflow-wrap: anywhere;
 }
 /* #ifdef APP && VUE3-VAPOR */
-.mobile-multi-choice__option { flex-direction: row; }
+.mobile-multi-choice__option {
+  flex-direction: row;
+  /* Native content-box: 31 + 20 padding + 1 divider = the shared 52px row. */
+  min-height: 31px;
+}
+.mobile-multi-choice__input { margin-bottom: 0; }
+.mobile-multi-choice__add { margin-left: 12px; }
+.mobile-multi-choice__confirm, .mobile-multi-choice__error { margin-top: 12px; }
 .mobile-multi-choice__name { flex: 1; font-size: var(--mobile-type-body, 16px); }
 .mobile-multi-choice__check {
   width: 22px;
   height: 22px;
-  border: 1px solid var(--mobile-workspace-muted, #566174);
+  border: 1px solid var(--mobile-choice-unchecked-color, #e5e6eb);
   border-radius: 11px;
   align-items: center;
   justify-content: center;

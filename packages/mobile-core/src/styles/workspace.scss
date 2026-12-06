@@ -10,6 +10,11 @@
 // Shared inset workspace layout. The class prefix lets an app adopt it
 // without changing its route-specific selectors or its theme namespace.
 @mixin apply($class-prefix: 'mobile', $theme-prefix: 'tms', $page-class: '#{$class-prefix}-page') {
+  /* #ifdef APP && VUE3-VAPOR */
+  // Put this on each visible item after the first in a vertical flex stack.
+  .mobile-stack-item { margin-top: var(--mobile-stack-gap, 16px); }
+  .mobile-stack-item--tight { margin-top: var(--mobile-stack-gap-tight, 8px); }
+  /* #endif */
   .#{$page-class} {
     /* #ifndef APP */
     --mobile-workspace-inset: clamp(14px, 4vw, 24px);

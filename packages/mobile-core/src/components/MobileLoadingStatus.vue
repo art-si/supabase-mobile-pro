@@ -1,14 +1,14 @@
 <script setup lang="ts">
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
-defineProps<{ label: string; block?: boolean }>()
+defineProps<{ label: string; block?: boolean; indicatorOnly?: boolean }>()
 </script>
 
 <template>
-  <view class="mobile-inline-pair mobile-loading-status" :class="{ 'mobile-loading-status--block': block }" role="status">
+  <view class="mobile-inline-pair mobile-loading-status" :class="{ 'mobile-loading-status--block': block }" role="status" :aria-label="indicatorOnly ? label : undefined">
     <slot name="indicator">
       <view class="mobile-loading-status__indicator" aria-hidden="true" />
     </slot>
-    <text class="mobile-loading-status__label">{{ label }}</text>
+    <text v-if="!indicatorOnly" class="mobile-loading-status__label">{{ label }}</text>
   </view>
 </template>
 
@@ -16,9 +16,7 @@ defineProps<{ label: string; block?: boolean }>()
 .mobile-loading-status {
   --mobile-inline-pair-gap: var(--mobile-loading-gap, 14rpx);
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted)));
-  /* #ifndef APP */
-  line-height: inherit;
-  /* #endif */
+  line-height: var(--mobile-loading-leading, 1.45);
 }
 
 .mobile-loading-status--block {
@@ -53,7 +51,16 @@ defineProps<{ label: string; block?: boolean }>()
 
 .mobile-loading-status__label {
   min-width: 0;
+  /* #ifndef APP && VUE3-VAPOR */
   overflow-wrap: anywhere;
+  /* #endif */
+  /* #ifdef APP && VUE3-VAPOR */
+  flex-shrink: 1;
+  margin-left: var(--mobile-loading-gap, 14rpx);
+  color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted)));
+  font-size: var(--mobile-type-label, 14px);
+  line-height: var(--mobile-loading-leading, 1.45);
+  /* #endif */
 }
 
 @keyframes mobile-loading-spin {

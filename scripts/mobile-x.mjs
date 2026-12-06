@@ -95,7 +95,9 @@ export function readCompilerMode(log, platform) {
     ? 'Vapor'
     : /\bVDOM/i.test(banner ?? '')
       ? 'VDOM'
-      : undefined
+      // Mini Programs use the host's WXML renderer, not an App Vapor engine.
+      // New compilers therefore omit an App rendering-mode suffix entirely.
+      : platform === 'mp-weixin' ? 'MiniProgram' : undefined
   if (!version || !mode)
     throw Error('Could not verify the uni-app x compiler version and rendering mode in its output.')
   if ((platform === 'web' || platform.startsWith('app-')) && mode !== 'Vapor')

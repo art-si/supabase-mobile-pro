@@ -1,0 +1,21 @@
+@use 'sass:math';
+
+// Vapor 5.38's native min-height includes neither padding nor borders in its
+// measured minimum, despite reporting border-box. Consumers pass their own
+// outer minimum and total vertical insets; text remains free to grow taller.
+@function inset-minimum($outer, $padding-block, $border-block: 0px) {
+  @return math.max(0px, $outer - $padding-block - $border-block);
+}
+
+// Sheet bodies own their insets; native Vapor needs concrete per-edge values
+// instead of max() inside a padding shorthand. Safe-area tokens are projected
+// by MobileWorkspace from the actual device.
+@mixin sheet-content-insets($top: 8px, $bottom: 20px, $inline: 16px) {
+  padding: $top max($inline, var(--mobile-safe-right, 0px)) $bottom max($inline, var(--mobile-safe-left, 0px));
+  /* #ifdef APP && VUE3-VAPOR */
+  padding-top: $top;
+  padding-right: var(--mobile-page-inset-right, #{$inline});
+  padding-bottom: $bottom;
+  padding-left: var(--mobile-page-inset-left, #{$inline});
+  /* #endif */
+}

@@ -1,1 +1,2 @@
 export type HarmonyJsonResponse = { statusCode: number, headers: string, body: string }
+export type HarmonyVideoFrameResponse = { poster: string, errorCode: number }
