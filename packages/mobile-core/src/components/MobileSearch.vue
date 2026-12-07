@@ -45,6 +45,7 @@ const props = withDefaults(
     autoSelectFirst?: boolean;
     suggestionIcon?: MobileIconName;
     floatingSuggestions?: boolean;
+    compactSuggestions?: boolean;
   }>(),
   { maxlength: 64, loadingLabel: "正在加载" },
 );
@@ -230,6 +231,7 @@ watchPostEffect((cleanup) => {
               (event.key === "ArrowDown" ? 1 : -1) +
               props.suggestions.length) %
             props.suggestions.length;
+      void nextTick(() => document.getElementById(`${listId.value}-${active.value}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
       return;
     }
     if (event.key !== "Enter") return;
@@ -293,7 +295,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
 <template>
   <view
     class="mobile-search-group"
-    :class="{ 'mobile-search-group--floating': floatingSuggestions }"
+    :class="{ 'mobile-search-group--floating': floatingSuggestions, 'mobile-search-group--compact-suggestions': compactSuggestions }"
   >
     <view
       class="mobile-search"
@@ -402,7 +404,8 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
       :id="listId"
       class="mobile-search__suggestions"
       :class="{ 'mobile-search__suggestions--floating': floatingSuggestions }"
-      :style="floatingSuggestions ? nativeLayout?.suggestions : undefined"
+      :style="floatingSuggestions || compactSuggestions ? nativeLayout?.suggestions : undefined"
+      :scroll-into-view="active >= 0 ? `${listId}-${active}` : undefined"
       direction="vertical"
       role="listbox"
       :aria-label="`${label}建议`"
@@ -444,10 +447,11 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
           aria-hidden="true"
         />
         <view class="mobile-search__suggestion-body" :class="{ 'mobile-search__suggestion-body--spaced': item.prefix || suggestionIcon }">
-          <text class="mobile-search__suggestion-label">{{ item.label }}</text>
+          <text class="mobile-search__suggestion-label" :max-lines="compactSuggestions ? 2 : undefined">{{ item.label }}</text>
           <text
             v-if="item.description"
             class="mobile-search__suggestion-description"
+            :max-lines="compactSuggestions ? 2 : undefined"
             >{{ item.description }}</text
           >
         </view>
@@ -533,6 +537,18 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
     --mobile-workspace-surface,
     var(--tms-surface, var(--smis-surface))
   );
+}
+.mobile-search-group--compact-suggestions .mobile-search__suggestions {
+  max-height: min(38dvh, 320px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.mobile-search-group--compact-suggestions .mobile-search__suggestion-label,
+.mobile-search-group--compact-suggestions .mobile-search__suggestion-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 /* #endif */
 
@@ -868,5 +884,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
 .mobile-search__suggestion-icon--spaced, .mobile-search__suggestion-body--spaced { margin-left: 12px; }
 .mobile-search__suggestion-label { color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong))); }
 .mobile-search__suggestion-description { margin-top: 4px; }
+.mobile-search-group--compact-suggestions .mobile-search__suggestion-label,
+.mobile-search-group--compact-suggestions .mobile-search__suggestion-description { text-overflow: ellipsis; }
 /* #endif */
 </style>

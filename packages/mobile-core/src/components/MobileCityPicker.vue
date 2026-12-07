@@ -86,7 +86,7 @@ async function locateCurrent() {
 <template>
   <!-- #ifdef APP && VUE3-VAPOR -->
   <view class="mobile-city-picker" :class="{ 'is-compact': compact }">
-    <MobilePickerTrigger :id="triggerId" :value="districtMode ? currentLabel || selected?.name : selected?.name || currentLabel" :placeholder="placeholder || (districtMode ? '选择省、市、区县' : '选择城市')" :label="label" :expanded="opened" :disabled="(disabled) || undefined" :aria-controls="opened ? `${triggerId}-dialog` : undefined" @click="opened = true" />
+    <MobilePickerTrigger :id="triggerId" :value="districtMode ? currentLabel || selected?.name : selected?.name || currentLabel" :placeholder="placeholder || (districtMode ? '选择省、市、区县' : '选择城市')" :compact="compact" :label="label" :expanded="opened" :disabled="(disabled) || undefined" :aria-controls="opened ? `${triggerId}-dialog` : undefined" @click="opened = true" />
     <MobileBottomSheet v-model="opened" :title="label" :close-label="districtMode ? '关闭地区选择' : '关闭城市选择'" :trigger-id="triggerId" :dialog-id="`${triggerId}-dialog`" :keyboard-height="keyboardHeight" :body-height="380" root-portal :z-index="180">
       <template #toolbar><MobileSearch v-model="query" :name="`${triggerId}-search`" :label="districtMode ? '搜索地区' : '搜索城市'" :placeholder="districtMode ? '搜索省、市或区县' : '搜索城市或省份'" live :debounce="0" fit-keyboard @search="keyword = $event" @keyboard="keyboardHeight = $event" /></template>
       <view class="mobile-city-picker__body">
@@ -111,7 +111,7 @@ async function locateCurrent() {
   <!-- #endif -->
   <!-- #ifndef APP && VUE3-VAPOR -->
   <view class="mobile-city-picker" :class="{ 'is-compact': compact }">
-    <MobilePickerTrigger :id="triggerId" :value="districtMode ? currentLabel || selected?.name : selected?.name || currentLabel" :placeholder="placeholder || (districtMode ? '选择省、市、区县' : '选择城市')" :label="label" :expanded="opened" :disabled="(disabled) || undefined" :aria-controls="opened ? `${triggerId}-dialog` : undefined" @click="opened = true" />
+    <MobilePickerTrigger :id="triggerId" :value="districtMode ? currentLabel || selected?.name : selected?.name || currentLabel" :placeholder="placeholder || (districtMode ? '选择省、市、区县' : '选择城市')" :compact="compact" :label="label" :expanded="opened" :disabled="(disabled) || undefined" :aria-controls="opened ? `${triggerId}-dialog` : undefined" @click="opened = true" />
     <MobileBottomSheet v-model="opened" :title="label" :close-label="districtMode ? '关闭地区选择' : '关闭城市选择'" :trigger-id="triggerId" :dialog-id="`${triggerId}-dialog`" :keyboard-height="keyboardHeight" :body-height="380" root-portal :z-index="180">
       <template #toolbar><MobileSearch v-model="query" :name="`${triggerId}-search`" :label="districtMode ? '搜索地区' : '搜索城市'" :placeholder="districtMode ? '搜索省、市或区县' : '搜索城市或省份'" live :debounce="0" fit-keyboard @search="keyword = $event" @keyboard="keyboardHeight = $event" /></template>
       <view class="mobile-city-picker__body">

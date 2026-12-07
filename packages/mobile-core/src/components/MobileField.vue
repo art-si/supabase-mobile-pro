@@ -188,6 +188,14 @@ const textareaControlStyle = computed(() => {
   // #endif
   return undefined;
 });
+const textareaPlaceholder = computed(() => {
+  // Harmony Vapor's native placeholder collapses to one character per line.
+  // Keep the native editor and draw its empty-state text within our field frame.
+  // #ifdef APP-HARMONY && VUE3-VAPOR
+  return '';
+  // #endif
+  return props.placeholder;
+});
 const labelFor = computed(() => {
   // #ifdef H5
   if (!props.readonly && !slots.default) return nativeId.value;
@@ -282,8 +290,9 @@ const type = computed(() => {
         :aria-required="required"
         :aria-describedby="describedBy"
         :autocomplete="autocomplete"
-        :placeholder="placeholder"
-        placeholder-class="mobile-field__placeholder"
+        :placeholder="textareaPlaceholder"
+        :placeholder-class="placeholderClass"
+        :placeholder-style="placeholderStyle"
         :maxlength="maxlength"
         :disabled="disabled"
         :focus="focus"
@@ -292,6 +301,11 @@ const type = computed(() => {
         @blur="setFieldFocused(false)"
         @keyboardheightchange="reportKeyboard"
       />
+        <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
+        <text v-if="!model && placeholder" class="mobile-field__textarea-placeholder"
+          :class="{ 'mobile-field__textarea-placeholder--plain': plain }"
+          :style="placeholderStyle" aria-hidden="true">{{ placeholder }}</text>
+        <!-- #endif -->
         <!-- #ifdef APP && VUE3-VAPOR -->
         <view v-if="showFocusRing" class="mobile-field__focus-ring" :class="focusRingClasses" aria-hidden="true" />
         <!-- #endif -->
@@ -663,6 +677,15 @@ const type = computed(() => {
 .mobile-field__control--readonly { height: auto; }
 /* #ifdef APP-HARMONY */
 .mobile-field__control--readonly { line-height: 1.4; }
+.mobile-field__textarea-placeholder {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.mobile-field__textarea-placeholder--plain { top: 0; left: 0; right: 0; }
 /* #endif */
 .mobile-field__control--disabled { opacity: 0.6; }
 .mobile-field__focus-ring { border-radius: var(--mobile-field-focus-radius, 13px); }
