@@ -71,7 +71,7 @@ defineExpose({ getMapContext })
       :longitude="longitude" :latitude="latitude" :scale="scale"
       :markers="markers" :polygons="polygons" :polyline="polylines"
       :show-location="false" :enable-scroll="interactive && rendered" :enable-zoom="interactive && rendered"
-      :enable-rotate="false" :enable-overlooking="false" :enable-3D="threeDimensional"
+      :enable-rotate="false" :enable-overlooking="false" :enable-3D="threeDimensional" :enable-poi="true"
       :skew="threeDimensional ? 40 : 0" :show-compass="false" :enable-traffic="false" :aria-label="label"
       @regionchange="regionEvents.handle" @updated="onMapUpdated"
       @tap="$emit('point', $event)" @poitap="$emit('point', $event)"
