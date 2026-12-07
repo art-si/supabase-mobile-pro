@@ -1,5 +1,10 @@
 <script setup lang="ts">
+// #ifdef APP && VUE3-VAPOR
 import MobileAction from './MobileAction.vue'
+// #endif
+// #ifndef APP && VUE3-VAPOR
+import { preventActionKey, activateButtonKey } from '../action-keyboard'
+// #endif
 import type { MobileDocumentReference, MobileDocumentSection } from '../document-content'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
@@ -19,7 +24,12 @@ defineEmits<{ 'open-reference': [reference: MobileDocumentReference] }>()
           <a class="mobile-document__reference-link" :href="reference.url" target="_blank" rel="noopener noreferrer"><text class="mobile-document__reference-label">{{ reference.label }}</text></a>
           <!-- #endif -->
           <!-- #ifndef H5 -->
+          <!-- #ifdef APP && VUE3-VAPOR -->
           <MobileAction variant="link" class="mobile-document__reference-action" @click="$emit('open-reference', reference)"><text class="mobile-document__reference-label">{{ reference.label }}</text></MobileAction>
+          <!-- #endif -->
+          <!-- #ifndef APP && VUE3-VAPOR -->
+          <button class="mobile-action mobile-action--link mobile-document__reference-action" hover-class="mobile-action--pressed" @click="$emit('open-reference', reference)" @keydown="preventActionKey" @keyup="activateButtonKey"><text class="mobile-document__reference-label">{{ reference.label }}</text></button>
+          <!-- #endif -->
           <!-- #endif -->
         </view>
       </view>

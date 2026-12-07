@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { inject } from 'vue'
+// #ifdef APP && VUE3-VAPOR
 import MobileAction from './MobileAction.vue'
+// #endif
+// #ifndef APP && VUE3-VAPOR
+import { preventActionKey, activateButtonKey } from '../action-keyboard'
+// #endif
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
 import MobileIcon from './MobileIcon.vue'
 
@@ -55,6 +60,7 @@ function menu() {
     }"
   >
     <view class="top-bar__glow" aria-hidden="true" />
+    <!-- #ifdef APP && VUE3-VAPOR -->
     <MobileAction
       v-if="showBack"
       class="mobile-action mobile-action--icon top-bar__icon top-bar__icon--leading"
@@ -66,6 +72,22 @@ function menu() {
     >
       <MobileIcon name="back" size="38rpx" tone="accent" />
     </MobileAction>
+    <!-- #endif -->
+    <!-- #ifndef APP && VUE3-VAPOR -->
+    <button
+      v-if="showBack"
+      class="mobile-action mobile-action--icon top-bar__icon top-bar__icon--leading"
+      aria-label="返回上一页"
+      hover-class="top-bar__icon--pressed"
+      role="button"
+      tabindex="0"
+      @click="back"
+      @keydown="preventActionKey"
+      @keyup="activateButtonKey"
+    >
+      <MobileIcon name="back" size="38rpx" tone="accent" />
+    </button>
+    <!-- #endif -->
     <view v-else class="top-bar__spacer" />
     <view class="top-bar__copy">
       <text v-if="eyebrow" class="top-bar__eyebrow">{{ eyebrow }}</text>
@@ -74,6 +96,7 @@ function menu() {
       </slot>
       <text v-if="subtitle" class="top-bar__subtitle">{{ subtitle }}</text>
     </view>
+    <!-- #ifdef APP && VUE3-VAPOR -->
     <MobileAction
       v-if="showMenu"
       class="mobile-action mobile-action--icon top-bar__icon top-bar__icon--trailing"
@@ -85,6 +108,22 @@ function menu() {
     >
       <MobileIcon :name="menuIcon" size="38rpx" tone="accent" />
     </MobileAction>
+    <!-- #endif -->
+    <!-- #ifndef APP && VUE3-VAPOR -->
+    <button
+      v-if="showMenu"
+      class="mobile-action mobile-action--icon top-bar__icon top-bar__icon--trailing"
+      :aria-label="menuLabel"
+      hover-class="top-bar__icon--pressed"
+      role="button"
+      tabindex="0"
+      @click="menu"
+      @keydown="preventActionKey"
+      @keyup="activateButtonKey"
+    >
+      <MobileIcon :name="menuIcon" size="38rpx" tone="accent" />
+    </button>
+    <!-- #endif -->
     <view v-else class="top-bar__spacer" />
   </view>
 </template>

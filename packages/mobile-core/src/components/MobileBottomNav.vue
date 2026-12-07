@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import MobileIcon from './MobileIcon.vue'
+// #ifdef APP && VUE3-VAPOR
 import MobileAction from './MobileAction.vue'
+// #endif
+// #ifndef APP && VUE3-VAPOR
+import { preventActionKey, activateButtonKey } from '../action-keyboard'
+// #endif
 import { computed } from 'vue'
 // #ifdef APP && VUE3-VAPOR
 import { inject } from 'vue'
@@ -41,6 +46,7 @@ function go(item: NavItem) {
 <template>
   <view class="bottom-nav">
     <view class="bottom-nav__bar" role="navigation" aria-label="主导航" :style="barStyle">
+      <!-- #ifdef APP && VUE3-VAPOR -->
       <MobileAction
         v-for="item in items"
         :key="item.key"
@@ -67,6 +73,38 @@ function go(item: NavItem) {
           <text class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active }">{{ item.label }}</text>
         </view>
       </MobileAction>
+      <!-- #endif -->
+      <!-- #ifndef APP && VUE3-VAPOR -->
+      <!-- Keep the styled control in this component's WeChat style scope. -->
+      <button
+        v-for="item in items"
+        :key="item.key"
+        class="mobile-action bottom-nav__item"
+        :class="{
+          'bottom-nav__item--active': item.key === props.active,
+          'bottom-nav__item--action': item.action,
+          'bottom-nav__item--prominent': item.prominent
+        }"
+        :aria-label="item.label"
+        :aria-current="item.key === props.active ? 'page' : undefined"
+        :role="item.action ? 'button' : 'link'"
+        tabindex="0"
+        hover-class="bottom-nav__item--pressed"
+        @click="go(item)"
+        @keydown="preventActionKey"
+        @keyup="activateButtonKey"
+      >
+        <view class="bottom-nav__content">
+          <view class="mobile-icon-box bottom-nav__icon-box" :class="{ 'bottom-nav__icon-box--action': item.action }" aria-hidden="true">
+            <slot name="icon" :item="item" :active="item.key === props.active">
+              <MobileIcon :name="item.icon" :size="20" :color="item.action ? '#ffffff' : undefined"
+                :tone="item.action ? undefined : item.key === props.active ? 'accent' : 'muted'" />
+            </slot>
+          </view>
+          <text class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active }">{{ item.label }}</text>
+        </view>
+      </button>
+      <!-- #endif -->
     </view>
   </view>
 </template>
