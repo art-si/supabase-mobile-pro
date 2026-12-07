@@ -95,7 +95,8 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
   const xProject = process.env.MOBILE_X_PROJECT
   const mobileCore = xProject ? join(xProject, '_mobile-core') : prepareMobileCore(applicationRoot)
   const h5 = process.env.UNI_PLATFORM === 'h5'
-  const nativeX = xProject && ['android', 'ios', 'harmony'].includes(process.env.UNI_APP_PLATFORM)
+  const appPlatform = process.env.UNI_APP_PLATFORM || process.env.UNI_PLATFORM?.replace(/^app-/, '')
+  const nativeX = xProject && ['android', 'ios', 'harmony'].includes(appPlatform)
   const alias = { '@mobile-core': mobileCore }
   if (xProject) {
     // HBuilderX and the legacy CLI provide different uni plugins and Vue runtimes.

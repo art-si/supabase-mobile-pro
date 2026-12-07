@@ -395,6 +395,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
       </button>
 <!-- #endif -->
     </view>
+    <slot name="filters" />
     <!-- #ifdef APP && VUE3-VAPOR -->
     <scroll-view
       v-if="expanded"

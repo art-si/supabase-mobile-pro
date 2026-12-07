@@ -3,10 +3,15 @@ import { HarmonyMultipart } from './HarmonyMultipart.ets'
 import { HarmonyVideoFrames } from './HarmonyVideoFrames.ets'
 import { HarmonyJsonResponse, HarmonyVideoFrameResponse } from '../interface.uts'
 import { AbilityConstant, Configuration, EnvironmentCallback } from '@kit.AbilityKit'
+import deviceInfo from '@ohos.deviceInfo'
 
 let currentFontScale: number | null = null
 let fontEnvironmentId: number | null = null
 let onFontScaleChanged: (() => void) | null = null
+
+export function isX64HarmonyEmulator(): boolean {
+  return deviceInfo.productModel === 'emulator' && deviceInfo.abiList.includes('x86_64')
+}
 
 export function getSystemFontScale(): number {
   if (currentFontScale != null) return currentFontScale

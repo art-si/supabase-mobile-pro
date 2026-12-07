@@ -1,4 +1,5 @@
 declare module '@/uni_modules/mobile-pro-harmony' {
+  export function isX64HarmonyEmulator(): boolean
   export function getSystemFontScale(): number
   export function watchSystemFontScale(callback: () => void): void
   export function reserveJsonRequest(): number

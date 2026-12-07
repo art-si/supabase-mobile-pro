@@ -380,9 +380,12 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
   )
   // Run each application's own Vite hooks, including its public environment checks and first paint.
   const hostConfig = slash(relative(project, join(root, 'vite.config.ts')))
+  // Initialize before evaluating the host config, including configs exported as plain objects.
+  writeFileSync(join(project, 'mobile-x-env.mjs'), 'process.env.MOBILE_X_PROJECT = import.meta.dirname\n')
   writeFileSync(
     join(project, 'vite.config.ts'),
-    'export { default } from ' + JSON.stringify(hostConfig) + '\n'
+    'import "./mobile-x-env.mjs"\n' +
+      'export { default } from ' + JSON.stringify(hostConfig) + '\n'
   )
   const licenses = join(project, 'static', 'fonts')
   mkdirSync(licenses, { recursive: true })

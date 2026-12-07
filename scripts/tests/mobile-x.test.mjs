@@ -14,12 +14,43 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { parse } from '@vue/compiler-sfc'
+import { loadConfigFromFile } from 'vite'
 import { fileURLToPath } from 'node:url'
 import { prepareXProject } from '../mobile-x-project.mjs'
-import { normalizeMobileCss, prepareWebVaporRuntime } from '../mobile-runtime.mjs'
+import { createMobileViteConfig, normalizeMobileCss, prepareWebVaporRuntime } from '../mobile-runtime.mjs'
 import { readCompilerMode, verifyCompilerDiagnostics, verifyOutput } from '../mobile-x.mjs'
 
 const platform = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
+
+test('HBuilder native launches enable native CSS and URL compatibility', async (t) => {
+  const project = mkdtempSync(join(tmpdir(), 'mobile-pro-hbuilder-'))
+  const plugin = join(project, 'node_modules/@dcloudio/vite-plugin-uni')
+  mkdirSync(plugin, { recursive: true })
+  writeFileSync(join(plugin, 'index.js'), "module.exports = () => ({ name: 'fixture-uni' })\n")
+  const names = ['MOBILE_X_PROJECT', 'UNI_CLI_CONTEXT', 'UNI_PLATFORM', 'UNI_APP_PLATFORM']
+  const previous = Object.fromEntries(names.map((name) => [name, process.env[name]]))
+  t.after(() => {
+    for (const name of names) {
+      if (previous[name] === undefined) delete process.env[name]
+      else process.env[name] = previous[name]
+    }
+    rmSync(project, { recursive: true, force: true })
+  })
+  process.env.MOBILE_X_PROJECT = project
+  process.env.UNI_CLI_CONTEXT = project
+  delete process.env.UNI_APP_PLATFORM
+  const require = createRequire(import.meta.url)
+  const postcss = createRequire(require.resolve('vite/package.json'))('postcss')
+  for (const target of ['app-harmony', 'app-android', 'app-ios', 'h5']) {
+    process.env.UNI_PLATFORM = target
+    const config = createMobileViteConfig(project)
+    const native = target !== 'h5'
+    assert.equal(config.plugins.some((entry) => entry?.name === 'mobile-native-url-polyfill'), native)
+    const result = await postcss(config.css.postcss.plugins)
+      .process('.row { display: inline-flex }', { from: join(project, 'App.uvue') })
+    assert.equal(result.root.first.first.value, native ? 'flex' : 'inline-flex')
+  }
+})
 
 test('native styles keep readable sizes and flex direction without rewriting web typography', async () => {
   const require = createRequire(import.meta.url)
@@ -144,7 +175,7 @@ test('compiler errors cannot be treated as successful native builds', () => {
   )
 })
 
-test('app sources, public Pages output, and production WeChat identity are preserved', (t) => {
+test('app sources, public Pages output, and production WeChat identity are preserved', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'mobile-pro-x-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const write = (name, data) => {
@@ -155,7 +186,7 @@ test('app sources, public Pages output, and production WeChat identity are prese
   const recipe = { platforms: ['web', 'mp-weixin', 'app-android', 'app-harmony'], harmonyLocation: true, harmonySystemText: true, harmonyServices: true,
     manifest: { 'app-harmony': { distribute: { bundleName: 'io.mobilepro.test' } } } }
   write('mobile-x.json', recipe)
-  write('package.json', { private: true })
+  write('package.json', { private: true, type: 'module' })
   write('src/pages.json', { pages: [{ path: 'pages/login' }] })
   write('src/manifest.json', {
     versionCode: '7',
@@ -166,6 +197,7 @@ test('app sources, public Pages output, and production WeChat identity are prese
     "<script setup>import MobileLogin from '@mobile-core/components/MobileLogin.vue'</script>\n<template><MobileLogin /></template>"
   )
   write('index.html', '<script type="module" src="/src/main.ts"></script>')
+  write('vite.config.ts', 'export default () => ({ define: { stagedProject: process.env.MOBILE_X_PROJECT } })')
   write('src/components/ClassConsumer.vue', '<script setup lang="ts">const title = "Title"</script><template><text class="mobile-row__label">{{ title }}</text></template>')
   write('src/components/Isolated.vue', '<script setup>defineOptions({ styleIsolation: "isolated" })</script><template><view /></template>')
   write(
@@ -207,6 +239,23 @@ test('app sources, public Pages output, and production WeChat identity are prese
   assert.match(dialog, /<MobileProWdPopup\b/)
   const native = prepareXProject(root, 'app-android')
   const harmony = prepareXProject(root, 'app-harmony')
+  const previousProject = process.env.MOBILE_X_PROJECT
+  try {
+    for (const config of [
+      'export default { define: { stagedProject: process.env.MOBILE_X_PROJECT } }',
+      'export default () => ({ define: { stagedProject: process.env.MOBILE_X_PROJECT } })'
+    ]) {
+      write('vite.config.ts', config)
+      delete process.env.MOBILE_X_PROJECT
+      const loaded = await loadConfigFromFile(
+        { command: 'serve', mode: 'development' }, join(harmony, 'vite.config.ts')
+      )
+      assert.equal(loaded.config.define.stagedProject, harmony)
+    }
+  } finally {
+    if (previousProject === undefined) delete process.env.MOBILE_X_PROJECT
+    else process.env.MOBILE_X_PROJECT = previousProject
+  }
   assert.deepEqual(JSON.parse(readFileSync(join(harmony, 'harmony-configs/entry/src/main/module.json5'), 'utf8')), nativePermissions)
   assert.ok(existsSync(join(harmony, 'harmony-configs/entry/src/main/resources/base/element/permissions.json')))
   assert.equal(existsSync(join(web, 'harmony-configs')), false)
