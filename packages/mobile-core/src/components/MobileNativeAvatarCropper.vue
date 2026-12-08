@@ -9,6 +9,9 @@ import MobileControlRow from './MobileControlRow.vue'
 // #endif
 import MobileIcon from './MobileIcon.vue'
 import { useSystemInsets } from '../system-insets'
+// #ifdef MP-WEIXIN
+import { systemIsDark } from '../system-appearance'
+// #endif
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
 
@@ -19,6 +22,18 @@ const id = 'avatar-crop-' + instance.uid
 const edge = 768
 const screenEdge = ref(1), zoom = ref(1), ready = ref(false), saving = ref(false), error = ref('')
 const systemInsets = useSystemInsets()
+// #ifdef MP-WEIXIN
+const cropPage = getCurrentPages().at(-1)
+function updateNavigationBar(cropping: boolean) {
+  if (getCurrentPages().at(-1) !== cropPage) return
+  const dark = cropping || systemIsDark()
+  uni.setNavigationBarColor({
+    frontColor: dark ? '#ffffff' : '#000000',
+    backgroundColor: dark ? '#080a0c' : '#ffffff',
+    fail: () => {} // Older hosts can keep their default chrome without blocking crop.
+  })
+}
+// #endif
 const viewport = ref({ width: 0, height: 0 })
 const compact = computed(() => viewport.value.height <= 450 && viewport.value.width >= 560)
 const short = computed(() => viewport.value.height <= 450)
@@ -272,8 +287,16 @@ function confirm() {
   // #endif
 }
 watch([systemInsets, ready, error], resize, { flush: 'post' })
-onMounted(() => { void initialize() })
+onMounted(() => {
+  // #ifdef MP-WEIXIN
+  updateNavigationBar(true)
+  // #endif
+  void initialize()
+})
 onBeforeUnmount(() => {
+  // #ifdef MP-WEIXIN
+  updateNavigationBar(false)
+  // #endif
   disposed = true
   measurement++
   if (photo) { photo.onload = null; photo.onerror = null }
