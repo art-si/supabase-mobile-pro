@@ -23,6 +23,7 @@ const props = withDefaults(defineProps<{
   closeLabel: string
   busy?: boolean
   tall?: boolean
+  compactTypography?: boolean
   initialFocus?: string
   triggerId?: string
   dialogId?: string
@@ -135,7 +136,7 @@ function close() {
   <view class="mobile-native-sheet" :style="{ zIndex: nativeZIndex }">
     <view class="mobile-native-sheet__scrim" aria-hidden="true" @click="close" @touchmove.stop.prevent />
     <view class="mobile-native-sheet__surface" :style="popupStyle">
-    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall }"
+    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall, 'mobile-sheet--compact-type': compactTypography }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
       <view class="mobile-sheet__header">
@@ -178,7 +179,7 @@ function close() {
     :panel-style="popupStyle"
     @dismiss="close" @after-enter="emit('after-enter')" @after-leave="emit('after-leave')"
   >
-    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall }"
+    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall, 'mobile-sheet--compact-type': compactTypography }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
       <view class="mobile-sheet__header">
@@ -214,6 +215,8 @@ function close() {
 </template>
 
 <style scoped lang="scss">
+@use '../styles/typography.scss';
+
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-native-sheet { display: flex; flex-direction: column; position: fixed; left: 0; top: 0; right: 0; bottom: 0; justify-content: flex-end; align-items: center; }
 .mobile-native-sheet__scrim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(0,0,0,.55); }
@@ -232,10 +235,25 @@ function close() {
   max-height: calc(var(--mobile-sheet-viewport-height, 100dvh) - var(--mobile-sheet-bottom));
   /* #endif */
   /* #ifdef MP-WEIXIN */
+  // A native portal receives the page scale on its popup surface.
+  @include typography.tokens();
   max-height: min(100vh, calc(var(--mobile-sheet-viewport-height, 100vh) - var(--mobile-capsule-top, calc(var(--mobile-safe-top, 0px) + 48px)) - var(--mobile-sheet-bottom)));
   /* #endif */
   background: var(--mobile-sheet-surface);
 }
+
+/* #ifdef MP-WEIXIN */
+.mobile-sheet.mobile-sheet--compact-type {
+  --mobile-type-title: calc(16px + 4px * var(--mobile-text-scale, 1));
+  --mobile-type-body: calc(11px + 5px * var(--mobile-text-scale, 1));
+  --mobile-type-input: var(--mobile-type-body);
+  --mobile-type-name: calc(9px + 5px * var(--mobile-text-scale, 1));
+  --mobile-type-label: calc(9px + 4px * var(--mobile-text-scale, 1));
+  --mobile-type-caption: calc(8px + 4px * var(--mobile-text-scale, 1));
+  --mobile-type-action: calc(9px + 6px * var(--mobile-text-scale, 1));
+}
+.mobile-sheet--compact-type .mobile-sheet__title { font-weight: 650; }
+/* #endif */
 
 .mobile-sheet--tall {
   /* #ifndef APP && VUE3-VAPOR */

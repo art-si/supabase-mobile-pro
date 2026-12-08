@@ -599,6 +599,9 @@ const type = computed(() => {
   min-height: var(--mobile-field-textarea-height, 84px);
   height: var(--mobile-field-textarea-height, 84px);
   padding-block: 0;
+  /* #ifdef MP-WEIXIN */
+  font-size: var(--mobile-type-input, 16px);
+  /* #endif */
 }
 .mobile-field__control--disabled {
   opacity: 0.6;

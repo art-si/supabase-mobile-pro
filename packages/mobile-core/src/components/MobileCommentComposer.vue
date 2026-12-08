@@ -89,6 +89,9 @@ const emit = defineEmits<{ emoji: []; camera: []; media: []; send: [] }>()
 .mobile-comment-composer-shell { min-width: 0; }
 .mobile-comment-composer {
   --mobile-field-textarea-height: var(--mobile-comment-input-height, 84px);
+  /* #ifdef MP-WEIXIN */
+  --mobile-field-textarea-height: var(--mobile-comment-input-height, clamp(56px, calc(var(--mobile-sheet-viewport-height, 100vh) * .10), 76px));
+  /* #endif */
   min-width: 0;
   padding: 12px 8px 8px;
   border: 1px solid var(--mobile-workspace-line, var(--tms-line-subtle));
@@ -153,8 +156,8 @@ gap: 6px;
 }
 /* #endif */
 .mobile-comment-composer .mobile-comment-composer__input :deep(.mobile-field__control--textarea) {
-  min-height: var(--mobile-comment-input-height, 84px);
-  height: var(--mobile-comment-input-height, 84px);
+  min-height: var(--mobile-field-textarea-height);
+  height: var(--mobile-field-textarea-height);
   // Uni's native textarea fills its wrapper. Block padding would extend the editing area over the toolbar.
   padding-block: 0;
 }
