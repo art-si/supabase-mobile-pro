@@ -391,6 +391,7 @@ defineExpose({ uploading, choosing, choose: add });
       :status-visible="items.map(item => Boolean(item.error || item.needsLogin))"
       status-interactive
       :upload-label="uploadLabel"
+      upload-icon="photo"
       :add-button-variant="addButtonVariant"
       :hide-add-button="hideAddButton"
       :compact="compact"

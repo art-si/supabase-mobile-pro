@@ -7,7 +7,7 @@ import { preventActionKey, activateButtonKey } from '../action-keyboard'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import MobileAvatar from './MobileAvatar.vue'
 import MobileIcon from './MobileIcon.vue'
-// #ifdef APP
+// #ifdef APP || MP-WEIXIN
 import MobileNativeAvatarCropper from './MobileNativeAvatarCropper.vue'
 // #endif
 // #ifdef H5
@@ -118,14 +118,16 @@ onBeforeUnmount(()=>{disposed=true;queue.clear();releaseRaw?.();clearCropFile()}
       <!-- #ifdef H5 -->
       <MobileAvatarCropper :src="raw" :max-bytes="maxBytes" :notice="rawNotice" :normalize-unsupported-image="normalizeUnsupportedImage" @confirm="cropped" @cancel="cancelCrop" />
       <!-- #endif -->
-      <!-- #ifdef APP -->
+      <!-- #ifdef APP || MP-WEIXIN -->
       <MobileNativeAvatarCropper :src="raw" :max-bytes="maxBytes" :notice="rawNotice" @confirm="cropped" @cancel="cancelCrop" />
       <!-- #endif -->
       <!-- #ifndef H5 -->
       <!-- #ifndef APP -->
+      <!-- #ifndef MP-WEIXIN -->
       <view class="mobile-avatar-editor__instructions"><text class="mobile-avatar-editor__dialog-title">调整头像</text><text>拖动或双指缩放，调整头像位置</text></view>
       <wd-img-cropper ref="cropper" v-model="visible" :img-src="raw" aspect-ratio="1:1" file-type="jpg" :quality=".88" :export-scale="2" disabled-rotate cancel-button-text="取消" confirm-button-text="使用头像" @confirm="cropped" @cancel="cancelCrop" @imgloaderror="cropError" />
       <button class="mobile-action mobile-avatar-editor__rotate" aria-label="旋转头像" @click="rotate" role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey"><MobileIcon name="refresh" :size="24" /></button>
+      <!-- #endif -->
       <!-- #endif -->
       <!-- #endif -->
     </view>

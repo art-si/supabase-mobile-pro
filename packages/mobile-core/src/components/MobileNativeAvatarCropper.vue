@@ -3,10 +3,14 @@ import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref
 import { avatarCropFrame } from '../avatar-crop'
 import { uploadImageSize } from '../image-prepare'
 import { isLocalMediaFile } from '../native-media-file'
+// #ifndef MP-WEIXIN
 import MobileAction from './MobileAction.vue'
 import MobileControlRow from './MobileControlRow.vue'
+// #endif
 import MobileIcon from './MobileIcon.vue'
 import { useSystemInsets } from '../system-insets'
+
+defineOptions({ options: { styleIsolation: 'apply-shared' } })
 
 const props = defineProps<{ src: string; maxBytes: number; notice?: string }>()
 const emit = defineEmits<{ confirm: [result: { tempFilePath: string; dispose: () => void }]; cancel: [] }>()
@@ -20,10 +24,22 @@ const compact = computed(() => viewport.value.height <= 450 && viewport.value.wi
 const short = computed(() => viewport.value.height <= 450)
 const toolsWidth = computed(() => Math.max(220, (viewport.value.width - 32) * .4))
 const frameStyle = computed(() => {
+  const dimensions = { ...systemInsets.value, width: viewport.value.width + 'px', height: viewport.value.height + 'px' }
+  // #ifdef MP-WEIXIN
+  return {
+    ...dimensions,
+    paddingTop: 'calc(var(--mobile-capsule-top, 48px) + 8px)',
+    paddingRight: 'max(16px, var(--mobile-safe-right, 0px))',
+    paddingBottom: 'calc(16px + var(--mobile-safe-bottom, 0px))',
+    paddingLeft: 'max(16px, var(--mobile-safe-left, 0px))'
+  }
+  // #endif
+  // #ifndef MP-WEIXIN
   const safe = (side: string) => Math.max(0, Number.parseFloat(systemInsets.value['--mobile-safe-' + side]) || 0)
-  return { ...systemInsets.value, width: viewport.value.width + 'px', height: viewport.value.height + 'px',
+  return { ...dimensions,
     paddingTop: 16 + safe('top') + 'px', paddingBottom: 16 + safe('bottom') + 'px',
     paddingLeft: 16 + safe('left') + 'px', paddingRight: 16 + safe('right') + 'px' }
+  // #endif
 })
 const toolsStyle = computed(() => compact.value
   ? { width: toolsWidth.value + 'px', marginLeft: '20px' }
@@ -36,10 +52,26 @@ type CanvasSurface = {
   createImage(): HTMLImageElement
   toDataURL(): string
 }
+// #ifdef MP-WEIXIN
+type WeixinCanvas = CanvasSurface & { width: number; height: number }
+declare const wx: {
+  canvasToTempFilePath(options: {
+    canvas: CanvasSurface
+    destWidth: number
+    destHeight: number
+    fileType: 'jpg'
+    quality: number
+    success: (result: { tempFilePath: string }) => void
+    fail: () => void
+  }): void
+}
+// #endif
+// #ifndef MP-WEIXIN
 const platform = uni as unknown as {
   env: { CACHE_PATH: string }
   createCanvasContextAsync(options: { id: string; component: typeof instance.proxy; success: (surface: CanvasSurface) => void; fail: () => void }): void
 }
+// #endif
 let surface: CanvasSurface | undefined, context: CanvasRenderingContext2D | null = null
 let photo: HTMLImageElement | undefined, width = 0, height = 0, x = 0, y = 0, angle = 0, disposed = false
 type Finger = { clientX: number; clientY: number }
@@ -113,6 +145,34 @@ function cannotRead() {
   ready.value = false
   error.value = '这张图片暂时无法读取，请返回重新选择。'
 }
+function loadPhoto(value: CanvasSurface) {
+  if (disposed) return
+  surface = value
+  context = value.getContext('2d')
+  if (!context) return cannotRead()
+  // #ifdef MP-WEIXIN
+  const canvas = value as WeixinCanvas
+  canvas.width = edge
+  canvas.height = edge
+  // #endif
+  // #ifndef MP-WEIXIN
+  context.canvas.width = edge
+  context.canvas.height = edge
+  // #endif
+  photo = value.createImage()
+  photo.onload = () => {
+    if (disposed) return
+    // #ifdef MP-WEIXIN
+    // Draw with the decoded dimensions, including any orientation applied by the host.
+    width = photo?.width || width
+    height = photo?.height || height
+    // #endif
+    ready.value = true
+    draw()
+  }
+  photo.onerror = cannotRead
+  photo.src = props.src
+}
 async function initialize() {
   resize()
   await nextTick()
@@ -123,24 +183,42 @@ async function initialize() {
     if (disposed) return
     width = info.width
     height = info.height
-    platform.createCanvasContextAsync({ id, component: instance.proxy, fail: cannotRead, success(value) {
-      if (disposed) return
-      surface = value
-      context = value.getContext('2d')
-      if (!context) return cannotRead()
-      context.canvas.width = edge
-      context.canvas.height = edge
-      photo = value.createImage()
-      photo.onload = () => { if (!disposed) { ready.value = true; draw() } }
-      photo.onerror = cannotRead
-      photo.src = props.src
-    } })
+    // #ifdef MP-WEIXIN
+    uni.createSelectorQuery().in(instance.proxy!).select('#' + id).fields({ node: true }, (result) => {
+      const canvas = (result as { node?: WeixinCanvas } | null)?.node
+      if (!canvas) return cannotRead()
+      try { loadPhoto(canvas) } catch { cannotRead() }
+    }).exec()
+    // #endif
+    // #ifndef MP-WEIXIN
+    platform.createCanvasContextAsync({ id, component: instance.proxy, fail: cannotRead, success: loadPhoto })
+    // #endif
   } catch { cannotRead() }
+}
+function cannotSave() {
+  if (disposed) return
+  saving.value = false
+  error.value = '头像暂时无法保存，请重试。'
 }
 function confirm() {
   if (!surface || !ready.value || saving.value) return
   saving.value = true
   error.value = ''
+  // #ifdef MP-WEIXIN
+  try {
+    wx.canvasToTempFilePath({
+      canvas: surface, destWidth: edge, destHeight: edge, fileType: 'jpg', quality: .88,
+      success({ tempFilePath }) {
+        if (!tempFilePath) return cannotSave()
+        const dispose = () => uni.getFileSystemManager().unlink({ filePath: tempFilePath, fail: () => {} })
+        if (disposed) dispose()
+        else emit('confirm', { tempFilePath, dispose })
+      },
+      fail: cannotSave
+    })
+  } catch { cannotSave() }
+  // #endif
+  // #ifndef MP-WEIXIN
   let remove: (() => void) | undefined
   try {
     const prefix = 'data:image/png;base64,'
@@ -153,13 +231,13 @@ function confirm() {
     const dispose = remove
     files.writeFile({ filePath: path, data: encoded.slice(prefix.length), encoding: 'base64',
       success() { if (disposed) dispose(); else emit('confirm', { tempFilePath: path, dispose }) },
-      fail() { dispose(); if (!disposed) { saving.value = false; error.value = '头像暂时无法保存，请重试。' } }
+      fail() { dispose(); cannotSave() }
     })
   } catch {
     remove?.()
-    saving.value = false
-    error.value = '头像暂时无法保存，请重试。'
+    cannotSave()
   }
+  // #endif
 }
 watch([systemInsets, ready, error], resize, { flush: 'post' })
 onMounted(() => { void initialize() })
@@ -190,6 +268,26 @@ onBeforeUnmount(() => {
       <text v-else-if="!ready" class="avatar-crop__feedback" role="status">正在读取照片…</text>
     </view>
     <view class="avatar-crop__tools" :style="toolsStyle">
+      <!-- #ifdef MP-WEIXIN -->
+      <view class="avatar-crop__zoom">
+        <button class="mobile-action avatar-crop__zoom-button" aria-label="缩小照片" :disabled="!ready || saving || zoom <= 1"
+          hover-class="mobile-action--pressed" @click="magnify(zoom - .25)"><text class="avatar-crop__minus" aria-hidden="true">−</text></button>
+        <text class="avatar-crop__zoom-label" role="status">{{ Math.round(zoom * 100) }}%</text>
+        <button class="mobile-action avatar-crop__zoom-button" aria-label="放大照片" :disabled="!ready || saving || zoom >= 4"
+          hover-class="mobile-action--pressed" @click="magnify(zoom + .25)"><MobileIcon name="add" :size="20" color="#ffffff" /></button>
+        <button class="mobile-action avatar-crop__zoom-button" aria-label="旋转头像" :disabled="!ready || saving"
+          hover-class="mobile-action--pressed" @click="rotate"><MobileIcon name="refresh" :size="22" color="#ffffff" /></button>
+      </view>
+      <view class="avatar-crop__actions">
+        <button class="mobile-action avatar-crop__button avatar-crop__cancel" hover-class="mobile-action--pressed" @click="emit('cancel')">
+          <text class="avatar-crop__label">取消</text>
+        </button>
+        <button class="mobile-action primary avatar-crop__button" :disabled="!ready || saving" hover-class="mobile-action--pressed" @click="confirm">
+          <text class="avatar-crop__label avatar-crop__label--confirm">{{ saving ? '正在保存…' : '使用头像' }}</text>
+        </button>
+      </view>
+      <!-- #endif -->
+      <!-- #ifndef MP-WEIXIN -->
       <view class="avatar-crop__zoom">
         <view class="avatar-crop__zoom-cell"><MobileAction class="avatar-crop__zoom-button" variant="icon" aria-label="缩小照片" :disabled="!ready || saving || zoom <= 1" @click="magnify(zoom - .25)"><text class="avatar-crop__minus" aria-hidden="true">−</text></MobileAction></view>
         <view class="avatar-crop__zoom-cell avatar-crop__zoom-value"><text class="avatar-crop__zoom-label" role="status">{{ Math.round(zoom * 100) }}%</text></view>
@@ -200,6 +298,7 @@ onBeforeUnmount(() => {
         <MobileAction class="avatar-crop__button avatar-crop__cancel" @click="emit('cancel')"><text class="avatar-crop__label">取消</text></MobileAction>
         <template #action><MobileAction class="primary avatar-crop__button" :disabled="!ready || saving" @click="confirm"><text class="avatar-crop__label avatar-crop__label--confirm">{{ saving ? '正在保存…' : '使用头像' }}</text></MobileAction></template>
       </MobileControlRow></view>
+      <!-- #endif -->
     </view>
   </view>
 </template>
@@ -229,4 +328,14 @@ onBeforeUnmount(() => {
 .avatar-crop__cancel.mobile-action { background-color: #ffffff20; }
 .avatar-crop__label { color: #ffffff; font-size: var(--mobile-type-action, 15px); line-height: 1.45; font-weight: 650; text-align: center; }
 .avatar-crop__label.avatar-crop__label--confirm { color: var(--mobile-workspace-on-accent, #ffffff); }
+/* #ifdef MP-WEIXIN */
+.avatar-crop__zoom { gap: 12px; margin: 0; }
+.avatar-crop__zoom-button.mobile-action,
+.avatar-crop__button.mobile-action { display: flex; align-items: center; justify-content: center; box-sizing: border-box; margin: 0; }
+.avatar-crop__actions { display: flex; gap: 12px; }
+.avatar-crop__button.mobile-action { flex: 1 1 0; min-width: 0; width: auto; padding-inline: 8px; white-space: normal; }
+.avatar-crop__button.primary { background-color: var(--mobile-workspace-accent, var(--tms-primary, #126a5b)); }
+.avatar-crop__stage { touch-action: none; }
+.avatar-crop__border, .avatar-crop__grid-v, .avatar-crop__grid-h { pointer-events: none; }
+/* #endif */
 </style>

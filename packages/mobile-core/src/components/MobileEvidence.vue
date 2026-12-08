@@ -7,6 +7,7 @@ import MobileInlineLabel from "./MobileInlineLabel.vue";
 import MobileMediaTray from "./MobileMediaTray.vue";
 import MobileImagePreview from "./MobileImagePreview.vue";
 import { useMediaReorder } from "../media-reorder";
+import type { MobileIconName } from '../icons'
 // #ifdef APP && VUE3-VAPOR
 import { getCurrentInstance, inject, onMounted, onBeforeUnmount } from "vue";
 import { systemInsetsKey, useSystemInsets } from "../system-insets";
@@ -34,6 +35,7 @@ const props = withDefaults(
     images: readonly string[];
     label: string;
     uploadLabel?: string;
+    uploadIcon?: MobileIconName;
     addButtonVariant?: "solid";
     hideAddButton?: boolean;
     compact?: boolean;
@@ -52,7 +54,7 @@ const props = withDefaults(
     statusInteractive?: boolean;
     reorderable?: boolean;
   }>(),
-  { uploadLabel: "拍照上传", limit: 5, removeLabel: "删除" },
+  { uploadLabel: "拍照上传", uploadIcon: "camera", limit: 5, removeLabel: "删除" },
 );
 
 const emit = defineEmits<{
@@ -418,9 +420,9 @@ defineExpose({ preview });
       @keyup="activateActionKey($event, upload)"
     >
       <MobileIcon
-        name="camera"
+        :name="uploadIcon"
         size="18px"
-        color="var(--mobile-workspace-accent, #0f766e)"
+        color="var(--mobile-evidence-upload-ink)"
         align-to-label
       />
       <text class="mobile-evidence__add-label">{{ uploading && !allowUploadWhileBusy ? '正在处理…' : uploadLabel }}</text>
@@ -442,7 +444,7 @@ defineExpose({ preview });
       @keyup="activateActionKey($event, upload)"
     >
       <MobileInlineLabel
-        icon="camera"
+        :icon="uploadIcon"
         icon-size="18px"
         :label="uploading && !allowUploadWhileBusy ? '正在处理…' : uploadLabel"
       />
@@ -646,25 +648,22 @@ defineExpose({ preview });
 }
 .mobile-action.mobile-evidence__add {
   --mobile-inline-pair-gap: 8px;
+  --mobile-evidence-upload-ink: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong, #172033)));
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
-  min-height: 44px;
+  min-height: 48px;
   padding: 8px 12px;
   border: 1px dashed
     var(--mobile-workspace-line, var(--tms-line, var(--smis-line)));
-  border-radius: 12px;
+  border-radius: var(--tms-control-radius, 12px);
   background: var(--tms-surface-soft, var(--smis-surface-soft));
-  color: var(
-    --mobile-workspace-accent,
-    var(--tms-primary, var(--smis-primary))
-  );
+  color: var(--mobile-evidence-upload-ink);
   font-size: var(--mobile-type-body, max(25rpx, 13px));
   font-weight: 650;
 }
 .mobile-action.mobile-evidence__add--solid {
-  min-height: 48px;
   border-style: solid;
 }
 /* #ifndef APP && VUE3-VAPOR */
@@ -688,7 +687,7 @@ defineExpose({ preview });
 }
 .mobile-evidence__add-label {
   margin-left: 8px;
-  color: var(--mobile-workspace-accent, #0f766e);
+  color: var(--mobile-evidence-upload-ink);
   font-size: var(--mobile-type-body, 16px);
   font-weight: 650;
 }

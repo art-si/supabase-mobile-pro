@@ -14,6 +14,7 @@ const props = defineProps<{
   modelValue: Value
   options: readonly { value: Value; label: string }[]
   disabled?: boolean
+  singleRow?: boolean
 }>()
 
 const emit = defineEmits<{ 'update:modelValue': [value: Value] }>()
@@ -65,7 +66,7 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
 </script>
 
 <template>
-  <view ref="group" class="mobile-segmented" :class="{ 'mobile-segmented--enabled': !disabled }" role="group"
+  <view ref="group" class="mobile-segmented" :class="{ 'mobile-segmented--enabled': !disabled, 'mobile-segmented--single-row': singleRow }" role="group"
     :aria-label="label" @focusout="leave">
     <!-- #ifdef APP && VUE3-VAPOR -->
 <MobileAction
@@ -180,4 +181,6 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
 .mobile-segmented__label { font-size: var(--mobile-type-name, 14px); font-weight: 600; color: var(--mobile-workspace-muted, #566174); }
 .mobile-segmented__label--selected { font-weight: 700; color: var(--mobile-workspace-accent, #0f6b5b); }
 /* #endif */
+.mobile-segmented.mobile-segmented--single-row { flex-wrap: nowrap; }
+.mobile-segmented--single-row .mobile-segmented__option { flex-basis: 0px; min-width: 48px; }
 </style>
