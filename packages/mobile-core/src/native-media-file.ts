@@ -3,6 +3,10 @@ export function isLocalMediaFile(path: string) {
   return /^(?:wxfile:|file:|content:\/\/[\w.-]+\/[^\s]|unifile:\/\/(?:cache|usr|sandbox)\/[^/]|https?:\/\/(?:tmp|usr)\/|\/(?!\/)|_doc\/)/.test(path)
 }
 
+export function nativeMediaCachePath(root: string, filename: string) {
+  return `${root.replace(/\/+$/, '')}/${filename}`
+}
+
 export function readLocalMediaSize(
   platform: Pick<typeof uni, 'getFileSystemManager' | 'getFileInfo'>,
   path: string,

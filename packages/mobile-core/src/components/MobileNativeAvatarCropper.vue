@@ -2,7 +2,7 @@
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { avatarCropFrame } from '../avatar-crop'
 import { uploadImageSize } from '../image-prepare'
-import { isLocalMediaFile } from '../native-media-file'
+import { isLocalMediaFile, nativeMediaCachePath } from '../native-media-file'
 // #ifndef MP-WEIXIN
 import MobileAction from './MobileAction.vue'
 import MobileControlRow from './MobileControlRow.vue'
@@ -64,6 +64,9 @@ const stageStyle = computed(() => ({ width: screenEdge.value + 'px', height: scr
 const gridPositions = computed(() => [screenEdge.value / 3, screenEdge.value * 2 / 3])
 // #endif
 let measurement = 0
+// #ifdef APP-HARMONY
+let canvasPixelRatio = 1
+// #endif
 type CanvasSurface = {
   getContext(type: '2d'): CanvasRenderingContext2D | null
   createImage(): HTMLImageElement
@@ -97,12 +100,17 @@ let previous: Finger | undefined, pinch = 0
 
 function draw() {
   if (!context || !photo || !ready.value) return
-  const frame = avatarCropFrame(width, height, edge, screenEdge.value, angle, zoom.value, x, y)
+  let renderEdge = edge
+  // #ifdef APP-HARMONY
+  // The backing store follows the layout size in device pixels on Harmony.
+  renderEdge = Math.max(1, Math.round(screenEdge.value * canvasPixelRatio))
+  // #endif
+  const frame = avatarCropFrame(width, height, renderEdge, screenEdge.value, angle, zoom.value, x, y)
   x = frame.x
   y = frame.y
   context.save()
   context.fillStyle = '#ffffff'
-  context.fillRect(0, 0, edge, edge)
+  context.fillRect(0, 0, renderEdge, renderEdge)
   context.translate(frame.centerX, frame.centerY)
   context.rotate(angle * Math.PI / 180)
   context.drawImage(photo, -frame.width / 2, -frame.height / 2, frame.width, frame.height)
@@ -135,7 +143,11 @@ function drawGuides(canvas: CanvasRenderingContext2D) {
 }
 // #endif
 function resize() {
-  const { windowWidth, windowHeight } = uni.getWindowInfo()
+  const windowInfo = uni.getWindowInfo()
+  const { windowWidth, windowHeight } = windowInfo
+  // #ifdef APP-HARMONY
+  canvasPixelRatio = windowInfo.pixelRatio || 1
+  // #endif
   viewport.value = { width: windowWidth, height: windowHeight }
   const maximum = compact.value ? 320 : 480
   screenEdge.value = Math.max(1, Math.min(maximum,
@@ -199,8 +211,10 @@ function loadPhoto(value: CanvasSurface) {
   canvas.height = edge
   // #endif
   // #ifndef MP-WEIXIN
+  // #ifndef APP-HARMONY
   context.canvas.width = edge
   context.canvas.height = edge
+  // #endif
   // #endif
   photo = value.createImage()
   photo.onload = () => {
@@ -272,7 +286,7 @@ function confirm() {
     const encoded = surface.toDataURL()
     if (!encoded.startsWith(prefix) || encoded.length <= prefix.length || encoded.length - prefix.length > Math.ceil(props.maxBytes / 3) * 4)
       throw new Error('Invalid crop export')
-    const path = platform.env.CACHE_PATH + '/avatar-' + id + '-' + Date.now() + '.png'
+    const path = nativeMediaCachePath(platform.env.CACHE_PATH, `avatar-${id}-${Date.now()}.png`)
     const files = uni.getFileSystemManager()
     remove = () => files.unlink({ filePath: path, fail: () => {} })
     const dispose = remove
@@ -287,6 +301,9 @@ function confirm() {
   // #endif
 }
 watch([systemInsets, ready, error], resize, { flush: 'post' })
+// #ifdef APP-HARMONY
+watch(screenEdge, draw, { flush: 'post' })
+// #endif
 onMounted(() => {
   // #ifdef MP-WEIXIN
   updateNavigationBar(true)
