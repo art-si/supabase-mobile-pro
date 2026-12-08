@@ -15,10 +15,18 @@ const label = ref('')
 const images = shallowRef<string[]>([])
 const trigger = shallowRef<HTMLElement | null>(null)
 const failed = ref(false)
+const preparing = ref(false)
+let request = 0
 let systemViewerRequested = false
-onHide(() => { index.value = -1 })
+function stopPreparing() {
+  request++
+  preparing.value = false
+}
+onHide(() => { stopPreparing(); index.value = -1 })
 
 function close() {
+  stopPreparing()
+  failed.value = false
   index.value = -1
   if (!systemViewerRequested) return
   systemViewerRequested = false
@@ -30,9 +38,31 @@ function close() {
 }
 onBeforeUnmount(close)
 
-function open(urls: readonly string[], title: string, start = 0, event?: Event) {
+async function open(urls: readonly string[], title: string, start = 0, event?: Event,
+  refresh?: () => Promise<readonly string[] | undefined>) {
   if (!urls[start]) return
+  const opening = ++request
   failed.value = false
+  preparing.value = Boolean(refresh)
+  // #ifdef H5
+  const target = event?.currentTarget ?? document.activeElement
+  // #endif
+  if (refresh) {
+    try {
+      const fresh = await refresh()
+      if (opening !== request) return
+      if (fresh?.length !== urls.length || !fresh[start]) {
+        failed.value = true
+        return
+      }
+      urls = fresh
+    } catch {
+      if (opening === request) failed.value = true
+      return
+    } finally {
+      if (opening === request) preparing.value = false
+    }
+  }
   // #ifdef APP-HARMONY && VUE3-VAPOR
   label.value = title
   images.value = [...urls]
@@ -40,7 +70,6 @@ function open(urls: readonly string[], title: string, start = 0, event?: Event) 
   // #endif
   // #ifdef H5
   if (typeof HTMLDialogElement !== 'undefined' && typeof HTMLDialogElement.prototype.showModal === 'function') {
-    const target = event?.currentTarget ?? document.activeElement
     trigger.value = target instanceof HTMLElement ? target : null
     label.value = title
     images.value = [...urls]
@@ -51,6 +80,7 @@ function open(urls: readonly string[], title: string, start = 0, event?: Event) 
   // #ifndef APP-HARMONY && VUE3-VAPOR
   systemViewerRequested = true
   uni.previewImage({ current: start, urls: [...urls], fail: () => {
+    if (opening !== request) return
     systemViewerRequested = false
     failed.value = true
   } })
@@ -61,7 +91,8 @@ defineExpose({ open, close })
 </script>
 
 <template>
-  <text v-if="failed" class="mobile-image-preview__error" role="alert">图片预览失败，请重新打开。</text>
+  <text v-if="preparing" class="mobile-image-preview__status" role="status">正在打开图片…</text>
+  <text v-else-if="failed" class="mobile-image-preview__status" role="alert">图片预览失败，再次点击图片重试。</text>
   <!-- #ifdef H5 -->
   <MobileImageViewer v-model="index" :images="images" :label="label" :trigger="trigger" />
   <!-- #endif -->
@@ -71,7 +102,7 @@ defineExpose({ open, close })
 </template>
 
 <style scoped>
-.mobile-image-preview__error {
+.mobile-image-preview__status {
   /* #ifndef APP */
   display: block;
   font-size: var(--mobile-type-label, .875rem);

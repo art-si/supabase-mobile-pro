@@ -26,7 +26,9 @@ const props = defineProps<{
   full?: boolean
   compact?: boolean
   busy?: boolean
+  inactive?: boolean
   scope?: string | number
+  refreshImageUrls?: (ids: readonly string[]) => Promise<readonly string[] | undefined>
   refreshVideoSrc?: (id: string) => Promise<string | undefined>
 }>()
 const expanded = computed(() => props.full || (props.media.length === 1 && !props.compact))
@@ -101,6 +103,9 @@ watch(() => props.scope, (_scope, previous) => {
   imageViewer.value?.close()
   if (previous != null) clearVideoPosterScope(previous)
 }, { flush: 'sync' })
+watch(() => props.inactive, inactive => {
+  if (inactive) imageViewer.value?.close()
+}, { flush: 'sync' })
 onHide(() => { visible = false; stopPosters() })
 onShow(() => { if (!visible) { visible = true; loadPosters() } })
 onBeforeUnmount(stopPosters)
@@ -157,8 +162,8 @@ async function refreshSelectedVideoSrc() {
   if (!videoOpen.value || scope !== props.scope || selected.value !== asset) return undefined
   return url
 }
-function open(asset: MobileGalleryMedia) {
-  if (!allowAction() || !asset.url) return
+function open(asset: MobileGalleryMedia, event?: Event) {
+  if (props.inactive || !allowAction() || !asset.url) return
   if (asset.kind === 'video') {
     // #ifdef H5
     trigger.value = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -166,7 +171,9 @@ function open(asset: MobileGalleryMedia) {
     selected.value = asset; videoOpen.value = true
   } else {
     const images = props.media.filter(item => item.kind !== 'video' && item.url)
-    imageViewer.value?.open(images.map(item => item.url!), props.label, images.findIndex(item => item.id === asset.id))
+    const refresh = props.refreshImageUrls
+    imageViewer.value?.open(images.map(item => item.url!), props.label, images.findIndex(item => item.id === asset.id), event,
+      refresh ? () => refresh(images.map(item => item.id)) : undefined)
   }
 }
 function posterLoading(id: string) {
@@ -213,7 +220,7 @@ function retry(fromKeyboard = false) {
         </MobileAction>
 <!-- #endif -->
 <!-- #ifndef APP && VUE3-VAPOR -->
-<button v-if="asset.url && !failed.includes(asset.id)" class="mobile-action mobile-media-gallery__preview" :aria-label="asset.kind === 'video' ? `播放视频，第${index + 1}项${duration(asset.duration) ? '，时长' + duration(asset.duration) : ''}` : `${label}，查看大图，第${index + 1}项`" @click="open(asset)" role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">
+<button v-if="asset.url && !failed.includes(asset.id)" class="mobile-action mobile-media-gallery__preview" :aria-label="asset.kind === 'video' ? `播放视频，第${index + 1}项${duration(asset.duration) ? '，时长' + duration(asset.duration) : ''}` : `${label}，查看大图，第${index + 1}项`" @click="open(asset, $event)" role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">
           <template v-if="asset.kind === 'video'">
             <image v-if="posters[asset.id]" class="mobile-media-gallery__image" :src="posters[asset.id]" :mode="full || (!compact && media.length === 1) ? 'aspectFit' : 'aspectFill'" aria-hidden="true" @load="imageLoaded(asset,$event)" @error="posterError(asset)" />
             <view v-if="posterLoading(asset.id)" class="mobile-media-gallery__poster-loading">
