@@ -259,6 +259,22 @@ clip-path: inset(50%);
   .mobile-comment-composer__send-icon { display: inline-flex !important; }
 }
 /* #endif */
+/* #ifdef MP-WEIXIN */
+@media (min-width: 560px) and (max-height: 450px) {
+  .mobile-comment-composer {
+    --mobile-field-textarea-height: var(--mobile-comment-input-height, 48px);
+    --mobile-field-label-display: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+    align-items: center;
+    padding: 0 8px;
+  }
+  .mobile-comment-composer__input { grid-column: 1; grid-row: 1; }
+  .mobile-comment-composer__toolbar { grid-column: 2; grid-row: 1; }
+  .mobile-comment-composer__reply, .mobile-comment-composer__attachments { grid-column: 1 / -1; }
+}
+/* #endif */
 .mobile-comment-composer__meta-label { color: var(--mobile-workspace-muted, var(--tms-muted)); font-size: var(--mobile-type-caption, .75rem); line-height: 1.5; }
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-comment-composer-shell, .mobile-comment-composer { width: 100%; }

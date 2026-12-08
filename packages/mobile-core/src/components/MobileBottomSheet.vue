@@ -178,7 +178,7 @@ function close() {
     :panel-style="popupStyle"
     @dismiss="close" @after-enter="emit('after-enter')" @after-leave="emit('after-leave')"
   >
-    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall }"
+    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall, 'mobile-sheet--keyboard': keyboardHeight }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
       <view class="mobile-sheet__header">
@@ -299,6 +299,16 @@ function close() {
   padding-bottom: 10px;
   border-top: 1px solid var(--mobile-sheet-line);
 }
+/* #ifdef MP-WEIXIN */
+.mobile-sheet--keyboard > .mobile-sheet__footer {
+  --mobile-comment-input-height: 48px;
+  --mobile-field-label-display: none;
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-block: 4px;
+}
+/* #endif */
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-sheet { background-color: var(--mobile-workspace-surface, #fff); }
 .mobile-sheet--tall { background-color: var(--mobile-workspace-canvas, #f2f3f6); }

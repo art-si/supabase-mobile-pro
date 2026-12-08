@@ -486,6 +486,10 @@ const type = computed(() => {
 
 .mobile-field__label {
   display: block;
+  /* #ifdef MP-WEIXIN */
+  // Compact composers keep the input's aria-label across native slot boundaries.
+  display: var(--mobile-field-label-display, block);
+  /* #endif */
   color: var(--tms-text-strong, var(--smis-text-strong, #172033));
   font-size: var(--mobile-type-label, max(26rpx, 14px, 0.875rem));
   line-height: 1.4;
