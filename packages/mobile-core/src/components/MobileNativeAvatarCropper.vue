@@ -43,7 +43,7 @@ const frameStyle = computed(() => {
 })
 const toolsStyle = computed(() => compact.value
   ? { width: toolsWidth.value + 'px', marginLeft: '20px' }
-  : { width: '100%', marginTop: '12px' })
+  : { width: '100%', marginTop: short.value ? '6px' : '12px' })
 const stageStyle = computed(() => ({ width: screenEdge.value + 'px', height: screenEdge.value + 'px' }))
 const gridPositions = computed(() => [screenEdge.value / 3, screenEdge.value * 2 / 3])
 let measurement = 0
@@ -198,7 +198,7 @@ async function initialize() {
 function cannotSave() {
   if (disposed) return
   saving.value = false
-  error.value = '头像暂时无法保存，请重试。'
+  error.value = '保存失败，请重试。'
 }
 function confirm() {
   if (!surface || !ready.value || saving.value) return
@@ -249,7 +249,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <view class="avatar-crop" :class="{ 'avatar-crop--compact': compact }" :style="frameStyle">
+  <view class="avatar-crop" :class="{ 'avatar-crop--compact': compact, 'avatar-crop--short': short && !compact }" :style="frameStyle">
     <view v-if="!short" class="avatar-crop__heading">
       <text class="avatar-crop__title" role="heading" aria-level="2">调整头像</text>
       <text class="avatar-crop__hint avatar-crop__hint--heading">拖动照片或双指缩放，调整头像位置</text>
@@ -315,7 +315,7 @@ onBeforeUnmount(() => {
 .avatar-crop__border { position: absolute; top: 0; left: 0; box-sizing: border-box; border: 1px solid #ffffff99; }
 .avatar-crop__grid-v { position: absolute; top: 0; width: 1px; background-color: #ffffff55; }
 .avatar-crop__grid-h { position: absolute; left: 0; height: 1px; background-color: #ffffff55; }
-.avatar-crop__feedback { color: #ffffff; font-size: var(--mobile-type-body, 16px); line-height: 1.5; text-align: center; margin-top: 8px; }
+.avatar-crop__feedback { color: #ffffff; font-size: var(--mobile-type-label, 14px); line-height: 1.4; text-align: center; margin-top: 8px; }
 .avatar-crop__tools { display: flex; flex-direction: column; justify-content: center; }
 .avatar-crop__zoom { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; margin: -6px; }
 .avatar-crop__zoom-cell { padding: 6px; flex-shrink: 0; }
@@ -332,8 +332,9 @@ onBeforeUnmount(() => {
 .avatar-crop__zoom { gap: 12px; margin: 0; }
 .avatar-crop__zoom-button.mobile-action,
 .avatar-crop__button.mobile-action { display: flex; align-items: center; justify-content: center; box-sizing: border-box; margin: 0; }
-.avatar-crop__actions { display: flex; gap: 12px; }
-.avatar-crop__button.mobile-action { flex: 1 1 0; min-width: 0; width: auto; padding-inline: 8px; white-space: normal; }
+.avatar-crop__actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.avatar-crop--short .avatar-crop__actions { margin-top: 6px; row-gap: 6px; }
+.avatar-crop__button.mobile-action { flex: 1 1 max(104px, calc(104px * var(--mobile-text-scale, 1))); min-width: 0; width: auto; padding-inline: 8px; white-space: normal; }
 .avatar-crop__button.primary { background-color: var(--mobile-workspace-accent, var(--tms-primary, #126a5b)); }
 .avatar-crop__stage { touch-action: none; }
 .avatar-crop__border, .avatar-crop__grid-v, .avatar-crop__grid-h { pointer-events: none; }

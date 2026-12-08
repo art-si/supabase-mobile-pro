@@ -21,10 +21,13 @@ import type { UploadedMedia } from '../media-upload'
 import type { UploadOptions } from '../upload-progress'
 import type { UploadImageNormalizer } from '../image-prepare'
 defineOptions({options:{styleIsolation:'apply-shared'}})
-const props=withDefaults(defineProps<{name?:string;scope:string|number;disabled?:boolean;upload:(path:string,options:UploadOptions)=>Promise<UploadedMedia>;errorText:(error:unknown)=>string;recovery?:(error:unknown)=>'login'|'retry'|'remove';maxBytes?:number;normalizeUnsupportedImage?:UploadImageNormalizer}>(),{name:'',maxBytes:8*1024*1024})
+type UploadRecovery = 'login' | 'retry' | 'remove'
+const recoveryLabels: Record<UploadRecovery, string> = { login: '登录后继续', retry: '重试上传', remove: '重新选择照片' }
+const props=withDefaults(defineProps<{name?:string;scope:string|number;disabled?:boolean;upload:(path:string,options:UploadOptions)=>Promise<UploadedMedia>;errorText:(error:unknown)=>string;recovery?:(error:unknown)=>UploadRecovery;maxBytes?:number;normalizeUnsupportedImage?:UploadImageNormalizer}>(),{name:'',maxBytes:8*1024*1024})
 const model=defineModel<UploadedMedia|null>({default:null})
 const emit=defineEmits<{busy:[value:boolean];login:[]}>()
-const selecting=ref(false),uploading=ref(false),visible=ref(false),raw=ref(''),local=ref(''),error=ref(''),progress=ref<number>(),pending=ref(''),needsLogin=ref(false),rawNotice=ref('')
+const selecting=ref(false),uploading=ref(false),visible=ref(false),raw=ref(''),local=ref(''),error=ref(''),progress=ref<number>(),pending=ref(''),rawNotice=ref('')
+const uploadRecovery = ref<UploadRecovery>()
 const panel=ref(),cropper=ref<{setRotate:(angle:number)=>void}>()
 let version=0, cropVersion=0, cropScope=props.scope, disposed=false,releaseRaw:(()=>void)|undefined,angle=0,candidate=''
 let releaseCrop: (() => void) | undefined
@@ -38,7 +41,7 @@ useOverlayFocus(visible,{panel:()=>panel.value,cancel:cancelCrop,initial:'.mobil
 const queue=createUploadQueue<{key:string;path:string}>(async(item,signal)=>{
   const revision=version,scope=props.scope
   const current=()=>!disposed&&!signal.aborted&&revision===version&&scope===props.scope
-  uploading.value=true;progress.value=undefined;error.value='';needsLogin.value=false
+  uploading.value=true;progress.value=undefined;error.value='';uploadRecovery.value=undefined
   let uploadPath=item.path,releaseCopy=()=>{}
   try{
     // Uni's H5 canvas exporter returns a local data URL. The common image
@@ -57,32 +60,57 @@ const queue=createUploadQueue<{key:string;path:string}>(async(item,signal)=>{
     const asset=await props.upload(uploadPath,{signal,onProgress:value=>{if(current())progress.value=value}})
     if(!current())return
     candidate=asset.id;local.value=item.path;model.value=asset;pending.value=''
-  }catch(failure){if(current()){error.value=props.errorText(failure);needsLogin.value=props.recovery?.(failure)==='login'}}
+  } catch (failure) {
+    if (current()) {
+      error.value = props.errorText(failure)
+      uploadRecovery.value = props.recovery?.(failure) ?? 'retry'
+      if (uploadRecovery.value === 'remove') {
+        pending.value = ''
+        clearCropFile()
+      }
+    }
+  }
   finally{releaseCopy();if(current())uploading.value=false}
 },1)
-watch(()=>props.scope,()=>{version++;queue.clear();selecting.value=uploading.value=visible.value=false;error.value=local.value=pending.value='';releaseRaw?.();releaseRaw=undefined;clearCropFile()})
+watch(()=>props.scope,()=>{version++;queue.clear();selecting.value=uploading.value=visible.value=false;error.value=local.value=pending.value='';uploadRecovery.value=undefined;releaseRaw?.();releaseRaw=undefined;clearCropFile()})
 watch(()=>model.value?.id,id=>{if(id!==candidate)local.value=''})
 async function choose(){
   if(props.disabled||busy.value)return
   const scope=props.scope,revision=++version
-  selecting.value=true;error.value=''
+  selecting.value=true
   try{
     const media=(await chooseMediaFiles(1,['image']))[0]
     if(!media)return
     if(disposed||scope!==props.scope||revision!==version){media.release?.();return}
+    error.value = ''
+    uploadRecovery.value = undefined
     if(media.size>props.maxBytes||media.size<=0){media.release?.();error.value=`请选择 ${Math.floor(props.maxBytes/1024/1024)}MB 以内的图片`;return}
     releaseRaw?.();releaseRaw=media.release;raw.value=media.path;rawNotice.value=media.notice||'';angle=0;cropVersion=revision;cropScope=scope;visible.value=true
-  }catch(failure){if(!disposed&&scope===props.scope&&revision===version)error.value=props.errorText(failure)}
+  } catch (failure) {
+    if (!disposed && scope === props.scope && revision === version) {
+      error.value = props.errorText(failure)
+      uploadRecovery.value = undefined
+    }
+  }
   finally{if(scope===props.scope&&revision===version)selecting.value=false}
 }
 function cropped(result:{tempFilePath:string;dispose?:()=>void}){
   if(!result.tempFilePath||disposed||cropVersion!==version||cropScope!==props.scope){result.dispose?.();return}
+  local.value = ''
   clearCropFile();releaseCrop=result.dispose
   releaseRaw?.();releaseRaw=undefined;pending.value=result.tempFilePath;visible.value=false
   queue.enqueue({key:'avatar-'+version,path:pending.value})
 }
-function retry(){if(needsLogin.value){emit('login');return}if(pending.value){queue.clear();queue.enqueue({key:'avatar-'+(++version),path:pending.value})}}
-function reset(){if(busy.value||props.disabled)return;candidate='';local.value='';pending.value='';model.value=null;error.value='';clearCropFile()}
+function recoverUpload() {
+  if (props.disabled || busy.value) return
+  if (uploadRecovery.value === 'login') emit('login')
+  else if (uploadRecovery.value === 'remove') void choose()
+  else if (pending.value) {
+    queue.clear()
+    queue.enqueue({ key: 'avatar-' + (++version), path: pending.value })
+  }
+}
+function reset(){if(busy.value||props.disabled)return;candidate='';local.value='';pending.value='';model.value=null;error.value='';uploadRecovery.value=undefined;clearCropFile()}
 function rotate(){angle=(angle+90)%360;cropper.value?.setRotate(angle)}
 function cancelCrop(){version++;visible.value=false;releaseRaw?.();releaseRaw=undefined}
 function cropError(){cancelCrop();error.value='这张图片暂时无法读取，请重新选择'}
@@ -107,10 +135,11 @@ onBeforeUnmount(()=>{disposed=true;queue.clear();releaseRaw?.();clearCropFile()}
     <view class="mobile-avatar-editor__actions">
       <!-- #ifdef APP && VUE3-VAPOR -->
       <MobileAction v-if="model" variant="link" :disabled="disabled||busy" @click="reset"><text class="mobile-avatar-editor__action-label">恢复默认头像</text></MobileAction>
-      <MobileAction v-if="error&&pending" variant="link" @click="retry"><text class="mobile-avatar-editor__action-label">{{needsLogin?'登录后继续':'重试上传'}}</text></MobileAction>
+      <MobileAction v-if="error && uploadRecovery" variant="link" :disabled="disabled || busy" @click="recoverUpload"><text class="mobile-avatar-editor__action-label">{{ recoveryLabels[uploadRecovery] }}</text></MobileAction>
       <!-- #endif -->
       <!-- #ifndef APP && VUE3-VAPOR -->
-      <button class="mobile-action mobile-action--link" v-if="model" :disabled="disabled||busy" @click="reset" role="button" :tabindex="(disabled||busy) ? -1 : 0" :aria-disabled="(disabled||busy) || undefined" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">恢复默认头像</button><button class="mobile-action mobile-action--link" v-if="error&&pending" @click="retry" role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">{{needsLogin?'登录后继续':'重试上传'}}</button>
+      <button class="mobile-action mobile-action--link" v-if="model" :disabled="disabled||busy" @click="reset" role="button" :tabindex="(disabled||busy) ? -1 : 0" :aria-disabled="(disabled||busy) || undefined" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">恢复默认头像</button>
+      <button v-if="error && uploadRecovery" class="mobile-action mobile-action--link" :disabled="disabled || busy" @click="recoverUpload" role="button" :tabindex="disabled || busy ? -1 : 0" :aria-disabled="disabled || busy || undefined" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">{{ recoveryLabels[uploadRecovery] }}</button>
       <!-- #endif -->
     </view>
     <text v-if="error" class="mobile-avatar-editor__error" role="alert">{{error}}</text>
