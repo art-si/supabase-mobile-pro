@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useOverlayFocus } from '../overlay-focus'
 import { useOverlayScrollLock } from '../overlay-scroll'
 import MobileAction from './MobileAction.vue'
 import MobileIcon from './MobileIcon.vue'
 
-const props = defineProps<{ images: readonly string[]; label: string; trigger: HTMLElement | null }>()
+const props = defineProps<{ images: readonly string[]; label: string; trigger: HTMLElement | null
+  retrying?: boolean; refreshImage?: (page: number) => Promise<boolean> }>()
 const index = defineModel<number>({ required: true })
 const shown = computed(() => index.value >= 0 && index.value < props.images.length)
 useOverlayScrollLock(() => shown.value)
@@ -36,11 +37,27 @@ watch([index, url], () => {
 function step(offset: number) {
   if (props.images.length > 1) index.value = (index.value + offset + props.images.length) % props.images.length
 }
-function retry() {
-  failed.value = false
-  attempt.value++
+async function retry() {
+  const page = index.value
+  if (props.retrying) return
+  const previous = url.value
   const retryControl = document.activeElement
-  if (panel.value?.contains(retryControl)) stage.value?.focus({ preventScroll: true })
+  const hadFocus = panel.value?.contains(retryControl)
+  const refreshed = props.refreshImage ? await props.refreshImage(page) : true
+  await nextTick()
+  if (index.value !== page) return
+  const active = document.activeElement
+  const restore = hadFocus && (active === retryControl || active === panel.value || active === document.body)
+  if (!refreshed) {
+    if (restore && retryControl instanceof HTMLElement) retryControl.focus({ preventScroll: true })
+    return
+  }
+  if (url.value === previous) {
+    failed.value = false
+    loaded.value = false
+    attempt.value++
+  }
+  if (restore) stage.value?.focus({ preventScroll: true })
 }
 function key(event: KeyboardEvent) {
   if (event.isComposing || zoomed.value) return
@@ -81,8 +98,9 @@ function end(event: TouchEvent) {
           :class="{ 'mobile-image-viewer__loaded': loaded }" draggable="false"
           @load="loaded = true" @error="failed = true">
         <div v-if="failed" class="mobile-image-viewer__feedback">
-          <span role="alert">图片加载失败</span>
-          <MobileAction class="mobile-image-viewer__control mobile-image-viewer__text-action" @click="retry">重试加载</MobileAction>
+          <span v-if="retrying" role="status">正在重新加载…</span>
+          <span v-else role="alert">图片加载失败</span>
+          <MobileAction class="mobile-image-viewer__control mobile-image-viewer__text-action" :disabled="retrying" @click="retry">重试加载</MobileAction>
         </div>
         <span v-else-if="!loaded" class="mobile-image-viewer__feedback" role="status">正在载入…</span>
       </div>

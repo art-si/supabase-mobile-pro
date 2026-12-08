@@ -28,7 +28,7 @@ const props = defineProps<{
   busy?: boolean
   inactive?: boolean
   scope?: string | number
-  refreshImageUrls?: (ids: readonly string[]) => Promise<readonly string[] | undefined>
+  refreshImageUrls?: (ids: readonly string[], force?: boolean) => Promise<readonly string[] | undefined>
   refreshVideoSrc?: (id: string) => Promise<string | undefined>
 }>()
 const expanded = computed(() => props.full || (props.media.length === 1 && !props.compact))
@@ -173,7 +173,10 @@ function open(asset: MobileGalleryMedia, event?: Event) {
     const images = props.media.filter(item => item.kind !== 'video' && item.url)
     const refresh = props.refreshImageUrls
     imageViewer.value?.open(images.map(item => item.url!), props.label, images.findIndex(item => item.id === asset.id), event,
-      refresh ? () => refresh(images.map(item => item.id)) : undefined)
+      refresh ? {
+        prepare: () => refresh(images.map(item => item.id)),
+        retry: async page => (await refresh([images[page].id], true))?.[0]
+      } : undefined)
   }
 }
 function posterLoading(id: string) {

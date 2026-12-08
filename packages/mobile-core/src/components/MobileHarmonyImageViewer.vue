@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, nextTick, ref, watch } from 'vue'
 import { onBackPress } from '@dcloudio/uni-app'
 import { useNativeOverlayPresentation } from '../overlay-identity'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
@@ -7,7 +7,7 @@ import MobileAction from './MobileAction.vue'
 import MobileIcon from './MobileIcon.vue'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
-const props = defineProps<{ images: readonly string[]; label: string }>()
+const props = defineProps<{ images: readonly string[]; label: string; retrying?: boolean; refreshImage?: (page: number) => Promise<boolean> }>()
 const index = defineModel<number>({ required: true })
 const shown = computed(() => index.value >= 0 && index.value < props.images.length)
 const { host, presented, zIndex, isTop } = useNativeOverlayPresentation(() => shown.value, () => 500)
@@ -26,17 +26,32 @@ onBackPress(() => {
   close()
   return true
 })
-watch(() => props.images, () => {
-  loaded.value = {}
-  failed.value = {}
-  attempt.value = {}
+watch(() => props.images, (images, previous) => {
+  previous.forEach((url, page) => {
+    if (url === images[page]) return
+    delete loaded.value[page]
+    delete failed.value[page]
+    delete attempt.value[page]
+  })
 }, { flush: 'sync' })
-watch(index, () => { zoomStyle.value = undefined }, { flush: 'sync' })
+watch(index, page => {
+  zoomStyle.value = undefined
+  if (page < 0) {
+    loaded.value = {}
+    failed.value = {}
+    attempt.value = {}
+  }
+}, { flush: 'sync' })
 
 function step(offset: number) {
   index.value = (index.value + offset + props.images.length) % props.images.length
 }
-function retry(page: number) {
+async function retry(page: number) {
+  if (props.retrying) return
+  const previous = props.images[page]
+  if (props.refreshImage && !await props.refreshImage(page)) return
+  await nextTick()
+  if (index.value !== page || props.images[page] !== previous) return
   failed.value[page] = false
   loaded.value[page] = false
   attempt.value[page] = (attempt.value[page] ?? 0) + 1
@@ -80,9 +95,10 @@ function zoom() {
                 class="mobile-harmony-image-viewer__picture" :aria-label="`第 ${page + 1} 张${label}`"
                 @load="loaded[page] = true" @error="failed[page] = true" />
               <view v-if="!loaded[page] || failed[page]" class="mobile-harmony-image-viewer__feedback">
-                <text v-if="failed[page]" class="mobile-harmony-image-viewer__message" role="alert">图片加载失败</text>
+                <text v-if="failed[page] && retrying" class="mobile-harmony-image-viewer__message" role="status">正在重新加载…</text>
+                <text v-else-if="failed[page]" class="mobile-harmony-image-viewer__message" role="alert">图片加载失败</text>
                 <text v-else class="mobile-harmony-image-viewer__message" role="status">正在载入…</text>
-                <MobileAction v-if="failed[page]"
+                <MobileAction v-if="failed[page]" :disabled="retrying"
                   class="mobile-harmony-image-viewer__action mobile-harmony-image-viewer__retry"
                   @click="retry(page)"><text class="mobile-harmony-image-viewer__action-label">重试加载</text></MobileAction>
               </view>
