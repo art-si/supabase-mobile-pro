@@ -142,7 +142,7 @@ function select(id: string) {
 .theme-picker__options {
   /* #ifndef APP */
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.75rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(5.75rem, calc(6.5 * var(--mobile-type-name, .875rem)))), 1fr));
   /* #endif */
   /* #ifdef APP */
   display: flex;
@@ -225,7 +225,7 @@ function select(id: string) {
 
 .theme-picker__name {
   color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong, #172033)));
-  font-size: max(14px, .875rem);
+  font-size: var(--mobile-type-name, max(14px, .875rem));
   font-weight: var(--mobile-theme-name-weight, 700);
   line-height: var(--mobile-theme-name-leading, 1.35);
   overflow-wrap: anywhere;
@@ -242,7 +242,7 @@ function select(id: string) {
   min-height: 18px;
   /* #endif */
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted, #566174)));
-  font-size: max(12px, .75rem);
+  font-size: var(--mobile-type-caption, max(12px, .75rem));
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -252,10 +252,7 @@ function select(id: string) {
 }
 
 .theme-picker__description {
-  font-size: max(12px, .75rem);
-  /* #ifdef APP && VUE3-VAPOR */
-  font-size: var(--mobile-type-caption, 12px);
-  /* #endif */
+  font-size: var(--mobile-type-caption, max(12px, .75rem));
   line-height: 1.5;
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted, #566174)));
   overflow-wrap: anywhere;

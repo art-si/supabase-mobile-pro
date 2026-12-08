@@ -3,7 +3,7 @@ import {
   abortMultipartUpload, reserveMultipartUpload, sendMultipartUpload,
 } from '@/uni_modules/mobile-pro-harmony'
 import { setMultipartUpload } from './upload-progress'
-import { harmonyTypeRoles } from './harmony-type-roles'
+import { harmonyNarrowTextWidth, harmonyTypeRoles } from './harmony-type-roles'
 import { setJsonTransport } from './json-request'
 import { refreshSystemInsets, setNativeTextStyles } from './system-insets'
 
@@ -19,11 +19,12 @@ function decodeHeaders(headers: string): Record<string, string> {
 }
 
 export function installHarmonyServices() {
-  setNativeTextStyles(() => {
+  setNativeTextStyles(windowWidth => {
     const scale = getSystemFontScale()
     if (!Number.isFinite(scale) || scale <= 0) return {}
+    const narrow = windowWidth != null && windowWidth <= harmonyNarrowTextWidth
     return Object.fromEntries(Object.entries(harmonyTypeRoles).map(([role, size]) =>
-      ['--mobile-type-' + role, String(Math.round(size * scale * 100) / 100) + 'px']))
+      ['--mobile-type-' + role, String(Math.round(size[narrow ? 1 : 0] * scale * 100) / 100) + 'px']))
   })
   watchSystemFontScale(refreshSystemInsets)
   setMultipartUpload(options => {

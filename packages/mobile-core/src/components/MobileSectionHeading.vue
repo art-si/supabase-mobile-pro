@@ -57,10 +57,10 @@ defineEmits<{ action: [] }>()
 .mobile-section-heading__title {
   color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong)));
   /* #ifdef APP */
-  font-size: 16px;
+  font-size: var(--mobile-type-heading, 16px);
   /* #endif */
   /* #ifndef APP */
-  font-size: max(16px, 1rem);
+  font-size: var(--mobile-type-heading, max(16px, 1rem));
   /* #endif */
   font-weight: 700;
   line-height: 1.35;
@@ -69,10 +69,10 @@ defineEmits<{ action: [] }>()
 .mobile-section-heading__description {
   color: var(--mobile-workspace-muted, var(--tms-text-secondary, var(--smis-text-secondary)));
   /* #ifdef APP */
-  font-size: 13px;
+  font-size: var(--mobile-type-label, 13px);
   /* #endif */
   /* #ifndef APP */
-  font-size: max(13px, .8125rem);
+  font-size: var(--mobile-type-label, max(13px, .8125rem));
   /* #endif */
   line-height: 1.45;
 }

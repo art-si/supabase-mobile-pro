@@ -64,10 +64,10 @@ const avatarReady = computed(() => Boolean(props.avatarUrl && loadedAvatarUrl.va
 .mobile-account-identity__copy { gap: 4px; }
 .mobile-account-identity__name {
   color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong)));
-  font-size: clamp(1.125rem, 5.2vw, 1.375rem);
+  font-size: var(--mobile-type-title, clamp(1.125rem, 5.2vw, 1.375rem));
   font-weight: 700;
   line-height: 1.35;
 }
 
-.mobile-account-identity__detail { font-size: max(13px, .8125rem); }
+.mobile-account-identity__detail { font-size: var(--mobile-type-label, max(13px, .8125rem)); }
 </style>

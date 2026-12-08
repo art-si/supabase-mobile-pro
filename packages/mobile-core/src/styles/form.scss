@@ -9,7 +9,7 @@
   background: var(--tms-surface-soft, var(--smis-surface-soft, #f8f8fa));
   color: var(--tms-text, var(--smis-text, #152033));
   font: inherit;
-  font-size: max(28rpx, 16px, 1rem);
+  font-size: var(--mobile-type-input, max(28rpx, 16px, 1rem));
   line-height: 1.4;
   scroll-margin-block-end: 100px;
 }

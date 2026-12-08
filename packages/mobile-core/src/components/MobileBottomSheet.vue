@@ -23,7 +23,6 @@ const props = withDefaults(defineProps<{
   closeLabel: string
   busy?: boolean
   tall?: boolean
-  compactTypography?: boolean
   initialFocus?: string
   triggerId?: string
   dialogId?: string
@@ -136,7 +135,7 @@ function close() {
   <view class="mobile-native-sheet" :style="{ zIndex: nativeZIndex }">
     <view class="mobile-native-sheet__scrim" aria-hidden="true" @click="close" @touchmove.stop.prevent />
     <view class="mobile-native-sheet__surface" :style="popupStyle">
-    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall, 'mobile-sheet--compact-type': compactTypography }"
+    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
       <view class="mobile-sheet__header">
@@ -179,7 +178,7 @@ function close() {
     :panel-style="popupStyle"
     @dismiss="close" @after-enter="emit('after-enter')" @after-leave="emit('after-leave')"
   >
-    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall, 'mobile-sheet--compact-type': compactTypography }"
+    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
       <view class="mobile-sheet__header">
@@ -242,19 +241,6 @@ function close() {
   background: var(--mobile-sheet-surface);
 }
 
-/* #ifdef MP-WEIXIN */
-.mobile-sheet.mobile-sheet--compact-type {
-  --mobile-type-title: calc(16px + 4px * var(--mobile-text-scale, 1));
-  --mobile-type-body: calc(11px + 5px * var(--mobile-text-scale, 1));
-  --mobile-type-input: var(--mobile-type-body);
-  --mobile-type-name: calc(9px + 5px * var(--mobile-text-scale, 1));
-  --mobile-type-label: calc(9px + 4px * var(--mobile-text-scale, 1));
-  --mobile-type-caption: calc(8px + 4px * var(--mobile-text-scale, 1));
-  --mobile-type-action: calc(9px + 6px * var(--mobile-text-scale, 1));
-}
-.mobile-sheet--compact-type .mobile-sheet__title { font-weight: 650; }
-/* #endif */
-
 .mobile-sheet--tall {
   /* #ifndef APP && VUE3-VAPOR */
   height: min(90vh, 800px);
@@ -285,7 +271,7 @@ function close() {
   min-width: 0;
   color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong)));
   font-size: var(--mobile-type-title, 1.25rem);
-  font-weight: 700;
+  font-weight: 650;
   line-height: 1.3;
   overflow-wrap: anywhere;
 }

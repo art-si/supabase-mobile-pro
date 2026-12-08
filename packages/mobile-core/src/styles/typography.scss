@@ -1,33 +1,45 @@
 @use 'sass:list';
 @use 'sass:math';
 
-// Logical sizes at the default text setting, followed by the minimum browser size.
+// Default and narrow logical sizes, then the gain for WeChat text scaling.
+// Give body and input text more room to grow than navigation and metadata.
 $roles: (
-  title: (20, 18),
-  subtitle: (18, 17),
-  heading: (16, 15),
-  body: (16, 16),
-  input: (16, 16),
-  action: (15, 15),
-  name: (14, 14),
-  label: (13, 13),
-  caption: (12, 12),
-  nav: (12, 12),
-  value: (22, 20)
+  title: (20, 18, 8),
+  subtitle: (18, 17, 8),
+  heading: (16, 15, 8),
+  body: (16, 16, 10),
+  input: (16, 16, 10),
+  action: (15, 14, 8),
+  name: (14, 14, 8),
+  label: (13, 13, 7),
+  caption: (12, 12, 7),
+  nav: (12, 12, 6),
+  value: (22, 20, 9)
 );
+$narrow-width: 360px;
 
-@mixin tokens() {
+@mixin role-sizes($column) {
   @each $role, $sizes in $roles {
-    $size: list.nth($sizes, 1);
+    $size: list.nth($sizes, $column);
     $minimum: list.nth($sizes, 2);
+    $growth: list.nth($sizes, 3);
     --mobile-type-#{$role}: #{$size}px;
     /* #ifdef H5 */
     --mobile-type-#{$role}: max(#{$minimum}px, #{math.div($size, 16)}rem);
     /* #endif */
     /* #ifdef MP-WEIXIN */
-    --mobile-type-#{$role}: calc(#{$size}px * var(--mobile-text-scale, 1));
+    --mobile-type-#{$role}: calc(#{$size - $growth}px + #{$growth}px * var(--mobile-text-scale, 1));
     /* #endif */
   }
+}
+
+@mixin tokens() {
+  @include role-sizes(1);
+  /* #ifndef APP && VUE3-VAPOR */
+  @media (max-width: $narrow-width) {
+    @include role-sizes(2);
+  }
+  /* #endif */
 }
 
 @mixin web-text-inheritance() {

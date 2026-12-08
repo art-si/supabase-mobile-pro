@@ -43,7 +43,7 @@ function retry() {
 .mobile-appearance-settings__hint, .mobile-appearance-settings__feedback {
   margin-inline: 4px;
   color: var(--mobile-workspace-muted, var(--tms-text-secondary, var(--smis-text-secondary)));
-  font-size: max(13px, .8125rem);
+  font-size: var(--mobile-type-label, max(13px, .8125rem));
   line-height: 1.5;
   overflow-wrap: anywhere;
 }

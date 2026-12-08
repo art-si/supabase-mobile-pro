@@ -338,17 +338,20 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     const plugin = 'mobile-pro-harmony'
     cpSync(join(sharedRoot, '../uni_modules', plugin), join(project, 'uni_modules', plugin), { recursive: true, force: false, errorOnExist: true })
     const sizes = {}
-    compileString("@use 'typography'; $_: collect-roles(typography.$roles);", {
+    let narrowWidth
+    compileString("@use 'typography'; $_: collect-roles(typography.$roles, typography.$narrow-width);", {
       loadPaths: [join(sharedRoot, 'styles')],
-      functions: { 'collect-roles($roles)': ([roles]) => {
-        for (const [role, pair] of roles.assertMap().contents) {
-          sizes[role.assertString().text] = pair.asList.first().assertNumber().value
+      functions: { 'collect-roles($roles, $width)': ([roles, width]) => {
+        narrowWidth = width.assertNumber().value
+        for (const [role, values] of roles.assertMap().contents) {
+          sizes[role.assertString().text] = values.asList.slice(0, 2).map(size => size.assertNumber().value).toArray()
         }
         return sassNull
       } }
     })
     writeFileSync(join(project, '_mobile-core/harmony-type-roles.ts'),
-      'export const harmonyTypeRoles: Readonly<Record<string, number>> = ' + JSON.stringify(sizes, null, 2) + '\n')
+      'export const harmonyTypeRoles: Readonly<Record<string, readonly [number, number]>> = ' + JSON.stringify(sizes, null, 2) + '\n' +
+      'export const harmonyNarrowTextWidth = ' + narrowWidth + '\n')
   }
   if (platform === 'app-harmony' && recipe.harmonySystemText) {
     const scope = join(project, 'harmony-configs', 'AppScope')

@@ -26,10 +26,10 @@ function useNativeWindowRefresh(refresh: () => void) {
 
 export const systemInsetsKey: InjectionKey<ShallowRef<Record<string, string>>> = Symbol('mobile-system-insets')
 
-let readNativeTextStyles: (() => Record<string, string>) | undefined
+let readNativeTextStyles: ((windowWidth?: number) => Record<string, string>) | undefined
 const insetRefreshers = new Set<() => void>()
 
-export function setNativeTextStyles(reader: () => Record<string, string>) {
+export function setNativeTextStyles(reader: (windowWidth?: number) => Record<string, string>) {
   readNativeTextStyles = reader
 }
 
@@ -61,14 +61,18 @@ export function getCapsuleClearance(top = getSafeTop()) {
 }
 
 function nativeInsets(): Record<string, string> {
-  const styles: Record<string, string> = readNativeTextStyles?.() ?? {}
+  let windowWidth: number | undefined
+  // #ifdef MP-WEIXIN || APP-PLUS || APP
+  const windowInfo = getWindowInfo()
+  windowWidth = windowInfo.windowWidth || windowInfo.screenWidth
+  // #endif
+  const styles: Record<string, string> = readNativeTextStyles?.(windowWidth) ?? {}
   const inputSize = Number.parseFloat(styles['--mobile-type-input'] || '')
   if (Number.isFinite(inputSize)) {
     styles['--mobile-control-content-height'] = `${inputSize * 1.45 + 16}px`
     styles['--mobile-multiline-content-height'] = `${Math.round((inputSize * 4.2 + 22) * 100) / 100}px`
   }
   // #ifdef MP-WEIXIN || APP-PLUS || APP
-  const windowInfo = getWindowInfo()
   // #ifdef APP && VUE3-VAPOR
   if (windowInfo.windowWidth > 0) styles['--mobile-window-width'] = `${windowInfo.windowWidth}px`
   if (windowInfo.windowHeight > 0) styles['--mobile-window-height'] = `${windowInfo.windowHeight}px`
