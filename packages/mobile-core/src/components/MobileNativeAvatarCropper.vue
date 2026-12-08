@@ -45,7 +45,9 @@ const toolsStyle = computed(() => compact.value
   ? { width: toolsWidth.value + 'px', marginLeft: '20px' }
   : { width: '100%', marginTop: short.value ? '6px' : '12px' })
 const stageStyle = computed(() => ({ width: screenEdge.value + 'px', height: screenEdge.value + 'px' }))
+// #ifndef MP-WEIXIN
 const gridPositions = computed(() => [screenEdge.value / 3, screenEdge.value * 2 / 3])
+// #endif
 let measurement = 0
 type CanvasSurface = {
   getContext(type: '2d'): CanvasRenderingContext2D | null
@@ -90,7 +92,33 @@ function draw() {
   context.rotate(angle * Math.PI / 180)
   context.drawImage(photo, -frame.width / 2, -frame.height / 2, frame.width, frame.height)
   context.restore()
+  // #ifdef MP-WEIXIN
+  if (!saving.value) drawGuides(context)
+  // #endif
 }
+// #ifdef MP-WEIXIN
+function drawGuides(canvas: CanvasRenderingContext2D) {
+  // The native canvas can cover sibling views in the WeChat renderer.
+  if (screenEdge.value < 3) return
+  const pixel = edge / screenEdge.value
+  canvas.save()
+  canvas.beginPath()
+  canvas.rect(pixel, pixel, edge - 2 * pixel, edge - 2 * pixel)
+  for (const position of [edge / 3, edge * 2 / 3]) {
+    canvas.moveTo(position, 0)
+    canvas.lineTo(position, edge)
+    canvas.moveTo(0, position)
+    canvas.lineTo(edge, position)
+  }
+  canvas.lineWidth = 2 * pixel
+  canvas.strokeStyle = 'rgba(0, 0, 0, .32)'
+  canvas.stroke()
+  canvas.lineWidth = pixel
+  canvas.strokeStyle = 'rgba(255, 255, 255, .72)'
+  canvas.stroke()
+  canvas.restore()
+}
+// #endif
 function resize() {
   const { windowWidth, windowHeight } = uni.getWindowInfo()
   viewport.value = { width: windowWidth, height: windowHeight }
@@ -199,6 +227,9 @@ function cannotSave() {
   if (disposed) return
   saving.value = false
   error.value = '保存失败，请重试。'
+  // #ifdef MP-WEIXIN
+  draw()
+  // #endif
 }
 function confirm() {
   if (!surface || !ready.value || saving.value) return
@@ -206,6 +237,7 @@ function confirm() {
   error.value = ''
   // #ifdef MP-WEIXIN
   try {
+    draw()
     wx.canvasToTempFilePath({
       canvas: surface, destWidth: edge, destHeight: edge, fileType: 'jpg', quality: .88,
       success({ tempFilePath }) {
@@ -258,11 +290,13 @@ onBeforeUnmount(() => {
     <view class="avatar-crop__workspace">
       <view class="avatar-crop__stage" :style="stageStyle" @touchstart="start" @touchmove.stop.prevent="move" @touchend="start" @touchcancel="start">
         <canvas :id="id" type="2d" :style="stageStyle" aria-label="头像裁剪区域" />
+        <!-- #ifndef MP-WEIXIN -->
         <view class="avatar-crop__border" :style="stageStyle" aria-hidden="true" />
         <template v-for="position in gridPositions" :key="position">
           <view class="avatar-crop__grid-v" :style="{ left: position + 'px', height: screenEdge + 'px' }" aria-hidden="true" />
           <view class="avatar-crop__grid-h" :style="{ top: position + 'px', width: screenEdge + 'px' }" aria-hidden="true" />
         </template>
+        <!-- #endif -->
       </view>
       <text v-if="error" class="avatar-crop__feedback" role="alert">{{ error }}</text>
       <text v-else-if="!ready" class="avatar-crop__feedback" role="status">正在读取照片…</text>
@@ -312,9 +346,11 @@ onBeforeUnmount(() => {
 .avatar-crop__hint--heading { width: 100%; margin-top: 6px; }
 .avatar-crop__workspace { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; align-items: center; justify-content: center; }
 .avatar-crop__stage { position: relative; flex-shrink: 0; }
+/* #ifndef MP-WEIXIN */
 .avatar-crop__border { position: absolute; top: 0; left: 0; box-sizing: border-box; border: 1px solid #ffffff99; }
 .avatar-crop__grid-v { position: absolute; top: 0; width: 1px; background-color: #ffffff55; }
 .avatar-crop__grid-h { position: absolute; left: 0; height: 1px; background-color: #ffffff55; }
+/* #endif */
 .avatar-crop__feedback { color: #ffffff; font-size: var(--mobile-type-label, 14px); line-height: 1.4; text-align: center; margin-top: 8px; }
 .avatar-crop__tools { display: flex; flex-direction: column; justify-content: center; }
 .avatar-crop__zoom { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; margin: -6px; }
@@ -337,6 +373,5 @@ onBeforeUnmount(() => {
 .avatar-crop__button.mobile-action { flex: 1 1 max(104px, calc(104px * var(--mobile-text-scale, 1))); min-width: 0; width: auto; padding-inline: 8px; white-space: normal; }
 .avatar-crop__button.primary { background-color: var(--mobile-workspace-accent, var(--tms-primary, #126a5b)); }
 .avatar-crop__stage { touch-action: none; }
-.avatar-crop__border, .avatar-crop__grid-v, .avatar-crop__grid-h { pointer-events: none; }
 /* #endif */
 </style>
