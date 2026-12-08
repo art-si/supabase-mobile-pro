@@ -260,6 +260,13 @@ clip-path: inset(50%);
 }
 /* #endif */
 /* #ifdef MP-WEIXIN */
+.mobile-comment-composer {
+  display: var(--mobile-comment-composer-display, block);
+  flex-direction: column;
+}
+.mobile-comment-composer__reply, .mobile-comment-composer__attachments {
+  order: var(--mobile-comment-details-order, 0);
+}
 @media (min-width: 560px) and (max-height: 450px) {
   .mobile-comment-composer {
     --mobile-field-textarea-height: var(--mobile-comment-input-height, 48px);

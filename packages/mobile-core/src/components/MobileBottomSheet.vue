@@ -301,6 +301,8 @@ function close() {
 }
 /* #ifdef MP-WEIXIN */
 .mobile-sheet--keyboard > .mobile-sheet__footer {
+  --mobile-comment-composer-display: flex;
+  --mobile-comment-details-order: 1;
   --mobile-comment-input-height: 48px;
   --mobile-field-label-display: none;
   flex-shrink: 1;
