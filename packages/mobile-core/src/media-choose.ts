@@ -1,4 +1,7 @@
 import { withMediaPickerPage } from './media-picker-session';
+// #ifdef APP-HARMONY
+import { readLocalMediaSize } from './native-media-file';
+// #endif
 
 export interface ChosenMedia {
   path: string;
@@ -10,6 +13,50 @@ export interface ChosenMedia {
   release?: () => void;
 }
 export type MediaChooseSource = "camera" | "album";
+
+// #ifndef H5
+function nativeSelectionError(error: { errMsg?: string; errCode?: number }) {
+  const nativeMessage = String(error.errMsg || '');
+  if (error.errCode === 1101001 || /cancel/i.test(nativeMessage)) return undefined;
+  const code = /not declared|not configured|incomplete privacy/i.test(nativeMessage) ? 'MEDIA_PRIVACY_UNDECLARED'
+    : /privacy|agreement/i.test(nativeMessage) ? 'MEDIA_PRIVACY_REQUIRED'
+    : error.errCode === 1101005 || /denied|auth deny|authorize:deny|permission/i.test(nativeMessage)
+      ? 'MEDIA_PERMISSION_DENIED' : 'MEDIA_SELECTION_FAILED';
+  return Object.assign(new Error(code), { code, nativeMessage, nativeCode: error.errCode });
+}
+// #endif
+
+export function chooseAvatarImage(): Promise<ChosenMedia[]> {
+  // #ifdef APP-HARMONY
+  return withMediaPickerPage(() => new Promise<ChosenMedia[]>((resolve, reject) => {
+    uni.chooseImage({
+      count: 1,
+      sourceType: ['album', 'camera'],
+      albumMode: 'system',
+      // Materialize the system selection as a local image for the canvas.
+      sizeType: ['compressed'],
+      success(result) {
+        const files = result.tempFiles;
+        const photo = Array.isArray(files) ? files[0] : files;
+        const path = (photo && 'path' in photo && photo.path) || result.tempFilePaths?.[0];
+        if (!path) return resolve([]);
+        const selected = (size: number) => resolve([{ path, kind: 'image', size }]);
+        if (photo?.size && Number.isSafeInteger(photo.size)) selected(photo.size);
+        else readLocalMediaSize(uni, path, selected, reject);
+      },
+      fail(error) {
+        const failure = nativeSelectionError(error);
+        if (failure) reject(failure);
+        else resolve([]);
+      },
+    });
+  }));
+  // #endif
+  // #ifndef APP-HARMONY
+  return chooseMediaFiles(1, ['image']);
+  // #endif
+}
+
 /** Bounded signature inspection for a local selection hint, not format validation. */
 export function imageSelectionNotice(bytes: Uint8Array) {
   const tag = (offset: number, value: string) => [...value].every((character, index) => bytes[offset + index] === character.charCodeAt(0));
@@ -110,18 +157,9 @@ export function chooseMediaFiles(
         );
       },
       fail(error) {
-        if (error.errMsg?.includes("cancel")) resolve([]);
-        else {
-          const nativeMessage = String(error.errMsg || '');
-          const code = /not declared|not configured|incomplete privacy/i.test(nativeMessage) ? 'MEDIA_PRIVACY_UNDECLARED'
-            : /privacy|agreement/i.test(nativeMessage) ? 'MEDIA_PRIVACY_REQUIRED'
-            : /denied|auth deny|authorize:deny|permission/i.test(nativeMessage) ? 'MEDIA_PERMISSION_DENIED' : 'MEDIA_SELECTION_FAILED';
-          reject(
-            Object.assign(new Error(code), {
-              code, nativeMessage, nativeCode: 'errCode' in error ? error.errCode : undefined,
-            }),
-          );
-        }
+        const failure = nativeSelectionError(error);
+        if (failure) reject(failure);
+        else resolve([]);
       },
     });
   }));

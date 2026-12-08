@@ -14,7 +14,7 @@ import MobileNativeAvatarCropper from './MobileNativeAvatarCropper.vue'
 import MobileAvatarCropper from './MobileAvatarCropper.vue'
 import { useOverlayScrollLock } from '../overlay-scroll'
 // #endif
-import { chooseMediaFiles } from '../media-choose'
+import { chooseAvatarImage } from '../media-choose'
 import { createUploadQueue } from '../upload-queue'
 import { useOverlayFocus } from '../overlay-focus'
 import type { UploadedMedia } from '../media-upload'
@@ -79,7 +79,7 @@ async function choose(){
   const scope=props.scope,revision=++version
   selecting.value=true
   try{
-    const media=(await chooseMediaFiles(1,['image']))[0]
+    const media=(await chooseAvatarImage())[0]
     if(!media)return
     if(disposed||scope!==props.scope||revision!==version){media.release?.();return}
     error.value = ''
