@@ -1,0 +1,19 @@
+[data-mobile-boot-root] [data-mobile-boot-retry] {
+  min-height: 48px;
+  min-width: 8em;
+  max-width: 100%;
+  margin: .5em auto;
+  padding: .5em 1.1em;
+  border: 1px solid currentColor;
+  border-radius: .8em;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+[data-mobile-boot-root] [data-mobile-boot-retry][hidden] { display: none; }
+[data-mobile-boot-root] [data-mobile-boot-retry]:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+[data-mobile-boot-root][data-boot-state="failed"] *,
+[data-mobile-boot-root][data-boot-state="failed"] *::before,
+[data-mobile-boot-root][data-boot-state="failed"] *::after { animation-play-state: paused; }

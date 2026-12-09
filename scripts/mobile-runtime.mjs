@@ -173,16 +173,21 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
         name: 'mobile-pro-h5-boot',
         transformIndexHtml(html) {
           const marker = '<!-- mobile-boot -->'
-          if (!html.includes(marker)) return
-
-          const title = html.match(/<title>([^<]+)<\/title>/i)?.[1]
-          if (!title?.trim()) throw new Error('H5 启动页需要在 index.html 中设置页面标题。')
-          const markup = readFileSync(join(sourceDirectory, 'h5-boot.html'), 'utf8').trim()
-          const styles = readFileSync(join(sourceDirectory, 'styles/h5-boot.css'), 'utf8')
-          return {
-            html: html.replace(marker, () => markup.replace('{{title}}', () => title)),
-            tags: [{ tag: 'style', children: styles, injectTo: 'head' }]
+          const tags = []
+          if (html.includes(marker)) {
+            const title = html.match(/<title>([^<]+)<\/title>/i)?.[1]
+            if (!title?.trim()) throw new Error('H5 启动页需要在 index.html 中设置页面标题。')
+            const markup = readFileSync(join(sourceDirectory, 'h5-boot.html'), 'utf8').trim()
+            html = html.replace(marker, () => markup.replace('{{title}}', () => title))
+            tags.push({ tag: 'style', children: readFileSync(join(sourceDirectory, 'styles/h5-boot.css'), 'utf8'), injectTo: 'head' })
           }
+          // A host can supply its own branded markup without copying the recovery controller.
+          if (!html.includes('data-mobile-boot-root')) return tags.length ? { html, tags } : undefined
+          tags.push(
+            { tag: 'script', children: readFileSync(join(sourceDirectory, 'h5-boot-recovery.js'), 'utf8'), injectTo: 'head-prepend' },
+            { tag: 'style', children: readFileSync(join(sourceDirectory, 'styles/h5-boot-recovery.css'), 'utf8'), injectTo: 'head' }
+          )
+          return { html, tags }
         }
       },
       {

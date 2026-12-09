@@ -7,6 +7,20 @@
   /* #endif */
 }
 
+// Opt-in rhythm for list cards. Keep the app's inline inset, radius and typography.
+// Include after the app's panel styles; native layouts can use the stack helpers.
+@mixin list-card-density($top: 12px, $bottom: 12px, $gap: 8px) {
+  .mobile-list-card {
+    --mobile-list-card-gap: #{$gap};
+    padding-top: $top;
+    padding-bottom: $bottom;
+    /* #ifndef APP && VUE3-VAPOR */
+    gap: $gap;
+    /* #endif */
+  }
+  .mobile-list-card__actions { padding-top: 0; }
+}
+
 // Shared inset workspace layout. The class prefix lets an app adopt it
 // without changing its route-specific selectors or its theme namespace.
 @mixin apply($class-prefix: 'mobile', $theme-prefix: 'tms', $page-class: '#{$class-prefix}-page') {

@@ -157,6 +157,19 @@ function go(item: NavItem) {
   line-height: 1.12;
 }
 
+/* #ifdef H5 */
+/* At narrow widths, give longer labels a share of the shorter labels' spare
+   space before wrapping. Keep text scaling and the whole button hit area. */
+@media (max-width: 360px) {
+  .bottom-nav__item {
+    flex: 1 1 auto;
+    min-width: 44px;
+    padding-inline: 4px;
+    box-sizing: border-box;
+  }
+}
+/* #endif */
+
 .bottom-nav__item--pressed,
 .bottom-nav__item:active {
   background: var(--bottom-nav-tint);
