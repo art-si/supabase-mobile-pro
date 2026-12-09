@@ -54,10 +54,16 @@ const lockScroll = computed(() => {
   return true
 })
 const visualBounds = useVisibleViewport(() => visible.value)
+// #ifdef MP-WEIXIN
+const resizedWindowHeight = ref<number>()
+// #endif
 const bounds = computed(() => {
   // #ifdef MP-WEIXIN || APP && VUE3-VAPOR
   if (props.keyboardHeight) {
-    const current = uni.getWindowInfo().windowHeight
+    let current = uni.getWindowInfo().windowHeight
+    // #ifdef MP-WEIXIN
+    current = resizedWindowHeight.value ?? current
+    // #endif
     const height = Math.max(0, Math.min(current, nativeHeight - props.keyboardHeight))
     return { height, bottom: current - height }
   }
@@ -66,8 +72,29 @@ const bounds = computed(() => {
 })
 // #ifdef MP-WEIXIN || APP && VUE3-VAPOR
 let nativeHeight = 0
-watch(visible, (open) => {
-  if (open) nativeHeight = uni.getWindowInfo().windowHeight
+watch(visible, (open, _, onCleanup) => {
+  if (!open) return
+  const initial = uni.getWindowInfo()
+  nativeHeight = initial.windowHeight
+  // #ifdef MP-WEIXIN
+  let lastWidth = initial.windowWidth
+  let lastScreenHeight = initial.screenHeight
+  const resize = () => {
+    const { windowWidth, windowHeight, screenHeight } = uni.getWindowInfo()
+    // Keyboard-only resizes must not replace the height measured without it.
+    if (!props.keyboardHeight && (windowWidth !== lastWidth || screenHeight !== lastScreenHeight)) {
+      nativeHeight = windowHeight
+    }
+    lastWidth = windowWidth
+    lastScreenHeight = screenHeight
+    resizedWindowHeight.value = windowHeight
+  }
+  uni.onWindowResize?.(resize)
+  onCleanup(() => {
+    uni.offWindowResize?.(resize)
+    resizedWindowHeight.value = undefined
+  })
+  // #endif
 }, { immediate: true })
 // #endif
 
