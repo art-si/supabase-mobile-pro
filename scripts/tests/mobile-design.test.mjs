@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
+import { linkMobileDesign } from '../mobile-design.mjs'
 
 const platform = resolve(import.meta.dirname, '../..')
 const files = [
@@ -38,4 +39,42 @@ test('design uses the CLI package, not a different workspace runtime', (t) => {
     assert.match(output, /ui-ux-pro-max: https:\/\/github\.com\//)
     assert.match(output, /ponytail: https:\/\/github\.com\//)
   }
+  execFileSync(process.execPath, [...args, '--link'], { cwd: app, encoding: 'utf8' })
+  assert.equal(realpathSync(join(app, '.agents/skills')), realpathSync(join(installed, '.agents/skills')))
+})
+
+test('skill link follows one canonical library, is repeatable and retargets a pin upgrade', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'mobile-pro-skills-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const app = join(root, 'app')
+  mkdirSync(app)
+  for (const version of ['old', 'new']) {
+    const library = join(root, version, '.agents/skills/uniapp/references')
+    mkdirSync(library, { recursive: true })
+    writeFileSync(join(library, 'quality.md'), version)
+  }
+  const link = linkMobileDesign(join(root, 'old'), app)
+  assert.ok(lstatSync(link).isSymbolicLink())
+  assert.equal(readFileSync(join(link, 'uniapp/references/quality.md'), 'utf8'), 'old')
+  assert.equal(linkMobileDesign(join(root, 'old'), app), link)
+  linkMobileDesign(join(root, 'new'), app)
+  assert.equal(readFileSync(join(link, 'uniapp/references/quality.md'), 'utf8'), 'new')
+  assert.equal(readFileSync(join(root, 'old/.agents/skills/uniapp/references/quality.md'), 'utf8'), 'old')
+  assert.equal(linkMobileDesign(join(root, 'new'), join(root, 'new')), join(root, 'new/.agents/skills'))
+})
+
+test('linking refuses unmigrated local skills and a redirected agents directory', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'mobile-pro-skills-guard-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const app = join(root, 'app')
+  mkdirSync(join(root, 'pro/.agents/skills'), { recursive: true })
+  mkdirSync(join(app, '.agents/skills'), { recursive: true })
+  const local = join(app, '.agents/skills/SKILL.md')
+  writeFileSync(local, 'preserve local instructions')
+  assert.throws(() => linkMobileDesign(join(root, 'pro'), app), /不会覆盖/)
+  assert.equal(readFileSync(local, 'utf8'), 'preserve local instructions')
+  const redirected = join(root, 'redirected')
+  mkdirSync(redirected)
+  symlinkSync(join(app, '.agents'), join(redirected, '.agents'), process.platform === 'win32' ? 'junction' : 'dir')
+  assert.throws(() => linkMobileDesign(join(root, 'pro'), redirected), /普通目录/)
 })

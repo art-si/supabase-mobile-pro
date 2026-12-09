@@ -71,6 +71,36 @@ test('native precise check-in rejects reduced permission and propagates platform
   }
 })
 
+test('Capacitor shares location mechanics while the host chooses approximate or precise permission', async () => {
+  const coordinates = load('coordinates', android, {})
+  const location = load('location', android, {}, { './coordinates': coordinates })
+  let permission = { location: 'denied', coarseLocation: 'granted' }
+  const calls = []
+  const plugin = {
+    checkPermissions: async () => permission,
+    requestPermissions: async () => { calls.push('request'); return permission },
+    getCurrentPosition: async options => {
+      calls.push(options)
+      return { coords: { longitude: 114, latitude: 30, accuracy: 120 } }
+    }
+  }
+  const fix = await location.captureCapacitorGcj02(plugin)
+  assert.deepEqual([fix.longitude, fix.latitude], coordinates.wgs84ToGcj02(114, 30))
+  assert.equal(calls[0].enableHighAccuracy, false)
+  assert.equal(calls[0].timeout, 12000)
+  assert.equal(calls[0].maximumAge, 0)
+  calls.length = 0
+  await assert.rejects(location.captureCapacitorGcj02(plugin, { requirePrecise: true }), location.LocationPermissionError)
+  assert.equal(calls.length, 0)
+  permission = { location: 'prompt', coarseLocation: 'granted' }
+  plugin.requestPermissions = async () => { calls.push('request'); return { ...permission, location: 'granted' } }
+  await location.captureCapacitorGcj02(plugin, { requirePrecise: true, timeout: 15000, maximumAge: 5000 })
+  assert.equal(calls[0], 'request')
+  assert.equal(calls[1].enableHighAccuracy, true)
+  assert.equal(calls[1].timeout, 15000)
+  assert.equal(calls[1].maximumAge, 5000)
+})
+
 test('Harmony keeps the first location prompt distinct from a refusal, and accepts approximate access', async () => {
   const harmony = { APP: true, APP_HARMONY: true, VUE3_VAPOR: true }
   const coordinates = load('coordinates', harmony, {})

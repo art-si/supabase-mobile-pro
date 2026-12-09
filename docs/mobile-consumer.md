@@ -23,6 +23,21 @@ pnpm dev:h5
 3. 执行 `pnpm typecheck`、项目已有单测、`pnpm build:h5` 和 `pnpm build:mp-weixin`。有原生端的项目独立做 Capacitor 同步及真机冒烟。核查生成目录未进 Git、旧包可回退、线上静态产物没有被测试覆盖。
 4. Fishing 首验重点：加载/登录、表单/确认弹层、深浅色与大字、跨标签切换账号与迟到响应。设计入口验证可用后，在同次变更把 Fishing AGENTS.md 改为公共入口并删除旧 Skills 副本。司机端、货主端与 SMIS 随后分别更新，不用一次升级掩盖回归。
 
+## 公共技能与审查流程
+
+技能源文件只在 Pro 的 `.agents/skills` 维护，来源和固定提交记录在 `skills-lock.json`。业务仓的 `.agents/skills` 是指向已安装 Pro 包的目录链接（Windows 使用 junction），不是复制目录；`pnpm install` 的 `postinstall: mobile-pro design --link` 创建或更新入口。普通本地技能目录会报错保留，不能在安装时被覆盖。首次迁移先备份、核对宿主业务约束，再删除已经迁入 Pro 的副本，并将该目录加入 `.gitignore`、移除旧的副本锁文件。CI 禁用安装脚本时，可显式执行 `pnpm exec mobile-pro design --link`。
+
+| 工作 | 使用技能 | 重点 |
+| --- | --- | --- |
+| 工程实现 | `mobile-platform`、`project-code-quality`、`ponytail`、`uniapp` | 公共归属、跨端 API、Wot 版本、Vapor 编译约束和最小实现 |
+| 设计 | `apple-design`、`ui-ux-pro-max`、`professional-ui-quality` | 内容层级、字号、触控目标、主题和平台惯例 |
+| 数据边界验收 | `break-ui` | 中文长文本、空/单条/分页、缺图、大数、加载和失败状态 |
+| 手机体验验收 | `mobile-native` | 触控反馈、键盘、滚动、安全区、视口与真实设备 |
+
+先读 Pro 适配入口，再按需读原作者参考。浏览器规则仅用于 H5/WebView；小程序、uni-app x/Vapor 使用目标平台支持的能力。数据夹具留在测试/开发工具中，不进入生产流程，不冒充真实接口验收。已授权修复继续执行，不重复等待技能原文里的二次授权。
+
+消费仓升级 Pro pin 和锁文件后才能获得新技能；安装依赖关系本身不会自动继承技能。当前范围为 Fishing、司机端、货主端和 SMIS，Note 不纳入。新增技能在重新发现技能后的下一轮任务可用；这不代表已经运行了每个业务页面的全面 UI 验收。
+
 ## 鸿蒙原生高德地图
 
 在业务仓的 `mobile-x.json` 用 `"nativeMap": { "app-harmony": "amap" }` 选择鸿蒙高德。把从 DCloud 插件市场导入的官方 `uni-map-amap` 1.5.1 保存在本机共享目录，构建时用 `MOBILE_AMAP_PLUGIN_DIR` 指向其包含 `package.json` 的目录。插件仍可由 Pro 的共享插件目录提供。

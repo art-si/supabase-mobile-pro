@@ -18,7 +18,7 @@ export function scaffoldMobileApp(platformRoot, target, source) {
   for (const entry of readdirSync(input)) {
     cpSync(join(input, entry), join(directory, entry), { recursive: true, force: false, errorOnExist: true })
   }
-  writeFileSync(join(directory, '.gitignore'), 'node_modules/\ndist/\nsrc/_mobile-core/\nsrc/static/fonts/\n.env.local\n.env.*.local\n')
+  writeFileSync(join(directory, '.gitignore'), 'node_modules/\ndist/\n.agents/skills/\nsrc/_mobile-core/\nsrc/static/fonts/\n.env.local\n.env.*.local\n')
   writeFileSync(join(directory, 'package.json'), JSON.stringify({
     name,
     private: true,
@@ -26,6 +26,7 @@ export function scaffoldMobileApp(platformRoot, target, source) {
     packageManager: platform.packageManager,
     engines: platform.engines,
     scripts: {
+      'postinstall': 'mobile-pro design --link',
       'dev:h5': 'mobile-pro uni -p h5',
       'typecheck': 'mobile-pro typecheck --noEmit --pretty false',
       'build:h5': 'mobile-pro uni build -p h5',

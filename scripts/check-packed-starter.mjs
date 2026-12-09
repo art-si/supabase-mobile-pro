@@ -29,6 +29,11 @@ try {
   const pkg = join(unpack, 'package')
   const expected = [
     '.agents/skills/mobile-platform/SKILL.md', '.agents/skills/mobile-platform/sources.json',
+    '.agents/skills/apple-design/references/hig/typography.md',
+    '.agents/skills/ui-ux-pro-max/scripts/search.py',
+    '.agents/skills/mobile-native/SKILL.md', '.agents/skills/mobile-native/UPSTREAM.md',
+    '.agents/skills/break-ui/SKILL.md', '.agents/skills/break-ui/CATALOG.md',
+    '.agents/skills/uniapp/SKILL.md', '.agents/skills/uniapp/references/pages-layout.md', 'skills-lock.json',
     '.agents/references/apple-mobile-visual.md', 'docs/mobile-consumer.md',
     'scripts/mobile-runtime.mjs', 'scripts/mobile-scaffold.mjs', 'scripts/mobile-x.mjs', 'scripts/mobile-x-project.mjs',
     'scripts/mobile-x-wot.mjs', 'templates/starter/mobile-x.json', 'templates/starter/src/pages/home/index.vue',
@@ -41,9 +46,13 @@ try {
   const recipe = JSON.parse(readFileSync(join(app, 'mobile-x.json'), 'utf8'))
   const scripts = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).scripts
   assert.equal(recipe.manifest['uni-app-x'].vapor, true)
+  assert.equal(scripts.postinstall, 'mobile-pro design --link')
   for (const target of recipe.platforms) assert.equal(scripts['build:x:' + target], 'mobile-pro x build ' + target)
   const design = run(process.execPath, [cli, 'design'], app, true)
   assert.equal(design.split(/\r?\n/)[0], join(pkg, '.agents/skills/mobile-platform/SKILL.md'))
+  run(process.execPath, [cli, 'design', '--link'], app)
+  assert.equal(readFileSync(join(app, '.agents/skills/break-ui/CATALOG.md'), 'utf8'),
+    readFileSync(join(pkg, '.agents/skills/break-ui/CATALOG.md'), 'utf8'))
   // Read and run inside the unpacked artifact, not the repository.
   const { prepareMobileCore: preparePacked } = await import(pathToFileURL(join(pkg, 'scripts/mobile-runtime.mjs')).href)
   const core = preparePacked(app)

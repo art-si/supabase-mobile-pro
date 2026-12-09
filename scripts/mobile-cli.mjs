@@ -13,7 +13,11 @@ if (command === 'x') {
   const { runMobileX } = await import('./mobile-x.mjs')
   await runMobileX(applicationRoot, args)
 } else if (command === 'design') {
-  const { describeMobileDesign } = await import('./mobile-design.mjs')
+  const { describeMobileDesign, linkMobileDesign } = await import('./mobile-design.mjs')
+  if (args.length && !(args.length === 1 && args[0] === '--link')) {
+    throw new Error('用法：mobile-pro design [--link]')
+  }
+  if (args[0] === '--link') linkMobileDesign(platformRoot, applicationRoot)
   console.log(describeMobileDesign(platformRoot))
 } else if (command === 'init') {
   const [target, option, source] = args

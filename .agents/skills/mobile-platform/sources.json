@@ -13,5 +13,20 @@
     "repo": "DietrichGebert/ponytail",
     "ref": "08e952d7a8057a57ce561ff1330d093fd92eec67",
     "entry": "skills/ponytail/SKILL.md"
+  },
+  "mobile-native": {
+    "repo": "emilkowalski/skills",
+    "ref": "fba220cc17cf5699e925e6b7eac006c36eed0d00",
+    "entry": "skills/mobile-native/SKILL.md"
+  },
+  "break-ui": {
+    "repo": "emilkowalski/skills",
+    "ref": "fba220cc17cf5699e925e6b7eac006c36eed0d00",
+    "entry": "skills/break-ui/SKILL.md"
+  },
+  "uniapp": {
+    "repo": "youlaitech/youlai-skills",
+    "ref": "227cf3c2eb1d40a6969b9819f7d3d8fccbd37876",
+    "entry": "skills/uniapp/SKILL.md"
   }
 }

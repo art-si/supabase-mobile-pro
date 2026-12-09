@@ -10,8 +10,8 @@ export interface LocationCoordinates {
 }
 
 export class LocationPermissionError extends Error {
-  constructor() {
-    super('定位权限未开启，请在小程序设置中允许位置信息')
+  constructor(message = '定位权限未开启，请在小程序设置中允许位置信息') {
+    super(message)
   }
 }
 
@@ -30,15 +30,18 @@ export async function captureCapacitorGcj02(plugin: {
   checkPermissions(): Promise<{ location: string; coarseLocation: string }>
   requestPermissions(options: { permissions: ['location'] }): Promise<{ location: string; coarseLocation: string }>
   getCurrentPosition(options: { enableHighAccuracy: boolean; timeout: number; maximumAge: number; enableLocationFallback: boolean }): Promise<{ coords: { longitude: number; latitude: number; accuracy: number } }>
-}): Promise<LocationCoordinates> {
+}, { requirePrecise = false, timeout = 12000, maximumAge = 0 } = {}): Promise<LocationCoordinates> {
   let permission = await plugin.checkPermissions()
-  const granted = () => permission.location === 'granted' || permission.coarseLocation === 'granted'
+  const granted = () => permission.location === 'granted' || (!requirePrecise && permission.coarseLocation === 'granted')
   if (!granted() && ['prompt', 'prompt-with-rationale'].includes(permission.location))
     permission = await plugin.requestPermissions({ permissions: ['location'] })
-  if (!granted()) throw new Error('定位权限未开启，请在应用设置中允许访问位置后重试')
+  if (!granted()) {
+    if (requirePrecise) throw new LocationPermissionError('请在系统设置中允许应用访问精确位置后重试')
+    throw new Error('定位权限未开启，请在应用设置中允许访问位置后重试')
+  }
   const { coords } = await plugin.getCurrentPosition({
-    enableHighAccuracy: permission.location === 'granted', timeout: 12000,
-    maximumAge: 0, enableLocationFallback: true
+    enableHighAccuracy: permission.location === 'granted', timeout,
+    maximumAge, enableLocationFallback: true
   })
   if (!validSystemFix(coords.longitude, coords.latitude, coords.accuracy))
     throw new Error('暂时无法获取位置，请开启系统定位后重试')
