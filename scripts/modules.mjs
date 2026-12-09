@@ -7,7 +7,8 @@ const applications = new Map([
   ['driver', 'supabase-mobile-tms-driver'],
   ['shipper', 'supabase-mobile-tms-shipper'],
   ['smis', 'supabase-mobile-smis'],
-  ['civic', 'art-supabase-civic-guide']
+  ['civic', 'art-supabase-civic-guide'],
+  ['note', 'supabase-mobile-note']
 ])
 
 const [command, ...args] = process.argv.slice(2)
@@ -32,25 +33,27 @@ if (outputIndex >= 0 && command.startsWith('build')) {
   args.splice(outputIndex, option === '--outDir' ? 2 : 1)
 }
 
-const selected = application ? [applications.get(application)] : [...applications.values()]
+// Note is independently released; include it in install/check, not in implicit batch builds.
+const selected = application ? [application] : [...applications.keys()].filter(app => app !== 'note' || !command.startsWith('build'))
 const scripts = command === 'build' ? ['build:h5', 'build:mp-weixin'] : [command]
 
 // Finish all H5 outputs before starting the mini program builds.
 for (const script of scripts) {
   const argv = script === 'install' ? ['install', '--frozen-lockfile', ...args] : ['run', script, ...args]
-  for (const name of selected) {
+  for (const app of selected) {
+    const name = applications.get(app)
     const cwd = resolve(root, 'modules', name)
     if (!existsSync(resolve(cwd, 'package.json'))) {
       throw new Error(`${name} 尚未初始化，请运行 pnpm modules:init。`)
     }
     console.log(`[${name}] pnpm ${argv.join(' ')}`)
+    const env = { ...process.env, MOBILE_PRO_ROOT: root }
+    if (app === 'note') delete env.MOBILE_PRO_ROOT
+    const destination = outputDirectory || (app === 'note' && script === 'build:h5' ? 'dist/build/h5' : undefined)
+    if (destination) env.UNI_OUTPUT_DIR = resolve(cwd, destination)
     const { error, status } = spawnSync(process.execPath, [pnpm, ...argv], {
       cwd,
-      env: {
-        ...process.env,
-        MOBILE_PRO_ROOT: root,
-        ...(outputDirectory && { UNI_OUTPUT_DIR: resolve(cwd, outputDirectory) })
-      },
+      env,
       stdio: 'inherit'
     })
     if (error) throw error

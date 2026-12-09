@@ -27,14 +27,15 @@ pnpm dev:h5:driver
 | `shipper` | `modules/supabase-mobile-tms-shipper` |
 | `smis` | `modules/supabase-mobile-smis` |
 | `civic` | `modules/art-supabase-civic-guide` |
+| `note` | `modules/supabase-mobile-note` |
 
 在主仓运行 `npm run dev:h5:driver` 启动司机端、`npm run dev:h5:shipper` 启动货主端，或 `npm run dev:h5:smis` 启动 SMIS。这些命令也可以用 `pnpm run` 执行。
 
 运行 `pnpm dev:h5:civic` 启动民生路标；只安装该子仓依赖可用 `pnpm modules:dispatch install civic`。
 
-用 `pnpm dev:mp-weixin <应用>` 启动指定端的小程序。`pnpm modules:check` 对已接入批量构建的应用做类型检查。
+用 `pnpm dev:mp-weixin <应用>` 启动指定端的小程序；`pnpm modules:install`、`pnpm modules:check` 会处理所有登记的应用，包括 Note。可在命令后加应用名，只安装或检查一个子仓。
 
-时光记事（`modules/supabase-mobile-note`）仅作为 Git 子模块固定版本，不纳入 Pro 的批量构建或发布。继续按 Note 自己的 README、依赖版本和鸿蒙发布配置维护；挂接本身不改变已上架应用。
+运行 `pnpm dev:h5:note` 启动时光记事；先安装时可用 `pnpm modules:install note`。以终端显示的实际地址为准；端口被占用时 Note 会自动换端口。Note 不参与默认批量构建，可显式运行 `pnpm build:h5 note`，生成到子仓 `dist/build/h5`，不覆盖发布用的 `docs`。依赖、主题和鸿蒙发布仍由 Note 自己维护。
 
 ## 构建与发布 GitHub Pages
 
@@ -45,7 +46,7 @@ pnpm dev:h5:driver
 | H5 静态站（GitHub Pages） | `docs/` | `pnpm build:h5` |
 | 微信小程序 | `dist/build/mp-weixin/` | `pnpm build:mp-weixin` |
 
-上述命令可以加 `driver`、`shipper`、`smis` 或 `civic`，只构建对应子仓。H5 包包含 `index.html`、`.nojekyll` 和相对路径的静态资源，可直接部署到 GitHub Pages 的仓库子路径。货主端未接入真实服务时，可在构建前设置 `VITE_ENABLE_DEMO=true`，生成带演示入口的 H5 包。
+上述命令可以加 `driver`、`shipper`、`smis`、`civic` 或 `note`，只构建对应子仓；不指定应用时不构建 Note。H5 包包含 `index.html`、`.nojekyll` 和相对路径的静态资源，可直接部署到 GitHub Pages 的仓库子路径。货主端未接入真实服务时，可在构建前设置 `VITE_ENABLE_DEMO=true`，生成带演示入口的 H5 包。
 
 小程序打包后，在装有微信开发者工具的机器上用 `node scripts/check-weixin-wxss.mjs --compiler "<wcsc.exe 路径>" <小程序输出目录>` 检查原生 WXSS 编译，再打开模拟器走业务流程。该脚本可以一次检查多个输出目录。
 
