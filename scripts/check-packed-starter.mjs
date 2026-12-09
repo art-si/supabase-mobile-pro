@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -40,6 +41,12 @@ try {
     'packages/mobile-core/src/latest-request.ts', 'packages/mobile-core/assets/fonts/NotoSansSC-OFL.txt'
   ]
   for (const file of expected) assert.ok(existsSync(join(pkg, file)), `缺少包内文件：${file}`)
+  const skillLock = JSON.parse(readFileSync(join(pkg, 'skills-lock.json'), 'utf8'))
+  assert.equal(skillLock.entryHashNormalization, 'LF')
+  for (const [name, entry] of Object.entries(skillLock.skills)) {
+    const source = readFileSync(join(pkg, '.agents/skills', name, 'SKILL.md'), 'utf8').replaceAll('\r\n', '\n')
+    assert.equal(createHash('sha256').update(source).digest('hex'), entry.entrySha256, `技能内容与锁定摘要不符：${name}`)
+  }
   const cli = join(pkg, 'scripts/mobile-cli.mjs')
   const app = join(temp, 'standalone-app')
   run(process.execPath, [cli, 'init', app, '--pro', `file:../${archive}`])

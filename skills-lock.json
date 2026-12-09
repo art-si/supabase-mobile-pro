@@ -9,7 +9,7 @@
       "installMode": "pro-adapted",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "98b148bbf4802fa5d9bf1d452090a0d5dc982ed3344312098fa74fae81d255fc",
-      "entrySha256": "6eb23b60874dcfc931e1f7676dced099e9d0e7bfaf5dec0f1d52099727ab8830"
+      "entrySha256": "93b7cd6cc2c643b363bee2ded23eae9d0fe4efd732c9bd408607c9f0ec9fde55"
     },
     "create-wot-ui-theme": {
       "source": "wot-ui/open-wot",
@@ -21,7 +21,7 @@
       "installMode": "pro-adapted",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "4d85f37c5d010db0bebde0c6c47077e35df50fc36b404f4edebdd94414ca943f",
-      "entrySha256": "e35d7b18f8af09338f89fb93ab52fbc6ca8ebe3a268f199c30db6dfc9c173931"
+      "entrySha256": "292a9b80b25af3e0f4f76d417e0f275d76751cbdf165ac00ee6c99e3e5ba4fec"
     },
     "migrate-v1-to-v2": {
       "source": "wot-ui/open-wot",
@@ -33,7 +33,7 @@
       "installMode": "copy",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "d1f1bb78e08687efe1b3449a1facbbf597113c874d3f9c2c4c045d710b9daacf",
-      "entrySha256": "d1f1bb78e08687efe1b3449a1facbbf597113c874d3f9c2c4c045d710b9daacf"
+      "entrySha256": "2934e40e877b08d458738851589bb2f179c83891b84404eadc41b1fb1725215b"
     },
     "openspec-apply-change": {
       "source": "wot-ui/open-wot",
@@ -45,7 +45,7 @@
       "installMode": "pro-adapted",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "08cc3ec7447895329743940ed71fb48cf1cf19338626e438a78de49c8cb6e97d",
-      "entrySha256": "afe3625b144b2dbe29d673ea700a79faaf93c492926014d99d72507d88df6ac2"
+      "entrySha256": "a84153014cc258ded7d4d1c310969222707830a9ebe1f0844e3bbb10529650d3"
     },
     "openspec-archive-change": {
       "source": "wot-ui/open-wot",
@@ -57,7 +57,7 @@
       "installMode": "pro-adapted",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "9bf58051a285ee298e0b02d2a9c85c82d23d4d16a6c4c43df6cef28e1c5e38fe",
-      "entrySha256": "35aa3191580abb19944d3e5fe88641f669519bb2e7ac7a3a9af63c3e07daac1f"
+      "entrySha256": "30a69081ce0350f5f0bf8bb936276df016bae06a9dc22cc24341650181de1ebe"
     },
     "openspec-explore": {
       "source": "wot-ui/open-wot",
@@ -69,7 +69,7 @@
       "installMode": "pro-adapted",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "9ac07553ff6f3080aa2c810dd2338b80975ca7f89c352b81eabbd6dc7b67abd9",
-      "entrySha256": "165df51a1b5f776ed13db13e0a310965b3f3a70e9c6b4508dac8e6ebbcb6d274"
+      "entrySha256": "405ff098760dfd005194fff6ea7dbcd8293e641fb7fa47a61f7493c55d35c1ca"
     },
     "openspec-propose": {
       "source": "wot-ui/open-wot",
@@ -81,7 +81,7 @@
       "installMode": "pro-adapted",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "19015bbfb61479820be2424345fe2a07e70e95a610719865a6494492e7366018",
-      "entrySha256": "c807d01d854da1f84fab6113c01774f342e6833af18d34361db1427afbed39d0"
+      "entrySha256": "7cf1082b1f57f031dbfb818264583ce84af46e3a3e396661fc8f5198470a9c94"
     },
     "openspec-sync-specs": {
       "source": "wot-ui/open-wot",
@@ -93,7 +93,7 @@
       "installMode": "pro-adapted",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "1b74636fa2c395ad68ffaa7d2a8054a0c723dcd4f0cf0fbf8771ee9e50bfd413",
-      "entrySha256": "0b2f130dc0fd0c1d00bfd663d614f4dddb83390f447ea9d53d79b1bd137973a3"
+      "entrySha256": "b024e178f0da3a0a6629348502ec10b186b2b7a84b4d12d667d8221c99045c16"
     },
     "openspec-update-change": {
       "source": "wot-ui/open-wot",
@@ -105,7 +105,7 @@
       "installMode": "pro-adapted",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "344b198e8bb9c8228879cdeb2d5f0b2fb38ebad3a053566dd31f2e329ca461c2",
-      "entrySha256": "5aa7c1dcedec2d4a95b691a0f24805d8f0390c94d6dd0f4363625e4145410366"
+      "entrySha256": "8eed9079e76b5e000d61f4d1977a9d3d86d61308af4be8ae01ac002315024596"
     },
     "openspec-verify-change": {
       "source": "wot-ui/open-wot",
@@ -117,7 +117,7 @@
       "installMode": "pro-adapted",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "2dbcca343f03924eeb0f2bc2e16d7ffa9dc5e9c63d49eb711e28eb899f03b302",
-      "entrySha256": "a416cf47f6113e55a43eada6a1914b812c6de2ef6508eaba1654c41794122abd"
+      "entrySha256": "321015789997fe32781cd5e634bfdafd0f79470d845141ff71b064cc1a9dd6f3"
     },
     "ponytail": {
       "source": "art-si/supabase-mobile-note",
@@ -129,7 +129,7 @@
       "importedOn": "2026-11-25",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "4749d9dac166a07c94354793653e874f0d792cac4827d0668f62e7ec8ef7a8f7",
-      "entrySha256": "4749d9dac166a07c94354793653e874f0d792cac4827d0668f62e7ec8ef7a8f7"
+      "entrySha256": "40519c9eb29bcbfe225bdf1c3566ecea7916a958f4a65c9ffae2979743cd67e2"
     },
     "ponytail-audit": {
       "source": "art-si/supabase-mobile-note",
@@ -141,7 +141,7 @@
       "importedOn": "2026-11-25",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "49e835c96313009179ec162d80ccc9d91625e387c8af7cd3975c531ba105b2d5",
-      "entrySha256": "49e835c96313009179ec162d80ccc9d91625e387c8af7cd3975c531ba105b2d5"
+      "entrySha256": "5560b8e383dbe2ddfddc873a1e2bf2e586e23e0cd7d995537482b2315331f6d1"
     },
     "ponytail-review": {
       "source": "art-si/supabase-mobile-note",
@@ -153,7 +153,7 @@
       "importedOn": "2026-11-25",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "6c8b7e5c897a406b66da6aabda7fa6509e8d1d447e73e602265d7986497445d1",
-      "entrySha256": "6c8b7e5c897a406b66da6aabda7fa6509e8d1d447e73e602265d7986497445d1"
+      "entrySha256": "40df33b58fc6ef889b93585733feb9566b76e9586efa7f376785c1e995197ac0"
     },
     "starter-cleaner": {
       "source": "wot-ui/open-wot",
@@ -165,7 +165,7 @@
       "installMode": "copy",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "162ce97794bd69bdfbc9c33a6534ef1e89b8eab7cf6317f412da978140ee1064",
-      "entrySha256": "162ce97794bd69bdfbc9c33a6534ef1e89b8eab7cf6317f412da978140ee1064"
+      "entrySha256": "3df6bb07074f10b8d0741e0367c170464e0b88e91224eb48b968c037c799c1a8"
     },
     "supabase": {
       "source": "supabase/agent-skills",
@@ -177,7 +177,7 @@
       "installMode": "copy",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "44f4cfefb57751abf9288fb2920de621c748964de1301db627dea725e187bccf",
-      "entrySha256": "44f4cfefb57751abf9288fb2920de621c748964de1301db627dea725e187bccf"
+      "entrySha256": "697e0e949f97621c6fc1784169eb3ccbf673747d6bb8299a52962d3d84d93dc6"
     },
     "ui-ux-pro-max": {
       "source": "nextlevelbuilder/ui-ux-pro-max-skill",
@@ -187,7 +187,7 @@
       "installMode": "pro-adapted",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "763bce6c912863996d78a00195b5ef2b12626caef42d7e006d4e2cae67e531c0",
-      "entrySha256": "8914924f2972b215d7ed3c1fe5e46ceba0dbf31983288cbd19bc4ad88afafc2c"
+      "entrySha256": "8da6d417956393fe7d4412916aff667e4141480e69e665399f2ecc47709bb063"
     },
     "wot-ui-cli": {
       "source": "wot-ui/open-wot",
@@ -199,7 +199,7 @@
       "installMode": "copy",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "3cc8df80a814a60cbefc810714e8e669d8d995448bdf4ab6b0c88fb745ff09e8",
-      "entrySha256": "3cc8df80a814a60cbefc810714e8e669d8d995448bdf4ab6b0c88fb745ff09e8"
+      "entrySha256": "1c4572fc871f8c0a09d0342a61727bc1a83422b067356631370c5f66b4412e83"
     },
     "wot-ui-unocss-preset-guide": {
       "source": "wot-ui/open-wot",
@@ -211,7 +211,7 @@
       "installMode": "copy",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "1c8713e391cbce462d3b538fd02f21fd98cbb66b6b190cbd849ff06f1bea7c36",
-      "entrySha256": "1c8713e391cbce462d3b538fd02f21fd98cbb66b6b190cbd849ff06f1bea7c36"
+      "entrySha256": "cc97db48da121c35cec211b35191a7d44b17ece445984eb142d1ac7f13f0c717"
     },
     "wot-ui-v2": {
       "source": "art-si/supabase-mobile-note",
@@ -223,7 +223,7 @@
       "importedOn": "2026-11-25",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "26f14986ef29ce39008e03cc7982855ca8dc94880c0573fd91324bb7581d3ec8",
-      "entrySha256": "d96ec46cefa53018fe97fb93671a4647b46e9e0d0d4a3428ab73dfcf9dc13a46"
+      "entrySha256": "d0b7f929bf086ea2ee3d2db0f41f897bd15895940574436b5b48e785fc8ebdd3"
     },
     "professional-ui-quality": {
       "source": "art-si/supabase-mobile-note",
@@ -291,5 +291,6 @@
       "importedEntrySha256": "8c17e4a39da55d566df27bd63b4ff37f1203368232418dba8edd75b884649d0e",
       "entrySha256": "3f0e5ee47ce88d7b3dd959abc1d8b42c437d58c0db11fc2746de78ba4cf7ac58"
     }
-  }
+  },
+  "entryHashNormalization": "LF"
 }
