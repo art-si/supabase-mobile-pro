@@ -27,10 +27,11 @@ const props = withDefaults(defineProps<{
   message?: string
   cancelText?: string
   confirmText?: string
+  busyText?: string
   destructive?: boolean
   keepOpenOnConfirm?: boolean
   busy?: boolean
-}>(), { cancelText: '取消', confirmText: '确认', destructive: true })
+}>(), { cancelText: '取消', confirmText: '确认', busyText: '处理中…', destructive: true })
 const emit = defineEmits<{ cancel: []; confirm: []; 'after-close': [] }>()
 
 // #ifdef APP && VUE3-VAPOR
@@ -167,7 +168,7 @@ function close(outcome: 'cancel' | 'confirm') {
           hover-class="mobile-action--pressed"
           @click="close('confirm')"
         >
-          <text class="mobile-confirm__submit-label" :class="{ 'mobile-confirm__submit-label--danger': destructive }">{{ confirmText }}</text>
+          <text class="mobile-confirm__submit-label" :class="{ 'mobile-confirm__submit-label--danger': destructive }">{{ busy ? busyText : confirmText }}</text>
         </MobileAction>
 <!-- #endif -->
 <!-- #ifndef APP && VUE3-VAPOR -->
@@ -183,7 +184,7 @@ function close(outcome: 'cancel' | 'confirm') {
           @keydown="preventActionKey"
           @keyup="activateActionKey($event, () => close('confirm'))"
         >
-          <text class="mobile-confirm__submit-label" :class="{ 'mobile-confirm__submit-label--danger': destructive }">{{ confirmText }}</text>
+          <text class="mobile-confirm__submit-label" :class="{ 'mobile-confirm__submit-label--danger': destructive }">{{ busy ? busyText : confirmText }}</text>
         </button>
 <!-- #endif -->
         </template>

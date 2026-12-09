@@ -42,5 +42,6 @@ Treat visual and interaction quality as part of feature completion. Read the hos
 - Equivalent buttons share height, radius, typography, icon gap, and state behavior.
 - Long Chinese names, addresses, identifiers, and large numbers remain usable.
 - Loading, empty, error, retry, disabled, and completion states look intentional.
+- Use `MobileSkeleton` for the first read. During refresh keep visible records and show loading status. For create, edit, and delete, show progress at the action, prevent repeat submissions, and apply confirmed changes to the list. Keep recoverable errors next to the action with the draft or existing record intact.
 - No new horizontal overflow or console errors appear at mobile width.
 - Record local demo, API-contract, simulator, and physical-device evidence separately. Never treat an H5 build or screenshot as native-device acceptance.
