@@ -269,7 +269,7 @@
       "installMode": "pro-adapted",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "705e267bc47ea61e4c6f94d121efeebdb994055f482673b8a72f4a0dd62f1968",
-      "entrySha256": "8d189ad8cec913382389799fa9a1b62b49567d90c79fde03246eaa55f3d1caef"
+      "entrySha256": "54faa5097fc86371204bfd9b1d751348d713b5b70323c735a0236c9c709ed053"
     },
     "break-ui": {
       "source": "emilkowalski/skills",

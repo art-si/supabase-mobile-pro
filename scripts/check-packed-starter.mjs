@@ -32,7 +32,7 @@ try {
     '.agents/skills/mobile-platform/SKILL.md', '.agents/skills/mobile-platform/sources.json',
     '.agents/skills/apple-design/references/hig/typography.md',
     '.agents/skills/ui-ux-pro-max/scripts/search.py',
-    '.agents/skills/mobile-native/SKILL.md', '.agents/skills/mobile-native/UPSTREAM.md',
+    '.agents/skills/mobile-native/SKILL.md', '.agents/skills/mobile-native/UPSTREAM.md', '.agents/skills/mobile-native/OUTDOOR.md',
     '.agents/skills/break-ui/SKILL.md', '.agents/skills/break-ui/CATALOG.md',
     '.agents/skills/uniapp/SKILL.md', '.agents/skills/uniapp/references/pages-layout.md', 'skills-lock.json',
     '.agents/references/apple-mobile-visual.md', 'docs/mobile-consumer.md',

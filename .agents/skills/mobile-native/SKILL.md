@@ -22,4 +22,6 @@ Read the host's `AGENTS.md`, the shared `mobile-platform` skill and [Emil Kowals
 2. For an audit, report findings. When fixes are already authorized, fix the common cause in Pro and check its consumers; do not stop at the upstream standby greeting.
 3. Record source checks, browser screenshots, simulator results and real-device evidence separately. A desktop preview cannot establish keyboard, touch or native acceptance; report any remaining device check precisely.
 
+For outdoor or field work, run the [outdoor acceptance matrix](OUTDOOR.md). Keep strong-light and one-handed device evidence separate from browser layout proxies.
+
 This skill complements Apple Design and UI UX Pro Max. It does not add decorative motion or authorize unrelated UI changes.
