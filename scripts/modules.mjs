@@ -6,7 +6,8 @@ const root = resolve(import.meta.dirname, '..')
 const applications = new Map([
   ['driver', 'supabase-mobile-tms-driver'],
   ['shipper', 'supabase-mobile-tms-shipper'],
-  ['smis', 'supabase-mobile-smis']
+  ['smis', 'supabase-mobile-smis'],
+  ['civic', 'art-supabase-civic-guide']
 ])
 
 const [command, ...args] = process.argv.slice(2)
@@ -16,7 +17,7 @@ if (!pnpm || !process.env.npm_config_user_agent?.startsWith('pnpm/')) {
   throw new Error('请从主仓通过 pnpm 运行此命令。')
 }
 if ((command.startsWith('dev:') && !application) || (application && !applications.has(application))) {
-  throw new Error('请指定 driver、shipper 或 smis 应用。')
+  throw new Error(`请指定应用：${[...applications.keys()].join('、')}。`)
 }
 
 // Uni CLI parses repeated --outDir flags as an array. Use its environment
@@ -34,7 +35,7 @@ if (outputIndex >= 0 && command.startsWith('build')) {
 const selected = application ? [applications.get(application)] : [...applications.values()]
 const scripts = command === 'build' ? ['build:h5', 'build:mp-weixin'] : [command]
 
-// Finish all three Pages outputs before starting the mini program builds.
+// Finish all H5 outputs before starting the mini program builds.
 for (const script of scripts) {
   const argv = script === 'install' ? ['install', '--frozen-lockfile', ...args] : ['run', script, ...args]
   for (const name of selected) {

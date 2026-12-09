@@ -38,6 +38,7 @@
     "dev:h5:driver": "pnpm run modules:dispatch dev:h5 driver",
     "dev:h5:shipper": "pnpm run modules:dispatch dev:h5 shipper",
     "dev:h5:smis": "pnpm run modules:dispatch dev:h5 smis",
+    "dev:h5:civic": "pnpm run modules:dispatch dev:h5 civic",
     "dev:mp-weixin": "pnpm run modules:dispatch dev:mp-weixin",
     "build:h5": "pnpm run modules:dispatch build:h5",
     "build:mp-weixin": "pnpm run modules:dispatch build:mp-weixin",
