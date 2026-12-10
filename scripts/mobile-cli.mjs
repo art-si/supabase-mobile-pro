@@ -3,14 +3,15 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { installedMobileProRoot, loadMobilePro } from './consumer.mjs'
+import { installedMobileProRoot, loadMobilePro, resolveMobileProRoot } from './consumer.mjs'
 
 const applicationRoot = process.cwd()
 const [command, ...args] = process.argv.slice(2)
 
 const platformRoot = resolve(import.meta.dirname, '..')
 if (command === 'x') {
-  const { runMobileX } = await import('./mobile-x.mjs')
+  const driver = resolve(resolveMobileProRoot(applicationRoot), 'scripts/mobile-x.mjs')
+  const { runMobileX } = await import(pathToFileURL(driver).href)
   await runMobileX(applicationRoot, args)
 } else if (command === 'design') {
   const { describeMobileDesign, linkMobileDesign } = await import('./mobile-design.mjs')

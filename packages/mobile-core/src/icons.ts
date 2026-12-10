@@ -55,6 +55,23 @@ export const iconGlyphs = {
   "shield": '\u{f52f}',
   "photo": '\u{f42a}',
   "search": '\u{f52a}',
+  "heart-pulse": '\u{f76f}',
+  "fire": '\u{f7f6}',
+  "car-front": '\u{f7e1}',
+  "civic-building": '\u{f1dd}',
+  "person-card": '\u{f8c9}',
+  "insurance-card": '\u{f2da}',
+  "calculator": '\u{f1e0}',
+  "house-door": '\u{f423}',
+  "passport": '\u{f8f5}',
+  "train-front": '\u{f81d}',
+  "accessibility": '\u{f8fb}',
+  "weather-warning": '\u{f2ab}',
+  "globe": '\u{f3ef}',
+  "bus-front": '\u{f87f}',
+  "shopping-bag": '\u{f171}',
+  "storefront": '\u{f543}',
+  "online-report": '\u{f530}',
 } as const
 
 export type MobileIconName = keyof typeof iconGlyphs

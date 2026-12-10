@@ -7,6 +7,7 @@ defineOptions({ options: { styleIsolation: 'apply-shared' } })
 const props = withDefaults(defineProps<{
   load: () => Promise<MobileMapSdk>
   label?: string
+  focusable?: boolean
   options?: Record<string, unknown>
   reloadKey?: string | number
   fences?: MapFence[]
@@ -172,7 +173,7 @@ defineExpose({ reload, fitFences })
 
 <template>
   <view ref="root" class="mobile-map">
-    <view :id="id" class="mobile-map__canvas" role="region" :aria-label="label" @pointerdown="emit('interact')" @wheel.passive="emit('interact')" @keydown="emit('interact')" />
+    <view :id="id" class="mobile-map__canvas" role="region" :aria-label="label" :tabindex="focusable ? 0 : undefined" @pointerdown="emit('interact')" @wheel.passive="emit('interact')" @keydown="emit('interact')" />
     <view v-if="pending" class="mobile-map__loading" role="status"><slot name="loading"><text>正在加载地图…</text></slot></view>
     <view v-if="!!$slots.search" class="mobile-map__search"><slot name="search" /></view>
     <view v-if="!!$slots.controls" class="mobile-map__controls"><slot name="controls" /></view>

@@ -309,3 +309,16 @@ export function normalizeMobileCss(project, native) {
     }
   }
 }
+
+/** Only call from trusted server tooling, never a consumer's browser entry. */
+export async function loadMobileAmapWebService() {
+  const [service, preview] = await Promise.all([
+    import('../packages/mobile-server/amap.ts'), import('../packages/mobile-server/amap-static.ts')
+  ])
+  return { ...service, ...preview }
+}
+
+/** Node/Edge use only; AMap JS security codes must never enter the app build. */
+export async function loadMobileAmapJsHandler() {
+  return import('../packages/mobile-server/amap-js.ts')
+}

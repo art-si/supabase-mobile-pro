@@ -11,6 +11,8 @@
   },
   "files": [
     "packages/mobile-core",
+    "packages/mobile-server",
+    "scripts/prepare-amap-edge.mjs",
     "scripts/consumer.mjs",
     "scripts/mobile-cli.mjs",
     "scripts/mobile-runtime.mjs",

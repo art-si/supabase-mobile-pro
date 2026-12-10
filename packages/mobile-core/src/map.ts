@@ -5,6 +5,8 @@ export interface MobileMapInstance {
   setCenter(point: MapPoint): void
   setZoom(value: number): void
   getZoom(): number
+  setPitch?(pitch: number, immediately?: boolean): void
+  getPitch?(): number
   setStatus?(value: Record<string, boolean>): void
   lngLatToContainer(point: MapPoint): { getX(): number; getY(): number }
   setFitView(overlays?: unknown[], immediately?: boolean, avoid?: number[], maxZoom?: number): void

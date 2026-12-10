@@ -44,6 +44,24 @@ pnpm dev:h5
 
 用 `AMAP_HARMONY_API_KEY` 传入高德鸿蒙 SDK Key，须匹配实际安装包的包名与签名。构建将它写入生成项目的 `harmony-configs/entry/src/main/module.json5` 中的 `AMAP_API_KEY`，保留已有权限与其他元数据。不设置该变量时，构建读取已经配置在宿主本地文件中的 `AMAP_API_KEY`。Key 保存在本机私有配置。鸿蒙高德构建找不到插件或 Key 时会报告缺项。
 
+## 高德 Web 服务（仅后端）
+
+`packages/mobile-server/amap.ts` 是逆地理编码、周边与关键词 POI 的唯一实现，运行在 Node/Deno 服务端。业务应用通过 `createAmapWebService({ apiKey })` 注入本应用已获授权的 Web 服务 Key；不要共用 Key、提交凭证、将变量改成 `VITE_` 前缀，或从 `src`、`@mobile-core` 等客户端入口导入。鸿蒙 SDK Key 和 Web 服务 Key 不互换。Node 开发服务器可通过 `loadMobilePro(appRoot)` 返回的 `loadMobileAmapWebService()` 加载固定 Pro 包（主仓联调使用父仓源码）。
+
+Supabase Edge 应用在其项目根运行 `node node_modules/supabase-mobile-pro/scripts/prepare-amap-edge.mjs`。以 Pro 子仓开发时可运行 `node ../../scripts/prepare-amap-edge.mjs`，使用父仓的当前源码。脚本把固定包中的同一文件准备到 `supabase/functions/_shared/mobile-pro/amap.ts`；应用忽略这个生成文件，入口按普通相对路径导入，不把 `node_modules` 或私有仓库地址交给 Deno 运行时。每次函数验收/发布先刷新生成文件，再在本地运行 `deno check` 并验证打包；不手改或提交生成文件。
+
+Pro 仅管理 API 调用边界、超时和数据响应校验。应用自行维护许可、服务器密钥、坐标来源、位置授权、目标项目、类别筛选、限流、来源标识和真实数据验收。公用的是代码，不是凭证、数据或共享代理。
+
+
+## 可选目录主题：公共配色与最近浏览
+
+与其他消费端相同，在应用 App.vue 中从 `@mobile-core/styles` 导入 Sass 模块；不复制 Pro 文件。顶部加入 `@use '@mobile-core/styles/directory.scss' as directory;`，在 `workspace.apply()` 之后调用 `@include directory.apply();`。仅在选择采用这套样式的 MobileWorkspace 的 `container-class` 上增加 `mobile-directory`，其他应用默认不变。
+
+- 历史/选择列表：容器 `mobile-directory-history`，每行 MobileAction 使用 `mobile-directory-row`，图标容器、主文案、辅助信息和行尾分别用 `mobile-directory-row__icon`、`__title`、`__meta`、`__end`。可选清空动作用 `mobile-directory-clear`；确认、空态及数据归宿主。
+- 历史图标应继承对应行的语义色，不独立建立另一套色板。字段字号复用 `--mobile-type-*`；间距 `--mobile-directory-space-1…6` 依次为 4、8、12、16、20、24px。选中色、紧急色和对应前景分别由 `--mobile-directory-accent-fill/on-accent`、`--mobile-directory-danger-fill/on-danger` 定义。自动网页深色和显式 `mobile-directory--dark` 使用相同对比色。
+
+子仓在主仓中运行时自动解析父仓；独立检出或发布前仍须更新已发布的 Pro 依赖与锁文件。主题只负责呈现，不包含业务分类、定位权限、存储或数据源。
+
 ## 发布验收
 
 - `pnpm test:platform`：无需安装业务端，检查独立/混合版本 CLI、创建模板、生成目录归属及重复同步。

@@ -23,21 +23,24 @@ const props = withDefaults(defineProps<{
   closeLabel: string
   busy?: boolean
   tall?: boolean
+  fullscreen?: boolean
   initialFocus?: string
   triggerId?: string
   dialogId?: string
   rootPortal?: boolean
   zIndex?: number
   bodyHeight?: number
+  bodyId?: string
   bodyScrollTarget?: string
   keyboardHeight?: number
   refreshable?: boolean
   refreshing?: boolean
   refreshStyle?: 'black' | 'white'
 }>(), { zIndex: 40 })
-const emit = defineEmits<{ 'after-enter': []; 'after-leave': []; refresh: [] }>()
+const emit = defineEmits<{ 'after-enter': []; 'after-leave': []; refresh: []; 'reach-bottom': [] }>()
 const slots = useSlots()
 // Probe slot presence in JS; expose only a boolean to the native render condition.
+function hasHeading() { return Boolean(slots.heading) }
 function hasToolbar() { return Boolean(slots.toolbar) }
 function hasFooter() { return Boolean(slots.footer) }
 const panel = ref<HTMLElement | { $el?: unknown }>()
@@ -104,10 +107,11 @@ const popupStyle = computed(() => {
   const viewport = fit ? `bottom:${fit.bottom}px;--mobile-sheet-viewport-height:${fit.height}px;--mobile-sheet-safe-bottom:0px;` : ''
   // #ifdef APP && VUE3-VAPOR
   const bottom = fit ? '0px' : systemInsets.value['--mobile-safe-bottom'] || '0px'
-  return 'width:100%;max-width:560px;border-top-left-radius:24px;border-top-right-radius:24px;overflow:hidden;'
+  const radius = props.fullscreen ? 'border-radius:0;' : 'border-top-left-radius:24px;border-top-right-radius:24px;'
+  return 'width:100%;max-width:560px;overflow:hidden;' + radius
     + `padding-bottom:${bottom};background-color:var(--mobile-workspace-surface,#fff);${insets}${viewport}`
   // #endif
-  return `width:100%;max-width:var(--mobile-workspace-max-width,560px);margin-inline:auto;border-radius:24px 24px 0 0;overflow:hidden;${insets}`
+  return `width:100%;max-width:var(--mobile-workspace-max-width,560px);margin-inline:auto;overflow:hidden;`
     + 'padding-bottom:var(--mobile-sheet-safe-bottom,var(--mobile-safe-bottom,env(safe-area-inset-bottom,0px)));'
     + 'background:var(--mobile-workspace-surface,var(--tms-surface,var(--smis-surface,#fff)));'
     + viewport
@@ -120,6 +124,7 @@ const panelSize = computed(() => {
     const safeBottom = bounds.value ? 0 : Number.parseFloat(systemInsets.value['--mobile-safe-bottom'] || '0')
     const available = Math.max(0, height - safeTop - safeBottom)
     const maxHeight = available + 'px'
+    if (props.fullscreen) return { maxHeight, height: maxHeight }
     return props.tall ? { maxHeight, height: Math.min(available * 0.9, 800) + 'px' } : { maxHeight }
   }
   // #endif
@@ -162,11 +167,12 @@ function close() {
   <view class="mobile-native-sheet" :style="{ zIndex: nativeZIndex }">
     <view class="mobile-native-sheet__scrim" aria-hidden="true" @click="close" @touchmove.stop.prevent />
     <view class="mobile-native-sheet__surface" :style="popupStyle">
-    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall }"
+    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
-      <view class="mobile-sheet__header">
-        <text class="mobile-sheet__title" role="heading" aria-level="2">{{ title }}</text>
+      <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading() }">
+        <view v-if="hasHeading()" class="mobile-sheet__heading"><slot name="heading" /></view>
+        <text v-else class="mobile-sheet__title" role="heading" aria-level="2">{{ title }}</text>
         <!-- #ifdef APP && VUE3-VAPOR -->
 <MobileAction
           class="mobile-action mobile-action--icon mobile-sheet__close"
@@ -185,10 +191,11 @@ function close() {
 <!-- #endif -->
       </view>
       <view v-if="hasToolbar()" class="mobile-sheet__toolbar"><slot name="toolbar" /></view>
-      <scroll-view class="mobile-sheet__body" :class="{ 'mobile-sheet__body--tall': tall }" :style="bodyStyle" scroll-y enhanced :show-scrollbar="false"
+      <scroll-view :id="bodyId" class="mobile-sheet__body" :class="{ 'mobile-sheet__body--tall': tall || fullscreen }" :style="bodyStyle" :scroll-y="!fullscreen" enhanced :show-scrollbar="false"
         :scroll-into-view="bodyScrollTarget"
         :refresher-enabled="refreshable && !busy" :refresher-triggered="refreshing"
         :refresher-default-style="refreshStyle || 'black'" refresher-background="transparent"
+        :lower-threshold="64" @scrolltolower="emit('reach-bottom')"
         @refresherrefresh="emit('refresh')"><slot /></scroll-view>
       <view v-if="hasFooter()" class="mobile-sheet__footer"><slot name="footer" /></view>
       <slot name="overlay" />
@@ -205,11 +212,12 @@ function close() {
     :panel-style="popupStyle"
     @dismiss="close" @after-enter="emit('after-enter')" @after-leave="emit('after-leave')"
   >
-    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall, 'mobile-sheet--keyboard': keyboardHeight }"
+    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--keyboard': keyboardHeight }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
-      <view class="mobile-sheet__header">
-        <text class="mobile-sheet__title" role="heading" aria-level="2">{{ title }}</text>
+      <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading() }">
+        <view v-if="hasHeading()" class="mobile-sheet__heading"><slot name="heading" /></view>
+        <text v-else class="mobile-sheet__title" role="heading" aria-level="2">{{ title }}</text>
         <!-- #ifdef APP && VUE3-VAPOR -->
 <MobileAction
           class="mobile-action mobile-action--icon mobile-sheet__close"
@@ -228,10 +236,11 @@ function close() {
 <!-- #endif -->
       </view>
       <view v-if="hasToolbar()" class="mobile-sheet__toolbar"><slot name="toolbar" /></view>
-      <scroll-view class="mobile-sheet__body" :class="{ 'mobile-sheet__body--tall': tall }" :style="bodyStyle" scroll-y enhanced :show-scrollbar="false"
+      <scroll-view :id="bodyId" class="mobile-sheet__body" :class="{ 'mobile-sheet__body--tall': tall || fullscreen }" :style="bodyStyle" :scroll-y="!fullscreen" enhanced :show-scrollbar="false"
         :scroll-into-view="bodyScrollTarget"
         :refresher-enabled="refreshable && !busy" :refresher-triggered="refreshing"
         :refresher-default-style="refreshStyle || 'black'" refresher-background="transparent"
+        :lower-threshold="64" @scrolltolower="emit('reach-bottom')"
         @refresherrefresh="emit('refresh')"><slot /></scroll-view>
       <view v-if="hasFooter()" class="mobile-sheet__footer"><slot name="footer" /></view>
       <slot name="overlay" />
@@ -275,6 +284,17 @@ function close() {
   /* #endif */
   background: var(--mobile-workspace-canvas, var(--tms-surface-soft, var(--smis-surface-soft, #f2f3f6)));
 }
+
+/* #ifndef APP && VUE3-VAPOR */
+.mobile-sheet--fullscreen {
+  height: var(--mobile-sheet-viewport-height, 100vh);
+  /* #ifdef H5 */
+  height: var(--mobile-sheet-viewport-height, 100dvh);
+  /* #endif */
+}
+/* #endif */
+.mobile-sheet__heading { flex: 1; min-width: 0; }
+.mobile-sheet__header--custom { position: relative; z-index: 120; }
 
 .mobile-sheet__header, .mobile-sheet__toolbar, .mobile-sheet__footer {
   flex: none;

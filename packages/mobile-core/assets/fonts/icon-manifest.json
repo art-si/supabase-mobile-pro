@@ -53,5 +53,22 @@
   "notice": "bell",
   "shield": "shield-check",
   "photo": "image",
-  "search": "search"
+  "search": "search",
+  "heart-pulse": "heart-pulse",
+  "fire": "fire",
+  "car-front": "car-front",
+  "civic-building": "building",
+  "person-card": "person-vcard",
+  "insurance-card": "credit-card-2-front",
+  "calculator": "calculator",
+  "house-door": "house-door",
+  "passport": "passport",
+  "train-front": "train-front",
+  "accessibility": "person-wheelchair",
+  "weather-warning": "cloud-lightning-rain",
+  "globe": "globe2",
+  "bus-front": "bus-front",
+  "shopping-bag": "bag-check",
+  "storefront": "shop",
+  "online-report": "shield-exclamation"
 }

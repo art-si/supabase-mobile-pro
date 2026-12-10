@@ -1,0 +1,124 @@
+// Opt-in service directories: semantic styling and sheet rows.
+// Typography and font scaling come from global.scss; this preset supplies
+// appearance, contrast and spacing without changing any other workspace.
+@use 'sass:map';
+
+$light: (
+  surface: #ffffff, ink: #162523, muted: #50645e, line: #d2dfda,
+  accent-fill: #176354, on-accent: #ffffff, subtle: #eef5f2,
+  danger: #982c26, danger-fill: #992e27, on-danger: #ffffff,
+  info: #32559c, notice: #825018, success: #226451, focus: #0a6151
+);
+$dark: (
+  surface: #15221e, ink: #eff7f3, muted: #b6cdc4, line: #476158,
+  accent-fill: #9cddc5, on-accent: #102d23, subtle: #233931,
+  danger: #ffb5ac, danger-fill: #91362e, on-danger: #ffffff,
+  info: #b4caff, notice: #ffd292, success: #a5e1c4, focus: #a4e7ce
+);
+
+@mixin colors($palette) {
+  @each $role, $color in $palette {
+    --mobile-directory-#{$role}: #{$color};
+  }
+  // Concrete values on native as well: avoid chained CSS variables in widgets.
+  @each $role, $color in (
+    canvas: surface, surface: surface, ink: ink, muted: muted, line: line,
+    accent: focus, focus: focus
+  ) {
+    --mobile-workspace-#{$role}: #{map.get($palette, $color)};
+  }
+  @each $role, $color in (
+    surface: surface, surface-soft: subtle, surface-muted: subtle, text: ink, text-strong: ink,
+    muted: muted, line: line, line-subtle: line, primary: focus
+  ) {
+    --tms-#{$role}: #{map.get($palette, $color)};
+  }
+}
+
+@mixin apply() {
+  .mobile-directory {
+    @include colors($light);
+    @for $step from 1 through 6 {
+      --mobile-directory-space-#{$step}: #{$step * 4}px;
+    }
+    --mobile-directory-radius-control: 10px;
+    --mobile-directory-touch: 44px;
+    --mobile-directory-row-height: 56px;
+    --mobile-workspace-max-width: 720px;
+    /* #ifdef H5 */
+    color-scheme: light dark;
+    --mobile-directory-readable-label: max(var(--mobile-type-label, 13px), 0.875rem);
+    /* #endif */
+  }
+  /* #ifdef H5 */
+  @media (prefers-color-scheme: dark) {
+    .mobile-directory { @include colors($dark); }
+  }
+  /* #endif */
+  // Native/mini shells can apply this when the host's theme changes.
+  .mobile-directory--dark { @include colors($dark); }
+
+  .mobile-directory-history {
+    display: flex;
+    flex-direction: column;
+    padding: var(--mobile-directory-space-1) var(--mobile-directory-space-4) var(--mobile-directory-space-2);
+  }
+
+  .mobile-directory-row.mobile-action {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    min-width: 0;
+    min-height: var(--mobile-directory-row-height);
+    box-sizing: border-box;
+    padding: var(--mobile-directory-space-2) 0;
+    margin: 0;
+    border-radius: 0;
+    border-bottom: 1px solid var(--mobile-workspace-line);
+    color: var(--mobile-workspace-ink);
+    background-color: transparent;
+    text-align: left;
+  }
+
+  .mobile-directory-row__icon {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    margin-right: var(--mobile-directory-space-3);
+    border-radius: var(--mobile-directory-radius-control);
+    color: var(--mobile-directory-success);
+    background-color: var(--mobile-directory-subtle);
+  }
+
+  .mobile-directory-row__title {
+    flex: 1;
+    min-width: 0;
+    color: var(--mobile-workspace-ink);
+    font-size: var(--mobile-type-action);
+    font-weight: 650;
+    line-height: 1.45;
+  }
+
+  .mobile-directory-row__meta, .mobile-directory-row__end {
+    flex-shrink: 0;
+    margin-left: var(--mobile-directory-space-2);
+    color: var(--mobile-workspace-muted);
+    font-size: var(--mobile-type-label);
+  }
+
+  .mobile-directory-clear.mobile-action {
+    align-self: center;
+    min-height: var(--mobile-directory-touch);
+    margin-top: var(--mobile-directory-space-2);
+    padding: 0 var(--mobile-directory-space-4);
+    color: var(--mobile-directory-danger);
+    font-size: var(--mobile-type-label);
+    font-weight: 650;
+  }
+}
