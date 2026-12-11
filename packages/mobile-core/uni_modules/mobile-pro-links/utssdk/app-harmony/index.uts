@@ -1,3 +1,4 @@
+import { call } from '@kit.TelephonyKit'
 import { Want, OpenLinkOptions } from '@kit.AbilityKit'
 import { OpenDeviceLink } from '../interface.uts'
 import { isAllowedDeviceLink } from '../link-policy.uts'
@@ -15,6 +16,19 @@ export const openDeviceLink: OpenDeviceLink = async (url) => {
       const options: OpenLinkOptions = { appLinkingOnly: false }
       await context.openLink(target, options)
     }
+    return true
+  } catch (_error) {
+    return false
+  }
+}
+
+// Foreground, user-initiated dial screen; never place a call or request contacts access.
+export async function openHarmonyDialScreen(number: string): Promise<boolean> {
+  if (!/^\+?\d{3,15}$/.test(number)) return false
+  try {
+    const context = UTSHarmony.getUIAbilityContext()
+    if (context == null || !call.hasVoiceCapability()) return false
+    await call.makeCall(context, number)
     return true
   } catch (_error) {
     return false

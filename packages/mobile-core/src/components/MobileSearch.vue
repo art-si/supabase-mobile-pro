@@ -359,6 +359,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
           <MobileIcon name="close" tone="muted" size="30rpx" aria-hidden="true" />
         </button>
 <!-- #endif -->
+        <slot name="trailing" />
       </view>
       <!-- #ifdef APP && VUE3-VAPOR -->
 <MobileAction
