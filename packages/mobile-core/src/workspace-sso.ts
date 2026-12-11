@@ -45,8 +45,9 @@ export function openWorkspaceApp({
 
   // Open synchronously within the user's click. The only URL parameter is a
   // non-secret marker; the password, bearer and refresh token never enter URLs.
-  const popup = window.open('about:blank', '_blank')
-  if (!popup) return 'blocked'
+  const opened = window.open('about:blank', '_blank')
+  if (!opened) return 'blocked'
+  const popup: Window = opened
   target.searchParams.set(marker, '1')
   const origin = target.origin
   let timer: ReturnType<typeof setTimeout>
