@@ -6,7 +6,7 @@ import { systemInsetsKey, useSystemInsets } from '../system-insets'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 // Mini Program class attributes on the component host don't reach this view.
-const props = defineProps<{ containerClass: string | string[]; scrollBodyId?: string; nativeStyle?: Record<string, string> }>()
+const props = defineProps<{ containerClass: string | string[]; scrollBodyId?: string; protectWeixinCapsule?: boolean; nativeStyle?: Record<string, string> }>()
 const systemInsets = useSystemInsets()
 // Native text widgets need the same resolved tokens as their surrounding views.
 // Keep the palette supplied by the consumer; Pro only passes its presentation on.
@@ -29,6 +29,9 @@ onBeforeUnmount(() => { overlayReady.value = false })
     <!-- #ifdef APP && VUE3-VAPOR -->
     <view class="mobile-workspace__status-cover" aria-hidden="true" />
     <!-- #endif -->
+    <!-- #ifdef MP-WEIXIN -->
+    <view v-if="protectWeixinCapsule" class="mobile-workspace__capsule-cover" aria-hidden="true" />
+    <!-- #endif -->
     <slot name="header" />
     <!-- #ifdef APP && VUE3-VAPOR -->
     <scroll-view v-if="scrollBodyId" :id="scrollBodyId" class="mobile-workspace__scroll-body" direction="vertical">
@@ -44,6 +47,18 @@ onBeforeUnmount(() => { overlayReady.value = false })
 </template>
 
 <style>
+/* #ifdef MP-WEIXIN */
+.mobile-workspace__capsule-cover {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  height: var(--mobile-capsule-top, 0px);
+  background-color: var(--mobile-workspace-canvas, #fff);
+  pointer-events: none;
+}
+/* #endif */
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-workspace__status-cover {
   position: fixed;

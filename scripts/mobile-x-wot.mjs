@@ -170,7 +170,13 @@ export function prepareWotForX(project, applicationRoot, platform, nativeTemplat
       const target = join(to, entry.name)
       if (entry.isDirectory()) copyDirectory(file, target)
       else if (entry.isFile() && entry.name.endsWith('.vue')) {
-        let source = adaptComponent(readFileSync(file, 'utf8'), file, compiler, propsAt)
+        // Wot's web spinner animations use masks and structural selectors that
+        // Vapor rejects. Native shows Pro's circular indicator for every type.
+        const nativeLoading = native && dirname(file) === join(root, 'components', 'wd-loading') &&
+          entry.name === 'wd-loading.vue'
+        let source = nativeLoading
+          ? readFileSync(new URL('../packages/mobile-core/native/wd-loading.vue', import.meta.url), 'utf8')
+          : adaptComponent(readFileSync(file, 'utf8'), file, compiler, propsAt)
         if (platform === 'web') source = importWebWotComponents(source, file, compiler.parse)
         // Dependency templates also contain truthy strings, slot functions and optional props.
         // Native Vapor requires a real boolean for every dynamic condition.

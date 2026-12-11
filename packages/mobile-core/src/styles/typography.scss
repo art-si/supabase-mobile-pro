@@ -1,5 +1,4 @@
 @use 'sass:list';
-@use 'sass:math';
 
 // Default and narrow logical sizes, then the gain for WeChat text scaling.
 // Give body and input text more room to grow than navigation and metadata.
@@ -21,12 +20,10 @@ $narrow-width: 360px;
 @mixin role-sizes($column) {
   @each $role, $sizes in $roles {
     $size: list.nth($sizes, $column);
-    $minimum: list.nth($sizes, 2);
     $growth: list.nth($sizes, 3);
+    // Uni H5 also derives rem from viewport width. Font roles must not grow
+    // when only the viewport gets wider; browser zoom still scales CSS pixels.
     --mobile-type-#{$role}: #{$size}px;
-    /* #ifdef H5 */
-    --mobile-type-#{$role}: max(#{$minimum}px, #{math.div($size, 16)}rem);
-    /* #endif */
     /* #ifdef MP-WEIXIN */
     --mobile-type-#{$role}: calc(#{$size - $growth}px + #{$growth}px * var(--mobile-text-scale, 1));
     /* #endif */
@@ -40,6 +37,16 @@ $narrow-width: 360px;
     @include role-sizes(2);
   }
   /* #endif */
+}
+
+// Opt in one host at a time to preserve the visual baseline of existing apps.
+// Re-declare the scale at workspace and portal boundaries where WeChat supplies
+// its text-scale variable; inherited custom properties are already resolved.
+@mixin apply() {
+  /* #ifdef H5 */
+  :root { @include tokens(); }
+  /* #endif */
+  page, .mobile-workspace, .wd-root-portal { @include tokens(); }
 }
 
 @mixin web-text-inheritance() {

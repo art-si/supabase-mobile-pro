@@ -2,6 +2,10 @@
 
 宿主的 `index.html` 将 `<!-- mobile-boot -->` 放在应用挂载元素内，设置页面 `<title>`，即可使用 Pro 的默认首屏。Vue 接管后会替换首屏，不需要业务页维护 loading 状态。
 
+### 品牌样式（可选）
+
+在带有默认启动标记的挂载节点设置 `data-mobile-boot-brand`，使用中性的“正在启动…”、静止品牌图标与轻微呼吸提示。宿主用 CSS 自定义属性配置 `--boot-logo`（同源 `url(...)`）、`--boot-canvas`、`--boot-ink`、`--boot-muted` 和 `--boot-signal`。未选用的项目保持原有样式。减少动态效果时保留静态指示，慢加载和失败态复用共享重载逻辑，无人为启动延时。
+
 如果宿主已有品牌首屏，在 `transformIndexHtml` 的 `order: 'pre'` 阶段替换上述标记。只需提供三个属性，不要复制恢复脚本：
 
 ```html

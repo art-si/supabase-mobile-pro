@@ -20,9 +20,78 @@ export function toGcj02Location(coords: { longitude: number; latitude: number; a
   return { longitude, latitude, accuracyM: coords.accuracy }
 }
 
+function validCoordinates(longitude: number, latitude: number) {
+  return Number.isFinite(longitude) && Number.isFinite(latitude)
+    && Math.abs(longitude) <= 180 && Math.abs(latitude) <= 90
+}
+
 function validSystemFix(longitude: number, latitude: number, accuracy: number) {
-  return [longitude, latitude, accuracy].every(Number.isFinite)
-    && Math.abs(longitude) <= 180 && Math.abs(latitude) <= 90 && accuracy >= 0
+  return validCoordinates(longitude, latitude) && Number.isFinite(accuracy) && accuracy >= 0
+}
+
+const weixinLocationMessages = {
+  denied: '未获位置授权，可在微信设置中允许后重试',
+  unavailable: '当前微信小程序暂不能使用此位置功能',
+  cancelled: '已取消位置操作',
+  timeout: '获取位置超时，请稍后重试',
+  failed: '暂时无法获取有效位置，请稍后重试'
+}
+
+export class WeixinLocationError extends Error {
+  constructor(readonly code: keyof typeof weixinLocationMessages) {
+    super(weixinLocationMessages[code])
+  }
+}
+
+type WeixinLocationCallbacks<T> = { success(result: T): void; fail(error: unknown): void }
+type WeixinLocationFix = { longitude: number; latitude: number; accuracy: number }
+type WeixinLocationApi = {
+  getLocation?(options: WeixinLocationCallbacks<WeixinLocationFix> & {
+    type: 'gcj02'; isHighAccuracy: boolean; highAccuracyExpireTime: number
+  }): void
+}
+declare const wx: WeixinLocationApi
+
+function weixinLocationApi(): WeixinLocationApi | undefined {
+  // #ifdef MP-WEIXIN
+  if (typeof wx !== 'undefined') return wx
+  // #endif
+  return undefined
+}
+
+function classifyWeixinLocationError(error: unknown): WeixinLocationError {
+  const errMsg = error && typeof error === 'object' && 'errMsg' in error ? error.errMsg : undefined
+  const message = typeof errMsg === 'string' ? errMsg : error instanceof Error ? error.message : ''
+  if (/\bcancell?ed\b|\bcancel\b|取消/i.test(message)) return new WeixinLocationError('cancelled')
+  // Missing platform approval or declaration is not a refusal by the user.
+  if (/requiredPrivateInfos|privacy agreement|not (?:declared|supported|available|implemented)|(?:the\s+)?api (?:is\s+)?(?:not authorized|no permission)|scope\s+is\s+not\s+declared|接口(?:未开通|未声明|无权限)|未配置|不支持/i.test(message)) {
+    return new WeixinLocationError('unavailable')
+  }
+  if (/auth(?:orize|orization)? (?:deny|denied)|(?:denied|deny) by user|permissions? (?:denied|not granted|is not authorized)|no (?:location )?permission|check (?:the )?location permission|privacy permission|(?:用户|系统)拒绝|未授权/i.test(message)) {
+    return new WeixinLocationError('denied')
+  }
+  if (/timeout|timed? out|超时/i.test(message)) return new WeixinLocationError('timeout')
+  return new WeixinLocationError('failed')
+}
+
+function requestWeixinLocation<T>(invoke: (callbacks: WeixinLocationCallbacks<T>) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const fail = (error: unknown) => reject(classifyWeixinLocationError(error))
+    try { invoke({ success: resolve, fail }) }
+    catch (error) { fail(error) }
+  })
+}
+
+/** Capture one GCJ02 fix after the host has obtained consent. Never starts location updates. */
+export async function captureWeixinGcj02(): Promise<LocationCoordinates> {
+  const api = weixinLocationApi()
+  const getLocation = api?.getLocation?.bind(api)
+  if (!getLocation) throw new WeixinLocationError('unavailable')
+  const fix = await requestWeixinLocation<WeixinLocationFix>(callbacks => getLocation({
+    ...callbacks, type: 'gcj02', isHighAccuracy: true, highAccuracyExpireTime: 12000
+  }))
+  if (!fix || !validSystemFix(fix.longitude, fix.latitude, fix.accuracy)) throw new WeixinLocationError('failed')
+  return { longitude: fix.longitude, latitude: fix.latitude, accuracyM: fix.accuracy }
 }
 
 /** Inject the host's installed Capacitor plugin; other apps need no new dependency. */

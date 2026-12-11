@@ -96,6 +96,12 @@ function selectPrompt(question: string) {
   // #endif
 }
 
+function focusComposer() {
+  // #ifdef APP && VUE3-VAPOR
+  composerFocused.value = true
+  // #endif
+}
+
 function keepEditorInKeyboardPath() {
   // #ifdef H5
   nativeFieldOf(nativeField.value)?.focus({ preventScroll: true })
@@ -184,7 +190,8 @@ function copy(content: string) {
             <text class="conversation__section-label" role="heading" aria-level="3">常见问题</text>
             <view class="conversation__prompts">
               <button
-                v-for="prompt in prompts" :key="prompt.label" class="mobile-action conversation__prompt"
+                v-for="(prompt, index) in prompts" :key="prompt.label" class="mobile-action conversation__prompt"
+                :class="{ 'conversation__prompt--next-row': index > 1 }"
                 role="button" :tabindex="ready ? 0 : -1" :disabled="!ready" :aria-disabled="!ready || undefined"
                 hover-class="mobile-action--pressed" @click="selectPrompt(prompt.question)"
                 @keydown="preventActionKey" @keyup="activateActionKey($event, () => selectPrompt(prompt.question))"
@@ -197,7 +204,7 @@ function copy(content: string) {
         <view v-else role="log" aria-label="对话内容" aria-live="polite" aria-relevant="additions" class="conversation__thread">
           <view
             v-for="(turn, index) in turns" :id="`conversation-turn-${index}`" :key="index"
-            class="conversation__turn" :class="`conversation__turn--${turn.role}`"
+            class="conversation__turn" :class="[`conversation__turn--${turn.role}`, index ? 'conversation__turn--following' : '']"
           >
             <template v-if="turn.role === 'user'">
               <text class="conversation__visually-hidden">我的问题</text>
@@ -220,12 +227,12 @@ function copy(content: string) {
             <template v-else>
               <view class="conversation__byline">
                 <view class="mobile-icon-box conversation__avatar"><MobileIcon name="message" :size="15" /></view>
-                <text>{{ title }}</text>
+                <text class="conversation__byline-label">{{ title }}</text>
               </view>
               <view class="conversation__answer">
                 <view
                   v-for="(line, row) in turn.lines" :key="row" class="conversation__line"
-                  :class="`conversation__line--${line.kind}`"
+                  :class="[`conversation__line--${line.kind}`, row ? 'conversation__line--following' : '']"
                   :role="line.kind === 'heading' ? 'heading' : undefined"
                   :aria-level="line.kind === 'heading' ? 3 : undefined"
                 >
@@ -242,7 +249,7 @@ function copy(content: string) {
         </view>
         <view v-if="sending" class="conversation__feedback" role="status">
           <wd-loading color="var(--mobile-workspace-accent)" size="16px" />
-          <text>正在思考，请稍候…</text>
+          <text class="conversation__feedback-label">正在思考，请稍候…</text>
         </view>
         <view id="conversation-end" class="conversation__end" aria-hidden="true" />
       </view>
@@ -252,13 +259,13 @@ function copy(content: string) {
         hover-class="mobile-action--pressed" @click="toLatest" @keydown="preventActionKey"
         @keyup="activateActionKey($event, toLatest)"
       >查看最新</button>
-      <view class="conversation__composer">
+      <view class="conversation__composer" :class="{ 'conversation__composer--focused': composerFocused }">
         <textarea
           :id="field" ref="nativeField" v-model="draft" class="conversation__input"
           :class="{ 'conversation__input--empty': !draft }"
           aria-label="你的问题" :placeholder="placeholder" placeholder-class="conversation__placeholder"
           :maxlength="limit" auto-height :focus="composerFocused" :show-confirm-bar="false"
-          @blur="composerFocused = false"
+          @focus="focusComposer" @blur="composerFocused = false"
         />
         <button class="mobile-action mobile-action--icon conversation__send" :class="{ 'conversation__send--disabled': !canSend }"
           role="button" :tabindex="canSend ? 0 : -1" :aria-label="sending ? '等待回复…' : '发送'"
@@ -275,16 +282,27 @@ function copy(content: string) {
 
 <style scoped lang="scss">
 .conversation {
+/* #ifdef APP && VUE3-VAPOR */
+  --conversation-inset-start: var(--mobile-page-inset-left, 16px);
+  --conversation-inset-end: var(--mobile-page-inset-right, 16px);
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
   --conversation-inset-start: max(var(--mobile-workspace-inset, 16px), var(--mobile-safe-left, 0px));
   --conversation-inset-end: max(var(--mobile-workspace-inset, 16px), var(--mobile-safe-right, 0px));
+/* #endif */
   --conversation-wash: var(--tms-primary-soft, var(--smis-primary-soft, #e4f3f0));
   --conversation-muted: var(--mobile-workspace-muted, #566174);
   --conversation-line: var(--mobile-workspace-line, #e4e7eb);
   --conversation-accent: var(--mobile-workspace-accent, #126f64);
   display: flex;
   flex-direction: column;
+/* #ifdef APP && VUE3-VAPOR */
+  height: var(--mobile-window-height, 100%);
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
   height: 100vh;
   height: 100dvh;
+/* #endif */
   min-width: 0;
   color: var(--mobile-workspace-ink, #172033);
   background: var(--mobile-workspace-surface, #fff);
@@ -342,8 +360,15 @@ function copy(content: string) {
 
 .conversation__welcome {
   max-width: 440px;
+/* #ifdef APP && VUE3-VAPOR */
+  width: 100%;
+  align-self: center;
+  padding: 28px 0 18px;
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
   padding: clamp(14px, 5vh, 50px) 0 18px;
   margin-inline: auto;
+/* #endif */
 }
 .conversation__emblem, .conversation__avatar {
   color: var(--conversation-accent);
@@ -352,21 +377,39 @@ function copy(content: string) {
 .conversation__emblem { width: 54px; height: 54px; border-radius: 16px; margin-bottom: 16px; }
 .conversation__intro {
   display: block;
+/* #ifdef APP && VUE3-VAPOR */
+  color: var(--mobile-workspace-ink, #172033);
+  font-size: var(--mobile-type-display, 30px);
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
   font-size: clamp(27px, 1.8rem + 1vw, 35px);
+/* #endif */
   line-height: 1.22;
   font-weight: 720;
+/* #ifndef APP && VUE3-VAPOR */
   letter-spacing: -0.025em;
   text-wrap: balance;
+/* #endif */
 }
 .conversation__scope {
   display: block;
+/* #ifdef APP && VUE3-VAPOR */
+  max-width: 440px;
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
   max-width: 28em;
+/* #endif */
   margin-top: 8px;
   color: var(--conversation-muted);
   font-size: max(15px, .9375rem);
   line-height: 1.55;
 }
+/* #ifdef APP && VUE3-VAPOR */
+.conversation__starters { margin-top: 24px; }
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
 .conversation__starters { margin-top: clamp(20px, 4vh, 36px); }
+/* #endif */
 .conversation__section-label {
   display: block;
   margin-bottom: 9px;
@@ -374,7 +417,12 @@ function copy(content: string) {
   font-size: max(13px, .8125rem);
   font-weight: 650;
 }
+/* #ifdef APP && VUE3-VAPOR */
+.conversation__prompts { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
 .conversation__prompts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(44%, 8.25rem)), 1fr)); gap: 8px; }
+/* #endif */
 .conversation__prompt {
   --mobile-inline-pair-gap: 8px;
   --mobile-inline-pair-leading: 1.4;
@@ -386,32 +434,60 @@ function copy(content: string) {
   padding: 8px 10px;
   border: 1px solid var(--conversation-line);
   border-radius: 13px;
+/* #ifdef APP && VUE3-VAPOR */
+  color: var(--mobile-workspace-ink, #172033);
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
   color: inherit;
+/* #endif */
   background: transparent;
   text-align: start;
   font-size: max(14px, .875rem);
   line-height: 1.4;
   font-weight: 620;
+/* #ifndef APP && VUE3-VAPOR */
   overflow-wrap: anywhere;
+/* #endif */
 }
 
+/* #ifdef APP && VUE3-VAPOR */
+.conversation__thread { display: flex; flex-direction: column; }
+.conversation__turn--following { margin-top: 24px; }
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
 .conversation__thread { display: grid; gap: 24px; }
+/* #endif */
 .conversation__turn { min-width: 0; }
+/* #ifdef APP && VUE3-VAPOR */
+.conversation__turn--user { display: flex; flex-direction: column; align-items: flex-end; }
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
 .conversation__turn--user { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+/* #endif */
 .conversation__bubble {
+/* #ifdef APP && VUE3-VAPOR */
+  color: var(--mobile-workspace-ink, #172033);
+  margin-left: 12%;
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
   max-width: 88%;
+/* #endif */
   padding: 11px 14px;
   border-radius: 16px 16px 5px 16px;
   background: var(--conversation-wash);
   font-size: max(16px, 1rem);
   line-height: 1.55;
   white-space: pre-wrap;
+/* #ifndef APP && VUE3-VAPOR */
   overflow-wrap: anywhere;
+/* #endif */
 }
 .conversation__byline {
   display: flex;
   align-items: center;
+/* #ifndef APP && VUE3-VAPOR */
   gap: 8px;
+/* #endif */
   margin-bottom: 11px;
   font-size: max(13px, .8125rem);
   line-height: 1.3;
@@ -419,18 +495,43 @@ function copy(content: string) {
 }
 .conversation__avatar { width: 27px; height: 27px; border-radius: 9px; }
 .conversation__answer {
+/* #ifdef APP && VUE3-VAPOR */
+  display: flex;
+  flex-direction: column;
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
   display: grid;
-  min-width: 0;
   gap: 7px;
+/* #endif */
+  min-width: 0;
   font-size: max(16px, 1rem);
   line-height: 1.66;
+/* #ifndef APP && VUE3-VAPOR */
   overflow-wrap: anywhere;
+/* #endif */
 }
 .conversation__line-copy { min-width: 0; }
 .conversation__line--heading { margin-top: 5px; font-weight: 720; }
+/* #ifdef APP && VUE3-VAPOR */
+.conversation__line--item { display: flex; flex-direction: row; align-items: flex-start; }
+.conversation__line--following { margin-top: 7px; }
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
 .conversation__line--item { display: grid; grid-template-columns: 1.625em minmax(0, 1fr); gap: 6px; }
-.conversation__marker { color: var(--conversation-accent); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* #endif */
+.conversation__marker { color: var(--conversation-accent); font-weight: 650; white-space: nowrap; }
+/* #ifdef APP && VUE3-VAPOR */
+.conversation__marker { flex: 0 0 26px; margin-right: 6px; }
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
+.conversation__marker { font-variant-numeric: tabular-nums; }
+/* #endif */
+/* #ifdef APP && VUE3-VAPOR */
+.conversation__line--quote { padding-left: 10px; border-left: 2px solid var(--conversation-line); color: var(--conversation-muted); }
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
 .conversation__line--quote { padding-inline-start: 10px; border-inline-start: 2px solid var(--conversation-line); color: var(--conversation-muted); }
+/* #endif */
 .conversation__line--code { white-space: pre-wrap; }
 .conversation__line--code, .conversation__part--code { border-radius: 6px; padding: 2px 5px; background: var(--mobile-workspace-canvas, #f2f3f6); }
 .conversation__part--strong { font-weight: 720; }
@@ -444,14 +545,23 @@ function copy(content: string) {
   background: transparent;
   font-size: max(13px, .8125rem);
 }
-.conversation__feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; color: var(--conversation-muted); font-size: max(14px, .875rem); }
+.conversation__feedback { display: flex; flex-wrap: wrap; align-items: center; margin-top: 16px; color: var(--conversation-muted); font-size: max(14px, .875rem); }
+/* #ifndef APP && VUE3-VAPOR */
+.conversation__feedback { gap: 8px 12px; }
+/* #endif */
 .conversation__failure {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   justify-content: flex-end;
+/* #ifdef APP && VUE3-VAPOR */
+  align-self: stretch;
+  margin-top: 6px;
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
   gap: 2px 8px;
   max-width: 100%;
+/* #endif */
 }
 .conversation__failure-copy {
   flex: 0 1 auto;
@@ -472,25 +582,44 @@ function copy(content: string) {
 .conversation__composer {
   display: flex;
   align-items: flex-end;
+/* #ifdef APP && VUE3-VAPOR */
+  flex-direction: row;
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
   gap: 8px;
+/* #endif */
   padding: 4px 4px 4px 12px;
   border: 1px solid var(--conversation-line);
   border-radius: 20px;
   background: var(--mobile-workspace-canvas, #f2f3f6);
 }
+/* #ifdef APP && VUE3-VAPOR */
+.conversation__composer--focused { border-color: var(--conversation-accent); }
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
 .conversation__composer:focus-within { border-color: var(--conversation-accent); }
+/* #endif */
 .conversation__input {
+/* #ifndef APP && VUE3-VAPOR */
   --conversation-input-padding: max(0px, calc((44px - 1.5em) / 2));
+/* #endif */
   display: flex;
   align-items: center;
   flex: 1 1 auto;
   width: 0;
   min-width: 0;
   min-height: 44px;
+/* #ifdef APP && VUE3-VAPOR */
+  max-height: 116px;
+  margin-right: 8px;
+  color: var(--mobile-workspace-ink, #172033);
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
   max-height: min(136px, 20vh);
   max-height: min(136px, 20dvh);
-  box-sizing: border-box;
   color: inherit;
+/* #endif */
+  box-sizing: border-box;
   background: transparent;
   font-size: max(16px, 1rem);
   line-height: 1.5;
@@ -498,6 +627,7 @@ function copy(content: string) {
 /* #ifdef MP-WEIXIN */
 .conversation__input { display: block; padding-block: var(--conversation-input-padding); }
 /* #endif */
+/* #ifndef APP && VUE3-VAPOR */
 .conversation__input :deep(.uni-textarea-wrapper) { width: 100%; max-height: min(116px, 16dvh); }
 .conversation__input--empty :deep(.uni-textarea-wrapper) { height: max(44px, 1.5em) !important; }
 .conversation__input :deep(.uni-textarea-textarea),
@@ -508,6 +638,7 @@ function copy(content: string) {
 }
 // Uni sets an inline hidden overflow with auto-height; the capped input must remain scrollable.
 .conversation__input :deep(.uni-textarea-textarea) { overflow-y: auto !important; }
+/* #endif */
 .conversation__placeholder { color: var(--conversation-muted); }
 .conversation__send {
   border-radius: 16px;
@@ -519,7 +650,12 @@ function copy(content: string) {
   color: var(--conversation-muted);
   background: var(--conversation-line);
 }
+/* #ifdef APP && VUE3-VAPOR */
+.conversation__send-icon { display: flex; align-items: center; justify-content: center; transform: rotate(-90deg); }
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
 .conversation__send-icon { display: grid; place-items: center; transform: rotate(-90deg); }
+/* #endif */
 .conversation__notice {
   display: block;
   margin-top: 6px;
@@ -527,12 +663,19 @@ function copy(content: string) {
   text-align: center;
   font-size: max(12px, .75rem);
   line-height: 1.4;
+/* #ifndef APP && VUE3-VAPOR */
   overflow-wrap: anywhere;
+/* #endif */
 }
 .conversation__jump {
   display: flex;
   align-items: center;
+/* #ifdef APP && VUE3-VAPOR */
+  align-self: flex-end;
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
   width: max-content;
+/* #endif */
   min-height: 44px;
   margin: 0 0 6px auto;
   padding: 7px 12px;
@@ -543,5 +686,18 @@ function copy(content: string) {
   font-size: max(13px, .8125rem);
   font-weight: 650;
 }
+/* #ifdef APP && VUE3-VAPOR */
+.conversation__visually-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; }
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
 .conversation__visually-hidden { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+/* #endif */
+/* #ifdef APP && VUE3-VAPOR */
+.conversation__prompt { width: 48%; margin: 0; }
+.conversation__prompt--next-row { margin-top: 8px; }
+.conversation__byline-label { margin-left: 8px; font-size: var(--mobile-type-label, 13px); font-weight: 650; color: var(--mobile-workspace-ink, #172033); }
+.conversation__line-copy { flex-shrink: 1; font-size: var(--mobile-type-body, 16px); line-height: 1.66; color: var(--mobile-workspace-ink, #172033); }
+.conversation__feedback-label { margin-left: 12px; color: var(--conversation-muted); }
+.conversation__failure-copy { margin-right: 8px; }
+/* #endif */
 </style>

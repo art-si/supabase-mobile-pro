@@ -260,6 +260,17 @@ test('app sources, public Pages output, and production WeChat identity are prese
   assert.ok(existsSync(join(harmony, 'harmony-configs/entry/src/main/resources/base/element/permissions.json')))
   assert.equal(existsSync(join(web, 'harmony-configs')), false)
   assert.equal(existsSync(join(native, 'harmony-configs')), false)
+  // Only native Wot loading should delegate to the shared Vapor spinner.
+  const wotLoading = '_wot/components/wd-loading/wd-loading.vue'
+  const webLoading = readFileSync(join(web, wotLoading), 'utf8')
+  assert.match(webLoading, /@use '\.\/index\.scss'/)
+  assert.doesNotMatch(webLoading, /MobileLoadingStatus/)
+  for (const staged of [native, harmony]) {
+    const stagedLoading = readFileSync(join(staged, wotLoading), 'utf8')
+    assert.match(stagedLoading, /MobileLoadingStatus\.uvue/)
+    assert.match(stagedLoading, /<MobileLoadingStatus[^>]*indicator-only/)
+    assert.match(stagedLoading, /props\.size.*addUnit\(props\.size\)/)
+  }
   // Optional third-party props and slot functions must not escape the native bool contract.
   for (const staged of [native, harmony]) {
     for (const component of ['wd-popup', 'wd-button']) {

@@ -3,8 +3,10 @@
 @use './font.scss';
 @use './icons.scss';
 @use './actions.scss';
+@use './spacing.scss';
 
 @mixin default-tokens($prefix, $embed-body-font) {
+  @include spacing.tokens();
   --mobile-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
   --mobile-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
   --mobile-safe-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));

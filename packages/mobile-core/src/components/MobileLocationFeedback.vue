@@ -49,7 +49,13 @@ function openSettings() {
 
 <style scoped lang="scss">
 .mobile-location-feedback {
+/* #ifdef APP && VUE3-VAPOR */
+  margin-top: 8px;
+  margin-bottom: 8px;
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
   margin-block: 8px;
+/* #endif */
   padding: 10px 12px;
   border-radius: 12px;
   background: var(--tms-orange-soft, var(--smis-orange-soft, #fff3e4));
@@ -57,7 +63,20 @@ function openSettings() {
   font-size: .875rem;
   line-height: 1.45;
 }
-.mobile-location-feedback__message { min-width: 0; overflow-wrap: anywhere; }
+.mobile-location-feedback__message {
+  min-width: 0;
+/* #ifdef APP && VUE3-VAPOR */
+  flex-shrink: 1;
+  margin-left: 6px;
+  color: var(--mobile-workspace-ink, #1f2937);
+  font-size: var(--mobile-type-label, 14px);
+  line-height: 1.45;
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
+  overflow-wrap: anywhere;
+/* #endif */
+}
+/* #ifdef MP-WEIXIN */
 .mobile-location-feedback__settings {
   display: flex;
   align-items: center;
@@ -71,4 +90,5 @@ function openSettings() {
   font-weight: 650;
   line-height: 1.3;
 }
+/* #endif */
 </style>

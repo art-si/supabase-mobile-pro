@@ -60,6 +60,14 @@ const emit = defineEmits<{
   preview: [id: string];
 }>();
 const open = ref(true);
+// Native WeChat inputs draw placeholders separately from the field's scoped CSS.
+const placeholderStyle =
+  // #ifdef MP-WEIXIN
+  "font-size:var(--mobile-type-input, 16px)";
+  // #endif
+  // #ifndef MP-WEIXIN
+  undefined;
+  // #endif
 const nativeLayout = computed(() => {
   // #ifdef APP && VUE3-VAPOR
   const insets = systemInsets.value;
@@ -321,6 +329,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
           :name="name"
           :aria-label="label"
           :placeholder="placeholder"
+          :placeholder-style="placeholderStyle"
           placeholder-class="mobile-search__placeholder"
           :maxlength="maxlength"
           :disabled="disabled"
@@ -731,7 +740,10 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   padding-inline: 8px;
   /* #endif */
   color: var(--mobile-search-ink);
+  font-size: var(--mobile-type-input, 16px);
+  /* #ifdef H5 */
   font-size: var(--mobile-type-input, max(16px, 1rem));
+  /* #endif */
 }
 .mobile-search__field--disabled {
   opacity: 0.65;

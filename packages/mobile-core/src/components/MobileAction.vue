@@ -1,11 +1,18 @@
 <script setup lang="ts">
 import { activateActionKey, preventActionKey } from '../action-keyboard'
+import MobileIcon from './MobileIcon.vue'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 
 const props = withDefaults(defineProps<{
   disabled?: boolean
   variant?: 'plain' | 'link' | 'icon' | 'card' | 'row'
+  tone?: 'danger' | 'primary'
+  leadingIcon?: string
+  iconSize?: number | string
+  iconTone?: 'accent' | 'muted'
+  label?: string
+  compactLabel?: boolean
   wrap?: boolean
   block?: boolean
   ariaLabel?: string
@@ -26,7 +33,7 @@ function activate() {
   <!-- #ifdef APP && VUE3-VAPOR -->
   <view
     class="mobile-action"
-    :class="{ 'mobile-action--link': variant === 'link', 'mobile-action--icon': variant === 'icon', 'mobile-action--card': variant === 'card', 'mobile-action--row': variant === 'row', 'mobile-action--block': block, 'mobile-action--nowrap': wrap === false, 'mobile-action--disabled': disabled }"
+    :class="{ 'mobile-action--link': variant === 'link', 'mobile-action--danger': tone === 'danger', 'mobile-action--primary': tone === 'primary', 'mobile-action--icon': variant === 'icon', 'mobile-action--card': variant === 'card', 'mobile-action--row': variant === 'row', 'mobile-action--block': block, 'mobile-action--nowrap': wrap === false, 'mobile-action--disabled': disabled, 'mobile-action--icon-label': leadingIcon && label }"
     role="button"
     :tabindex="disabled ? -1 : 0"
     :aria-disabled="!!disabled"
@@ -41,13 +48,17 @@ function activate() {
     @keyup="activateActionKey($event, activate)"
   >
     <loading v-if="loading" />
-    <slot />
+    <view v-if="leadingIcon && label" class="mobile-action__icon-label">
+      <MobileIcon :name="leadingIcon" :size="iconSize" :tone="iconTone" />
+      <text class="mobile-action__icon-label-text" :class="{ 'mobile-action__icon-label-text--compact': compactLabel }">{{ label }}</text>
+    </view>
+    <slot v-else />
   </view>
   <!-- #endif -->
   <!-- #ifndef APP && VUE3-VAPOR -->
   <button
     class="mobile-action"
-    :class="{ 'mobile-action--link': variant === 'link', 'mobile-action--icon': variant === 'icon', 'mobile-action--card': variant === 'card', 'mobile-action--row': variant === 'row', 'mobile-action--block': block, 'mobile-action--nowrap': wrap === false, 'mobile-action--disabled': disabled }"
+    :class="{ 'mobile-action--link': variant === 'link', 'mobile-action--danger': tone === 'danger', 'mobile-action--primary': tone === 'primary', 'mobile-action--icon': variant === 'icon', 'mobile-action--card': variant === 'card', 'mobile-action--row': variant === 'row', 'mobile-action--block': block, 'mobile-action--nowrap': wrap === false, 'mobile-action--disabled': disabled, 'mobile-action--icon-label': leadingIcon && label }"
     role="button"
     :tabindex="disabled ? -1 : 0"
     :disabled="disabled || undefined"
@@ -63,12 +74,49 @@ function activate() {
     @keydown="preventActionKey"
     @keyup="activateActionKey($event, activate)"
   >
-    <slot />
+    <view v-if="leadingIcon && label" class="mobile-action__icon-label">
+      <MobileIcon :name="leadingIcon" :size="iconSize" :tone="iconTone" />
+      <text class="mobile-action__icon-label-text" :class="{ 'mobile-action__icon-label-text--compact': compactLabel }">{{ label }}</text>
+    </view>
+    <slot v-else />
   </button>
   <!-- #endif -->
 </template>
 
 <style scoped>
+.mobile-action--icon-label { min-width: 44px; min-height: 44px; }
+.mobile-action__icon-label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+.mobile-action__icon-label-text {
+  margin-left: var(--mobile-action-icon-gap, 6px);
+  font-size: var(--mobile-type-label, 13px);
+  line-height: 1.25;
+}
+.mobile-action__icon-label-text--compact { font-size: var(--mobile-type-caption, 12px); }
+.mobile-action--primary {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: var(--mobile-workspace-action-height, 44px);
+  margin: 0;
+  padding: 0 var(--mobile-space-3, 12px);
+  font-size: var(--mobile-type-body, 16px);
+  font-weight: 700;
+  border-radius: var(--mobile-action-primary-radius, 10px);
+  background-color: var(--mobile-action-primary-fill, var(--mobile-workspace-accent, #0f6b5b));
+  color: var(--mobile-action-primary-ink, var(--mobile-workspace-on-accent, #fff));
+}
+.mobile-action--danger {
+  --mobile-action-link-color: var(--mobile-action-danger, var(--tms-red-strong, #b42331));
+  color: var(--mobile-action-danger, var(--tms-red-strong, #b42331));
+}
 /* Own the control layout here: compound selectors combining parent and child
    scoped classes are not reliable across WeChat component boundaries. */
 .mobile-action--card {

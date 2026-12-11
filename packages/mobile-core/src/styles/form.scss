@@ -16,6 +16,7 @@
 
 // Cap the column count but drop a column when usable width or enlarged text needs it.
 @mixin field-grid($columns: 2, $min-width: 136px, $gap: 12px) {
+  /* #ifndef APP-HARMONY */
   display: grid;
   align-items: start;
   gap: $gap;
@@ -24,6 +25,13 @@
     min(100%, max($min-width, 8rem, calc((100% - #{($columns - 1) * $gap}) / #{$columns}))),
     1fr
   ));
+  /* #endif */
+  /* #ifdef APP-HARMONY */
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  /* #endif */
 }
 
 @mixin focus {
@@ -51,4 +59,12 @@
   flex: none;
   pointer-events: none;
   transform: rotate(90deg);
+}
+
+// Set on the children of field-grid when the native renderer uses wrapped flex rows.
+@mixin native-field-grid-cells {
+  /* #ifdef APP-HARMONY */
+  .mobile-form-pair__cell { flex: 1; flex-basis: 136px; min-width: 0; margin-right: 6px; margin-bottom: 8px; }
+  .mobile-form-pair__full { width: 100%; }
+  /* #endif */
 }

@@ -19,3 +19,15 @@
   padding-left: var(--mobile-page-inset-left, #{$inline});
   /* #endif */
 }
+
+// Preserve CSS Grid where supported; a native layout declares its actual main axis.
+@mixin grid-flow($native-axis: column) {
+/* #ifndef APP-HARMONY */
+  display: grid;
+/* #endif */
+
+/* #ifdef APP-HARMONY */
+  display: flex;
+  flex-direction: $native-axis;
+/* #endif */
+}

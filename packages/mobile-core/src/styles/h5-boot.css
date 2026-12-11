@@ -73,3 +73,56 @@
     transform: translateY(-5px);
   }
 }
+
+/* A host opts in on its mount element; no app-specific artwork belongs in Pro. */
+.app-boot__brand-message,
+[data-mobile-boot-brand] .app-boot__standard-message { display: none; }
+[data-mobile-boot-brand] .app-boot__brand-message { display: inline; }
+[data-mobile-boot-brand] .app-boot {
+  box-sizing: border-box;
+  gap: 0;
+  color: var(--boot-muted, #485b60);
+  background: var(--boot-canvas, #f4f6f7);
+}
+[data-mobile-boot-brand] .app-boot__mark {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 16px;
+  border-radius: 16px;
+  background: var(--boot-ink, #264b50) var(--boot-logo, none) center / cover no-repeat;
+  box-shadow: none;
+}
+[data-mobile-boot-brand] .app-boot__mark::before,
+[data-mobile-boot-brand] .app-boot__mark::after {
+  content: none;
+  animation: none;
+}
+[data-mobile-boot-brand] .app-boot__title {
+  color: var(--boot-ink, #264b50);
+  font-size: 1.25rem;
+  line-height: 1.4;
+}
+[data-mobile-boot-brand] [data-mobile-boot-message] {
+  margin-top: 4px;
+  max-width: 24em;
+}
+[data-mobile-boot-brand] .app-boot::after {
+  content: "";
+  flex: none;
+  margin-top: 16px;
+  width: 36px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--boot-signal, #38847d);
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-mobile-boot-brand] .app-boot:not([data-boot-state="failed"])::after {
+    animation: app-boot-breathe 1.65s ease-in-out infinite;
+  }
+}
+@keyframes app-boot-breathe {
+  0%, 100% { opacity: .35; }
+  50% { opacity: 1; }
+}
+[data-mobile-boot-brand] .app-boot[data-boot-state="failed"]::after,
+[data-mobile-boot-brand] .app-boot[data-boot-state="slow"]::after { display: none; }

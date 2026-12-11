@@ -1,0 +1,7 @@
+// Shared 4px spacing grid. A preset may expose legacy names while using the same scale.
+@mixin tokens($prefix: 'mobile-space') {
+  @for $step from 1 through 6 {
+    --#{$prefix}-#{$step}: #{$step * 4}px;
+  }
+  --#{$prefix}-8: 32px;
+}

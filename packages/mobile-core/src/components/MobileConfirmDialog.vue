@@ -26,12 +26,13 @@ const props = withDefaults(defineProps<{
   title: string
   message?: string
   cancelText?: string
+  showCancel?: boolean
   confirmText?: string
   busyText?: string
   destructive?: boolean
   keepOpenOnConfirm?: boolean
   busy?: boolean
-}>(), { cancelText: '取消', confirmText: '确认', busyText: '处理中…', destructive: true })
+}>(), { cancelText: '取消', showCancel: true, confirmText: '确认', busyText: '处理中…', destructive: true })
 const emit = defineEmits<{ cancel: []; confirm: []; 'after-close': [] }>()
 
 // #ifdef APP && VUE3-VAPOR
@@ -125,9 +126,10 @@ function close(outcome: 'cancel' | 'confirm') {
         </view>
       </scroll-view>
       <view class="mobile-confirm__actions">
-        <MobileControlRow :field-basis="104" :action-basis="104" :field-grow="1" :action-grow="1" :gap="10" stretch>
+        <MobileControlRow :field-basis="showCancel ? 104 : 0" :action-basis="104" :field-grow="showCancel ? 1 : 0" :action-grow="1" :gap="showCancel ? 10 : 0" stretch>
         <!-- #ifdef APP && VUE3-VAPOR -->
 <MobileAction
+          v-if="showCancel"
           class="mobile-action mobile-confirm__button mobile-confirm__cancel"
           :class="{ 'mobile-confirm__button--disabled': busy }"
           role="button"
@@ -142,6 +144,7 @@ function close(outcome: 'cancel' | 'confirm') {
 <!-- #endif -->
 <!-- #ifndef APP && VUE3-VAPOR -->
 <button
+          v-if="showCancel"
           class="mobile-action mobile-confirm__button mobile-confirm__cancel"
           :class="{ 'mobile-confirm__button--disabled': busy }"
           role="button"

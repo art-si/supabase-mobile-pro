@@ -1,4 +1,6 @@
 @mixin apply($prefix) {
+  // Browser element selectors and focus rings do not apply to the native renderer.
+  /* #ifndef APP-HARMONY */
   view,
   text,
   button,
@@ -33,6 +35,8 @@
   textarea {
     caret-color: var(--#{$prefix}-primary);
   }
+
+  /* #endif */
 
   /* #ifdef H5 */
   uni-scroll-view .uni-scroll-view {

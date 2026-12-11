@@ -10,29 +10,32 @@ const props = withDefaults(defineProps<{
   block?: boolean
   bare?: boolean
   row?: 'avatar' | 'text'
+  rowHeight?: number
   fieldHeights?: readonly number[]
 }>(), { block: true })
 // #ifdef APP && VUE3-VAPOR
 const insets = inject(systemInsetsKey, useSystemInsets, true)
 // #endif
 function panelStyle() {
+  const rowStyle = props.rowHeight ? { minHeight: props.rowHeight + 'px' } : undefined
   // #ifdef APP && VUE3-VAPOR
   if (props.block && !props.bare) {
     return {
+      ...rowStyle,
       padding: insets.value['--mobile-workspace-card-padding'] || '16px',
       borderRadius: insets.value['--mobile-workspace-card-radius'] || '20px',
       backgroundColor: insets.value['--mobile-workspace-surface'] || '#ffffff',
     }
   }
   // #endif
-  return undefined
+  return rowStyle
 }
 </script>
 
 <template>
   <view
     class="mobile-skeleton"
-    :class="{ 'mobile-skeleton--panel': block && !bare }"
+    :class="{ 'mobile-skeleton--panel': block && !bare, 'mobile-skeleton--ruled-row': rowHeight }"
     :style="panelStyle()"
     role="status"
     :aria-label="label"
@@ -45,7 +48,7 @@ function panelStyle() {
       </view>
     </view>
     <view v-else-if="block" class="mobile-skeleton__card" aria-hidden="true">
-      <view class="mobile-skeleton__header" :class="{ 'mobile-skeleton__header--row': row }">
+      <view class="mobile-skeleton__header" :class="{ 'mobile-skeleton__header--row': row, 'mobile-skeleton__header--text': row === 'text' }">
         <MobileAvatar v-if="row === 'avatar'" :size="36" compact />
         <view v-else-if="!row" class="mobile-skeleton__shape mobile-skeleton__avatar" />
         <view class="mobile-skeleton__lines" :class="{ 'mobile-skeleton__lines--no-avatar': row === 'text' }">
@@ -64,6 +67,13 @@ function panelStyle() {
 
 <style scoped>
 .mobile-skeleton { width: 100%; min-width: 0; }
+.mobile-skeleton--ruled-row {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-bottom: 1px solid var(--mobile-workspace-line, var(--tms-line-subtle, #e5ece8));
+}
 .mobile-skeleton--panel {
   box-sizing: border-box;
   padding: var(--mobile-workspace-card-padding, 16px);
@@ -77,10 +87,10 @@ function panelStyle() {
   align-items: center;
   margin-bottom: var(--mobile-skeleton-header-margin, 6px);
 }
-.mobile-skeleton__shape { background: var(--tms-surface-muted, var(--smis-surface-muted, #edf2ee)); }
+.mobile-skeleton__shape { background-color: var(--mobile-skeleton-fill, var(--tms-surface-muted, var(--smis-surface-muted, #edf2ee))); }
 .mobile-skeleton__avatar { flex: none; width: var(--mobile-skeleton-avatar-size, 44px); height: var(--mobile-skeleton-avatar-size, 44px); border-radius: 50%; }
 .mobile-skeleton__lines { flex: 1; }
-.mobile-skeleton__line { height: var(--mobile-skeleton-line-height, .75rem); border-radius: var(--mobile-skeleton-line-radius, 6px); }
+.mobile-skeleton__line { height: var(--mobile-skeleton-line-height, 12px); border-radius: var(--mobile-skeleton-line-radius, 6px); }
 .mobile-skeleton__line--title { width: var(--mobile-skeleton-title-width, 66%); }
 .mobile-skeleton__line--short { width: var(--mobile-skeleton-short-width, 40%); }
 .mobile-skeleton__placeholder { width: 35%; max-width: 120px; height: 12px; margin: 12px auto; border-radius: 6px; }
@@ -106,5 +116,13 @@ function panelStyle() {
 .mobile-skeleton__line--following { margin-top: var(--mobile-skeleton-card-gap, 10px); }
 /* #endif */
 .mobile-skeleton__header--row { min-height: 44px; margin-bottom: 0; }
-.mobile-skeleton__lines--no-avatar { margin-left: 0; }
+.mobile-skeleton__lines--no-avatar { margin-left: 0; width: 100%; }
+/* #ifdef MP-WEIXIN */
+/* Text-only rows need a definite width in WeChat, not a zero-basis flex slot. */
+.mobile-skeleton__card { width: 100%; }
+.mobile-skeleton__header--text { display: block; width: 100%; }
+.mobile-skeleton__lines--no-avatar { display: block; width: 100%; }
+.mobile-skeleton__lines { gap: 0; }
+.mobile-skeleton__line--short { margin-top: var(--mobile-skeleton-line-gap, 10px); }
+/* #endif */
 </style>

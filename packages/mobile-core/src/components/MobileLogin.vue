@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import MobileAction from './MobileAction.vue'
 import MobileCheckbox from './MobileCheckbox.vue'
+import MobileConfirmDialog from './MobileConfirmDialog.vue'
 import MobileIcon from './MobileIcon.vue'
 import { THEME_PRESETS } from '../theme'
 import { activateActionKey, preventActionKey } from '../action-keyboard'
@@ -14,21 +15,23 @@ defineOptions({ options: { styleIsolation: 'apply-shared' } })
 interface LoginBrand {
   name: string
   badge: string
-  eyebrow: string
+  eyebrow?: string
   title: string
   description: string
-  benefits: readonly string[]
+  benefits?: readonly string[]
 }
 
 const props = withDefaults(defineProps<{
   themeName: string
   themeScope?: 'tms' | 'smis'
+  presentation?: 'panel' | 'plain'
+  backdropSrc?: string
   brand: LoginBrand
   accountLabel: string
   accountPlaceholder: string
-  accountHint: string
+  accountHint?: string
   rememberKey: string
-  helpText: string
+  helpText?: string
   forgotPasswordText: string
   authenticate: (account: string, password: string) => Promise<void>
   explainError: (error: unknown, channel?: 'phone') => string
@@ -36,7 +39,8 @@ const props = withDefaults(defineProps<{
   authenticatePhone?: (code: string) => Promise<void>
   demo?: () => void
   notice?: string
-}>(), { themeScope: 'tms' })
+}>(), { themeScope: 'tms', presentation: 'panel' })
+const isPlain = computed(() => props.presentation === 'plain')
 const emit = defineEmits<{ success: [] }>()
 const systemInsets = useSystemInsets()
 
@@ -47,6 +51,7 @@ const remember = ref(true)
 const loading = ref(false)
 const phoneLoading = ref(false)
 const phoneError = ref('')
+const recoveryVisible = ref(false)
 const accountError = ref('')
 const passwordError = ref('')
 const loginError = ref('')
@@ -223,18 +228,25 @@ async function phoneLogin(event?: WechatPhoneEvent) {
 // #endif
 
 function forgotPassword() {
+  if (isPlain.value) {
+    recoveryVisible.value = true
+    return
+  }
   uni.showToast({ title: props.forgotPasswordText, icon: 'none' })
 }
 </script>
 
 <template>
 <wd-config-provider :theme="themeName">
-  <view class="login-page page" :class="'login-page--' + nativeTheme.id" :style="[themeVariables, systemInsets]">
-    <view class="login-page__orb login-page__orb--one" />
-    <view class="login-page__orb login-page__orb--two" />
-    <view class="login-page__grid" />
+  <view class="login-page page" :class="['login-page--' + nativeTheme.id, { 'login-page--plain': isPlain }]" :style="[themeVariables, systemInsets]">
+    <image v-if="isPlain && backdropSrc" class="login-page__backdrop" :src="backdropSrc" mode="aspectFill" aria-hidden="true" alt="" />
+    <template v-if="!isPlain">
+      <view class="login-page__orb login-page__orb--one" />
+      <view class="login-page__orb login-page__orb--two" />
+      <view class="login-page__grid" />
+    </template>
 
-    <view class="login-page__hero">
+    <view class="login-page__hero" :class="{ 'login-page__hero--plain': isPlain }">
       <view class="login-page__brand">
         <slot name="logo">
           <view class="login-page__mark" aria-hidden="true">
@@ -246,13 +258,13 @@ function forgotPassword() {
             </view>
           </view>
         </slot>
-        <text class="login-page__name">{{ brand.name }}</text>
-        <text class="login-page__badge">{{ brand.badge }}</text>
+        <text class="login-page__name" :class="{ 'login-page__name--plain': isPlain }">{{ brand.name }}</text>
+        <text class="login-page__badge" :class="{ 'login-page__badge--plain': isPlain }">{{ brand.badge }}</text>
       </view>
-      <text class="login-page__eyebrow">{{ brand.eyebrow }}</text>
-      <text class="login-page__title" role="heading" aria-level="1">{{ brand.title }}</text>
-      <text class="login-page__description">{{ brand.description }}</text>
-      <view v-if="brand.benefits.length" class="login-page__trust">
+      <text v-if="brand.eyebrow" class="login-page__eyebrow">{{ brand.eyebrow }}</text>
+      <text class="login-page__title" :class="{ 'login-page__title--plain': isPlain }" role="heading" aria-level="1">{{ brand.title }}</text>
+      <text :id="isPlain ? 'mobile-login-hint' : undefined" class="login-page__description" :class="{ 'login-page__description--plain': isPlain }">{{ brand.description }}</text>
+      <view v-if="brand.benefits && brand.benefits.length" class="login-page__trust">
         <view v-for="benefit in brand.benefits" :key="benefit" class="login-page__trust-item">
           <view class="login-page__trust-dot" />
           <text class="login-page__trust-label">{{ benefit }}</text>
@@ -260,8 +272,8 @@ function forgotPassword() {
       </view>
     </view>
 
-    <view id="mobile-login-form" class="login-form" role="form" :aria-label="brand.badge + '账号登录'">
-      <view class="login-form__head">
+    <view id="mobile-login-form" class="login-form" :class="isPlain ? 'login-form--plain' : 'login-form--panel'" role="form" :aria-label="brand.badge + '账号登录'">
+      <view v-if="!isPlain" class="login-form__head">
         <view class="login-form__head-copy">
           <text class="login-form__title" role="heading" aria-level="2">账号登录</text>
           <text id="mobile-login-hint" class="login-form__hint">{{ accountHint }}</text>
@@ -270,17 +282,18 @@ function forgotPassword() {
       </view>
       <view class="login-form__control" :class="{ 'login-form__control--error': accountError }">
         <!-- #ifdef APP && VUE3-VAPOR -->
-        <text class="login-form__label" @click="focusInput('account')">{{ accountLabel }}</text>
+        <text class="login-form__label" :class="{ 'login-form__label--plain': isPlain }" @click="focusInput('account')">{{ accountLabel }}</text>
         <!-- #endif -->
         <!-- #ifndef APP -->
-        <label class="login-form__label" :for="labelTarget('account')" @click="focusInput('account')">{{ accountLabel }}</label>
+        <label class="login-form__label" :class="{ 'login-form__label--plain': isPlain }" :for="labelTarget('account')" @click="focusInput('account')">{{ accountLabel }}</label>
         <!-- #endif -->
-        <view class="login-form__field" :class="{ 'login-form__field--focused': focusField === 'account', 'login-form__field--error': accountError }">
+        <view class="login-form__field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'account', 'login-form__field--error': accountError }">
           <MobileIcon name="user" size="34rpx" />
           <input
             :id="fieldIds.account"
             ref="accountControl"
             class="login-form__input"
+            :class="{ 'login-form__input--plain': isPlain }"
             v-model="account"
             name="username"
             :aria-label="accountLabel"
@@ -322,19 +335,20 @@ function forgotPassword() {
         </view>
         <text v-if="accountError" id="mobile-login-account-error" class="login-form__error" role="alert">{{ accountError }}</text>
       </view>
-      <view class="login-form__control login-form__control--password" :class="{ 'login-form__control--error': passwordError }">
+      <view class="login-form__control login-form__control--password" :class="{ 'login-form__control--plain-password': isPlain, 'login-form__control--error': passwordError }">
         <!-- #ifdef APP && VUE3-VAPOR -->
-        <text class="login-form__label" @click="focusInput('password')">登录密码</text>
+        <text class="login-form__label" :class="{ 'login-form__label--plain': isPlain }" @click="focusInput('password')">登录密码</text>
         <!-- #endif -->
         <!-- #ifndef APP -->
-        <label class="login-form__label" :for="labelTarget('password')" @click="focusInput('password')">登录密码</label>
+        <label class="login-form__label" :class="{ 'login-form__label--plain': isPlain }" :for="labelTarget('password')" @click="focusInput('password')">登录密码</label>
         <!-- #endif -->
-        <view class="login-form__field" :class="{ 'login-form__field--focused': focusField === 'password', 'login-form__field--error': passwordError }">
+        <view class="login-form__field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'password', 'login-form__field--error': passwordError }">
           <MobileIcon name="lock" size="34rpx" />
           <input
             :id="fieldIds.password"
             ref="passwordControl"
             class="login-form__input"
+            :class="{ 'login-form__input--plain': isPlain }"
             v-model="password"
             name="password"
             aria-label="登录密码"
@@ -381,7 +395,7 @@ function forgotPassword() {
       </view>
       <text v-if="loginError" class="login-form__error login-form__error--server" role="alert" aria-live="polite">{{ loginError }}</text>
 
-      <view class="login-form__options">
+      <view class="login-form__options" :class="{ 'login-form__options--plain': isPlain }">
         <view class="login-form__remember">
           <MobileCheckbox
             v-model="remember"
@@ -391,19 +405,20 @@ function forgotPassword() {
             :checked-color="nativeTheme.color"
             :disabled="loading"
           >
-            <text class="login-form__remember-label">记住我</text>
+            <text class="login-form__remember-label">{{ isPlain ? '记住账号' : '记住我' }}</text>
           </MobileCheckbox>
         </view>
         <MobileAction variant="link" @click="forgotPassword">
-          <text class="login-form__link-label">忘记密码？</text>
+          <text class="login-form__link-label" :class="{ 'login-form__recover-label': isPlain }">忘记密码？</text>
         </MobileAction>
       </view>
 
       <text v-if="notice && !loginError" class="login-form__notice">{{ notice }}</text>
-      <view class="login-form__button">
+      <view class="login-form__button" :class="{ 'login-form__button--plain': isPlain }">
         <!-- #ifdef APP && VUE3-VAPOR -->
         <button
           class="login-form__native-submit"
+          :class="{ 'login-form__native-submit--plain': isPlain }"
           :style="primaryButtonStyle"
           :loading="loading"
           :disabled="loading || phoneLoading"
@@ -457,9 +472,11 @@ function forgotPassword() {
       <text v-if="phoneError" class="login-page__phone-error" role="alert">{{ phoneError }}</text>
     </view>
     <!-- #endif -->
-    <text class="login-page__agreement">
+    <text v-if="helpText" class="login-page__agreement" :class="{ 'login-page__agreement--plain': isPlain }">
       {{ helpText }}
     </text>
+    <MobileConfirmDialog v-if="isPlain" v-model="recoveryVisible" title="账号帮助" :message="forgotPasswordText"
+      confirm-text="知道了" :show-cancel="false" :destructive="false" />
   </view>
 </wd-config-provider>
 </template>
@@ -675,7 +692,7 @@ function forgotPassword() {
   box-shadow: 0 0 0 5rpx rgba(16, 185, 129, 0.1);
 }
 
-.login-form {
+.login-form--panel {
   margin-top: 54rpx;
   padding: 32rpx;
   background: var(--login-material-regular);
@@ -727,9 +744,9 @@ function forgotPassword() {
   height: 98rpx;
   min-height: 44px;
   padding-left: 24rpx;
-  border: 1rpx solid var(--login-line);
+  border: 1rpx solid var(--login-field-border, var(--login-line));
   border-radius: 18rpx;
-  background: rgba(118, 118, 128, 0.08);
+  background: var(--login-field-bg, rgba(118, 118, 128, 0.08));
   transition:
     border-color var(--login-apple-duration-fast) var(--login-apple-ease),
     box-shadow var(--login-apple-duration-fast) var(--login-apple-ease),
@@ -835,7 +852,7 @@ function forgotPassword() {
     margin-top: 34rpx;
   }
 
-  .login-form {
+  .login-form--panel {
     margin-top: 38rpx;
   }
 }
@@ -898,7 +915,7 @@ function forgotPassword() {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .login-form {
+  .login-form--panel {
     background: var(--login-surface);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -1011,7 +1028,7 @@ function forgotPassword() {
 .login-page__trust-label { margin-left: 10rpx; color: #66738a; font-size: 12px; font-weight: 600; }
 .login-page__trust-dot { width: 9rpx; height: 9rpx; border-radius: 50%; background-color: #10b981; }
 
-.login-form {
+.login-form--panel {
   margin-top: 48rpx;
   padding: 32rpx;
   border-radius: 30rpx;
@@ -1041,8 +1058,8 @@ function forgotPassword() {
   border-radius: 18rpx;
   border-width: 1px;
   border-style: solid;
-  border-color: #d4d4da;
-  background-color: #f2f2f4;
+  border-color: var(--login-field-border, #d4d4da);
+  background-color: var(--login-field-bg, #f2f2f4);
 }
 .login-form__field--focused {
   border-color: var(--login-primary);
@@ -1088,5 +1105,97 @@ function forgotPassword() {
   align-items: center;
 }
 .login-page__agreement { margin-top: auto; padding-top: 30rpx; color: var(--login-text-secondary, #566174); font-size: 13px; line-height: 1.6; text-align: center; }
+/* #endif */
+
+// Opt-in only: the same fields, accessibility and session actions without a surrounding panel.
+// Absolute decorative art must never reserve a hit target or carry required information.
+.login-page__backdrop {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 100%;
+  height: 186px;
+}
+.login-page__hero--plain { padding: 0; }
+.login-page__name--plain { font-size: 20px; }
+.login-page__badge--plain {
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--login-text-secondary, #526472);
+  font-size: 13px;
+  font-weight: 600;
+}
+.login-page__title--plain {
+  margin-top: 40px;
+  font-size: 30px;
+  line-height: 1.25;
+  letter-spacing: -0.5px;
+}
+.login-page__description--plain {
+  margin-top: 8px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.login-page--plain {
+  --login-field-border: #7f8b97;
+  --login-field-bg: var(--login-surface, #ffffff);
+}
+.login-form--plain { margin-top: 24px; }
+.login-form__label--plain { margin-bottom: 8px; line-height: 1.4; }
+.login-form__recover-label {
+  color: var(--login-primary-deep, #0f635e);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.login-page__agreement--plain { padding-top: 24px; }
+/* #ifndef APP */
+.login-page--plain {
+  padding: calc(28px + var(--mobile-safe-top, 0px)) max(24px, var(--mobile-safe-right, 0px)) calc(20px + var(--mobile-safe-bottom, 0px)) max(24px, var(--mobile-safe-left, 0px));
+  background: var(--login-bg);
+}
+.login-page__backdrop { max-width: 690px; pointer-events: none; }
+.login-page--plain .login-page__hero,
+.login-page--plain .login-form,
+.login-page--plain .login-page__phone-wrap {
+  width: 100%;
+  max-width: 356px;
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box;
+}
+.login-form__field--plain { min-height: 50px; height: auto; }
+.login-form__input--plain { min-height: 48px; font-size: var(--mobile-type-input, 16px); }
+.login-form__control--plain-password { margin-top: 18px; }
+.login-form__options--plain { margin-top: 8px; }
+.login-form__button--plain { margin-top: 8px; }
+.login-form__button--plain :deep(.wd-button) { min-height: 48px; }
+@media (min-width: 700px) {
+  .login-page--plain { padding-top: calc(64px + var(--mobile-safe-top, 0px)); }
+  .login-page__backdrop { height: 256px; }
+}
+@media (max-height: 600px) {
+  .login-page--plain { padding-top: calc(18px + var(--mobile-safe-top, 0px)); }
+  .login-page__backdrop { height: 124px; }
+  .login-page__title--plain { margin-top: 24px; }
+  .login-form--plain { margin-top: 20px; }
+}
+/* #ifdef MP-WEIXIN */
+.login-page--plain { padding-top: max(var(--mobile-capsule-top, 0px), calc(44px + var(--mobile-safe-top, 0px))); }
+/* #endif */
+/* #endif */
+/* #ifdef APP && VUE3-VAPOR */
+.login-page--plain {
+  padding: calc(24px + var(--mobile-safe-top, 0px)) 24px calc(20px + var(--mobile-safe-bottom, 0px));
+  background-image: linear-gradient(to bottom, #f5f5f7, #f5f5f7);
+}
+.login-form__field--plain { height: 50px; }
+.login-form__input--plain { font-size: 16px; }
+.login-form__control--plain-password { margin-top: 18px; }
+.login-form__options--plain { margin-top: 8px; }
+.login-form__button--plain { margin-top: 8px; }
+.login-form__native-submit--plain { min-height: 48px; }
 /* #endif */
 </style>

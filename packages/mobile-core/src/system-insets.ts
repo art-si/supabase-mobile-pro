@@ -103,12 +103,15 @@ function nativeInsets(): Record<string, string> {
 
   // #ifdef MP-WEIXIN
   const host = uni.getAppBaseInfo?.() as { fontSizeScaleFactor?: number; fontSizeSetting?: number } | undefined
-  // Prefer the host's user font size in px. DevTools can report a conflicting
-  // scale factor (0.47 with the default 16px setting); it must not shrink all text.
+  // Desktop DevTools can mix simulator zoom with the host font measurement.
+  // Use the same reference size as H5 for simulator layout QA, but keep explicit
+  // system font sizing on physical devices.
+  const platform = uni.getDeviceInfo?.().platform
   const fontSize = Number(host?.fontSizeSetting)
-  const scale = Number.isFinite(fontSize) && fontSize > 0
-    ? fontSize / 16
-    : Number(host?.fontSizeScaleFactor)
+  const scale = platform === 'devtools' ? 1
+    : Number.isFinite(fontSize) && fontSize > 0
+      ? fontSize / 16
+      : Number(host?.fontSizeScaleFactor)
   if (Number.isFinite(scale) && scale > 0) styles['--mobile-text-scale'] = String(scale)
   styles['--mobile-capsule-top'] = `${getCapsuleClearance(top)}px`
   // #endif

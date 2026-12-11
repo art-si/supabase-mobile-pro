@@ -1,7 +1,8 @@
 // Opt-in service directories: semantic styling and sheet rows.
-// Typography and font scaling come from global.scss; this preset supplies
+// Typography comes from typography.scss; this preset supplies
 // appearance, contrast and spacing without changing any other workspace.
 @use 'sass:map';
+@use './spacing.scss';
 
 $light: (
   surface: #ffffff, ink: #162523, muted: #50645e, line: #d2dfda,
@@ -38,11 +39,17 @@ $dark: (
 @mixin apply() {
   .mobile-directory {
     @include colors($light);
-    @for $step from 1 through 6 {
-      --mobile-directory-space-#{$step}: #{$step * 4}px;
-    }
+    @include spacing.tokens('mobile-directory-space');
     --mobile-directory-radius-control: 10px;
     --mobile-directory-touch: 44px;
+    --mobile-skeleton-fill: var(--mobile-directory-subtle);
+    --mobile-workspace-action-height: 44px;
+    --mobile-action-link-height: 44px;
+    --mobile-action-link-font-size: var(--mobile-type-label, 13px);
+    --mobile-action-primary-radius: var(--mobile-directory-radius-control);
+    --mobile-action-primary-fill: var(--mobile-directory-accent-fill);
+    --mobile-action-primary-ink: var(--mobile-directory-on-accent);
+    --mobile-action-danger: var(--mobile-directory-danger);
     --mobile-directory-row-height: 56px;
     --mobile-workspace-max-width: 720px;
     /* #ifdef H5 */

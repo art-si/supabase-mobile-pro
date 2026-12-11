@@ -9,11 +9,12 @@ withDefaults(defineProps<{
   description?: string
   announce?: 'status' | 'alert'
   showActions?: boolean
-}>(), { announce: 'status', showActions: false })
+  density?: 'regular' | 'compact'
+}>(), { announce: 'status', showActions: false, density: 'regular' })
 </script>
 
 <template>
-  <view class="mobile-empty">
+  <view class="mobile-empty" :class="{ 'mobile-empty--compact': density === 'compact' }">
     <view class="mobile-empty__copy" :role="announce">
       <slot name="illustration">
         <view class="mobile-icon-box mobile-empty__icon" aria-hidden="true"><MobileIcon :name="icon" size="22px" tone="accent" /></view>
@@ -43,6 +44,12 @@ withDefaults(defineProps<{
   min-width: 0;
   padding: 32px var(--mobile-workspace-card-padding, 16px);
   text-align: center;
+}
+
+// Inline/sheet states should not add the vertical space of an empty page.
+.mobile-empty--compact {
+  padding-top: 16px;
+  padding-bottom: 16px;
 }
 
 .mobile-empty__copy {

@@ -32,7 +32,7 @@ defineEmits<{
       <view class="page-skeleton__card" aria-hidden="true">
         <MobileSkeleton label="" bare>
           <view class="page-skeleton__tiles">
-            <view class="page-skeleton__tile" /><view class="page-skeleton__tile" />
+            <view class="page-skeleton__tile" /><view class="page-skeleton__tile page-skeleton__spaced" />
           </view>
         </MobileSkeleton>
       </view>
@@ -41,7 +41,7 @@ defineEmits<{
         <view class="page-skeleton__input" />
         <view class="page-skeleton__line page-skeleton__line--medium page-skeleton__line--after-input" />
         <view class="page-skeleton__uploads">
-          <view class="page-skeleton__upload" /><view class="page-skeleton__upload" /><view class="page-skeleton__upload" />
+          <view class="page-skeleton__upload" /><view class="page-skeleton__upload page-skeleton__spaced" /><view class="page-skeleton__upload page-skeleton__spaced" />
         </view>
       </view>
     </template>
@@ -77,7 +77,7 @@ defineEmits<{
   border-radius: var(--mobile-workspace-card-radius, 16px);
 }
 
-.page-skeleton__card + .page-skeleton__card {
+.page-skeleton__card--form {
   margin-top: 20rpx;
 }
 
@@ -94,10 +94,6 @@ defineEmits<{
   border-radius: 999rpx;
 }
 
-.page-skeleton__line + .page-skeleton__line {
-  margin-top: 14rpx;
-}
-
 .page-skeleton__line--medium {
   width: 58%;
 }
@@ -108,9 +104,15 @@ defineEmits<{
 
 .page-skeleton__tiles,
 .page-skeleton__uploads {
+/* #ifdef APP && VUE3-VAPOR */
+  display: flex;
+  flex-direction: row;
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14rpx;
+/* #endif */
   margin-top: 26rpx;
 }
 
@@ -130,16 +132,34 @@ defineEmits<{
 }
 
 .page-skeleton__uploads {
+/* #ifndef APP && VUE3-VAPOR */
   grid-template-columns: repeat(3, minmax(0, 1fr));
+/* #endif */
   margin-top: 18rpx;
 }
 
 .page-skeleton__upload {
+/* #ifdef APP && VUE3-VAPOR */
+  height: 144rpx;
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
   aspect-ratio: 1;
+/* #endif */
   border-radius: 16rpx;
 }
 
 .page-skeleton--compact {
+/* #ifdef APP && VUE3-VAPOR */
+  padding-top: 12px;
+  padding-bottom: 20px;
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
   padding-block: 12px 20px;
+/* #endif */
 }
+
+/* #ifdef APP && VUE3-VAPOR */
+.page-skeleton__tile, .page-skeleton__upload { flex: 1; min-width: 0; }
+.page-skeleton__spaced { margin-left: 14rpx; }
+/* #endif */
 </style>
