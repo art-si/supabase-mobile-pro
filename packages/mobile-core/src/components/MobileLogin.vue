@@ -401,10 +401,10 @@ function forgotPassword() {
         <view class="login-form__remember">
           <MobileCheckbox
             v-model="remember"
-            shape="square"
-            indicator-size="32rpx"
-            icon-size="22px"
+            shape="circle"
+            indicator-size="20px"
             :checked-color="nativeTheme.color"
+            unchecked-color="#66738a"
             :disabled="loading"
           >
             <text class="login-form__remember-label">{{ isPlain ? '记住账号' : '记住我' }}</text>
@@ -828,13 +828,6 @@ function forgotPassword() {
   display: flex;
   align-items: center;
   font-size: max(24rpx, 12px);
-}
-
-.login-form__remember :deep(.wd-checkbox__shape) {
-  width: 32rpx;
-  height: 32rpx;
-  border-width: 2rpx;
-  border-radius: 10rpx;
 }
 
 .login-form__remember-label {
