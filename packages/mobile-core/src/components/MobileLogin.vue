@@ -33,6 +33,7 @@ const props = withDefaults(defineProps<{
   rememberKey: string
   helpText?: string
   forgotPasswordText: string
+  forgotPasswordAction?: () => void
   authenticate: (account: string, password: string) => Promise<void>
   explainError: (error: unknown, channel?: 'phone') => string
   validateAccount?: (account: string) => string
@@ -228,6 +229,7 @@ async function phoneLogin(event?: WechatPhoneEvent) {
 // #endif
 
 function forgotPassword() {
+  if (props.forgotPasswordAction) { props.forgotPasswordAction(); return }
   if (isPlain.value) {
     recoveryVisible.value = true
     return
@@ -472,6 +474,7 @@ function forgotPassword() {
       <text v-if="phoneError" class="login-page__phone-error" role="alert">{{ phoneError }}</text>
     </view>
     <!-- #endif -->
+    <slot name="login-options" />
     <text v-if="helpText" class="login-page__agreement" :class="{ 'login-page__agreement--plain': isPlain }">
       {{ helpText }}
     </text>
