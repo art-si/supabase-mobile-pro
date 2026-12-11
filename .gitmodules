@@ -15,3 +15,19 @@
 	path = modules/supabase-mobile-note
 	url = https://gitee.com/art-si/supabase-mobile-note.git
 	branch = master
+[submodule "modules/supabase-mobile-workspace"]
+	path = modules/supabase-mobile-workspace
+	url = https://gitee.com/art-si/supabase-mobile-workspace.git
+	branch = master
+[submodule "modules/supabase-mobile-platform"]
+	path = modules/supabase-mobile-platform
+	url = https://gitee.com/art-si/supabase-mobile-platform.git
+	branch = master
+[submodule "modules/supabase-mobile-tms"]
+	path = modules/supabase-mobile-tms
+	url = https://gitee.com/art-si/supabase-mobile-tms.git
+	branch = master
+[submodule "modules/supabase-mobile-vms"]
+	path = modules/supabase-mobile-vms
+	url = https://gitee.com/art-si/supabase-mobile-vms.git
+	branch = master
