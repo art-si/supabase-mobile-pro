@@ -82,7 +82,7 @@
     font-size: var(--mobile-type-name);
     margin-bottom: var(--mobile-space-2);
   }
-  .login-wb-password { margin-top: var(--mobile-space-3); }
+  .login-form__control.login-wb-password { margin-top: var(--mobile-space-3); }
   .login-wb-options {
     min-height: var(--mobile-touch-min);
     margin-top: var(--mobile-space-2);
