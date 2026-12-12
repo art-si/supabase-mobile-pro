@@ -120,7 +120,6 @@ const emit = defineEmits<{ back: [] }>()
 .mobile-auth-support__content {
   padding-inline: max(var(--mobile-space-6), var(--mobile-safe-left, 0px), var(--mobile-safe-right, 0px));
 }
-.mobile-auth-support .uni-input-input::-ms-reveal { display: none !important; }
 @media (prefers-color-scheme: dark) { .mobile-auth-support__art { opacity: .28; } }
 @media (orientation: landscape) and (max-height: 30em) {
   .mobile-auth-support__content { padding-top: calc(var(--mobile-space-3) + var(--mobile-safe-top, 0px)); }

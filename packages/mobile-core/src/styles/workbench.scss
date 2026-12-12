@@ -58,6 +58,13 @@
     background-color: var(--mobile-workspace-canvas);
   }
 
+  /* #ifdef H5 */
+  // Uni inserts this native input below the component's scoped host.
+  #{$root}.mobile-page .mobile-field__input-wrap--secret .uni-input-input::-ms-reveal {
+    display: none;
+  }
+  /* #endif */
+
   #{$root}.mobile-page .login-form__button--plain {
     --tms-control-height: var(--mobile-auth-submit-height);
     --tms-control-radius: var(--mobile-control-radius);
