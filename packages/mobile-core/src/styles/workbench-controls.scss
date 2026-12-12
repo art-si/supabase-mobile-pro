@@ -1,0 +1,44 @@
+// Opt-in shared presentation; route, permissions and sign-out stay in the consumer.
+@mixin apply($root: '.workspace-hub') {
+  #{$root}.mobile-page {
+    --mobile-workbench-disabled-ink: var(--mobile-workspace-muted);
+    --mobile-workbench-disabled-surface: var(--mobile-workspace-search-surface, var(--mobile-workspace-surface));
+  }
+
+  /* #ifdef H5 */
+  // Keep keyboard and touch focus visible without a second, offset frame.
+  #{$root}.mobile-page .mobile-search:focus-within {
+    border-color: var(--mobile-workspace-focus);
+    outline: 2px solid var(--mobile-workspace-focus);
+    outline-offset: -2px;
+  }
+  @media (forced-colors: active) {
+    #{$root}.mobile-page .mobile-search:focus-within {
+      border-color: Highlight;
+      outline-color: Highlight;
+    }
+  }
+  /* #endif */
+
+  #{$root}.mobile-page .mobile-workbench-entry--unavailable .mobile-workbench-entry__icon {
+    color: var(--mobile-workbench-disabled-ink);
+    background-color: var(--mobile-workbench-disabled-surface);
+  }
+  #{$root}.mobile-page .mobile-workbench-entry--unavailable .mobile-workbench-entry__label {
+    color: var(--mobile-workbench-disabled-ink);
+  }
+
+  #{$root}.mobile-page .mobile-settings-danger-row.mobile-group {
+    border-color: transparent;
+    background-color: transparent;
+  }
+  #{$root}.mobile-page .mobile-settings-danger-row .mobile-row {
+    min-height: var(--mobile-touch-min, 44px);
+    border-radius: var(--mobile-control-radius, var(--mobile-workspace-card-radius));
+    background-color: transparent;
+  }
+  #{$root}.mobile-page .mobile-settings-danger-row .mobile-row:focus-visible {
+    outline: 2px solid var(--mobile-workspace-focus);
+    outline-offset: -2px;
+  }
+}
