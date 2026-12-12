@@ -27,9 +27,10 @@ export function scaffoldMobileApp(platformRoot, target, source) {
     engines: platform.engines,
     scripts: {
       'postinstall': 'mobile-pro design --link',
-      'dev:h5': 'mobile-pro uni -p h5',
+      'dev:h5': 'mobile-pro uni -p h5 --host',
+      'dev:mp-weixin': 'mobile-pro uni -p mp-weixin',
       'typecheck': 'mobile-pro typecheck --noEmit --pretty false',
-      'build:h5': 'mobile-pro uni build -p h5',
+      'build:h5': 'mobile-pro uni build -p h5 --outDir docs',
       'build:mp-weixin': 'mobile-pro uni build -p mp-weixin',
       ...Object.fromEntries(targets.map((target) => ['build:x:' + target, 'mobile-pro x build ' + target]))
     },

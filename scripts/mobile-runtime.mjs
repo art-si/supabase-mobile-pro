@@ -2,6 +2,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { createRequire } from 'node:module'
 import { installedMobileProRoot } from './consumer.mjs'
+import { mobileDevPortPlugin } from './mobile-dev-port.mjs'
 
 const sourceDirectory = resolve(import.meta.dirname, '../packages/mobile-core/src')
 const fontLicense = resolve(sourceDirectory, '../assets/fonts/NotoSansSC-OFL.txt')
@@ -123,6 +124,7 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
     },
     build: xProject ? {} : { rolldownOptions: { checks: { pluginTimings: false } } },
     plugins: [
+      h5 && mobileDevPortPlugin(),
       nativeX && {
         name: 'mobile-native-url-polyfill',
         enforce: 'pre',

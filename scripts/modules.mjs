@@ -1,62 +1,207 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..')
-const applications = new Map([
-  ['driver', 'supabase-mobile-tms-driver'],
-  ['shipper', 'supabase-mobile-tms-shipper'],
-  ['smis', 'supabase-mobile-smis'],
-  ['civic', 'art-supabase-civic-guide'],
-  ['note', 'supabase-mobile-note']
-])
+const modulesRoot = resolve(root, 'modules')
+const aliases = [
+  'driver', 'shipper', 'smis', 'civic', 'note', 'workspace', 'platform', 'tms', 'vms',
+  'mdm', 'fms', 'hr', 'wms', 'mes', 'scm', 'pmis', 'doc'
+]
+const moduleNames = { driver: 'supabase-mobile-tms-driver', shipper: 'supabase-mobile-tms-shipper', civic: 'art-supabase-civic-guide' }
+const standalonePro = new Set(['note'])
+const batchCommands = new Set(['install', 'typecheck', 'build', 'build:h5', 'build:mp-weixin'])
+const installValueOptions = new Set(['--reporter', '--network-concurrency', '--child-concurrency', '--registry', '--store-dir', '--loglevel'])
 
-const [command, ...args] = process.argv.slice(2)
-const application = args[0] && !args[0].startsWith('-') ? args.shift() : undefined
-const pnpm = process.env.npm_execpath
-if (!pnpm || !process.env.npm_config_user_agent?.startsWith('pnpm/')) {
-  throw new Error('请从主仓通过 pnpm 运行此命令。')
-}
-if ((command.startsWith('dev:') && !application) || (application && !applications.has(application))) {
-  throw new Error(`请指定应用：${[...applications.keys()].join('、')}。`)
-}
-
-// Uni CLI parses repeated --outDir flags as an array. Use its environment
-// override so each app can retain the default destination in its build script.
-const outputIndex = args.findIndex((arg) => arg === '--outDir' || arg.startsWith('--outDir='))
-let outputDirectory
-if (outputIndex >= 0 && command.startsWith('build')) {
-  if (command === 'build') throw new Error('自定义产物目录时，请单独执行 H5 或微信小程序构建。')
-  const option = args[outputIndex]
-  outputDirectory = option === '--outDir' ? args[outputIndex + 1] : option.slice('--outDir='.length)
-  if (!outputDirectory || outputDirectory.startsWith('--')) throw new Error('请为 --outDir 指定目录。')
-  args.splice(outputIndex, option === '--outDir' ? 2 : 1)
+function registeredPaths() {
+  if (!existsSync(resolve(root, '.gitmodules'))) return new Set()
+  const result = spawnSync('git', ['config', '--null', '--file', '.gitmodules', '--get-regexp', '^submodule\\..*\\.path$'], {
+    cwd: root, encoding: 'utf8'
+  })
+  if (result.error) throw result.error
+  if (result.status !== 0 && result.status !== 1)
+    throw new Error('无法读取 .gitmodules：' + result.stderr.trim())
+  const paths = result.stdout.split('\0').filter(Boolean).map(line => line.slice(line.indexOf('\n') + 1))
+  const index = spawnSync('git', ['ls-files', '--stage', '-z'], { cwd: root, encoding: 'utf8' })
+  if (index.error) throw index.error
+  if (index.status !== 0) throw new Error('无法读取子模块的 Git 登记：' + index.stderr.trim())
+  const gitlinks = new Set(index.stdout.split('\0').filter(line => /^160000 \S+ 0\t/.test(line))
+    .map(line => line.slice(line.indexOf('\t') + 1)))
+  return new Set(paths.filter(path => gitlinks.has(path)))
 }
 
-// Note is independently released; include it in install/check, not in implicit batch builds.
-const selected = application ? [application] : [...applications.keys()].filter(app => app !== 'note' || !command.startsWith('build'))
-const scripts = command === 'build' ? ['build:h5', 'build:mp-weixin'] : [command]
+function getApplications() {
+  const registered = registeredPaths()
+  return new Map(aliases.map(alias => {
+    const name = moduleNames[alias] ?? 'supabase-mobile-' + alias
+    const cwd = resolve(modulesRoot, name)
+    const manifest = resolve(cwd, 'package.json')
+    return [alias, { alias, name, cwd, manifest, registered: registered.has('modules/' + name), present: existsSync(manifest) }]
+  }))
+}
 
-// Finish all H5 outputs before starting the mini program builds.
-for (const script of scripts) {
-  const argv = script === 'install' ? ['install', '--frozen-lockfile', ...args] : ['run', script, ...args]
-  for (const app of selected) {
-    const name = applications.get(app)
-    const cwd = resolve(root, 'modules', name)
-    if (!existsSync(resolve(cwd, 'package.json'))) {
-      throw new Error(`${name} 尚未初始化，请运行 pnpm modules:init。`)
+function printList(apps) {
+  for (const app of apps.values()) {
+    if (!app.present && !app.registered) continue
+    const status = app.registered ? (app.present ? '已登记' : '已登记，未初始化') : '仅本机'
+    console.log(app.alias.padEnd(12) + status + '  modules/' + app.name)
+  }
+}
+
+function extractSwitch(args, flag) {
+  const index = args.indexOf(flag)
+  if (index === -1) return false
+  args.splice(index, 1)
+  return true
+}
+
+function readOutputDirectory(args, command) {
+  if (command !== 'build' && !command.startsWith('build:')) return
+  const index = args.findIndex(arg => arg === '--outDir' || arg.startsWith('--outDir='))
+  if (index === -1) return
+  if (command !== 'build:h5' && command !== 'build:mp-weixin')
+    throw new Error('自定义产物目录时，请单独执行 H5 或微信小程序构建。')
+  const option = args[index]
+  const output = option === '--outDir' ? args[index + 1] : option.slice('--outDir='.length)
+  if (!output || output.startsWith('-')) throw new Error('请为 --outDir 指定目录。')
+  args.splice(index, option === '--outDir' ? 2 : 1)
+  if (args.some(arg => arg === '--outDir' || arg.startsWith('--outDir=')))
+    throw new Error('--outDir 只能指定一次。')
+  return output
+}
+
+function physicalDestination(destination) {
+  if (existsSync(destination)) return realpathSync(destination)
+  const parent = dirname(destination)
+  return parent === destination ? destination : resolve(physicalDestination(parent), basename(destination))
+}
+
+function containsPath(parent, child) {
+  const relation = relative(parent, child)
+  return relation !== '..' && !relation.startsWith('..' + sep) && !isAbsolute(relation)
+}
+
+function assertDistinctDestinations(plan) {
+  const outputs = []
+  for (const { app, script, env, destination } of plan) {
+    if (!destination) continue
+    const path = physicalDestination(env.UNI_OUTPUT_DIR)
+    for (const other of outputs) {
+      if (containsPath(other.path, path) || containsPath(path, other.path))
+        throw new Error('构建产物目录重叠：' + other.label + ' 与 ' + app.alias + ' ' + script +
+          '。请逐个执行，或为不同应用指定各自的产物目录。')
     }
-    console.log(`[${name}] pnpm ${argv.join(' ')}`)
-    const env = { ...process.env, MOBILE_PRO_ROOT: root }
-    if (app === 'note') delete env.MOBILE_PRO_ROOT
-    const destination = outputDirectory || (app === 'note' && script === 'build:h5' ? 'dist/build/h5' : undefined)
-    if (destination) env.UNI_OUTPUT_DIR = resolve(cwd, destination)
-    const { error, status } = spawnSync(process.execPath, [pnpm, ...argv], {
-      cwd,
-      env,
-      stdio: 'inherit'
-    })
+    outputs.push({ path, label: app.alias + ' ' + script })
+  }
+}
+
+function readManifest(app) {
+  if (!app.present) {
+    if (app.registered) throw new Error(app.name + ' 尚未初始化，请运行 pnpm modules:init。')
+    throw new Error(app.name + ' 仅为本机工程，此检出中不存在。')
+  }
+  // Never dispatch from a junction or a manifest that points outside the known module.
+  const directory = realpathSync(app.cwd)
+  const manifest = realpathSync(app.manifest)
+  if (dirname(directory) !== realpathSync(modulesRoot) || basename(directory) !== app.name ||
+      dirname(manifest) !== directory || basename(manifest) !== 'package.json')
+    throw new Error(app.name + ' 不是 modules 下预期的独立项目，拒绝运行。')
+  const pkg = JSON.parse(readFileSync(manifest, 'utf8'))
+  if (!app.registered && (!existsSync(resolve(directory, '.git')) || pkg.name !== app.name))
+    throw new Error(app.name + ' 不是预期的本机 Git 工程。')
+  return pkg
+}
+
+function validateInstallArguments(args) {
+  // pnpm install interprets bare values as package names, not application
+  // aliases. Known options can take a separate value; other options use =.
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (arg === '--' || !arg.startsWith('-'))
+      throw new Error('安装参数只能是选项，不能传包名；应用别名放在选项前，选项值可写成 --名称=值。')
+    if (installValueOptions.has(arg) && args[i + 1] && !args[i + 1].startsWith('-')) i++
+  }
+}
+
+function getInvocation(app, pkg, script, args) {
+  if (script === 'install') {
+    if (!existsSync(resolve(app.cwd, 'pnpm-lock.yaml')))
+      throw new Error(app.name + ' 缺少 pnpm-lock.yaml，请先在该工程生成并核对锁文件。')
+    return ['install', '--frozen-lockfile', ...args]
+  }
+  if (typeof pkg.scripts?.[script] === 'string') return ['run', script, ...args]
+  // Keep root previews usable on published revisions that predate this script.
+  // Only reuse the exact classic Uni recipe; do not substitute for Vapor or other runtimes.
+  if (script === 'dev:mp-weixin' && pkg.scripts?.['build:mp-weixin'] === 'mobile-pro uni build -p mp-weixin')
+    return ['exec', 'mobile-pro', 'uni', '-p', 'mp-weixin', ...args]
+}
+
+function run([command, ...args]) {
+  const apps = getApplications()
+  if (command === 'list') return printList(apps)
+  if (!command || command === '--help' || command === '-h') {
+    console.log('用法：pnpm modules:dispatch <命令> [应用 ...] [--dry-run] [--include-local] [子仓参数]')
+    console.log('安装、检查、构建可选多个应用；启动和独立平台命令只接收一个。')
+    console.log('应用清单：pnpm modules:list；默认批量仅处理已登记应用。')
+    return
+  }
+  const dryRun = extractSwitch(args, '--dry-run')
+  const includeLocal = extractSwitch(args, '--include-local')
+  const requested = new Set()
+  while (args[0] && !args[0].startsWith('-')) {
+    const alias = args.shift()
+    if (!apps.has(alias)) throw new Error('未识别应用 ' + alias + '；用 pnpm modules:list 查看应用别名。')
+    if (requested.has(alias)) throw new Error('重复指定应用 ' + alias + '。')
+    requested.add(alias)
+  }
+  if (!batchCommands.has(command) && requested.size !== 1)
+    throw new Error('此命令只接受一个应用；用 pnpm modules:list 查看应用别名。')
+  if (command === 'install') validateInstallArguments(args)
+  const outputDirectory = readOutputDirectory(args, command)
+  const pnpm = process.env.npm_execpath
+  if (!dryRun && (!pnpm || !process.env.npm_config_user_agent?.startsWith('pnpm/')))
+    throw new Error('请从主仓通过 pnpm 运行此命令。')
+  const selected = requested.size ? [...requested].map(alias => apps.get(alias)) : [...apps.values()].filter(app =>
+    (app.registered || (includeLocal && app.present)) &&
+    // Note retains its independent release process, but can be built explicitly.
+    !(standalonePro.has(app.alias) && command.startsWith('build')))
+  const manifests = selected.map(app => [app, readManifest(app)])
+  const scripts = command === 'build' ? ['build:h5', 'build:mp-weixin'] : [command]
+  const plan = []
+  // Finish all H5 outputs before starting mini-program builds; validate the entire plan before running.
+  for (const script of scripts) {
+    for (const [app, pkg] of manifests) {
+      const argv = getInvocation(app, pkg, script, args)
+      if (!argv) {
+        if (requested.size && command !== 'build') throw new Error(app.name + ' 未配置 ' + script + '。')
+        console.log('[' + app.name + '] 跳过未配置的 ' + script)
+        continue
+      }
+      const env = { ...process.env, MOBILE_PRO_ROOT: root }
+      if (standalonePro.has(app.alias)) delete env.MOBILE_PRO_ROOT
+      const uniBuild = script === 'build:h5' || script === 'build:mp-weixin'
+      const destination = uniBuild ? (outputDirectory ?? env.UNI_OUTPUT_DIR) : undefined
+      if (destination) env.UNI_OUTPUT_DIR = resolve(app.cwd, destination)
+      plan.push({ app, script, argv, env, destination })
+    }
+  }
+  if (!plan.length) throw new Error('没有可运行的模块命令。')
+  assertDistinctDestinations(plan)
+  for (const { app, argv, env, destination } of plan) {
+    const marker = app.registered ? '已登记' : '仅本机'
+    const formatted = argv.map(arg => /\s/.test(arg) ? JSON.stringify(arg) : arg).join(' ')
+    console.log('[' + app.name + ' | ' + marker + '] pnpm ' + formatted +
+      (destination ? ' -> ' + env.UNI_OUTPUT_DIR : ''))
+    if (dryRun) continue
+    const { error, status } = spawnSync(process.execPath, [pnpm, ...argv], { cwd: app.cwd, env, stdio: 'inherit' })
     if (error) throw error
     if (status !== 0) process.exit(status ?? 1)
   }
+}
+
+try {
+  run(process.argv.slice(2))
+} catch (error) {
+  console.error('[modules] ' + error.message)
+  process.exitCode = 1
 }

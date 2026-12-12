@@ -29,28 +29,50 @@ pnpm dev:h5:driver
 | `civic` | `modules/art-supabase-civic-guide` |
 | `note` | `modules/supabase-mobile-note` |
 
-在主仓运行 `npm run dev:h5:driver` 启动司机端、`npm run dev:h5:shipper` 启动货主端，或 `npm run dev:h5:smis` 启动 SMIS。这些命令也可以用 `pnpm run` 执行。
+所有 H5 开发服务都会显示本机和局域网访问地址。各端从 Vite 的默认起始端口开始，端口被占用时自动递增，不为应用分配固定端口；用同一局域网的设备访问终端输出的 Network 地址。需要指定起始端口时，可在命令后追加 `--port <端口>`；只有显式使用 `--strictPort` 才会在端口被占用时直接报错。
 
-运行 `pnpm dev:h5:civic` 启动民生路标；只安装该子仓依赖可用 `pnpm modules:dispatch install civic`。
+在主仓先运行 `pnpm modules:list` 查看应用别名及登记状态，再按需运行：
 
-用 `pnpm dev:mp-weixin <应用>` 启动指定端的小程序；`pnpm modules:install`、`pnpm modules:check` 会处理所有登记的应用，包括 Note。可在命令后加应用名，只安装或检查一个子仓。
+~~~sh
+pnpm modules:install platform
+pnpm dev:h5 platform
+pnpm dev:h5:platform
+pnpm dev:mp-weixin workspace
+pnpm modules:check tms
+pnpm build:h5 vms
+pnpm build:mp-weixin workspace
+pnpm modules:dispatch build:x:app-harmony platform
+~~~
 
-运行 `pnpm dev:h5:note` 启动时光记事；先安装时可用 `pnpm modules:install note`。以终端显示的实际地址为准；端口被占用时 Note 会自动换端口。Note 不参与默认批量构建，可显式运行 `pnpm build:h5 note`，生成到子仓 `dist/build/h5`，不覆盖发布用的 `docs`。依赖、主题和鸿蒙发布仍由 Note 自己维护。
+旧命令 `pnpm dev:h5:driver`、`pnpm dev:h5:shipper`、`pnpm dev:h5:smis`、`pnpm dev:h5:civic`、`pnpm dev:h5:note`
+不变。H5 以终端显示的实际端口为准；遇到占用时使用下一可用端口，也可传入 `--port 5180` 作为起始端口。根命令调度各应用自身的平台脚本，不替换其运行时。
 
-## 构建与发布 GitHub Pages
+安装、检查和构建可按顺序指定多个应用，例如 `pnpm modules:install workspace platform tms vms`。应用别名放在选项前，启动命令只接受一个应用。
+不带应用名的安装、检查和构建只处理已登记的子仓，Note 继续排除在隐式批量构建之外。仅本机的工程可逐个调用，例如
+`pnpm dev:h5:mdm`，或用 `pnpm modules:check --include-local` 加入当前检出的本机工程。已登记不等于已发布；
+`modules:init` 只检出主仓记录的 Git 子模块。可对调度命令加 `--dry-run` 查看计划，不安装、不启动、不构建。
+H5 默认产物目录由各子仓的 `build:h5` 脚本决定。已发布的 Note 输出到自己的 `docs/`，仍不参与隐式批量构建。
+工作台、平台管理、TMS、VMS 的远端提交默认输出到 `dist/build/h5/`；当前新建工程模板默认是 `docs/`。不要将检出中的脚本变化视为已发布配置。
+验证时一律使用独立的产物目录：单独执行 H5 或微信构建，并传 `--outDir <目录>`，避免覆盖业务文档和发布文件。批量验证示例：`pnpm build:h5 --outDir dist/qa-h5`，
+会按每个子仓解析相对目录。批量中若多个构建解析到同一目录或互相嵌套，会在构建前拒绝；绝对路径通常只用于单个应用。设置 `UNI_OUTPUT_DIR` 时也遵守此规则。
+
+进入任一子仓亦可独立运行 `pnpm install --frozen-lockfile`、`pnpm dev:h5`、`pnpm dev:mp-weixin`、
+`pnpm typecheck`、`pnpm build:h5` 和 `pnpm build:mp-weixin`。鸿蒙命令仅适用于本仓已经配置此目标的应用。
 
 在主仓运行 `pnpm modules:build`，先构建完各子仓的 H5 静态站，再构建微信小程序：
 
 | 产物 | 各子仓的输出目录 | 只构建这一套 |
 | --- | --- | --- |
-| H5 静态站（GitHub Pages） | `docs/` | `pnpm build:h5` |
+| H5 静态站 | 由各子仓 `build:h5` 决定 | `pnpm build:h5` |
 | 微信小程序 | `dist/build/mp-weixin/` | `pnpm build:mp-weixin` |
 
-上述命令可以加 `driver`、`shipper`、`smis`、`civic` 或 `note`，只构建对应子仓；不指定应用时不构建 Note。H5 包包含 `index.html`、`.nojekyll` 和相对路径的静态资源，可直接部署到 GitHub Pages 的仓库子路径。货主端未接入真实服务时，可在构建前设置 `VITE_ENABLE_DEMO=true`，生成带演示入口的 H5 包。
+上述命令可加 `pnpm modules:list` 中的一个或多个别名，只构建所选子仓；不指定应用时不构建 Note。H5 包包含 `index.html`、`.nojekyll` 和相对路径的静态资源，可直接部署到 GitHub Pages 的仓库子路径。货主端未接入真实服务时，可在构建前设置 `VITE_ENABLE_DEMO=true`，生成带演示入口的 H5 包。
 
 小程序打包后，在装有微信开发者工具的机器上用 `node scripts/check-weixin-wxss.mjs --compiler "<wcsc.exe 路径>" <小程序输出目录>` 检查原生 WXSS 编译，再打开模拟器走业务流程。该脚本可以一次检查多个输出目录。
 
-1. 在每个子仓把源码改动和更新后的 `docs/` 一起提交。用 `git add -A -- docs/` 纳入新增资源以及已经被新构建替换的旧文件。
+仅对已将 `docs/` 专用于 GitHub Pages 的子仓按下列方式发布；含业务文档的目录不得作为构建目标。
+
+1. 在这些子仓把源码改动和更新后的 `docs/` 一起提交。用 `git add -A -- docs/` 纳入新增资源以及已经被新构建替换的旧文件。
 2. 先推送各子仓，再提交、推送主仓中的子仓指针。若 GitHub 远程名为 `github`，在各子仓用 `git push github master`。主仓的子仓地址指向 Gitee 时，也要先把对应提交推到 Gitee。
 3. 在各 GitHub 子仓的 **Settings → Pages** 选择 **Deploy from a branch → `master` → `/docs`**。之后推送该分支时会发布对应的静态包。[GitHub Pages 官方说明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 

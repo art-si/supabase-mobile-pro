@@ -36,7 +36,7 @@ try {
     '.agents/skills/break-ui/SKILL.md', '.agents/skills/break-ui/CATALOG.md',
     '.agents/skills/uniapp/SKILL.md', '.agents/skills/uniapp/references/pages-layout.md', 'skills-lock.json',
     '.agents/references/apple-mobile-visual.md', 'docs/mobile-consumer.md',
-    'scripts/mobile-runtime.mjs', 'scripts/mobile-scaffold.mjs', 'scripts/mobile-x.mjs', 'scripts/mobile-x-project.mjs',
+    'scripts/mobile-runtime.mjs', 'scripts/mobile-dev-port.mjs', 'scripts/mobile-scaffold.mjs', 'scripts/mobile-x.mjs', 'scripts/mobile-x-project.mjs',
     'scripts/mobile-x-wot.mjs', 'templates/starter/mobile-x.json', 'templates/starter/src/pages/home/index.vue',
     'packages/mobile-core/src/latest-request.ts', 'packages/mobile-core/assets/fonts/NotoSansSC-OFL.txt'
   ]
@@ -54,6 +54,7 @@ try {
   const scripts = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).scripts
   assert.equal(recipe.manifest['uni-app-x'].vapor, true)
   assert.equal(scripts.postinstall, 'mobile-pro design --link')
+  assert.equal(scripts['build:h5'], 'mobile-pro uni build -p h5 --outDir docs')
   for (const target of recipe.platforms) assert.equal(scripts['build:x:' + target], 'mobile-pro x build ' + target)
   const design = run(process.execPath, [cli, 'design'], app, true)
   assert.equal(design.split(/\r?\n/)[0], join(pkg, '.agents/skills/mobile-platform/SKILL.md'))
@@ -70,7 +71,7 @@ try {
     run('pnpm', ['install', '--frozen-lockfile'], app)
     run('pnpm', ['exec', 'mobile-pro', 'design'], app)
     for (const script of ['typecheck', 'build:h5', 'build:mp-weixin']) run('pnpm', ['run', script], app)
-    for (const artifact of ['dist/build/h5/index.html', 'dist/build/h5/.nojekyll', 'dist/build/mp-weixin/app.json']) {
+    for (const artifact of ['docs/index.html', 'docs/.nojekyll', 'dist/build/mp-weixin/app.json']) {
       assert.ok(existsSync(join(app, artifact)), artifact)
     }
     assert.match(readFileSync(join(app, 'dist/build/mp-weixin/app.json'), 'utf8'), /pages\/home\/index/)

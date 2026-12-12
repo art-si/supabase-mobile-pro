@@ -20,7 +20,7 @@ pnpm dev:h5
 
 1. 对照 Pro 的 README 中列出的公共能力，盘点本地样式和组件。先迁移同语义同交互的部分，保留业务规则和品牌差异。
 2. 发布并验证指定 Pro 提交；在业务仓更新 `supabase-mobile-pro` 安装源和锁文件。首次验收必须独立检出，不设置 `MOBILE_PRO_ROOT`，以免本地源码遮盖分发缺件。联调再使用该变量或 Pro 的 `modules/`；CLI 的 `design` 始终跟随提供命令的包版本。
-3. 执行 `pnpm typecheck`、项目已有单测、`pnpm build:h5` 和 `pnpm build:mp-weixin`。有原生端的项目独立做 Capacitor 同步及真机冒烟。核查生成目录未进 Git、旧包可回退、线上静态产物没有被测试覆盖。
+3. 执行 `pnpm typecheck`、项目已有单测、`pnpm build:h5` 和 `pnpm build:mp-weixin`。H5 默认目录以各应用的 `build:h5` 为准（当前起步模板使用 `docs/`，但不是所有仓都如此）。临时验收必须设置 `UNI_OUTPUT_DIR` 指向独立目录，避免覆盖业务文档或发布文件。主仓可用 `pnpm build:h5 <应用> --outDir <目录>`；批量时用各应用内互不重叠的相对目录（如 `dist/qa-h5`），不要共用绝对路径。有原生端的项目独立做 Capacitor 同步及真机冒烟，并核查旧包可回退。
 4. Fishing 首验重点：加载/登录、表单/确认弹层、深浅色与大字、跨标签切换账号与迟到响应。设计入口验证可用后，在同次变更把 Fishing AGENTS.md 改为公共入口并删除旧 Skills 副本。司机端、货主端与 SMIS 随后分别更新，不用一次升级掩盖回归。
 
 ## 公共技能与审查流程

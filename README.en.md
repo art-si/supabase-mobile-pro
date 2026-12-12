@@ -13,24 +13,53 @@ pnpm dev:h5:driver
 
 Use `pnpm modules:init` to check out the submodule commits recorded by the main repository. Use `pnpm modules:pull` to fast-forward the current branch of the main repository, then switch each submodule to `master` and fast-forward it to `origin/master`. Run `pnpm modules:status` to see which submodule commits differ from the recorded versions.
 
-From the main repository, run `npm run dev:h5:driver` for the driver app, `npm run dev:h5:shipper` for the shipper app, or `npm run dev:h5:smis` for SMIS. These scripts also work with `pnpm run`.
+Each H5 development server prints local and network URLs. Vite starts from its default port and automatically tries the next port when occupied; applications do not have fixed ports. Open the printed Network URL from a device on the same LAN. Append `--port <port>` to choose a starting port, or `--strictPort` to fail if it is occupied.
 
-Use `driver`, `shipper`, or `smis` with `pnpm dev:mp-weixin` to start a mini program in development. `pnpm modules:check` checks all three apps.
+Run `pnpm modules:list` from the root to see app aliases and registration status:
 
-## Builds and GitHub Pages
+~~~sh
+pnpm modules:install platform
+pnpm dev:h5 platform
+pnpm dev:h5:platform
+pnpm dev:mp-weixin workspace
+pnpm modules:check tms
+pnpm build:h5 vms
+pnpm build:mp-weixin workspace
+pnpm modules:dispatch build:x:app-harmony platform
+~~~
+
+The existing shortcuts for Driver, Shipper, SMIS, Civic and Note are unchanged. The root dispatches
+to each app's own scripts and runtime; for H5, the terminal reports the actual port after checking for conflicts.
+
+Install, check and build commands accept multiple app aliases before options: `pnpm modules:install workspace platform tms vms`.
+Development commands accept one app at a time. Without aliases, batch commands default to registered submodules.
+Select a local-only scaffold explicitly (for example,
+`pnpm dev:h5:mdm`), or add `--include-local` to include those currently present on this computer.
+Use `--dry-run` to print the plan without running it. The app's own `build:h5` script sets its default output.
+Published Note writes to `docs/` and is excluded from implicit builds. The remote Workspace, Platform, TMS and VMS repositories
+default to `dist/build/h5/`; the current starter template uses `docs/`.
+Always use a separate output for verification, such as passing `--outDir <directory>` to a single H5 or WeChat build command. In a batch,
+use a separate path relative to each app, such as `pnpm build:h5 --outDir dist/qa-h5`. The dispatcher rejects
+shared or nested output directories before building, including ones specified by `UNI_OUTPUT_DIR`.
+
+Each app also supports independent use of `pnpm install --frozen-lockfile`, `pnpm dev:h5`, `pnpm dev:mp-weixin`,
+`pnpm typecheck`, `pnpm build:h5` and `pnpm build:mp-weixin`. Harmony builds are available only for apps
+that already declare that target.
 
 Run `pnpm modules:build` from the main repository to build all H5 sites first, then the mini programs:
 
 | Build | Output in each submodule | Build it separately |
 | --- | --- | --- |
-| Static H5 site (GitHub Pages) | `docs/` | `pnpm build:h5` |
+| Static H5 site | Set by the app’s `build:h5` script | `pnpm build:h5` |
 | WeChat Mini Program | `dist/build/mp-weixin/` | `pnpm build:mp-weixin` |
 
-Append `driver`, `shipper`, or `smis` to build a single app. Each H5 build includes `index.html`, `.nojekyll`, and relative asset URLs for hosting under a GitHub Pages repository path. If the Shipper backend is not connected, set `VITE_ENABLE_DEMO=true` before building to include the demo entry point.
+Append one or more aliases from `pnpm modules:list` to build only those apps. Each H5 build includes `index.html`, `.nojekyll`, and relative asset URLs for hosting under a GitHub Pages repository path. If the Shipper backend is not connected, set `VITE_ENABLE_DEMO=true` before building to include the demo entry point.
 
 After building a mini program, run `node scripts/check-weixin-wxss.mjs --compiler "<path to wcsc.exe>" <mini-program output>` on a machine with WeChat DevTools before testing workflows in its simulator. You can pass several output directories in one run.
 
-1. Commit the rebuilt `docs/` alongside the source changes in each submodule. Use `git add -A -- docs/` to include both new assets and deletions of files replaced by the new build.
+Use the following release steps only for submodules that dedicate `docs/` to GitHub Pages. Never use a directory containing business documentation as a build target.
+
+1. Commit the rebuilt `docs/` alongside the source changes. Use `git add -A -- docs/` to include both new assets and deletions of files replaced by the new build.
 2. Push the submodules before committing and pushing the new pointers from the main repository. If the GitHub remote is named `github`, run `git push github master` in each submodule. If the main repository references Gitee submodule URLs, push those commits there as well before updating the pointers.
 3. In **Settings → Pages** of each GitHub repository, select **Deploy from a branch → `master` → `/docs`**. Future pushes to that branch publish the updated static files. See the [GitHub Pages documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 
