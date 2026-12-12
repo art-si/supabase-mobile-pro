@@ -61,6 +61,7 @@
     $ramp: map.get($preset, shades);
     $rgb: map.get($preset, rgb);
     #{$root}.#{$theme-class}-#{$id} {
+      --mobile-workspace-on-accent: #fff;
       @include appearance(list.nth($ramp, 6), list.nth($ramp, 2), $rgb,
         color.mix(list.nth($ramp, 1), #fff, 24%), color.mix(list.nth($ramp, 1), #f4f6fa, 38%),
         #1d2333, #515c72, color.mix(list.nth($ramp, 3), #dee2ed, 24%),
@@ -72,8 +73,17 @@
     @media (prefers-color-scheme: dark) {
       #{$root}.#{$theme-class}-#{$id} {
         color-scheme: dark;
+        --mobile-workspace-on-accent: #171d29;
         --tms-red-strong: #ff8b8b;
         --tms-red-soft: #40262c;
+        --mobile-status-success-color: #acf2bd;
+        --mobile-status-success-background: #243729;
+        --mobile-status-warning-color: #ffd495;
+        --mobile-status-warning-background: #4a3521;
+        // Wot renders an inline checked-color provided by the shared native-aware login.
+        .mobile-checkbox[aria-checked="true"] .wd-checkbox__icon {
+          color: var(--mobile-workspace-accent) !important;
+        }
         $accent: list.nth($ramp, 4);
         @include appearance($accent, color.mix(list.nth($ramp, 7), #242638, 32%),
           '#{color.channel($accent, "red", $space: rgb)}, #{color.channel($accent, "green", $space: rgb)}, #{color.channel($accent, "blue", $space: rgb)}',

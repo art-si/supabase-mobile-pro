@@ -108,7 +108,7 @@ const inheritedTheme = ref('')
 // presentation roles used by the sheet; never change the global document theme.
 const portalThemeRoles = [
   '--mobile-workspace-canvas', '--mobile-workspace-surface', '--mobile-workspace-ink',
-  '--mobile-workspace-muted', '--mobile-workspace-line', '--mobile-workspace-accent',
+  '--mobile-workspace-muted', '--mobile-workspace-line', '--mobile-workspace-accent', '--mobile-workspace-on-accent',
   '--mobile-workspace-search-surface',
   '--mobile-workspace-accent-surface', '--mobile-workspace-focus', '--mobile-workspace-max-width',
   '--mobile-type-title', '--mobile-type-heading', '--mobile-type-action', '--mobile-type-body',
