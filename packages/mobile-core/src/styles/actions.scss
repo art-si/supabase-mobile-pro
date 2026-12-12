@@ -79,6 +79,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    min-width: var(--mobile-action-link-min-width, 0px);
     min-height: var(--mobile-action-link-height, var(--#{$prefix}-control-height));
     padding: var(--mobile-action-link-padding, 0 8px);
     border-radius: 8px;

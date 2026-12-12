@@ -83,6 +83,7 @@ $dark: (
     --mobile-control-radius: 12px;
     --mobile-touch-min: 44px;
     --mobile-action-link-height: var(--mobile-touch-min);
+    --mobile-action-link-min-width: var(--mobile-touch-min);
     --mobile-action-link-font-size: var(--mobile-type-label);
     --mobile-auth-submit-height: 50px;
     --mobile-auth-title-size: var(--mobile-type-display);
@@ -103,8 +104,6 @@ $dark: (
       max(var(--mobile-workspace-inset), var(--mobile-safe-left, 0px));
     background-color: var(--mobile-workspace-canvas);
   }
-
-  #{$root}.mobile-page .mobile-action--link { min-width: var(--mobile-touch-min); }
 
   .mobile-workbench-auth.mobile-page {
     --mobile-workspace-canvas: var(--mobile-auth-canvas);
