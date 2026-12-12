@@ -48,7 +48,7 @@ const avatarReady = computed(() => Boolean(props.avatarUrl && loadedAvatarUrl.va
   border-radius: 16px;
   color: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary)));
   background: var(--tms-primary-soft, var(--smis-primary-soft));
-  font-size: max(20px, 1.25rem);
+  font-size: var(--mobile-account-avatar-font-size, max(20px, 1.25rem));
   font-weight: 700;
 }
 

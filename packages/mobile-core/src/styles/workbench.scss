@@ -86,6 +86,8 @@ $dark: (
     --tms-control-height: var(--mobile-touch-min);
     --mobile-nav-height: calc(64px + var(--mobile-safe-bottom, 0px));
     --mobile-header-icon-size: 20px;
+    --mobile-account-avatar-font-size: var(--mobile-type-title);
+    --mobile-theme-label-size: var(--mobile-type-name);
     --mobile-header-accessory-size: var(--mobile-touch-min);
     --mobile-header-accessory-background: transparent;
     --mobile-header-accessory-border: transparent;

@@ -39,7 +39,7 @@ function select(id: string) {
   --mobile-inline-pair-gap: 8px;
   display: flex;
   color: var(--mobile-workspace-muted, var(--tms-text-secondary, var(--smis-text-secondary)));
-  font-size: max(14px, .875rem);
+  font-size: var(--mobile-theme-label-size, max(14px, .875rem));
   font-weight: 650;
 }
 </style>
