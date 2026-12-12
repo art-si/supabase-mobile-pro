@@ -17,9 +17,10 @@ defineProps<{
   themeName: string
   themeColor: string
   canOpenProfile?: boolean
+  canManageLogins?: boolean
   canSignOut?: boolean
 }>()
-const emit = defineEmits<{ retry: []; profile: []; appearance: []; 'sign-out': [] }>()
+const emit = defineEmits<{ retry: []; profile: []; appearance: []; 'login-methods': []; 'sign-out': [] }>()
 </script>
 
 <template>
@@ -52,6 +53,11 @@ const emit = defineEmits<{ retry: []; profile: []; appearance: []; 'sign-out': [
             <view class="mobile-account-overview__swatch" :style="{ backgroundColor: themeColor }" aria-hidden="true" />
             <text class="mobile-row__detail">{{ themeName }}</text>
           </view>
+          <MobileIcon class="mobile-row__chevron" name="chevron" size="14px" aria-hidden="true" />
+        </MobileAction>
+        <MobileAction v-if="canManageLogins" class="mobile-row mobile-business-account__row" @click="emit('login-methods')">
+          <view class="mobile-row__icon" aria-hidden="true"><MobileIcon name="shield" size="17px" /></view>
+          <view class="mobile-row__body"><text class="mobile-row__label">登录方式</text></view>
           <MobileIcon class="mobile-row__chevron" name="chevron" size="14px" aria-hidden="true" />
         </MobileAction>
       </view>

@@ -4,7 +4,7 @@ import MobileIcon from './MobileIcon.vue'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 defineProps<{
-  items: ReadonlyArray<{ key: string; label: string; iconSrc: string }>
+  items: ReadonlyArray<{ key: string; label: string; iconSrc: string; disabled?: boolean }>
   disabled?: boolean
   busyKey?: string
   hint?: string
@@ -21,9 +21,9 @@ const emit = defineEmits<{ select: [key: string] }>()
     </view>
     <view class="mobile-auth-providers__choices" role="group" aria-label="其他登录方式">
       <MobileAction v-for="item in items" :key="item.key" class="mobile-auth-providers__choice" wrap
-        :aria-label="'使用' + item.label + '登录'" :disabled="disabled || Boolean(busyKey)" :aria-busy="busyKey === item.key"
+        :aria-label="'使用' + item.label + '登录'" :disabled="disabled || item.disabled || Boolean(busyKey)" :aria-busy="busyKey === item.key"
         @click="emit('select', item.key)">
-        <view class="provider-icon" :class="{ 'provider-icon--disabled': disabled || busyKey }" aria-hidden="true">
+        <view class="provider-icon" :class="{ 'provider-icon--disabled': disabled || item.disabled || busyKey }" aria-hidden="true">
           <!-- #ifdef H5 -->
           <view v-if="item.iconSrc" class="provider-glyph provider-glyph--mask" :style="{ maskImage: 'url(' + item.iconSrc + ')' }" />
           <!-- #endif -->
@@ -32,7 +32,7 @@ const emit = defineEmits<{ select: [key: string] }>()
           <!-- #endif -->
           <MobileIcon v-if="!item.iconSrc" name="user" size="var(--mobile-control-icon-size)" color="var(--mobile-auth-provider-ink)" />
         </view>
-        <text class="provider-label" :class="{ 'provider-label--disabled': disabled || busyKey }">{{ item.label }}</text>
+        <text class="provider-label" :class="{ 'provider-label--disabled': disabled || item.disabled || busyKey }">{{ item.label }}</text>
       </MobileAction>
     </view>
     <text v-if="busyKey" class="mobile-auth-providers__hint" role="status">正在打开授权…</text>
