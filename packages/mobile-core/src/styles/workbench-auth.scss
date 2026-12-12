@@ -93,6 +93,7 @@
   }
   .login-wb-button { margin-top: var(--mobile-space-2); }
   .login-wb-field {
+    box-sizing: border-box;
     min-height: var(--mobile-auth-submit-height);
     padding-left: var(--mobile-space-3);
     border-radius: var(--mobile-control-radius);

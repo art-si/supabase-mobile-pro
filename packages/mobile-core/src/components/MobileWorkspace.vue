@@ -4,10 +4,17 @@ import { nativeOverlayHostKey, nextWorkspaceOverlayId } from '../overlay-identit
 import { createNativeOverlayStack } from '../native-overlay-stack'
 import { useAppearancePreference, usesManagedWorkspaceAppearance } from '../appearance-preference'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
+// #ifndef APP && VUE3-VAPOR
+import MobileLoadingStatus from './MobileLoadingStatus.vue'
+// #endif
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 // Mini Program class attributes on the component host don't reach this view.
-const props = defineProps<{ containerClass: string | string[]; scrollBodyId?: string; protectWeixinCapsule?: boolean; appearanceManaged?: boolean; nativeStyle?: Record<string, string> }>()
+const props = defineProps<{ containerClass: string | string[]; scrollBodyId?: string; protectWeixinCapsule?: boolean; appearanceManaged?: boolean; nativeStyle?: Record<string, string>; refreshable?: boolean; refreshing?: boolean; refreshDisabled?: boolean }>()
+const emit = defineEmits<{ refresh: [] }>()
+function requestRefresh() {
+  if (!props.refreshing && !props.refreshDisabled) emit('refresh')
+}
 const appearance = (props.appearanceManaged || usesManagedWorkspaceAppearance()) ? useAppearancePreference() : undefined
 const appearanceClass = computed(() => appearance?.modeClass.value || '')
 const systemInsets = useSystemInsets()
@@ -28,7 +35,7 @@ onBeforeUnmount(() => { overlayReady.value = false })
 </script>
 
 <template>
-  <view :id="overlayHostId" class="mobile-workspace" :class="[containerClass, appearanceClass, scrollBodyId ? 'mobile-workspace--scroll-body' : '']" :style="providedStyles">
+  <view :id="overlayHostId" class="mobile-workspace" :class="[containerClass, appearanceClass, scrollBodyId ? 'mobile-workspace--scroll-body' : '', refreshable ? 'mobile-workspace--refreshable' : '']" :style="providedStyles">
     <!-- #ifdef APP && VUE3-VAPOR -->
     <view class="mobile-workspace__status-cover" aria-hidden="true" />
     <!-- #endif -->
@@ -37,19 +44,62 @@ onBeforeUnmount(() => { overlayReady.value = false })
     <!-- #endif -->
     <slot name="header" />
     <!-- #ifdef APP && VUE3-VAPOR -->
-    <scroll-view v-if="scrollBodyId" :id="scrollBodyId" class="mobile-workspace__scroll-body" direction="vertical">
+    <scroll-view v-if="scrollBodyId" :id="scrollBodyId" class="mobile-workspace__scroll-body" direction="vertical"
+      :refresher-enabled="refreshable && !refreshDisabled" :refresher-triggered="refreshing"
+      :refresher-default-style="appearance?.isDark.value ? 'white' : 'black'" refresher-background="transparent"
+      @refresherrefresh="requestRefresh">
       <slot />
     </scroll-view>
     <slot v-else />
     <!-- #endif -->
     <!-- #ifndef APP && VUE3-VAPOR -->
-    <slot />
+    <scroll-view v-if="refreshable" :id="scrollBodyId" class="mobile-workspace__refresh-body"
+      scroll-y enhanced :refresher-enabled="!refreshDisabled" :refresher-triggered="refreshing"
+      refresher-default-style="none" refresher-background="transparent" @refresherrefresh="requestRefresh">
+      <template #refresher>
+        <view class="mobile-workspace__refresh-head" :aria-hidden="!refreshing || undefined">
+          <MobileLoadingStatus indicator-only label="正在刷新" />
+        </view>
+      </template>
+      <slot />
+    </scroll-view>
+    <slot v-else />
     <!-- #endif -->
     <slot name="overlay" />
   </view>
 </template>
 
 <style>
+/* #ifndef APP && VUE3-VAPOR */
+.mobile-workspace--refreshable {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  /* #ifdef H5 */
+  height: 100dvh;
+  overscroll-behavior-y: contain;
+  /* #endif */
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.mobile-workspace__refresh-body {
+  flex: 1 1 0;
+  height: 0;
+  min-height: 0;
+  width: 100%;
+  overscroll-behavior-y: contain;
+}
+.mobile-workspace__refresh-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--mobile-touch-min, 44px);
+  --mobile-loading-size: 20px;
+  --mobile-loading-gap: 0px;
+  pointer-events: none;
+}
+/* #endif */
 /* #ifdef MP-WEIXIN */
 .mobile-workspace__capsule-cover {
   position: fixed;

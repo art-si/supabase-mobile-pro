@@ -58,6 +58,11 @@
       /* #endif */
     }
 
+    // Short category names can fit six targets on a 320px viewport.
+    .tabs--compact .tab.mobile-action { flex-basis: var(--mobile-touch-min); }
+    .tabs--compact .tab-inner { padding: 0 2px; }
+    .tabs--compact .tab-label { font-size: var(--mobile-type-label); }
+
     .tiles {
       display: flex;
       flex-direction: row;

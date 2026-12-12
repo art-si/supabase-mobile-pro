@@ -30,7 +30,7 @@ async function confirm() {
 
 <template>
   <MobileConfirmDialog v-model="visible" :title="title" :message="message"
-    :confirm-text="busy ? '正在退出…' : title" :busy="busy" keep-open-on-confirm @confirm="confirm">
+    :confirm-text="title" busy-text="正在退出…" :busy="busy" keep-open-on-confirm @confirm="confirm">
     <text v-if="failed" class="mobile-sign-out__error" role="alert">没能退出，请重试。</text>
   </MobileConfirmDialog>
 </template>
