@@ -229,6 +229,7 @@ async function phoneLogin(event?: WechatPhoneEvent) {
 // #endif
 
 function forgotPassword() {
+  if (loading.value || phoneLoading.value) return
   if (props.forgotPasswordAction) { props.forgotPasswordAction(); return }
   if (isPlain.value) {
     recoveryVisible.value = true
@@ -410,7 +411,7 @@ function forgotPassword() {
             <text class="login-form__remember-label">{{ isPlain ? '记住账号' : '记住我' }}</text>
           </MobileCheckbox>
         </view>
-        <MobileAction variant="link" @click="forgotPassword">
+        <MobileAction variant="link" :disabled="loading || phoneLoading" @click="forgotPassword">
           <text class="login-form__link-label" :class="{ 'login-form__recover-label': isPlain }">忘记密码？</text>
         </MobileAction>
       </view>
