@@ -45,7 +45,6 @@ const emit = defineEmits<{ back: [] }>()
 <style>
 .mobile-page.mobile-auth-support {
   background-color: var(--mobile-workspace-search-surface, var(--mobile-workspace-canvas));
-  --mobile-auth-submit-height: 50px;
   --mobile-auth-form-width: 404px;
   --auth-form-surface: var(--mobile-workspace-account-surface, var(--mobile-workspace-surface));
   --mobile-skeleton-fill: var(--mobile-workspace-line);
@@ -63,8 +62,13 @@ const emit = defineEmits<{ back: [] }>()
   position: absolute;
   top: var(--mobile-space-1);
   right: var(--mobile-space-1);
+  /* #ifndef APP */
   width: 202px;
   max-width: 46%;
+  /* #endif */
+  /* #ifdef APP */
+  width: 152px;
+  /* #endif */
   height: 135px;
   opacity: .48;
   pointer-events: none;

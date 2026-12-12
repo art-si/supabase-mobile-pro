@@ -40,6 +40,7 @@
     --mobile-workspace-inset: var(--mobile-space-4);
     --mobile-control-radius: 12px;
     --mobile-touch-min: 44px;
+    --mobile-auth-submit-height: 50px;
     --mobile-hairline: 1px;
     --mobile-control-icon-size: 24px;
     --mobile-icon-tile-size: 38px;
@@ -56,6 +57,17 @@
       max(var(--mobile-workspace-inset), var(--mobile-safe-left, 0px));
     background-color: var(--mobile-workspace-canvas);
   }
+
+  #{$root}.mobile-page .login-form__button--plain {
+    --tms-control-height: var(--mobile-auth-submit-height);
+    --tms-control-radius: var(--mobile-control-radius);
+  }
+  /* #ifdef APP && VUE3-VAPOR */
+  #{$root}.mobile-page .login-form__native-submit--plain {
+    min-height: var(--mobile-auth-submit-height);
+    border-radius: var(--mobile-control-radius);
+  }
+  /* #endif */
 
   @each $id, $preset in presets.$palettes {
     $ramp: map.get($preset, shades);

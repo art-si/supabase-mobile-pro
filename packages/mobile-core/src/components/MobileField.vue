@@ -411,6 +411,10 @@ const type = computed(() => {
 </template>
 
 <style lang="scss">
+/* #ifdef H5 */
+// The component supplies its own labeled, keyboard-operable reveal button.
+.mobile-field__input-wrap--secret input::-ms-reveal { display: none; }
+/* #endif */
 @use "../styles/form";
 
 /* #ifndef MP-WEIXIN */

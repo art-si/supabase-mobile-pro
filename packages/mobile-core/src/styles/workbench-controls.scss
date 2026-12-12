@@ -83,7 +83,9 @@
     flex: none;
   }
   #{$root}.mobile-page .mobile-row--prose .mobile-row__value {
+    /* #ifndef APP */
     max-width: none;
+    /* #endif */
     width: 100%;
     text-align: left;
     /* #ifndef APP */
