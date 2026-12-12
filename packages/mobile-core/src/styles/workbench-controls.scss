@@ -42,3 +42,51 @@
     outline-offset: -2px;
   }
 }
+
+// Business account pages use the driver-style neutral layers. App theme remains
+// visible in actions, selected states and glyphs, not the entire card surface.
+// Consumers own their routes, personal-data exposure and editing rules.
+@mixin account($root: '.mobile-business-account') {
+  #{$root}.mobile-page {
+    --mobile-workspace-canvas: var(--tms-surface-muted);
+    --mobile-workspace-surface: var(--tms-surface-raised);
+    --mobile-workspace-line: var(--tms-line-subtle);
+    --mobile-header-background: var(--mobile-workspace-canvas);
+    --mobile-workspace-action-height: var(--mobile-touch-min, 44px);
+    --mobile-business-account-stack: var(--mobile-space-4);
+    --mobile-business-account-row: calc(var(--mobile-space-8) + var(--mobile-space-4));
+    --mobile-business-account-avatar-row: calc(var(--mobile-space-8) + var(--mobile-space-6));
+    --mobile-business-account-avatar-radius: var(--mobile-space-4);
+  }
+
+  #{$root}.mobile-page #{$root}__summary .mobile-account-identity.mobile-row {
+    padding-block: var(--mobile-space-3);
+  }
+  #{$root}.mobile-page #{$root}__summary .mobile-account-identity__avatar {
+    border-radius: var(--mobile-business-account-avatar-radius);
+  }
+  #{$root}.mobile-page #{$root}__row.mobile-row {
+    min-height: var(--mobile-business-account-row);
+    padding-block: var(--mobile-space-2);
+  }
+  #{$root}.mobile-page #{$root}__portrait.mobile-row {
+    min-height: var(--mobile-business-account-avatar-row);
+    padding-block: var(--mobile-space-2);
+  }
+  #{$root}.mobile-page#{$root}--detail {
+    --mobile-header-title-size: var(--mobile-type-title);
+    --mobile-header-accessory-background: transparent;
+    --mobile-header-accessory-border: transparent;
+    --mobile-header-accessory-color: var(--mobile-workspace-ink);
+    --mobile-header-accessory-gap: var(--mobile-space-1);
+  }
+  /* #ifdef H5 */
+  @media (prefers-color-scheme: dark) {
+    #{$root}.mobile-page {
+      --mobile-workspace-canvas: #191a24;
+      --mobile-workspace-surface: #232532;
+      --mobile-workspace-line: #44475b;
+    }
+  }
+  /* #endif */
+}
