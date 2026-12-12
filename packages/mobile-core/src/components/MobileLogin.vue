@@ -24,7 +24,7 @@ interface LoginBrand {
 const props = withDefaults(defineProps<{
   themeName: string
   themeScope?: 'tms' | 'smis'
-  presentation?: 'panel' | 'plain'
+  presentation?: 'panel' | 'plain' | 'workbench'
   backdropSrc?: string
   brand: LoginBrand
   accountLabel: string
@@ -41,7 +41,9 @@ const props = withDefaults(defineProps<{
   demo?: () => void
   notice?: string
 }>(), { themeScope: 'tms', presentation: 'panel' })
-const isPlain = computed(() => props.presentation === 'plain')
+const isWorkbench = computed(() => props.presentation === 'workbench')
+const isPlain = computed(() => props.presentation !== 'panel')
+const fieldIconSize = computed(() => isWorkbench.value ? '18px' : '34rpx')
 const emit = defineEmits<{ success: [] }>()
 const systemInsets = useSystemInsets()
 
@@ -59,7 +61,7 @@ const loginError = ref('')
 type LoginField = 'account' | 'password'
 const focusField = ref<LoginField | ''>('')
 const fieldIds = { account: 'mobile-login-account', password: 'mobile-login-password' }
-const accountDescription = computed(() => accountError.value ? 'mobile-login-hint mobile-login-account-error' : 'mobile-login-hint')
+const accountDescription = computed(() => [(!isPlain.value && props.accountHint || isPlain.value && props.brand.description) && 'mobile-login-hint', accountError.value && 'mobile-login-account-error'].filter(Boolean).join(' ') || undefined)
 const passwordDescription = computed(() => passwordError.value ? 'mobile-login-password-error' : undefined)
 const accountControl = useNativeFieldAttributes(() => ({
   id: labelTarget('account'),
@@ -241,16 +243,16 @@ function forgotPassword() {
 
 <template>
 <wd-config-provider :theme="themeName">
-  <view class="login-page page" :class="['login-page--' + nativeTheme.id, { 'login-page--plain': isPlain }]" :style="[themeVariables, systemInsets]">
-    <image v-if="isPlain && backdropSrc" class="login-page__backdrop" :src="backdropSrc" mode="aspectFill" aria-hidden="true" alt="" />
+  <view class="login-page page" :class="['login-page--' + nativeTheme.id, { 'login-page--plain': isPlain, 'login-page--workbench': isWorkbench }]" :style="[themeVariables, systemInsets]">
+    <image v-if="isPlain && backdropSrc" class="login-page__backdrop" :class="{ 'login-wb-backdrop': isWorkbench }" :src="backdropSrc" :mode="isWorkbench ? 'scaleToFill' : 'aspectFill'" aria-hidden="true" alt="" />
     <template v-if="!isPlain">
       <view class="login-page__orb login-page__orb--one" />
       <view class="login-page__orb login-page__orb--two" />
       <view class="login-page__grid" />
     </template>
 
-    <view class="login-page__hero" :class="{ 'login-page__hero--plain': isPlain }">
-      <view class="login-page__brand">
+    <view class="login-page__hero" :class="{ 'login-page__hero--plain': isPlain, 'login-wb-hero': isWorkbench }">
+      <view class="login-page__brand" :class="{ 'login-wb-brand': isWorkbench }">
         <slot name="logo">
           <view class="login-page__mark" aria-hidden="true">
             <view class="login-page__mark-main" />
@@ -261,12 +263,12 @@ function forgotPassword() {
             </view>
           </view>
         </slot>
-        <text class="login-page__name" :class="{ 'login-page__name--plain': isPlain }">{{ brand.name }}</text>
-        <text class="login-page__badge" :class="{ 'login-page__badge--plain': isPlain }">{{ brand.badge }}</text>
+        <text class="login-page__name" :class="{ 'login-page__name--plain': isPlain, 'login-wb-name': isWorkbench }">{{ brand.name }}</text>
+        <text v-if="brand.badge" class="login-page__badge" :class="{ 'login-page__badge--plain': isPlain, 'login-wb-badge': isWorkbench }">{{ brand.badge }}</text>
       </view>
       <text v-if="brand.eyebrow" class="login-page__eyebrow">{{ brand.eyebrow }}</text>
-      <text class="login-page__title" :class="{ 'login-page__title--plain': isPlain }" role="heading" aria-level="1">{{ brand.title }}</text>
-      <text :id="isPlain ? 'mobile-login-hint' : undefined" class="login-page__description" :class="{ 'login-page__description--plain': isPlain }">{{ brand.description }}</text>
+      <text class="login-page__title" :class="{ 'login-page__title--plain': isPlain, 'login-wb-title': isWorkbench }" role="heading" aria-level="1">{{ brand.title }}</text>
+      <text v-if="brand.description" :id="isPlain ? 'mobile-login-hint' : undefined" class="login-page__description" :class="{ 'login-page__description--plain': isPlain }">{{ brand.description }}</text>
       <view v-if="brand.benefits && brand.benefits.length" class="login-page__trust">
         <view v-for="benefit in brand.benefits" :key="benefit" class="login-page__trust-item">
           <view class="login-page__trust-dot" />
@@ -275,7 +277,7 @@ function forgotPassword() {
       </view>
     </view>
 
-    <view id="mobile-login-form" class="login-form" :class="isPlain ? 'login-form--plain' : 'login-form--panel'" role="form" :aria-label="brand.badge + '账号登录'">
+    <view id="mobile-login-form" class="login-form" :class="[isPlain ? 'login-form--plain' : 'login-form--panel', { 'login-wb-form': isWorkbench }]" role="form" :aria-label="brand.badge + '账号登录'">
       <view v-if="!isPlain" class="login-form__head">
         <view class="login-form__head-copy">
           <text class="login-form__title" role="heading" aria-level="2">账号登录</text>
@@ -285,18 +287,18 @@ function forgotPassword() {
       </view>
       <view class="login-form__control" :class="{ 'login-form__control--error': accountError }">
         <!-- #ifdef APP && VUE3-VAPOR -->
-        <text class="login-form__label" :class="{ 'login-form__label--plain': isPlain }" @click="focusInput('account')">{{ accountLabel }}</text>
+        <text class="login-form__label" :class="{ 'login-form__label--plain': isPlain, 'login-wb-label': isWorkbench }" @click="focusInput('account')">{{ accountLabel }}</text>
         <!-- #endif -->
         <!-- #ifndef APP -->
-        <label class="login-form__label" :class="{ 'login-form__label--plain': isPlain }" :for="labelTarget('account')" @click="focusInput('account')">{{ accountLabel }}</label>
+        <label class="login-form__label" :class="{ 'login-form__label--plain': isPlain, 'login-wb-label': isWorkbench }" :for="labelTarget('account')" @click="focusInput('account')">{{ accountLabel }}</label>
         <!-- #endif -->
-        <view class="login-form__field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'account', 'login-form__field--error': accountError }">
-          <MobileIcon name="user" size="34rpx" />
+        <view class="login-form__field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'account', 'login-form__field--error': accountError, 'login-wb-field': isWorkbench, 'login-wb-field-focused': isWorkbench && focusField === 'account', 'login-wb-field-error': isWorkbench && accountError }">
+          <MobileIcon name="user" :size="fieldIconSize" />
           <input
             :id="fieldIds.account"
             ref="accountControl"
             class="login-form__input"
-            :class="{ 'login-form__input--plain': isPlain }"
+            :class="{ 'login-form__input--plain': isPlain, 'login-wb-input': isWorkbench }"
             v-model="account"
             name="username"
             :aria-label="accountLabel"
@@ -305,7 +307,7 @@ function forgotPassword() {
             :aria-describedby="accountDescription"
             :focus="focusField === 'account'"
             :placeholder="accountPlaceholder"
-            placeholder-style="color: var(--login-muted)"
+            :placeholder-style="isWorkbench ? 'color: var(--mobile-workspace-muted)' : 'color: var(--login-muted)'"
             autocomplete="username"
             type="text"
             confirm-type="next"
@@ -317,7 +319,7 @@ function forgotPassword() {
           />
           <button
             v-if="account"
-            class="mobile-action mobile-action--icon login-form__affordance"
+            class="mobile-action mobile-action--icon login-form__affordance" :class="{ 'login-wb-affordance': isWorkbench }"
             role="button"
             :tabindex="loading ? -1 : 0"
             :disabled="loading"
@@ -329,29 +331,29 @@ function forgotPassword() {
             @keyup="activateActionKey($event, clearAccount)"
           >
             <!-- #ifdef APP && VUE3-VAPOR -->
-            <MobileIcon name="close" size="34rpx" color="#66738a" />
+            <MobileIcon name="close" :size="fieldIconSize" color="#66738a" />
             <!-- #endif -->
             <!-- #ifndef APP -->
-            <wd-icon name="close-circle" size="34rpx" aria-hidden="true" />
+            <wd-icon name="close-circle" :size="fieldIconSize" aria-hidden="true" />
             <!-- #endif -->
           </button>
         </view>
         <text v-if="accountError" id="mobile-login-account-error" class="login-form__error" role="alert">{{ accountError }}</text>
       </view>
-      <view class="login-form__control login-form__control--password" :class="{ 'login-form__control--plain-password': isPlain, 'login-form__control--error': passwordError }">
+      <view class="login-form__control login-form__control--password" :class="{ 'login-form__control--plain-password': isPlain, 'login-wb-password': isWorkbench, 'login-form__control--error': passwordError }">
         <!-- #ifdef APP && VUE3-VAPOR -->
-        <text class="login-form__label" :class="{ 'login-form__label--plain': isPlain }" @click="focusInput('password')">登录密码</text>
+        <text class="login-form__label" :class="{ 'login-form__label--plain': isPlain, 'login-wb-label': isWorkbench }" @click="focusInput('password')">登录密码</text>
         <!-- #endif -->
         <!-- #ifndef APP -->
-        <label class="login-form__label" :class="{ 'login-form__label--plain': isPlain }" :for="labelTarget('password')" @click="focusInput('password')">登录密码</label>
+        <label class="login-form__label" :class="{ 'login-form__label--plain': isPlain, 'login-wb-label': isWorkbench }" :for="labelTarget('password')" @click="focusInput('password')">登录密码</label>
         <!-- #endif -->
-        <view class="login-form__field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'password', 'login-form__field--error': passwordError }">
-          <MobileIcon name="lock" size="34rpx" />
+        <view class="login-form__field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'password', 'login-form__field--error': passwordError, 'login-wb-field': isWorkbench, 'login-wb-field-focused': isWorkbench && focusField === 'password', 'login-wb-field-error': isWorkbench && passwordError }">
+          <MobileIcon name="lock" :size="fieldIconSize" />
           <input
             :id="fieldIds.password"
             ref="passwordControl"
             class="login-form__input"
-            :class="{ 'login-form__input--plain': isPlain }"
+            :class="{ 'login-form__input--plain': isPlain, 'login-wb-input': isWorkbench }"
             v-model="password"
             name="password"
             aria-label="登录密码"
@@ -360,7 +362,7 @@ function forgotPassword() {
             :aria-describedby="passwordDescription"
             :focus="focusField === 'password'"
             placeholder="请输入登录密码"
-            placeholder-style="color: var(--login-muted)"
+            :placeholder-style="isWorkbench ? 'color: var(--mobile-workspace-muted)' : 'color: var(--login-muted)'"
             autocomplete="current-password"
             type="text"
             :password="!passwordVisible"
@@ -372,7 +374,7 @@ function forgotPassword() {
             @confirm="submit"
           />
           <button
-            class="mobile-action mobile-action--icon login-form__affordance"
+            class="mobile-action mobile-action--icon login-form__affordance" :class="{ 'login-wb-affordance': isWorkbench }"
             role="button"
             :tabindex="loading ? -1 : 0"
             :disabled="loading"
@@ -385,12 +387,12 @@ function forgotPassword() {
           >
             <!-- #ifdef APP && VUE3-VAPOR -->
             <view class="login-form__eye">
-              <MobileIcon name="eye" size="34rpx" color="#66738a" />
+              <MobileIcon name="eye" :size="fieldIconSize" color="#66738a" />
               <view v-if="!passwordVisible" class="login-form__eye-slash" />
             </view>
             <!-- #endif -->
             <!-- #ifndef APP -->
-            <wd-icon :name="passwordVisible ? 'eye' : 'eye-invisible'" size="34rpx" aria-hidden="true" />
+            <wd-icon :name="passwordVisible ? 'eye' : 'eye-invisible'" :size="fieldIconSize" aria-hidden="true" />
             <!-- #endif -->
           </button>
         </view>
@@ -398,8 +400,8 @@ function forgotPassword() {
       </view>
       <text v-if="loginError" class="login-form__error login-form__error--server" role="alert" aria-live="polite">{{ loginError }}</text>
 
-      <view class="login-form__options" :class="{ 'login-form__options--plain': isPlain }">
-        <view class="login-form__remember">
+      <view class="login-form__options" :class="{ 'login-form__options--plain': isPlain, 'login-wb-options': isWorkbench }">
+        <view class="login-form__remember" :class="{ 'login-wb-remember': isWorkbench }">
           <MobileCheckbox
             v-model="remember"
             shape="circle"
@@ -408,19 +410,23 @@ function forgotPassword() {
             unchecked-color="#66738a"
             :disabled="loading"
           >
-            <text class="login-form__remember-label">{{ isPlain ? '记住账号' : '记住我' }}</text>
+            <text class="login-form__remember-label" :class="{ 'login-wb-remember-label': isWorkbench }">{{ isPlain ? '记住账号' : '记住我' }}</text>
           </MobileCheckbox>
         </view>
         <MobileAction variant="link" :disabled="loading || phoneLoading" @click="forgotPassword">
-          <text class="login-form__link-label" :class="{ 'login-form__recover-label': isPlain }">忘记密码？</text>
+          <text class="login-form__link-label" :class="{ 'login-form__recover-label': isPlain, 'login-wb-recover': isWorkbench }">忘记密码？</text>
         </MobileAction>
       </view>
 
       <text v-if="notice && !loginError" class="login-form__notice">{{ notice }}</text>
-      <view class="login-form__button" :class="{ 'login-form__button--plain': isPlain }">
+      <view class="login-form__button" :class="{ 'login-form__button--plain': isPlain, 'login-wb-button': isWorkbench }">
+        <MobileAction v-if="isWorkbench" class="login-form__workbench-submit" tone="primary" block
+          :disabled="loading || phoneLoading" :aria-busy="loading" @click="submit">
+          <text class="login-form__workbench-submit-label">{{ loading ? '登录中…' : '登录' }}</text>
+        </MobileAction>
         <!-- #ifdef APP && VUE3-VAPOR -->
         <button
-          class="login-form__native-submit"
+          v-if="!isWorkbench" class="login-form__native-submit"
           :class="{ 'login-form__native-submit--plain': isPlain }"
           :style="primaryButtonStyle"
           :loading="loading"
@@ -430,7 +436,7 @@ function forgotPassword() {
         ><text class="login-form__submit-label">登录</text></button>
         <!-- #endif -->
         <!-- #ifndef APP && VUE3-VAPOR -->
-        <wd-button
+        <wd-button v-if="!isWorkbench"
           :custom-class="themeScope + '-primary-action'"
           aria-label="登录"
           type="primary"
@@ -487,6 +493,7 @@ function forgotPassword() {
 
 <style scoped lang="scss">
 @use '../styles/presets.scss' as presets;
+@use '../styles/workbench-auth.scss' as auth;
 
 /* #ifndef APP */
 .login-page {
@@ -1195,4 +1202,6 @@ function forgotPassword() {
 .login-form__button--plain { margin-top: 8px; }
 .login-form__native-submit--plain { min-height: 48px; }
 /* #endif */
+
+@include auth.login();
 </style>

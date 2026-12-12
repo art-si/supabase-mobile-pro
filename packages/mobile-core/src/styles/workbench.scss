@@ -11,6 +11,8 @@
   --mobile-workspace-canvas: #{$canvas};
   --mobile-workspace-surface: #{$surface};
   --mobile-workspace-search-surface: #{$surface};
+  --mobile-auth-field-line: #{color.mix($muted, $surface, 69%)};
+  --mobile-auth-provider-idle: #{color.mix($accent, $surface, 6%)};
   --mobile-workspace-account-canvas: #{$account-canvas};
   --mobile-workspace-account-surface: #{$account-surface};
   --mobile-workspace-account-line: #{$account-line};
@@ -41,6 +43,8 @@
     --mobile-control-radius: 12px;
     --mobile-touch-min: 44px;
     --mobile-auth-submit-height: 50px;
+    --mobile-auth-title-size: var(--mobile-type-display);
+    --mobile-auth-form-width: 356px;
     --mobile-hairline: 1px;
     --mobile-control-icon-size: 24px;
     --mobile-icon-tile-size: 38px;
@@ -56,6 +60,39 @@
       max(var(--mobile-workspace-inset), var(--mobile-safe-right, 0px)) var(--mobile-space-3)
       max(var(--mobile-workspace-inset), var(--mobile-safe-left, 0px));
     background-color: var(--mobile-workspace-canvas);
+  }
+
+  .mobile-workbench-auth.mobile-page {
+    --mobile-workspace-canvas: var(--mobile-workspace-search-surface);
+    background-color: var(--mobile-workspace-search-surface);
+  }
+  .mobile-workbench-auth__options {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: var(--mobile-auth-form-width);
+    margin: var(--mobile-space-3) auto 0;
+    color: var(--mobile-workspace-muted);
+  }
+  .mobile-workbench-auth__register {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    color: var(--mobile-workspace-muted);
+    font-size: var(--mobile-type-label);
+    line-height: 1.4;
+  }
+  .mobile-workbench-auth__register-label { font-size: var(--mobile-type-label); }
+  .mobile-workbench-auth__error {
+    color: var(--tms-red-strong);
+    text-align: center;
+    font-size: var(--mobile-type-label);
+    line-height: 1.5;
+    /* #ifndef APP */
+    overflow-wrap: anywhere;
+    /* #endif */
   }
 
   /* #ifdef H5 */

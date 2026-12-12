@@ -22,7 +22,7 @@ const emit = defineEmits<{ back: [] }>()
 <template>
   <MobileWorkspace :container-class="[...containerClass, 'mobile-auth-support']" :scroll-body-id="scrollBodyId" protect-weixin-capsule>
     <view class="mobile-auth-support__stage">
-      <image v-if="artSrc" class="mobile-auth-support__art" :src="artSrc" mode="aspectFit" aria-hidden="true" alt="" />
+      <image v-if="artSrc" class="mobile-auth-support__art" :src="artSrc" mode="scaleToFill" aria-hidden="true" alt="" />
       <view class="mobile-auth-support__content">
         <view v-if="showBack" class="mobile-auth-support__back">
           <MobileAction variant="link" leading-icon="back" icon-size="var(--mobile-auth-back-icon-size, 18px)" label="返回登录" :disabled="busy" @click="emit('back')" />
@@ -42,36 +42,24 @@ const emit = defineEmits<{ back: [] }>()
   </MobileWorkspace>
 </template>
 
-<style>
+<style lang="scss">
+@use '../styles/workbench-auth.scss' as auth;
 .mobile-page.mobile-auth-support {
   background-color: var(--mobile-workspace-search-surface, var(--mobile-workspace-canvas));
-  --mobile-auth-form-width: 404px;
+  --mobile-auth-stage-width: calc(var(--mobile-auth-form-width) + var(--mobile-space-6) + var(--mobile-space-6));
   --auth-form-surface: var(--mobile-workspace-account-surface, var(--mobile-workspace-surface));
   --mobile-skeleton-fill: var(--mobile-workspace-line);
 }
 .mobile-auth-support__stage {
   position: relative;
   width: 100%;
-  max-width: var(--mobile-auth-form-width);
   align-self: center;
   margin: 0 auto;
   --mobile-field-background: var(--auth-form-surface);
   --tms-surface-soft: var(--auth-form-surface);
 }
 .mobile-auth-support__art {
-  position: absolute;
-  top: var(--mobile-space-1);
-  right: var(--mobile-space-1);
-  /* #ifndef APP */
-  width: 202px;
-  max-width: 46%;
-  /* #endif */
-  /* #ifdef APP */
-  width: 152px;
-  /* #endif */
-  height: 135px;
-  opacity: .48;
-  pointer-events: none;
+  @include auth.art();
 }
 .mobile-auth-support__content {
   position: relative;
@@ -79,6 +67,7 @@ const emit = defineEmits<{ back: [] }>()
   flex-direction: column;
   box-sizing: border-box;
   width: 100%;
+  max-width: var(--mobile-auth-stage-width);
   margin: 0 auto;
   padding: calc(var(--mobile-space-5) + var(--mobile-safe-top, 0px)) var(--mobile-space-6) calc(var(--mobile-space-8) + var(--mobile-safe-bottom, 0px));
 }
@@ -94,9 +83,13 @@ const emit = defineEmits<{ back: [] }>()
   gap: var(--mobile-space-2);
   min-width: 0;
 }
-.mobile-auth-support__identity { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.mobile-auth-support__identity {
+  display: flex; flex: 1; flex-direction: row; flex-wrap: wrap; align-items: center;
+  min-width: 0;
+}
 .mobile-auth-support__brand-name {
   color: var(--mobile-workspace-ink);
+  min-width: 0;
   font-size: var(--mobile-type-title);
   font-weight: var(--mobile-font-bold);
   line-height: 1.35;
@@ -105,6 +98,7 @@ const emit = defineEmits<{ back: [] }>()
   /* #endif */
 }
 .mobile-auth-support__badge {
+  margin-left: var(--mobile-space-2);
   color: var(--mobile-workspace-muted);
   font-size: var(--mobile-type-label);
   line-height: 1.35;
@@ -112,7 +106,7 @@ const emit = defineEmits<{ back: [] }>()
 .mobile-auth-support__title {
   margin: var(--mobile-space-6) 0 var(--mobile-space-5);
   color: var(--mobile-workspace-ink);
-  font-size: var(--mobile-type-display, var(--mobile-type-title));
+  font-size: var(--mobile-auth-title-size, var(--mobile-type-display));
   font-weight: var(--mobile-font-bold);
   line-height: 1.25;
 }
@@ -120,7 +114,6 @@ const emit = defineEmits<{ back: [] }>()
 .mobile-auth-support__content {
   padding-inline: max(var(--mobile-space-6), var(--mobile-safe-left, 0px), var(--mobile-safe-right, 0px));
 }
-@media (prefers-color-scheme: dark) { .mobile-auth-support__art { opacity: .28; } }
 @media (orientation: landscape) and (max-height: 30em) {
   .mobile-auth-support__content { padding-top: calc(var(--mobile-space-3) + var(--mobile-safe-top, 0px)); }
   .mobile-auth-support__title { margin: var(--mobile-space-4) 0; }
