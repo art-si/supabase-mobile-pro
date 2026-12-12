@@ -160,6 +160,16 @@ $dark: (
   }
 
   /* #ifdef H5 */
+  // Uni's wide H5 canvas extends beyond the centered page. Style only
+  // shells hosting this workbench; native/other apps keep their platform defaults.
+  @media (prefers-color-scheme: dark) {
+    html:has(#{$root}.mobile-page),
+    body:has(#{$root}.mobile-page),
+    uni-page-body:has(#{$root}.mobile-page) {
+      color-scheme: dark;
+      background-color: #{map.get($dark, canvas)};
+    }
+  }
   // Uni inserts this native input below the component's scoped host.
   #{$root}.mobile-page .mobile-field__input-wrap--secret .uni-input-input::-ms-reveal {
     display: none;
