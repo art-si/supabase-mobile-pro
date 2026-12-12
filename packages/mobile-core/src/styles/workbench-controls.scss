@@ -43,14 +43,14 @@
   }
 }
 
-// Business account pages use the driver-style neutral layers. App theme remains
-// visible in actions, selected states and glyphs, not the entire card surface.
+// Keep the driver-style hierarchy, using the host theme's account surface roles.
+// Consumers without account roles keep their own normal palette.
 // Consumers own their routes, personal-data exposure and editing rules.
 @mixin account($root: '.mobile-business-account') {
   #{$root}.mobile-page {
-    --mobile-workspace-canvas: var(--tms-surface-muted);
-    --mobile-workspace-surface: var(--tms-surface-raised);
-    --mobile-workspace-line: var(--tms-line-subtle);
+    --mobile-workspace-canvas: var(--mobile-workspace-account-canvas, var(--mobile-business-account-canvas, var(--tms-surface-muted)));
+    --mobile-workspace-surface: var(--mobile-workspace-account-surface, var(--mobile-business-account-surface, var(--tms-surface-raised)));
+    --mobile-workspace-line: var(--mobile-workspace-account-line, var(--mobile-business-account-line, var(--tms-line-subtle)));
     --mobile-header-background: var(--mobile-workspace-canvas);
     --mobile-workspace-action-height: var(--mobile-touch-min, 44px);
     --mobile-business-account-stack: var(--mobile-space-4);
@@ -60,7 +60,12 @@
   }
 
   #{$root}.mobile-page #{$root}__summary .mobile-account-identity.mobile-row {
-    padding-block: var(--mobile-space-3);
+    padding-top: var(--mobile-space-2);
+    padding-bottom: var(--mobile-space-2);
+  }
+  #{$root}.mobile-page #{$root}__summary .mobile-account-identity__name {
+    font-size: var(--mobile-type-subtitle);
+    font-weight: var(--mobile-font-semibold, 650);
   }
   #{$root}.mobile-page #{$root}__summary .mobile-account-identity__avatar {
     border-radius: var(--mobile-business-account-avatar-radius);
@@ -80,12 +85,18 @@
     --mobile-header-accessory-color: var(--mobile-workspace-ink);
     --mobile-header-accessory-gap: var(--mobile-space-1);
   }
+  #{$root}.mobile-page .mobile-confirm__title {
+    font-size: var(--mobile-type-heading);
+  }
+  #{$root}.mobile-page .mobile-confirm__message {
+    font-size: var(--mobile-type-action);
+  }
   /* #ifdef H5 */
   @media (prefers-color-scheme: dark) {
     #{$root}.mobile-page {
-      --mobile-workspace-canvas: #191a24;
-      --mobile-workspace-surface: #232532;
-      --mobile-workspace-line: #44475b;
+      --mobile-business-account-canvas: #191a24;
+      --mobile-business-account-surface: #232532;
+      --mobile-business-account-line: #44475b;
     }
   }
   /* #endif */

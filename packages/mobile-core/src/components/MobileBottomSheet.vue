@@ -28,6 +28,7 @@ const props = withDefaults(defineProps<{
   triggerId?: string
   dialogId?: string
   rootPortal?: boolean
+  compactTitle?: boolean
   zIndex?: number
   bodyHeight?: number
   bodyId?: string
@@ -101,6 +102,43 @@ watch(visible, (open, _, onCleanup) => {
 }, { immediate: true })
 // #endif
 
+const inheritedTheme = ref('')
+// #ifdef H5
+// Body portals no longer inherit the opener's page-level theme. Copy only the
+// presentation roles used by the sheet; never change the global document theme.
+const portalThemeRoles = [
+  '--mobile-workspace-canvas', '--mobile-workspace-surface', '--mobile-workspace-ink',
+  '--mobile-workspace-muted', '--mobile-workspace-line', '--mobile-workspace-accent',
+  '--mobile-workspace-search-surface',
+  '--mobile-workspace-accent-surface', '--mobile-workspace-focus', '--mobile-workspace-max-width',
+  '--mobile-type-title', '--mobile-type-heading', '--mobile-type-action', '--mobile-type-body',
+  '--mobile-type-label', '--mobile-space-1', '--mobile-space-2', '--mobile-space-3', '--mobile-space-4',
+  '--mobile-touch-min', '--mobile-control-radius', '--mobile-font-semibold',
+  '--tms-primary', '--tms-primary-strong', '--tms-primary-soft', '--tms-surface',
+  '--tms-surface-soft', '--tms-line-subtle', '--tms-text-strong', '--tms-muted',
+  '--smis-primary', '--smis-primary-strong', '--smis-primary-soft', '--smis-surface',
+  '--smis-surface-soft', '--smis-line-subtle', '--smis-text-strong', '--smis-muted'
+] as const
+watch([visible, () => props.triggerId, () => props.rootPortal], ([open, trigger, portal], _, onCleanup) => {
+  if (!open || !trigger || !portal || typeof document === 'undefined') return
+  const sync = () => {
+    const source = document.getElementById(trigger)
+    if (!source) { inheritedTheme.value = ''; return }
+    const style = getComputedStyle(source)
+    const roles = portalThemeRoles.flatMap(role => {
+      const value = style.getPropertyValue(role).trim()
+      return value && !/[;{}<>\r\n]/.test(value) && !/url\s*\(/i.test(value) ? [role + ':' + value + ';'] : []
+    })
+    if (style.colorScheme === 'dark' || style.colorScheme === 'light') roles.push('color-scheme:' + style.colorScheme + ';')
+    inheritedTheme.value = roles.join('')
+  }
+  const mode = window.matchMedia('(prefers-color-scheme: dark)')
+  mode.addEventListener?.('change', sync)
+  onCleanup(() => mode.removeEventListener?.('change', sync))
+  sync()
+}, { flush:'sync' })
+// #endif
+
 const popupStyle = computed(() => {
   const insets = props.rootPortal ? Object.entries(systemInsets.value).map(([key, val]) => `${key}:${val};`).join('') : ''
   const fit = bounds.value
@@ -114,7 +152,7 @@ const popupStyle = computed(() => {
   return `width:100%;max-width:var(--mobile-workspace-max-width,560px);margin-inline:auto;overflow:hidden;`
     + 'padding-bottom:var(--mobile-sheet-safe-bottom,var(--mobile-safe-bottom,env(safe-area-inset-bottom,0px)));'
     + 'background:var(--mobile-workspace-surface,var(--tms-surface,var(--smis-surface,#fff)));'
-    + viewport
+    + viewport + inheritedTheme.value
 })
 const panelSize = computed(() => {
   // #ifdef APP && VUE3-VAPOR
@@ -167,7 +205,7 @@ function close() {
   <view class="mobile-native-sheet" :style="{ zIndex: nativeZIndex }">
     <view class="mobile-native-sheet__scrim" aria-hidden="true" @click="close" @touchmove.stop.prevent />
     <view class="mobile-native-sheet__surface" :style="popupStyle">
-    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen }"
+    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
       <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading() }">
@@ -212,7 +250,7 @@ function close() {
     :panel-style="popupStyle"
     @dismiss="close" @after-enter="emit('after-enter')" @after-leave="emit('after-leave')"
   >
-    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--keyboard': keyboardHeight }"
+    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle, 'mobile-sheet--keyboard': keyboardHeight }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
       <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading() }">
@@ -323,6 +361,15 @@ function close() {
   overflow-wrap: anywhere;
 }
 
+.mobile-sheet--compact-title .mobile-sheet__title {
+  font-size: var(--mobile-type-heading, 16px);
+}
+.mobile-sheet--compact-title .mobile-sheet__header {
+  gap: var(--mobile-space-3, 12px);
+  padding-top: var(--mobile-space-2, 8px);
+  padding-bottom: var(--mobile-space-2, 8px);
+}
+
 .mobile-sheet__close.mobile-action {
   flex-shrink: 0;
   /* #ifdef APP && VUE3-VAPOR */
@@ -330,7 +377,7 @@ function close() {
   /* #endif */
   border-radius: 14px;
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted)));
-  background: var(--tms-surface-soft, var(--smis-surface-soft, #f2f3f6));
+  background: var(--mobile-workspace-search-surface, var(--tms-surface-soft, var(--smis-surface-soft, #f2f3f6)));
 }
 
 .mobile-sheet__body { flex: 0 1 auto; min-height: 0; overscroll-behavior: contain; }

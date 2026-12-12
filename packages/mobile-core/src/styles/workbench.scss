@@ -4,13 +4,16 @@
 @use './presets.scss';
 @use './spacing.scss';
 
-@mixin appearance($accent, $soft, $rgb, $canvas, $surface, $ink, $muted, $line) {
+@mixin appearance($accent, $soft, $rgb, $canvas, $surface, $ink, $muted, $line, $account-canvas, $account-surface, $account-line) {
   --mobile-workspace-accent: #{$accent};
   --mobile-workspace-focus: #{$accent};
   --mobile-workspace-accent-surface: #{$soft};
   --mobile-workspace-canvas: #{$canvas};
   --mobile-workspace-surface: #{$surface};
   --mobile-workspace-search-surface: #{$surface};
+  --mobile-workspace-account-canvas: #{$account-canvas};
+  --mobile-workspace-account-surface: #{$account-surface};
+  --mobile-workspace-account-line: #{$account-line};
   --mobile-workspace-ink: #{$ink};
   --mobile-workspace-muted: #{$muted};
   --mobile-workspace-line: #{$line};
@@ -21,6 +24,7 @@
   --tms-primary-soft: #{$soft};
   --tms-primary-rgb: #{$rgb};
   --tms-surface: #{$surface};
+  --tms-surface-soft: #{$surface};
   --tms-text: #{$ink};
   --tms-text-strong: #{$ink};
   --tms-text-secondary: #{$muted};
@@ -59,7 +63,10 @@
     #{$root}.#{$theme-class}-#{$id} {
       @include appearance(list.nth($ramp, 6), list.nth($ramp, 2), $rgb,
         color.mix(list.nth($ramp, 1), #fff, 24%), color.mix(list.nth($ramp, 1), #f4f6fa, 38%),
-        #1d2333, #515c72, color.mix(list.nth($ramp, 3), #dee2ed, 24%));
+        #1d2333, #515c72, color.mix(list.nth($ramp, 3), #dee2ed, 24%),
+        color.mix(list.nth($ramp, 2), #f2f2f4, 55%),
+        color.mix(list.nth($ramp, 1), #fff, 48%),
+        color.mix(list.nth($ramp, 3), #e1e2e7, 22%));
     }
     /* #ifdef H5 */
     @media (prefers-color-scheme: dark) {
@@ -71,7 +78,10 @@
         @include appearance($accent, color.mix(list.nth($ramp, 7), #242638, 32%),
           '#{color.channel($accent, "red", $space: rgb)}, #{color.channel($accent, "green", $space: rgb)}, #{color.channel($accent, "blue", $space: rgb)}',
           color.mix(list.nth($ramp, 10), #191a24, 20%), color.mix(list.nth($ramp, 10), #232532, 27%),
-          #f2f2fb, #b8bdd1, #50546c);
+          #f2f2fb, #b8bdd1, #50546c,
+          color.mix(list.nth($ramp, 10), #191a24, 32%),
+          color.mix(list.nth($ramp, 10), #232532, 28%),
+          color.mix(list.nth($ramp, 7), #44475b, 16%));
       }
     }
     /* #endif */
