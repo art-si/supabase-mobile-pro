@@ -29,6 +29,7 @@ const props = withDefaults(defineProps<{
   dialogId?: string
   rootPortal?: boolean
   compactTitle?: boolean
+  material?: 'solid' | 'glass'
   zIndex?: number
   bodyHeight?: number
   bodyId?: string
@@ -109,11 +110,11 @@ const inheritedTheme = ref('')
 const portalThemeRoles = [
   '--mobile-workspace-canvas', '--mobile-workspace-surface', '--mobile-workspace-ink',
   '--mobile-workspace-muted', '--mobile-workspace-line', '--mobile-workspace-accent', '--mobile-workspace-on-accent',
-  '--mobile-workspace-search-surface',
+  '--mobile-workspace-search-surface', '--mobile-glass-rail', '--mobile-glass-line', '--mobile-glass-shadow',
   '--mobile-workspace-accent-surface', '--mobile-workspace-focus', '--mobile-workspace-max-width',
   '--mobile-type-title', '--mobile-type-heading', '--mobile-type-action', '--mobile-type-body',
   '--mobile-type-label', '--mobile-space-1', '--mobile-space-2', '--mobile-space-3', '--mobile-space-4',
-  '--mobile-touch-min', '--mobile-control-radius', '--mobile-font-semibold',
+  '--mobile-touch-min', '--mobile-control-radius', '--mobile-sheet-radius', '--mobile-font-semibold',
   '--tms-primary', '--tms-primary-strong', '--tms-primary-soft', '--tms-surface',
   '--tms-surface-soft', '--tms-line-subtle', '--tms-text-strong', '--tms-muted',
   '--smis-primary', '--smis-primary-strong', '--smis-primary-soft', '--smis-surface',
@@ -149,9 +150,11 @@ const popupStyle = computed(() => {
   return 'width:100%;max-width:560px;overflow:hidden;' + radius
     + `padding-bottom:${bottom};background-color:var(--mobile-workspace-surface,#fff);${insets}${viewport}`
   // #endif
-  return `width:100%;max-width:var(--mobile-workspace-max-width,560px);margin-inline:auto;overflow:hidden;`
+  // Style the actual clipped frame, not a descendant inside the body portal.
+  const popupRadius = props.fullscreen ? 'border-radius:0;' : 'border-radius:var(--mobile-sheet-radius,24px) var(--mobile-sheet-radius,24px) 0 0;'
+  return `width:100%;max-width:var(--mobile-workspace-max-width,560px);margin-inline:auto;overflow:hidden;` + popupRadius
     + 'padding-bottom:var(--mobile-sheet-safe-bottom,var(--mobile-safe-bottom,env(safe-area-inset-bottom,0px)));'
-    + 'background:var(--mobile-workspace-surface,var(--tms-surface,var(--smis-surface,#fff)));'
+    + 'background:var(--mobile-sheet-frame-fill,var(--mobile-workspace-surface,var(--tms-surface,var(--smis-surface,#fff))));'
     + viewport + inheritedTheme.value
 })
 const panelSize = computed(() => {
@@ -248,6 +251,7 @@ function close() {
     :root-portal="rootPortal" :z-index="zIndex" :lock-scroll="lockScroll"
     :dismissible="!busy"
     :panel-style="popupStyle"
+    :glass="material === 'glass' && !fullscreen && !tall"
     @dismiss="close" @after-enter="emit('after-enter')" @after-leave="emit('after-leave')"
   >
     <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle, 'mobile-sheet--keyboard': keyboardHeight }"
@@ -312,7 +316,7 @@ function close() {
   @include typography.tokens();
   max-height: min(100vh, calc(var(--mobile-sheet-viewport-height, 100vh) - var(--mobile-capsule-top, calc(var(--mobile-safe-top, 0px) + 48px)) - var(--mobile-sheet-bottom)));
   /* #endif */
-  background: var(--mobile-sheet-surface);
+  background: var(--mobile-sheet-content-fill, var(--mobile-sheet-surface));
 }
 
 .mobile-sheet--tall {
@@ -338,7 +342,7 @@ function close() {
   flex: none;
   padding-left: max(16px, var(--mobile-safe-left, 0px));
   padding-right: max(16px, var(--mobile-safe-right, 0px));
-  background: var(--mobile-sheet-surface);
+  background: var(--mobile-sheet-content-fill, var(--mobile-sheet-surface));
 }
 
 .mobile-sheet__header {

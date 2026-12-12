@@ -19,6 +19,7 @@ const props = defineProps<{
   panelStyle: string
   lockScroll: boolean
   dismissible: boolean
+  glass?: boolean
 }>()
 const emit = defineEmits<{ dismiss: []; 'after-enter': []; 'after-leave': [] }>()
 const enterDuration = 300
@@ -102,7 +103,8 @@ watch(() => props.open, async (open, _, onCleanup) => {
       :style="{ zIndex, '--mobile-sheet-motion-duration': (raised ? enterDuration : leaveDuration) + 'ms' }"
       :inert="!open || undefined">
       <view class="mobile-sheet-frame__scrim" aria-hidden="true" @click="dismiss" />
-      <view ref="surface" class="wd-popup wd-popup--bottom mobile-sheet-frame__surface" :style="panelStyle">
+      <view ref="surface" class="wd-popup wd-popup--bottom mobile-sheet-frame__surface"
+        :class="{ 'mobile-sheet-frame__surface--glass': glass }" :style="panelStyle">
         <slot />
       </view>
     </view>
@@ -154,6 +156,30 @@ watch(() => props.open, async (open, _, onCleanup) => {
   max-height: 100%;
   transform: translateY(100%);
   transition: transform var(--mobile-sheet-motion-duration) cubic-bezier(.4, 0, 1, 1);
+}
+/* Body portals do not match workbench ancestor selectors. Scope the material
+   to the frame itself and use the opener's shared theme roles. */
+.mobile-sheet-frame__surface--glass :deep(.mobile-sheet__close.mobile-action) {
+  border-radius: 50%;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .mobile-sheet-frame__surface--glass {
+    --mobile-sheet-frame-fill: var(--mobile-glass-rail, var(--mobile-workspace-surface, #fff));
+    --mobile-sheet-content-fill: transparent;
+    box-shadow: inset 0 0 0 1px var(--mobile-glass-line, var(--mobile-workspace-line)),
+      var(--mobile-glass-shadow, 0 8px 24px rgb(0 0 0 / 16%));
+    -webkit-backdrop-filter: blur(16px) saturate(1.2);
+    backdrop-filter: blur(16px) saturate(1.2);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .mobile-sheet-frame__surface--glass {
+    --mobile-sheet-frame-fill: var(--mobile-workspace-surface, var(--tms-surface, var(--smis-surface, #fff)));
+    --mobile-sheet-content-fill: var(--mobile-sheet-surface);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 .mobile-sheet-frame--raised .mobile-sheet-frame__scrim {
   opacity: 1;

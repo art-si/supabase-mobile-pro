@@ -125,6 +125,7 @@ function choose(value: string) {
       close-label="关闭选择"
       root-portal
       compact-title
+      material="glass"
       :z-index="180"
       :trigger-id="triggerId"
       :dialog-id="dialogId"
@@ -247,6 +248,13 @@ function choose(value: string) {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* #ifndef APP && VUE3-VAPOR */
+// The sheet header already separates the option group from the title.
+.mobile-select__option:first-child {
+  border-top-width: 0;
+}
+/* #endif */
 
 .mobile-select__option--selected {
   border-radius: var(--mobile-control-radius, 10px);
