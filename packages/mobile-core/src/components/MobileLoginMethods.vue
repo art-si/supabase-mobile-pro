@@ -70,19 +70,24 @@ async function update(row?: OAuthLoginRow) {
   <MobileLoadError v-else-if="error" title="未能读取登录方式" :message="error" @retry="reload" />
   <MobileEmptyState v-else-if="!rows.length" icon="shield" title="暂无其他登录方式" />
   <view v-else class="mobile-group">
-    <view v-for="row in rows" :key="row.identity?.id || row.channel.key" class="mobile-row mobile-business-account__row">
-      <view class="mobile-row__icon" aria-hidden="true">
+    <view v-for="row in rows" :key="row.identity?.id || row.channel.key" class="mobile-row mobile-row--static mobile-business-account__row">
+      <view class="mobile-row__icon" :class="{ 'login-method__icon--idle': row.disabled && !row.identity }" aria-hidden="true">
         <view v-if="glyph(row.channel.icon)" class="login-method__glyph" :style="{ maskImage: 'url(' + glyph(row.channel.icon) + ')' }" />
-        <MobileIcon v-else name="user" size="17px" />
+        <MobileIcon v-else name="user" size="var(--mobile-control-icon-size)" :tone="row.disabled && !row.identity ? 'muted' : 'accent'" />
       </view>
       <view class="mobile-row__body">
         <text class="mobile-row__label">{{ row.channel.label }}</text>
-        <text v-if="row.identity" class="mobile-row__detail">已绑定</text>
+        <text v-if="row.identity" class="mobile-row__detail login-method__bound">已绑定</text>
       </view>
-      <text v-if="row.identity && row.disabled" class="mobile-row__detail">需密码登录解绑</text>
-      <MobileAction v-else variant="link" :tone="row.identity ? 'danger' : undefined" class="login-method__action" :disabled="Boolean(busy) || row.disabled"
-        :aria-label="(row.identity ? '解绑' : '绑定') + row.channel.label" :loading="busy === row.channel.key"
-        @click="choose(row)">{{ row.identity ? '解绑' : '绑定' }}</MobileAction>
+      <text v-if="row.identity && row.disabled" class="mobile-row__detail login-method__protected">暂不可解绑</text>
+      <MobileAction v-else variant="link" :tone="row.identity ? 'danger' : undefined" class="login-method__action"
+        :disabled="Boolean(busy) || row.disabled" :aria-busy="busy === row.channel.key"
+        :aria-label="(row.identity ? '解绑' : '绑定') + row.channel.label" @click="choose(row)">
+        <text class="login-method__face"
+          :class="{ 'login-method__face--idle': row.disabled || (busy && busy !== row.channel.key), 'login-method__face--danger': row.identity }">
+          {{ row.disabled ? '暂不可用' : busy === row.channel.key ? '处理中' : row.identity ? '解绑' : '绑定' }}
+        </text>
+      </MobileAction>
     </view>
   </view>
   <MobileConfirmDialog v-model="confirm" :title="'解绑' + (selected?.channel.label || '') + '登录？'"
@@ -91,16 +96,77 @@ async function update(row?: OAuthLoginRow) {
 </template>
 
 <style scoped>
-.login-method__action {
+.mobile-row__detail.login-method__bound { color: var(--mobile-status-success-color); }
+.login-method__protected { max-width: 42%; }
+.mobile-row__icon.login-method__icon--idle {
+  background-color: var(--mobile-directory-segment-track);
+  color: var(--mobile-workspace-muted);
+}
+
+/* Keep the hit area separate from the compact face. In particular, uni-button
+   would otherwise paint a bright disabled rectangle even in dark appearance. */
+.login-method__action.mobile-action,
+.login-method__action.mobile-action.mobile-action--disabled {
+  --mobile-action-link-padding: 0;
   --mobile-action-link-min-width: var(--mobile-touch-min);
   --mobile-action-link-height: var(--mobile-touch-min);
-  --mobile-action-link-font-size: var(--mobile-type-body);
+  flex-shrink: 0;
+  background-color: transparent;
+  opacity: 1;
+  border-radius: var(--mobile-touch-min);
+}
+.login-method__face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: calc(var(--mobile-touch-min) + var(--mobile-space-4));
+  min-height: calc(var(--mobile-touch-min) - var(--mobile-space-3));
+  padding: var(--mobile-space-1) var(--mobile-space-3);
+  font-size: var(--mobile-type-label, 13px);
+  font-weight: var(--mobile-font-semibold);
+  line-height: 1.4;
+  color: var(--mobile-workspace-accent);
+  background-color: var(--mobile-workspace-accent-surface);
+  border-radius: var(--mobile-touch-min);
+  border: var(--mobile-hairline) solid transparent;
+}
+.login-method__face--danger {
+  color: var(--tms-red-strong);
+  background-color: var(--tms-red-soft);
+}
+.login-method__face.login-method__face--idle {
+  padding-inline: 0;
+  color: var(--mobile-workspace-muted);
+  background-color: transparent;
+  font-weight: var(--mobile-font-medium);
 }
 /* #ifdef H5 */
 .login-method__glyph {
   width: var(--mobile-control-icon-size); height: var(--mobile-control-icon-size);
   mask-repeat: no-repeat; mask-position: center; mask-size: contain;
-  background-color: var(--mobile-workspace-accent);
+  background-color: currentColor;
+}
+.login-method__action.mobile-action:focus-visible {
+  outline: 2px solid var(--mobile-workspace-focus);
+  outline-offset: var(--mobile-hairline);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media not ((prefers-reduced-transparency: reduce) or (prefers-contrast: more) or (forced-colors: active)) {
+    .login-method__face:not(.login-method__face--idle) {
+      box-shadow: inset 0 1px 1px var(--glass-light), 0 1px 2px var(--glass-shade);
+    }
+    .login-method__action:active .login-method__face:not(.login-method__face--idle) {
+      box-shadow: inset 0 1px 2px var(--glass-shade);
+    }
+  }
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  .login-method__face:not(.login-method__face--idle) { border-color: currentColor; }
+}
+@media (forced-colors: active) {
+  .login-method__face--idle { color: GrayText; }
+  .login-method__action.mobile-action:focus-visible { outline-color: Highlight; }
 }
 /* #endif */
 </style>

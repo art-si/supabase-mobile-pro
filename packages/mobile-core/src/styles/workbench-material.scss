@@ -115,6 +115,13 @@
     }
     .mobile-segmented,
     .mobile-segmented .mobile-segmented__option { border-radius: 999px; }
+    // The H5 host button may add a default disabled fill. Quiet text actions
+    // keep their surface transparent and their text readable on either theme.
+    .mobile-action.mobile-action--link[aria-disabled="true"] {
+      background-color: transparent;
+      color: var(--mobile-workspace-muted);
+      opacity: 1;
+    }
     .top-bar__icon.mobile-action {
       background-color: var(--mobile-workspace-surface);
       border-color: var(--mobile-workspace-line);
