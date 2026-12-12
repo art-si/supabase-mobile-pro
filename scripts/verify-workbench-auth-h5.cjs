@@ -22,6 +22,7 @@ const tests = [
   { name: 'dark-forest', width: 375, height: 812, preset: 'forest', colorScheme: 'dark' },
   { name: 'landscape', width: 812, height: 375, preset: 'forest' },
   { name: 'desktop', width: 1024, height: 770, preset: 'indigo' },
+  { name: 'desktop-dark', width: 1024, height: 770, preset: 'indigo', colorScheme: 'dark' },
   { name: 'large-type', width: 320, height: 640, preset: 'ocean', zoom: true },
   { name: 'forced-colors', width: 375, height: 812, preset: 'indigo', forcedColors: 'active' },
 ]
@@ -111,6 +112,11 @@ async function main() {
           assert.equal(await options.isEnabled(),!t.providersDisabled,'provider state reflects actual callback availability')
           same(m.art.y,m.stage.y,app+' art top')
           same(m.art.x+m.art.w,m.stage.x+m.stage.w,app+' art right')
+          if(t.name==='desktop-dark') {
+            const shells=await page.evaluate(()=>[document.documentElement,document.body,document.querySelector('uni-page-body')]
+              .filter(Boolean).map(el=>getComputedStyle(el).backgroundColor))
+            for(const color of shells) assert(/^rgb\(/.test(color) && Math.max(...color.match(/\d+/g).slice(0,3).map(Number))<=40, 'wide dark gutter: '+color)
+          }
           assert.equal(await page.locator('.login-page__backdrop').evaluate(el=>!!el.querySelector('img')?.complete && el.querySelector('img').naturalWidth>0), true)
           for(const key of ['login','clearOrEye','provider']) { assert(m[key].w>=44 && m[key].h>=44, app+' touch target '+key) }
           assert(m.login.h>=50 && m.field.h>=50, app+' field and CTA sizes')
