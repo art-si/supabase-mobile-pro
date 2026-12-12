@@ -15,6 +15,7 @@ const props = defineProps<{
   invalid?: boolean
   compact?: boolean
   iconOnly?: boolean
+  trailingAction?: boolean
   description?: string
   describedBy?: string
 }>()
@@ -37,14 +38,14 @@ function activate() {
 <template>
   <!-- #ifdef APP -->
   <view class="mobile-picker-trigger"
-    :class="{ 'mobile-picker-trigger--compact': compact, 'mobile-picker-trigger--invalid': isInvalid, 'mobile-picker-trigger--icon-only': iconOnly }"
+    :class="{ 'mobile-picker-trigger--compact': compact, 'mobile-picker-trigger--invalid': isInvalid, 'mobile-picker-trigger--icon-only': iconOnly, 'mobile-picker-trigger--trailing-action': trailingAction }"
     role="button" :tabindex="disabled ? -1 : 0" :aria-disabled="disabled || undefined" :aria-label="label"
     :aria-description="valueDescription" aria-haspopup="dialog" :aria-expanded="expanded" :aria-invalid="isInvalid"
     :aria-describedby="describedBy" hover-class="mobile-action--pressed" @click="activate"
     @keydown="preventActionKey" @keyup="activateActionKey($event, activate)">
     <text v-if="!iconOnly" class="mobile-picker-trigger__value"
       :class="{ 'mobile-picker-trigger__value--hint': !value && !compact, 'mobile-picker-trigger__value--compact': compact }">{{ value || placeholder }}</text>
-    <view class="mobile-picker-trigger__caret" aria-hidden="true">
+    <view v-if="!trailingAction" class="mobile-picker-trigger__caret" aria-hidden="true">
       <MobileIcon name="chevron" size="12px" :tone="compact ? 'accent' : 'muted'" />
     </view>
     <text v-if="describedBy && valueDescription" :id="valueId" class="mobile-picker-trigger__description">{{ valueDescription }}</text>
@@ -57,7 +58,8 @@ function activate() {
       'mobile-picker-trigger--placeholder': !value && !compact,
       'mobile-picker-trigger--invalid': isInvalid,
       'mobile-picker-trigger--compact': compact,
-      'mobile-picker-trigger--icon-only': iconOnly
+      'mobile-picker-trigger--icon-only': iconOnly,
+      'mobile-picker-trigger--trailing-action': trailingAction
     }"
     :disabled="disabled"
     role="button"
@@ -76,7 +78,7 @@ function activate() {
   >
     <text v-if="!iconOnly" class="mobile-picker-trigger__value">{{ value || placeholder }}</text>
     <text v-if="describedBy && valueDescription" :id="valueId" hidden>{{ valueDescription }}</text>
-    <view class="mobile-picker-trigger__chevron" aria-hidden="true">
+    <view v-if="!trailingAction" class="mobile-picker-trigger__chevron" aria-hidden="true">
       <MobileIcon name="chevron" size="12px" />
     </view>
   </button>
@@ -132,4 +134,8 @@ function activate() {
 .mobile-picker-trigger__caret { flex-shrink: 0; margin-left: 8px; transform: rotate(90deg); }
 .mobile-picker-trigger__description { position: absolute; width: 1px; height: 1px; opacity: 0; }
 /* #endif */
+.mobile-picker-trigger--trailing-action {
+  min-height: var(--mobile-touch-min, 44px);
+  padding-right: var(--mobile-touch-min, 44px);
+}
 </style>

@@ -1,9 +1,6 @@
 <script setup lang="ts">
-// #ifdef APP && VUE3-VAPOR
-import MobileAction from "./MobileAction.vue"
-// #endif
-
-import { computed, getCurrentInstance, ref, watch } from "vue";
+import MobileAction from "./MobileAction.vue";
+import { computed, getCurrentInstance, nextTick, ref, watch } from "vue";
 import { activateActionKey, preventActionKey } from "../action-keyboard";
 import MobileBottomSheet from "./MobileBottomSheet.vue";
 import MobileIcon from "./MobileIcon.vue";
@@ -18,7 +15,9 @@ const props = defineProps<{
   placeholder: string;
   field?: string;
   compact?: boolean;
-  iconOnly?: boolean
+  iconOnly?: boolean;
+  clearable?: boolean;
+  clearLabel?: string;
   disabled?: boolean;
   invalid?: boolean;
   describedBy?: string;
@@ -35,19 +34,21 @@ const query = ref("");
 const filterQuery = ref("");
 const keyboardHeight = ref(0);
 const measuredHeight = ref<number>();
-const searchEnabled = computed(() => props.options.length > 8);
+const canClear = computed(() => props.clearable && !props.compact && !props.iconOnly && Boolean(model.value));
+const availableOptions = computed(() => props.clearable ? props.options.filter(option => option.id !== "") : props.options);
+const searchEnabled = computed(() => availableOptions.value.length > 8);
 const displayValue = computed(() =>
   props.compact
     ? undefined
-    : props.options.find((option) => option.id === model.value)?.name,
+    : availableOptions.value.find((option) => option.id === model.value)?.name,
 );
 const choices = computed(() => {
   const search = filterQuery.value.trim().toLowerCase();
   return search
-    ? props.options.filter((option) =>
+    ? availableOptions.value.filter((option) =>
         option.name.toLowerCase().includes(search),
       )
-    : props.options;
+    : availableOptions.value;
 });
 const optionHeight = computed(() =>
   Math.min(364, measuredHeight.value ?? Math.max(choices.value.length, 1) * 48),
@@ -87,6 +88,7 @@ function measureOptions() {
 watch([visible, choices], measureOptions, { flush: "post" });
 
 function open() {
+  if (props.disabled) return;
   query.value = "";
   filterQuery.value = "";
   keyboardHeight.value = 0;
@@ -99,16 +101,24 @@ function choose(value: string) {
   emit("select", value);
   visible.value = false;
 }
+
+function clearSelection() {
+  if (!canClear.value || props.disabled || visible.value) return;
+  choose("");
+  // #ifdef H5
+  void nextTick(() => document.getElementById(triggerId.value)?.focus({ preventScroll: true }));
+  // #endif
+}
 </script>
 
 <template>
-  <view class="mobile-select" :class="{ 'mobile-select--compact': compact }">
+  <view class="mobile-select" :class="{ 'mobile-select--compact': compact, 'mobile-select--clearable': canClear }">
     <MobilePickerTrigger
       :id="triggerId"
       class="mobile-select__control"
       :value="displayValue"
       :placeholder="placeholder"
-      :compact="compact" :icon-only="iconOnly"
+      :compact="compact" :icon-only="iconOnly" :trailing-action="canClear"
       :expanded="visible"
       :disabled="disabled"
       :label="label"
@@ -118,6 +128,11 @@ function choose(value: string) {
       :aria-controls="visible ? dialogId : undefined"
       @click="open"
     />
+
+    <MobileAction v-if="canClear" class="mobile-select__clear" variant="icon" :disabled="disabled"
+      :aria-label="clearLabel || '清除' + label + '筛选'" @click="clearSelection">
+      <MobileIcon name="close" size="16px" tone="muted" aria-hidden="true" />
+    </MobileAction>
 
     <MobileBottomSheet
       v-model="visible"
@@ -211,9 +226,23 @@ function choose(value: string) {
 </template>
 
 <style scoped lang="scss">
-.mobile-select {
-  min-width: 0;
+.mobile-select { min-width: 0; }
+.mobile-select--clearable { position: relative; }
+.mobile-select__clear.mobile-action {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--mobile-touch-min, 44px);
+  min-width: var(--mobile-touch-min, 44px);
+  min-height: var(--mobile-touch-min, 44px);
+  margin: 0;
+  padding: 0;
+  border-radius: var(--mobile-control-radius, 12px);
 }
+/* #ifdef H5 */
+.mobile-select__clear.mobile-action:focus-visible { outline-offset: -3px; }
+/* #endif */
 .mobile-select--compact {
   /* #ifndef APP */
   width: fit-content;
