@@ -57,7 +57,7 @@ const emit = defineEmits<{ select: [key: string] }>()
 .provider-icon {
   --mobile-auth-provider-ink: var(--mobile-workspace-accent);
   display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-sizing: border-box;
-  width: var(--mobile-icon-tile-size); height: var(--mobile-icon-tile-size); border-radius: var(--mobile-pill-radius);
+  width: var(--mobile-icon-tile-size); height: var(--mobile-icon-tile-size); border-radius: var(--mobile-control-radius);
   border: var(--mobile-hairline) solid transparent; background-color: var(--mobile-workspace-accent-surface);
 }
 .provider-glyph { display: block; width: var(--mobile-control-icon-size); height: var(--mobile-control-icon-size); }
