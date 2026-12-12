@@ -82,6 +82,18 @@ $dark: (
     --mobile-workspace-inset: var(--mobile-space-4);
     --mobile-control-radius: 12px;
     --mobile-touch-min: 44px;
+    --mobile-workspace-action-height: var(--mobile-touch-min);
+    --tms-control-height: var(--mobile-touch-min);
+    --mobile-nav-height: calc(64px + var(--mobile-safe-bottom, 0px));
+    --mobile-header-icon-size: 20px;
+    --mobile-header-accessory-size: var(--mobile-touch-min);
+    --mobile-header-accessory-background: transparent;
+    --mobile-header-accessory-border: transparent;
+    /* #ifdef H5 */
+    --mobile-workspace-action-height: max(var(--mobile-touch-min), calc(var(--mobile-type-input) + 22px));
+    --tms-control-height: var(--mobile-workspace-action-height);
+    --mobile-nav-height: calc(max(64px, calc(var(--mobile-type-nav) + 45px)) + var(--mobile-safe-bottom, 0px));
+    /* #endif */
     --mobile-action-link-height: var(--mobile-touch-min);
     --mobile-action-link-min-width: var(--mobile-touch-min);
     --mobile-action-link-font-size: var(--mobile-type-label);

@@ -70,7 +70,7 @@ function menu() {
       tabindex="0"
       @click="back"
     >
-      <MobileIcon name="back" size="38rpx" tone="accent" />
+      <MobileIcon name="back" size="var(--mobile-header-icon-size, 38rpx)" tone="accent" />
     </MobileAction>
     <!-- #endif -->
     <!-- #ifndef APP && VUE3-VAPOR -->
@@ -85,7 +85,7 @@ function menu() {
       @keydown="preventActionKey"
       @keyup="activateButtonKey"
     >
-      <MobileIcon name="back" size="38rpx" tone="accent" />
+      <MobileIcon name="back" size="var(--mobile-header-icon-size, 38rpx)" tone="accent" />
     </button>
     <!-- #endif -->
     <view v-else class="top-bar__spacer" />
@@ -106,7 +106,7 @@ function menu() {
       tabindex="0"
       @click="menu"
     >
-      <MobileIcon :name="menuIcon" size="38rpx" tone="accent" />
+      <MobileIcon :name="menuIcon" size="var(--mobile-header-icon-size, 38rpx)" tone="accent" />
     </MobileAction>
     <!-- #endif -->
     <!-- #ifndef APP && VUE3-VAPOR -->
@@ -121,7 +121,7 @@ function menu() {
       @keydown="preventActionKey"
       @keyup="activateButtonKey"
     >
-      <MobileIcon :name="menuIcon" size="38rpx" tone="accent" />
+      <MobileIcon :name="menuIcon" size="var(--mobile-header-icon-size, 38rpx)" tone="accent" />
     </button>
     <!-- #endif -->
     <view v-else class="top-bar__spacer" />
