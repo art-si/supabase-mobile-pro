@@ -156,6 +156,7 @@
     }
     /* #endif */
     /* #ifdef H5 */
+    .tile-label { text-wrap: balance; }
     .tiles {
       display: grid;
       gap: var(--mobile-space-2) var(--mobile-space-1);
