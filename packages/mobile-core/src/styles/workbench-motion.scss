@@ -27,7 +27,8 @@
       .wd-popup--center:has(> .mobile-confirm) {
         transition-property: opacity, scale;
         transition-timing-function: var(--tms-apple-ease);
-        &.wd-transition--fade-enter, &.wd-transition--fade-leave-to { scale: .97; }
+        // Approach from above 1 so even mid-transition targets stay >=44px.
+        &.wd-transition--fade-enter, &.wd-transition--fade-leave-to { scale: 1.02; }
         &.wd-transition--fade-leave-active { transition-timing-function: ease-in; }
       }
     }
