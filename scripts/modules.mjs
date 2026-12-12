@@ -123,13 +123,46 @@ function validateInstallArguments(args) {
   }
 }
 
+function explicitH5HostArgs(args) {
+  let host
+  const rest = []
+  // pnpm run accepts flags directly, but also allow an explicit initial separator.
+  for (let i = args[0] === '--' ? 1 : 0; i < args.length; i++) {
+    const arg = args[i]
+    if (arg === '--host') {
+      host = [arg]
+      if (args[i + 1] && !args[i + 1].startsWith('-')) host.push(args[++i])
+    } else if (arg.startsWith('--host=') || arg === '--no-host') {
+      host = [arg]
+    } else {
+      rest.push(arg)
+    }
+  }
+  return host ? [...rest, ...host] : undefined
+}
+
 function getInvocation(app, pkg, script, args) {
   if (script === 'install') {
     if (!existsSync(resolve(app.cwd, 'pnpm-lock.yaml')))
       throw new Error(app.name + ' 缺少 pnpm-lock.yaml，请先在该工程生成并核对锁文件。')
     return ['install', '--frozen-lockfile', ...args]
   }
-  if (typeof pkg.scripts?.[script] === 'string') return ['run', script, ...args]
+  const recipe = pkg.scripts?.[script]
+  if (script === 'dev:h5' && typeof recipe === 'string') {
+    const hostArgs = explicitH5HostArgs(args)
+    if (hostArgs) {
+      // Uni/Vite collects repeated host flags into an array, producing an
+      // invalid listen/URL. Run the exact standard recipe with one host flag.
+      // Keep default starts and any custom app lifecycle on their own scripts.
+      const standardUni = /^(mobile-pro uni|uni) -p h5(?: --host(?:[ =][A-Za-z0-9:.][A-Za-z0-9._:-]*)?)?$/.exec(recipe)
+      if (standardUni && !pkg.scripts['predev:h5'] && !pkg.scripts['postdev:h5'])
+        return ['exec', ...standardUni[1].split(' '), '-p', 'h5', ...hostArgs]
+      if (/(^|\s)--(?:no-)?host(?:[=\s]|$)/.test(recipe))
+        throw new Error(app.name + ' 的自定义 H5 脚本已经指定 --host，请在该子仓中修改启动参数。')
+      return ['run', script, ...hostArgs]
+    }
+  }
+  if (typeof recipe === 'string') return ['run', script, ...args]
   // Keep root previews usable on published revisions that predate this script.
   // Only reuse the exact classic Uni recipe; do not substitute for Vapor or other runtimes.
   if (script === 'dev:mp-weixin' && pkg.scripts?.['build:mp-weixin'] === 'mobile-pro uni build -p mp-weixin')

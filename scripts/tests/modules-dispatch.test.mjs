@@ -40,9 +40,11 @@ before(() => {
   mkdirSync(join(root, 'scripts'))
   copyFileSync(resolve(import.meta.dirname, '../modules.mjs'), join(root, 'scripts', 'modules.mjs'))
   const shared = { 'dev:h5': 'starter h5', typecheck: 'checker', 'build:h5': 'builder', 'build:mp-weixin': 'mobile-pro uni build -p mp-weixin' }
-  fixture('driver', { scripts: shared })
-  fixture('note', { scripts: shared })
-  fixture('workspace', { scripts: { ...shared, 'dev:mp-weixin': 'explicit weixin preview' } })
+  fixture('driver', { scripts: { ...shared, 'dev:h5': 'mobile-pro uni -p h5 --host 0.0.0.0' } })
+  fixture('note', { scripts: { ...shared, 'dev:h5': 'uni -p h5 --host' } })
+  fixture('workspace', { scripts: {
+    ...shared, 'dev:h5': 'mobile-pro uni -p h5 --host', 'dev:mp-weixin': 'explicit weixin preview'
+  } })
   fixture('mdm', { registered: false, scripts: shared })
   fixture('wms', { registered: false, scripts: { ...shared, 'build:mp-weixin': 'other-runtime build vapor' } })
   // A declaration alone is not yet a Git-linked child.
@@ -178,4 +180,20 @@ test('invalid or repeated aliases and ambiguous install package arguments fail b
     assert.match(result.stderr, diagnostic)
     assert.doesNotMatch(result.stdout, /pnpm (run|install)/)
   }
+})
+
+test('an explicit H5 host replaces the built-in LAN flag for standard Pro and Note recipes', () => {
+  const loopback = execute('dev:h5', 'workspace', '--host', '127.0.0.1', '--port', '53427', '--strictPort', '--dry-run')
+  assert.match(loopback, /pnpm exec mobile-pro uni -p h5 --port 53427 --strictPort --host 127\.0\.0\.1/)
+  assert.equal(loopback.match(/--host/g).length, 1)
+  assert.match(execute('dev:h5', 'workspace', '--dry-run'), /pnpm run dev:h5\s*$/)
+  assert.match(execute('dev:h5', 'driver', '--host=::1', '--dry-run'), /pnpm exec mobile-pro uni -p h5 --host=::1/)
+  assert.match(execute('dev:h5', 'note', '--host=localhost', '--dry-run'), /pnpm exec uni -p h5 --host=localhost/)
+})
+
+test('repeated user H5 host flags keep the last selection without a duplicate', () => {
+  const plan = execute('dev:h5', 'workspace', '--', '--host=0.0.0.0', '--host', '127.0.0.1', '--dry-run')
+  assert.match(plan, /pnpm exec mobile-pro uni -p h5 --host 127\.0\.0\.1\s*$/)
+  assert.equal(plan.match(/--host/g).length, 1)
+  assert.doesNotMatch(plan, /--host=0\.0\.0\.0/)
 })
