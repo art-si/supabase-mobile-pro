@@ -1,0 +1,53 @@
+// Opt in with the workbench shell. Keep the actual pointer targets stationary.
+@mixin apply($root) {
+  /* #ifdef H5 */
+  @media (prefers-reduced-motion: no-preference) {
+    $fast: var(--tms-apple-duration-fast) var(--tms-apple-ease);
+    $settle: var(--tms-apple-duration-standard) var(--tms-apple-ease);
+
+    #{$root}.mobile-page {
+      // Wot listens for bubbling transitionend; never animate its child buttons.
+      .mobile-action:not(.top-bar__icon, .wd-transition *, .mobile-action--disabled,
+        [aria-disabled="true"], [aria-busy="true"], :disabled, [disabled]:not([disabled="false"])) {
+        transition: opacity $fast, background-color $fast, color $fast, border-color $fast;
+
+        // :active follows contact, unlike Uni's lingering post-tap hover class.
+        &:active :is(.tile-icon, .tab-inner, .bottom-nav__icon-box) {
+          scale: .94;
+          transition-duration: var(--tms-apple-duration-fast);
+        }
+      }
+
+      .tab-inner, .bottom-nav__icon-box, .tile .tile-icon {
+        transition: scale $settle, background-color $fast, color $fast;
+      }
+
+      // Use Wot's single 220ms fade and lifecycle. Its centered popup already
+      // translates from origin 0 0, so an independent scale stays centered.
+      .wd-popup--center:has(> .mobile-confirm) {
+        transition-property: opacity, scale;
+        transition-timing-function: var(--tms-apple-ease);
+        &.wd-transition--fade-enter, &.wd-transition--fade-leave-to { scale: .97; }
+        &.wd-transition--fade-leave-active { transition-timing-function: ease-in; }
+      }
+    }
+
+    // MobileSelect portals to body. Sync the scrim with MobileSheetFrame's
+    // own reversible slide, without taking over its transform or close timer.
+    #{$root}.mobile-page .mobile-sheet-frame,
+    body:has(#{$root}.mobile-page) > .wd-root-portal .mobile-sheet-frame:has(.mobile-select__option-list) {
+      .mobile-sheet-frame__scrim { transition-timing-function: cubic-bezier(.4, 0, 1, 1); }
+      &.mobile-sheet-frame--raised .mobile-sheet-frame__scrim {
+        transition-timing-function: cubic-bezier(.32, .72, 0, 1);
+      }
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    // The global duration reset preserves Wot transitionend, but a pressed
+    // control would still jump to its transformed end state without this.
+    #{$root}.mobile-page :is(.top-bar__icon, .tms-primary-action, .tms-secondary-action, .tms-danger-action):active {
+      transform: none;
+    }
+  }
+  /* #endif */
+}

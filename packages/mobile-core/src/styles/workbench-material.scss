@@ -1,0 +1,62 @@
+/* H5 workbench material. Keep forms, records, and long sheets solid. */
+@mixin apply($root) {
+  /* #ifdef H5 */
+  #{$root}.mobile-page {
+    --mobile-glass-rail: rgb(255 255 255 / 90%);
+    --mobile-glass-dialog: rgb(255 255 255 / 96%);
+    --mobile-glass-line: rgb(60 60 67 / 17%);
+    --mobile-glass-shadow: 0 8px 24px rgb(28 28 30 / 13%);
+  }
+  @media (prefers-color-scheme: dark) {
+    #{$root}.mobile-page {
+      --mobile-glass-rail: rgb(44 44 46 / 94%);
+      --mobile-glass-dialog: rgb(44 44 46 / 97%);
+      --mobile-glass-line: rgb(235 235 245 / 18%);
+      --mobile-glass-shadow: 0 8px 24px rgb(0 0 0 / 32%);
+    }
+  }
+  #{$root}.mobile-page .bottom-nav {
+    background: transparent;
+    border-top: 0;
+    overflow: visible;
+    pointer-events: none;
+    padding-top: var(--mobile-space-1);
+    padding-bottom: calc(var(--mobile-space-1) + var(--mobile-safe-bottom, 0px));
+  }
+  #{$root}.mobile-page .bottom-nav__bar {
+    pointer-events: auto;
+    box-sizing: border-box;
+    width: min(100%, 380px);
+    margin-inline: auto;
+    padding: 2px var(--mobile-space-1);
+    background-color: var(--mobile-workspace-surface);
+    border: var(--mobile-hairline) solid var(--mobile-workspace-line);
+    border-radius: calc(var(--mobile-control-radius) + var(--mobile-space-4));
+  }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    #{$root}.mobile-page .bottom-nav__bar {
+      background-color: var(--mobile-glass-rail);
+      border-color: var(--mobile-glass-line);
+      box-shadow: var(--mobile-glass-shadow);
+      -webkit-backdrop-filter: blur(16px) saturate(1.2);
+      backdrop-filter: blur(16px) saturate(1.2);
+    }
+    #{$root}.mobile-page .mobile-confirm {
+      background-color: var(--mobile-glass-dialog);
+      border-color: var(--mobile-glass-line);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+    #{$root}.mobile-page .bottom-nav__bar,
+    #{$root}.mobile-page .mobile-confirm {
+      background-color: var(--mobile-workspace-surface);
+      border-color: var(--mobile-workspace-muted);
+      box-shadow: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+  /* #endif */
+}

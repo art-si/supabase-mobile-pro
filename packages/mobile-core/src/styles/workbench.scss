@@ -3,6 +3,8 @@
 @use 'sass:map';
 @use './presets.scss';
 @use './spacing.scss';
+@use './workbench-material.scss' as material;
+@use './workbench-motion.scss' as motion;
 
 // Common opaque semantic surfaces. Presets contribute a tint, not a different
 // set of grays. This keeps grouped lists, login and actions consistent.
@@ -37,6 +39,10 @@ $dark: (
   --mobile-workspace-accent: #{$accent};
   --mobile-workspace-focus: #{$accent};
   --mobile-workspace-accent-surface: #{$soft};
+  $directory-accent-mix: 12%;
+  @if $accent-mix == 9% { $directory-accent-mix: 15%; }
+  --mobile-directory-active-fill: #{color.mix($accent, $surface, $directory-accent-mix)};
+  --mobile-directory-segment-track: #{color.mix($ink, $canvas, 6%)};
   --mobile-workspace-canvas: #{$canvas};
   --mobile-workspace-surface: #{$surface};
   --mobile-workspace-search-surface: #{$surface};
@@ -212,4 +218,10 @@ $dark: (
     }
     /* #endif */
   }
+}
+
+// The glass and motion treatment is an explicit app opt-in.
+@mixin interactions($root: '.workspace-hub') {
+  @include material.apply($root);
+  @include motion.apply($root);
 }

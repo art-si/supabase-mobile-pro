@@ -39,6 +39,8 @@ async function pageFor(browser, app, fixture) {
   page.setDefaultTimeout(10000)
   const origin = 'https://' + app + (fixture.providersDisabled ? '-disabled' : '-mobile') + '.example.test'
   let credentialRequests = 0
+  const actor = { id:'12345678-abcd-4567-89ab-123456789abc', email:'material-qa@example.test' }
+  const authToken = 'fixture.' + Buffer.from(JSON.stringify({sub:actor.id,exp:Math.floor(Date.now()/1000)+900})).toString('base64url') + '.signature'
   let releaseAuth
   const authPending = new Promise(resolve=>{ releaseAuth=resolve })
   await page.addInitScript(({ app, fixture }) => {
@@ -62,6 +64,22 @@ async function pageFor(browser, app, fixture) {
       const siteName = fixture.long ? '亿企工场企业运营协作一体化测试组织部门' : '亿企工场'
       const policy = { siteName, registerEnabled: true, captchaEnabled: false, authChannels: channels }
       return route.fulfill({headers,json:u.searchParams.get('param_key') === 'eq.website.config' ? [{param_value:policy}] : [{param_key:'security.password.min_length',param_value:'8'}]})
+    }
+    if (fixture.signedFlow) {
+      const path = u.pathname.split('/').pop()
+      const reply = json => route.fulfill({headers,json})
+      if(path === 'check_user_status') return reply({allowed:true})
+      if(path === 'token' && u.searchParams.get('grant_type') === 'password') return reply({access_token:authToken,refresh_token:'material-fixture-refresh',expires_in:900,user:actor})
+      assert.equal(req.headers().authorization,'Bearer '+authToken)
+      if(path === 'user' && u.pathname.startsWith('/auth/')) return reply(actor)
+      if(path === 'sys_user') return reply([{id:actor.id,auth_user_id:actor.id,user_name:'验收人员',nick_name:'验收人员'}])
+      if(path === 'get_accessible_applications') return reply([
+        {id:actor.id,code:'platform',name:'平台管理',shortName:'PLATFORM',icon:'ri:building-4-line',categoryName:'平台',visible:true,available:true,baseUrl:'https://platform-mobile.example.test/'},
+        {id:'98765432-abcd-4567-a987-987654321abc',code:'mdm',name:'主数据管理',shortName:'MDM',icon:'ri:database-2-line',categoryName:'管理',visible:true,available:false},
+      ])
+      if(path === 'get_menus_for_current_applications') return reply({platform:[{path:'/system/user',type:'menu',name:'用户管理'}]})
+      if(path === 'get_current_user_button_permissions') return reply([])
+      throw new Error('Unexpected material fixture request: '+path)
     }
     credentialRequests++
     if(fixture.holdAuth) await authPending
@@ -95,12 +113,118 @@ function contrast(c1,c2) {
   return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)
 }
 
+async function inspectMaterial(browser) {
+  const modes = [
+    { name:'320-light', width:320, height:700, colorScheme:'light', motion:'no-preference' },
+    { name:'393-light', width:393, height:852, colorScheme:'light', motion:'no-preference' },
+    { name:'393-dark', width:393, height:852, colorScheme:'dark', motion:'no-preference' },
+    { name:'812-landscape', width:812, height:375, colorScheme:'light', motion:'no-preference' },
+    { name:'393-reduced', width:393, height:852, colorScheme:'dark', motion:'reduce', reduceTransparency:true },
+    { name:'393-increased', width:393, height:852, colorScheme:'light', motion:'no-preference', moreContrast:true },
+    { name:'393-forced', width:393, height:852, colorScheme:'light', motion:'reduce', forcedColors:'active' },
+  ]
+  const toRgba = color => color.match(/[\d.]+/g).map(Number)
+  const solid = color => toRgba(color).length === 3 || toRgba(color)[3] === 1
+  const measurements = []
+  for (const app of ['workspace','platform']) for (const mode of modes) {
+    const {page} = await pageFor(browser,app,{...mode,signedFlow:true,preset:'forest'})
+    try {
+      await page.emulateMedia({colorScheme:mode.colorScheme,reducedMotion:mode.motion,forcedColors:mode.forcedColors || 'none'})
+      const cdp=await page.context().newCDPSession(page)
+      await cdp.send('Emulation.setEmulatedMedia',{features:[
+        {name:'prefers-color-scheme',value:mode.colorScheme},
+        {name:'prefers-reduced-motion',value:mode.motion},
+        {name:'prefers-reduced-transparency',value:mode.reduceTransparency?'reduce':'no-preference'},
+        {name:'prefers-contrast',value:mode.moreContrast?'more':'no-preference'},
+        {name:'forced-colors',value:mode.forcedColors || 'none'},
+      ]})
+      assert.equal(await page.evaluate(()=>matchMedia('(prefers-reduced-transparency: reduce)').matches),!!mode.reduceTransparency)
+      await page.getByRole('textbox',{name:'平台账号',exact:true}).fill('material-qa@example.test')
+      await page.locator('input[name=password]').fill('OnlySynthetic5!x')
+      await page.getByRole('button',{name:'登录',exact:true}).click()
+      const nav = page.getByRole('navigation',{name:'主导航',exact:true})
+      const mine = nav.getByRole('link',{name:'我的',exact:true})
+      await mine.waitFor()
+      await page.evaluate(()=>document.fonts.ready)
+      const rail = await nav.evaluate(el=>{
+        const css=getComputedStyle(el), r=el.getBoundingClientRect()
+        return {fill:css.backgroundColor,blur:css.backdropFilter,x:r.x,w:r.width,h:r.height}
+      })
+      assert(rail.w>=240 && rail.w<=381, JSON.stringify(rail))
+      for(const node of await nav.getByRole('link').all()){
+        const r = await node.boundingBox(); assert(r.width>=44 && r.height>=44,JSON.stringify(r))
+      }
+      const fallback = mode.forcedColors || mode.reduceTransparency || mode.moreContrast
+      if(fallback){assert.equal(rail.blur,'none'); assert(solid(rail.fill))}
+      else {assert.match(rail.blur,/blur/); assert(!solid(rail.fill))}
+      if(app==='workspace' && !mode.forcedColors) {
+        const disabled=page.locator('.mobile-workbench-entry--unavailable').first()
+        assert(await disabled.isDisabled())
+        const tone=await disabled.evaluate(el=>{
+          const canvas=el.closest('.mobile-page')
+          const read=(node, key)=>getComputedStyle(node)[key]
+          const enabled=el.parentElement.querySelector('.tile:not(.mobile-workbench-entry--unavailable)')
+          return {disabled:read(el.querySelector('.tile-icon'),'backgroundColor'),opacity:read(el,'opacity'),
+            active:read(enabled.querySelector('.tile-icon'),'backgroundColor'),
+            ink:read(el.querySelector('.tile-label'),'color'),canvas:read(canvas,'backgroundColor'),
+            border:read(el.querySelector('.tile-icon'),'borderTopWidth')}
+        })
+        assert.equal(tone.disabled,tone.canvas)
+        assert.notEqual(tone.active,tone.canvas)
+        assert.equal(tone.opacity,'1')
+        assert.equal(tone.border,'0px')
+        assert(contrast(tone.ink,tone.canvas)>=4.5)
+      }
+      await page.screenshot({path:path.join(output,app+'-material-home-'+mode.name+'.png')})
+      const target=await mine.boundingBox()
+      await page.mouse.move(target.x+target.width/2,target.y+target.height/2)
+      await page.mouse.down()
+      try {
+        if(mode.motion==='reduce') {
+          assert.equal(await mine.locator('.bottom-nav__icon-box').evaluate(el=>getComputedStyle(el).scale),'none')
+        } else {
+          await page.waitForFunction(()=>document.querySelector('.bottom-nav__item:active .bottom-nav__icon-box')
+            && parseFloat(getComputedStyle(document.querySelector('.bottom-nav__item:active .bottom-nav__icon-box')).scale)<.99)
+        }
+      } finally {await page.mouse.up()}
+
+      await page.waitForFunction(()=>document.querySelector('.bottom-nav__item[aria-current=page]')?.getAttribute('aria-label')==='我的')
+      const logout=page.getByRole('button',{name:'退出登录',exact:true})
+      await logout.click()
+      const dialog=page.getByRole('alertdialog')
+      await dialog.waitFor()
+      const overlay=await dialog.evaluate(el=>{const c=getComputedStyle(el);return {blur:c.backdropFilter,fill:c.backgroundColor}})
+      if(fallback){assert.equal(overlay.blur,'none'); assert(solid(overlay.fill))}
+      else {assert.match(overlay.blur,/blur/); assert(!solid(overlay.fill))}
+      await page.screenshot({path:path.join(output,app+'-material-dialog-'+mode.name+'.png')})
+      await dialog.getByRole('button',{name:'取消',exact:true}).click()
+      await dialog.waitFor({state:'hidden'})
+      assert.equal(await mine.getAttribute('aria-current'),'page')
+      if(app==='platform' && mode.name==='393-light') {
+        await nav.getByRole('link',{name:'工作台',exact:true}).click()
+        await page.getByRole('button',{name:'切换业务平台',exact:true}).click()
+        const inactive=page.locator('.app-row--unavailable')
+        await inactive.first().waitFor()
+        assert(await inactive.first().isDisabled())
+        assert.equal(await inactive.first().evaluate(el=>getComputedStyle(el).opacity),'1')
+        const fill=await inactive.first().evaluate(el=>getComputedStyle(el.querySelector('.app-row__icon')).backgroundColor)
+        const active=await page.locator('.app-row--active').first().evaluate(el=>getComputedStyle(el.querySelector('.app-row__icon')).backgroundColor)
+        assert.notEqual(fill,active)
+        await page.screenshot({path:path.join(output,'platform-material-chooser-393-light.png')})
+      }
+      measurements.push({app,mode:mode.name,rail,overlay})
+      console.log('checked material, disambiguation and cancel:',app,mode.name)
+    } finally {await page.close()}
+  }
+  fs.writeFileSync(path.join(output,'materials.json'),JSON.stringify(measurements,null,2))
+}
+
 async function main() {
   fs.mkdirSync(output, {recursive:true})
   const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'msedge'})
   const reports = {}
   try {
-    for (const t of tests) {
+    for (const t of (process.env.MATERIAL_ONLY ? [] : tests)) {
       reports[t.name] = {}
       for (const app of ['workspace','platform']) {
         const {page} = await pageFor(browser, app, t)
@@ -143,7 +267,7 @@ async function main() {
       }
       console.log('checked',t.name)
     }
-    if (!process.env.BASELINE) for(const app of ['workspace','platform']) for(const scheme of ['light','dark']) {
+    if (!process.env.BASELINE && !process.env.MATERIAL_ONLY) for(const app of ['workspace','platform']) for(const scheme of ['light','dark']) {
       const {page,releaseAuth,credentialRequests}=await pageFor(browser,app,{width:393,height:852,preset:'forest',colorScheme:scheme,holdAuth:true})
       const account=page.getByRole('textbox',{name:'平台账号',exact:true})
       const secret=page.locator('input[name=password]')
@@ -175,7 +299,7 @@ async function main() {
       await page.close()
       console.log('checked loading privacy, secondary controls and contrast:',app,scheme)
     }
-    if (!process.env.BASELINE) for(const app of ['workspace','platform']) {
+    if (!process.env.BASELINE && !process.env.MATERIAL_ONLY) for(const app of ['workspace','platform']) {
       const {page,credentialRequests}=await pageFor(browser,app,{width:320,height:640,preset:'indigo',long:true,zoom:true})
       await page.screenshot({path:path.join(output,app+'-long-brand.png'),fullPage:true})
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320)
@@ -209,6 +333,7 @@ async function main() {
       console.log('checked keyboard, validation, cleared account, long brand, recovery and registration:',app)
       await page.close()
     }
+    if (!process.env.BASELINE) await inspectMaterial(browser)
   } finally {
     fs.writeFileSync(path.join(output,'metrics.json'),JSON.stringify(reports,null,2))
     await browser.close()

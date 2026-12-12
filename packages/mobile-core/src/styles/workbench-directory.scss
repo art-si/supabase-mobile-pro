@@ -8,8 +8,9 @@
       flex-wrap: wrap;
       align-items: stretch;
       margin-top: var(--mobile-space-4);
-      padding-bottom: var(--mobile-space-2);
-      border-bottom: var(--mobile-hairline) solid var(--mobile-workspace-line);
+      padding: var(--mobile-space-1);
+      border-radius: var(--mobile-control-radius);
+      background-color: var(--mobile-directory-segment-track, transparent);
     }
     .tab.mobile-action {
       flex: 1 1 56px;
@@ -44,7 +45,7 @@
     }
     .tab-inner--selected {
       color: var(--mobile-workspace-accent);
-      background-color: var(--mobile-workspace-accent-surface);
+      background-color: var(--mobile-directory-active-fill, var(--mobile-workspace-accent-surface));
     }
     .tab-inner--selected .tab-label {
       font-weight: var(--mobile-font-bold);
@@ -87,11 +88,7 @@
       border-radius: var(--mobile-control-radius);
       margin-bottom: var(--mobile-space-1);
       color: var(--mobile-workspace-accent);
-      background-color: var(--mobile-workspace-accent-surface);
-    }
-    .tile.mobile-action--disabled .tile-icon {
-      box-sizing: border-box;
-      border: var(--mobile-hairline) solid var(--mobile-workspace-line);
+      background-color: var(--mobile-directory-active-fill, var(--mobile-workspace-accent-surface));
     }
     .tile-label {
       display: block;

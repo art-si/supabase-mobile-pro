@@ -2,7 +2,7 @@
 @mixin apply($root: '.workspace-hub') {
   #{$root}.mobile-page {
     --mobile-workbench-disabled-ink: var(--mobile-workspace-muted);
-    --mobile-workbench-disabled-surface: var(--mobile-workspace-search-surface, var(--mobile-workspace-surface));
+    --mobile-workbench-disabled-surface: var(--mobile-workspace-canvas);
   }
 
   /* #ifdef H5 */

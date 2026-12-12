@@ -42,3 +42,23 @@ Workspace 和 Platform 先验收这套规则。其他应用按共用组件和现
 深浅和三套配色、强制颜色以及大字，核对字体、按钮大小、方形底板圆角、色彩对比、
 Provider 禁用以及长品牌名。注册、找回和授权流程用隔离账号或拦截，不用生产账号。
 微信和鸿蒙构建不等于设备验收。真机还需点检系统外观、状态栏、字体放大和软键盘。
+
+
+## 动效与材质
+
+- [Apple Motion](https://developer.apple.com/design/human-interface-guidelines/motion)、
+  [Materials](https://developer.apple.com/design/human-interface-guidelines/materials) 和
+  [Adopting Liquid Glass](https://developer.apple.com/documentation/TechnologyOverviews/adopting-liquid-glass)
+  是规范参考。Apple 原生 Liquid Glass 需要 SwiftUI/UIKit/AppKit；这里实现的是适配 H5 的同类控制层，
+  不把 Web 模糊包装为原生系统材质。
+- [Ionic 的 iOS 路由转场](https://github.com/ionic-team/ionic-framework/blob/089e387711664a3a0591e1ea6374e884e407e9af/core/src/utils/transition/ios.transition.ts)
+  与 [iOS 模态进场](https://github.com/ionic-team/ionic-framework/blob/089e387711664a3a0591e1ea6374e884e407e9af/core/src/components/modal/animations/ios.enter.ts)
+  （同仓 MIT）是成熟 Web/跨端参考。Pro 保持原生/小程序壳与现有导航、按键及弹层生命周期，
+  只用自身轻量样式，不添加依赖、不拷贝动画代码。H5 状态变化和按压复用 120/220ms 公共节奏，
+  只轻缩放图标/分段控件内层，不移动命中区域；选择面板沿用 300/200ms 的可反向进入与离开。
+- Workspace / Platform 明确启用这套处理：底栏作为浮动控制层使用有色实底降级的半透明材质；
+  短确认弹窗使用更厚材质；表单、列表、长详情/选择弹层保持不透明。背景模糊不参与动画。
+- 降低透明度、提高对比度和强制颜色时使用实色与清楚边界；减少动态效果时取消非必要位移、
+  缩放和等待。不能因为装饰而改动业务流程、焦点返回、确认、返回键、胶囊或手势。
+- 目录的可用入口承担视觉重点。禁用项使用与画布同色的底和中性可读文字，不再加白底或可点描边；
+  不改变接口、权限或可用判断。分类背景是一个连续中性轨道，当前选中用主题色和文字/状态同步表达。
