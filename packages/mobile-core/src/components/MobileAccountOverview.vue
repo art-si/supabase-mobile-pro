@@ -14,11 +14,13 @@ defineProps<{
   initials?: boolean
   loading?: boolean
   error?: string
+  appearanceLabel?: string
   themeName: string
   themeColor: string
   canOpenProfile?: boolean
   canManageLogins?: boolean
   canSignOut?: boolean
+  signOutLabel?: string
 }>()
 const emit = defineEmits<{ retry: []; profile: []; appearance: []; 'login-methods': []; 'sign-out': [] }>()
 </script>
@@ -37,10 +39,14 @@ const emit = defineEmits<{ retry: []; profile: []; appearance: []; 'login-method
       </MobileAccountIdentity>
     </MobileAction>
     <view v-else class="mobile-account-overview__identity mobile-business-account__summary">
-      <MobileAccountIdentity :name="name" :detail="detail" :avatar-url="avatarUrl" :initials="initials" />
+      <MobileAccountIdentity :name="name" :detail="detail" :avatar-url="avatarUrl" :initials="initials">
+        <template #details><slot name="identity-details" /></template>
+      </MobileAccountIdentity>
     </view>
 
     <MobileLoadError v-if="error" class="mobile-account-overview__error" inline title="未能读取个人资料" :message="error" @retry="emit('retry')" />
+
+    <slot name="services" />
 
     <view class="mobile-account-overview__section mobile-group-section">
       <MobileSectionHeading title="设置与账号" />
@@ -48,7 +54,7 @@ const emit = defineEmits<{ retry: []; profile: []; appearance: []; 'login-method
         <MobileAction class="mobile-row mobile-business-account__row"
           @click="emit('appearance')">
           <view class="mobile-row__icon" aria-hidden="true"><MobileIcon name="settings" size="17px" /></view>
-          <view class="mobile-row__body"><text class="mobile-row__label">主题配色</text></view>
+          <view class="mobile-row__body"><text class="mobile-row__label">{{ appearanceLabel || "主题配色" }}</text></view>
           <view class="mobile-account-overview__theme mobile-row__trailing">
             <view class="mobile-account-overview__swatch" :style="{ backgroundColor: themeColor }" aria-hidden="true" />
             <text class="mobile-row__detail">{{ themeName }}</text>
@@ -60,12 +66,13 @@ const emit = defineEmits<{ retry: []; profile: []; appearance: []; 'login-method
           <view class="mobile-row__body"><text class="mobile-row__label">登录方式</text></view>
           <MobileIcon class="mobile-row__chevron" name="chevron" size="14px" aria-hidden="true" />
         </MobileAction>
+        <slot name="settings" />
       </view>
     </view>
 
     <view v-if="canSignOut" class="mobile-account-overview__logout mobile-group mobile-settings-danger-row">
       <MobileAction class="mobile-row mobile-row--danger" tone="danger" @click="emit('sign-out')">
-        <text class="mobile-row__label">退出登录</text>
+        <text class="mobile-row__label">{{ signOutLabel || "退出登录" }}</text>
       </MobileAction>
     </view>
   </view>

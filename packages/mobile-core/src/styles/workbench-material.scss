@@ -76,3 +76,199 @@
   }
   /* #endif */
 }
+
+// The sheet keeps its focus, keyboard and safe-area handling. Only short
+// action menus opt into this surface. Record sheets retain the solid default.
+@mixin liquid($root, $shell: '.mobile-page', $theme-prefix: 'tms') {
+  #{$root}#{$shell} {
+    .mobile-action-menu {
+      display: flex;
+      flex-direction: column;
+      padding: var(--mobile-space-2) var(--mobile-space-4) var(--mobile-space-4);
+    }
+    .mobile-action-menu__row.mobile-action {
+      width: 100%;
+      min-height: var(--mobile-auth-submit-height);
+      margin: 0;
+      padding: var(--mobile-space-3);
+      justify-content: flex-start;
+      border-radius: var(--mobile-control-radius);
+      color: var(--mobile-workspace-ink);
+      font-size: var(--mobile-type-action);
+      --mobile-inline-pair-gap: var(--mobile-space-3);
+    }
+    .login-form__workbench-submit.mobile-action { border-radius: 999px; }
+    .mobile-auth-providers .provider-icon {
+      width: var(--mobile-touch-min);
+      height: var(--mobile-touch-min);
+      border-radius: 50%;
+    }
+
+    /* #ifdef H5 */
+    .mobile-search, .top-bar__icon.mobile-action, .bottom-nav__bar, .bottom-nav__item,
+    .mobile-sheet__close, .mobile-appearance-mode__choices,
+    .mobile-appearance-mode__item { border-radius: 999px; }
+    .mobile-confirm { border-radius: 24px; }
+    .mobile-confirm__button { border-radius: 999px; }
+    .mobile-sheet-frame__surface:has(> .mobile-sheet:not(.mobile-sheet--fullscreen)) {
+      border-radius: 24px 24px 0 0;
+    }
+    .mobile-segmented,
+    .mobile-segmented .mobile-segmented__option { border-radius: 999px; }
+    .top-bar__icon.mobile-action {
+      background-color: var(--mobile-workspace-surface);
+      border-color: var(--mobile-workspace-line);
+    }
+    &.mobile-workbench-directory .tabs,
+    &.mobile-workbench-directory .tab-inner { border-radius: 24px; }
+    .mobile-sheet-frame__surface:has(.mobile-action-menu) {
+      border-radius: 28px 28px 0 0;
+      .mobile-sheet__close { border-radius: 50%; }
+    }
+    .mobile-action-menu__row.mobile-action:active { background: var(--mobile-workspace-accent-surface); }
+    .login-page.login-page--workbench {
+      --mobile-icon-tile-size: 48px;
+      padding-top: calc(clamp(24px, 8svh, 88px) + var(--mobile-safe-top, 0px));
+    }
+    .login-wb-title {
+      margin-top: clamp(20px, 4svh, 40px);
+      font-size: max(var(--mobile-auth-title-size), 1.875rem);
+    }
+    .login-wb-form { margin-top: clamp(20px, 4svh, 40px); }
+    .login-wb-field {
+      padding-left: var(--mobile-space-4);
+      border-radius: calc(var(--mobile-control-radius) + var(--mobile-space-1));
+    }
+    .login-wb-button { margin-top: var(--mobile-space-4); }
+    .login-wb-backdrop {
+      width: min(46vw, 244px);
+      height: auto;
+      aspect-ratio: 3 / 2;
+      mask-image: linear-gradient(115deg, transparent 5%, black 72%);
+      @media (max-width: 360px), (max-height: 480px) {
+        mask-image: linear-gradient(black, transparent 55%);
+      }
+    }
+
+    @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+      @media not ((prefers-reduced-transparency: reduce) or (prefers-contrast: more) or (forced-colors: active)) {
+        --glass-fill: rgb(255 255 255 / 72%);
+        --glass-light: rgb(255 255 255 / 96%);
+        --glass-shade: rgb(40 46 66 / 15%);
+        --glass-rim: linear-gradient(155deg, var(--glass-light), transparent 38%, var(--glass-shade) 72%, var(--glass-light));
+        --glass-edge: inset 0 1px 2px var(--glass-light), inset 0 -2px 4px var(--glass-shade);
+        --glass-lift: 0 2px 6px rgb(0 0 0 / 7%);
+        --mobile-glass-slide-duration: var(--#{$theme-prefix}-apple-duration-standard);
+        --mobile-glass-slide-ease: var(--#{$theme-prefix}-apple-ease);
+        &.mobile-appearance-dark {
+          --glass-fill: rgb(36 36 40 / 82%);
+          --glass-light: rgb(255 255 255 / 30%);
+          --glass-shade: rgb(0 0 0 / 36%);
+        }
+
+        .top-bar__icon.mobile-action, .bottom-nav__bar, .mobile-search, .mobile-sheet__close,
+        .mobile-auth-providers .provider-icon:not(.provider-icon--disabled) {
+          border: 1px solid transparent;
+          background:
+            linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
+            var(--glass-rim) border-box;
+          box-shadow: var(--glass-edge), var(--glass-lift);
+        }
+        .top-bar__icon.mobile-action, .bottom-nav__bar, .mobile-sheet__close {
+          -webkit-backdrop-filter: blur(14px) saturate(160%);
+          backdrop-filter: blur(14px) saturate(160%);
+        }
+        .top-bar__icon.mobile-action:active { box-shadow: inset 0 2px 5px var(--glass-shade); }
+        .mobile-search {
+          -webkit-backdrop-filter: blur(8px) saturate(125%);
+          backdrop-filter: blur(8px) saturate(125%);
+          box-shadow: inset 0 1px 1px var(--glass-light), var(--glass-lift);
+        }
+
+        .mobile-sheet-frame__surface:has(.mobile-action-menu), .mobile-confirm {
+          border: var(--mobile-hairline) solid var(--glass-light);
+          box-sizing: border-box;
+          box-shadow: var(--glass-edge), var(--mobile-glass-shadow);
+          -webkit-backdrop-filter: blur(18px) saturate(145%);
+          backdrop-filter: blur(18px) saturate(145%);
+        }
+        .mobile-sheet-frame__surface:has(.mobile-action-menu) {
+          --mobile-sheet-frame-fill: var(--mobile-glass-rail);
+          .mobile-sheet { --mobile-sheet-surface: transparent; }
+        }
+
+        // Keep the form opaque and preserve the preset's foreground contrast.
+        .login-page.login-page--workbench {
+          background-image: radial-gradient(ellipse 90% 320px at 85% 0%, var(--mobile-directory-active-fill), transparent);
+        }
+        .login-form__workbench-submit.mobile-action:not(.mobile-action--disabled) {
+          box-shadow: inset 0 2px 2px rgb(255 255 255 / 36%), inset 0 -2px 3px var(--glass-shade), 0 4px 12px var(--glass-shade);
+        }
+
+        .bottom-nav__bar {
+          box-shadow: var(--glass-edge), var(--mobile-glass-shadow);
+        }
+        .bottom-nav__bar:has(> :nth-child(2):last-child):has(> .bottom-nav__item--active) {
+          --segment-count: 2;
+          .bottom-nav__item { flex-basis: 0; }
+          .bottom-nav__item--active { background-color: transparent; }
+          &:has(> .bottom-nav__item--active:last-child) { --segment-index: 1; }
+          @include slider();
+        }
+
+        .mobile-segmented--enabled.mobile-segmented--single-row:has(> [aria-pressed="true"]):has(> :nth-child(2)):not(:has(> :nth-child(4))) {
+          gap: 0;
+          .mobile-segmented__option--selected { background: transparent; box-shadow: none; }
+          @include segments(3);
+        }
+
+        // Equal columns only for a single row. Large catalogs keep the
+        // existing wrapping layout and selected face on each real button.
+        &.mobile-workbench-directory .tabs:has(> .tab[aria-pressed="true"]):not(:has(> :nth-child(6))),
+        .mobile-appearance-mode__choices:has(> [aria-pressed="true"]) {
+          @include segments(5);
+        }
+        @media (min-width: 320px) {
+          &.mobile-workbench-directory .tabs--compact:has(> :nth-child(6):last-child):has(> .tab[aria-pressed="true"]) {
+            @include segments(6);
+          }
+        }
+      }
+    }
+    /* #endif */
+  }
+}
+
+@mixin segments($limit) {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  background-color: var(--mobile-directory-segment-track);
+  box-shadow: inset 0 1px 3px var(--glass-shade);
+  .tab-inner--selected, .mobile-appearance-mode__item--selected { background-color: transparent; }
+  @for $n from 2 through $limit {
+    &:has(> :nth-child(#{$n}):last-child) { --segment-count: #{$n}; }
+    &:has(> :nth-child(#{$n})[aria-pressed="true"]) { --segment-index: #{$n - 1}; }
+  }
+  @include slider();
+}
+
+@mixin slider() {
+  position: relative;
+  isolation: isolate;
+  &::before {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    z-index: -1;
+    inset: var(--mobile-space-1) auto var(--mobile-space-1) var(--mobile-space-1);
+    width: calc((100% - 2 * var(--mobile-space-1)) / var(--segment-count));
+    border-radius: 999px;
+    background: var(--mobile-directory-active-fill);
+    box-shadow: inset 0 1px 1px var(--glass-light), 0 1px 3px var(--glass-shade);
+    transform: translateX(calc(100% * var(--segment-index, 0)));
+    @media (prefers-reduced-motion: no-preference) {
+      transition: transform var(--mobile-glass-slide-duration) var(--mobile-glass-slide-ease);
+    }
+  }
+}

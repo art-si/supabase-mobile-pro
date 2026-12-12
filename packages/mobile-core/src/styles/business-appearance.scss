@@ -152,6 +152,7 @@
   /* #endif */
   @each $name, $preset in presets.$palettes {
     .wot-theme-#{$prefix}-#{$name} .mobile-workspace.mobile-appearance-dark,
+  @include material.liquid($root, $shell, $prefix);
     .#{$prefix}-theme-#{$name}.mobile-workspace.mobile-appearance-dark {
       @include shades($prefix, $preset);
     }
