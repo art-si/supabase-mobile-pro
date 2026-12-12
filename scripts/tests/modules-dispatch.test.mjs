@@ -61,7 +61,7 @@ test('lists registered and trusted local-only apps without treating a stale decl
   assert.match(list, /driver\s+已登记/)
   assert.match(list, /workspace\s+已登记/)
   assert.match(list, /mdm\s+仅本机/)
-  assert.doesNotMatch(list, /doc\s/)
+  assert.doesNotMatch(list, /pmis\s/)
 })
 
 test('batch install freezes lockfiles and includes local-only apps only when requested', () => {
@@ -93,7 +93,7 @@ test('implicit build excludes Note and orders all H5 jobs before WeChat', () => 
 })
 
 test('selected applications are validated before dispatch and no absent alias silently runs a batch', () => {
-  const missing = invoke(process.execPath, ['scripts/modules.mjs', 'typecheck', 'doc', '--dry-run'])
+  const missing = invoke(process.execPath, ['scripts/modules.mjs', 'typecheck', 'pmis', '--dry-run'])
   assert.equal(missing.status, 1)
   assert.match(missing.stderr, /此检出中不存在/)
   const unknown = invoke(process.execPath, ['scripts/modules.mjs', 'dev:h5', 'unknown', '--dry-run'])

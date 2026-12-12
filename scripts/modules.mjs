@@ -6,7 +6,7 @@ const root = resolve(import.meta.dirname, '..')
 const modulesRoot = resolve(root, 'modules')
 const aliases = [
   'driver', 'shipper', 'smis', 'civic', 'note', 'workspace', 'platform', 'tms', 'vms',
-  'mdm', 'fms', 'hr', 'wms', 'mes', 'scm', 'pmis', 'doc'
+  'mdm', 'fms', 'hr', 'wms', 'mes', 'scm', 'pmis'
 ]
 const moduleNames = { driver: 'supabase-mobile-tms-driver', shipper: 'supabase-mobile-tms-shipper', civic: 'art-supabase-civic-guide' }
 const standalonePro = new Set(['note'])

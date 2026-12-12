@@ -56,7 +56,6 @@
     "dev:h5:mes": "pnpm run modules:dispatch dev:h5 mes",
     "dev:h5:scm": "pnpm run modules:dispatch dev:h5 scm",
     "dev:h5:pmis": "pnpm run modules:dispatch dev:h5 pmis",
-    "dev:h5:doc": "pnpm run modules:dispatch dev:h5 doc",
     "dev:mp-weixin": "pnpm run modules:dispatch dev:mp-weixin",
     "build:h5": "pnpm run modules:dispatch build:h5",
     "build:mp-weixin": "pnpm run modules:dispatch build:mp-weixin",
