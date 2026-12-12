@@ -68,11 +68,11 @@ const emit = defineEmits<{ select: [key: string] }>()
   /* #endif */
 }
 .mobile-auth-providers__choice.mobile-action.mobile-action--disabled { background-color: transparent; opacity: 1; }
-.mobile-auth-providers__choice.mobile-action--disabled .provider-icon {
+.provider-icon--disabled {
   --mobile-auth-provider-ink: var(--mobile-workspace-muted);
   background-color: var(--mobile-auth-provider-idle, var(--mobile-workspace-account-surface)); border-color: var(--mobile-workspace-line);
 }
-.mobile-auth-providers__choice.mobile-action--disabled .provider-label { color: var(--mobile-workspace-muted); }
+.provider-label--disabled { color: var(--mobile-workspace-muted); }
 .mobile-auth-providers__hint {
   display: block; margin-top: var(--mobile-space-1); font-size: var(--mobile-type-caption); text-align: center;
   line-height: 1.45; color: var(--mobile-workspace-muted);
