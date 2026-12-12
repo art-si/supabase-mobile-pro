@@ -74,6 +74,22 @@
     min-height: var(--mobile-business-account-row);
     padding-block: var(--mobile-space-2);
   }
+  #{$root}.mobile-page .mobile-row--prose {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--mobile-space-1, 4px);
+  }
+  #{$root}.mobile-page .mobile-row--prose .mobile-row__body {
+    flex: none;
+  }
+  #{$root}.mobile-page .mobile-row--prose .mobile-row__value {
+    max-width: none;
+    width: 100%;
+    text-align: left;
+    /* #ifndef APP */
+    white-space: pre-wrap;
+    /* #endif */
+  }
   #{$root}.mobile-page #{$root}__portrait.mobile-row {
     min-height: var(--mobile-business-account-avatar-row);
     padding-block: var(--mobile-space-2);

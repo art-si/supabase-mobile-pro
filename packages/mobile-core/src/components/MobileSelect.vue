@@ -224,8 +224,8 @@ function choose(value: string) {
 }
 
 .mobile-select__option-list {
-  padding: var(--mobile-select-options-top, 0px) max(16px, var(--mobile-safe-right, 0px)) 8px
-    max(16px, var(--mobile-safe-left, 0px));
+  padding: var(--mobile-select-options-top, 0px) max(var(--mobile-space-4, 16px), var(--mobile-safe-right, 0px)) var(--mobile-space-2, 8px)
+    max(var(--mobile-space-4, 16px), var(--mobile-safe-left, 0px));
   color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong, #172033)));
   font-family: var(--tms-font-family, var(--smis-font-family, sans-serif));
 }
@@ -234,7 +234,7 @@ function choose(value: string) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--mobile-space-3, 12px);
   min-height: max(48px, var(--mobile-touch-min, 44px));
   width: 100%;
   padding: var(--mobile-space-2, 8px) var(--mobile-space-3, 12px);
@@ -249,7 +249,7 @@ function choose(value: string) {
 }
 
 .mobile-select__option--selected {
-  border-radius: 10px;
+  border-radius: var(--mobile-control-radius, 10px);
   color: var(--mobile-workspace-accent, var(--tms-primary-strong, var(--smis-primary-strong)));
   background: var(--mobile-workspace-accent-surface, var(--tms-primary-soft, var(--smis-primary-soft)));
   font-weight: var(--mobile-font-semibold, 650);
@@ -262,8 +262,8 @@ function choose(value: string) {
   /* #ifndef APP */
   display: block;
   /* #endif */
-  padding: 12px;
-  color: var(--tms-muted, var(--smis-muted));
+  padding: var(--mobile-space-3, 12px);
+  color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted)));
 }
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-select__option-list {
