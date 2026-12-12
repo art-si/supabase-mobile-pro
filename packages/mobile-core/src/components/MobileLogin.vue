@@ -193,6 +193,8 @@ async function submit() {
     focusInput(accountError.value ? 'account' : 'password')
     return
   }
+  // Never leave a revealed password on screen while the request is pending.
+  passwordVisible.value = false
   loading.value = true
   try {
     await props.authenticate(value, secret)

@@ -38,6 +38,8 @@ async function pageFor(browser, app, fixture) {
   page.setDefaultTimeout(10000)
   const origin = 'https://' + app + (fixture.providersDisabled ? '-disabled' : '-mobile') + '.example.test'
   let credentialRequests = 0
+  let releaseAuth
+  const authPending = new Promise(resolve=>{ releaseAuth=resolve })
   await page.addInitScript(({ app, fixture }) => {
     if (fixture.preset) localStorage.setItem('supabase-mobile-' + app + '.theme', fixture.preset)
   }, { app, fixture })
@@ -61,6 +63,7 @@ async function pageFor(browser, app, fixture) {
       return route.fulfill({headers,json:u.searchParams.get('param_key') === 'eq.website.config' ? [{param_value:policy}] : [{param_key:'security.password.min_length',param_value:'8'}]})
     }
     credentialRequests++
+    if(fixture.holdAuth) await authPending
     return route.fulfill({status: 503, headers, json: {message: 'isolated test failure'}})
   })
   await page.goto(origin + '/')
@@ -71,7 +74,7 @@ async function pageFor(browser, app, fixture) {
       --mobile-auth-title-size:41.6px;--mobile-type-title:28.8px;--mobile-type-name:22.4px;
       --mobile-type-body:25.6px;--mobile-type-input:25.6px;--mobile-type-label:20.8px;
     }`})
-  return { page, credentialRequests: () => credentialRequests }
+  return { page, credentialRequests: () => credentialRequests, releaseAuth }
 }
 async function metrics(page) {
   return page.evaluate(inspect => Object.fromEntries(Object.entries(inspect).map(([key, selector]) => {
@@ -133,6 +136,38 @@ async function main() {
         }
       }
       console.log('checked',t.name)
+    }
+    if (!process.env.BASELINE) for(const app of ['workspace','platform']) for(const scheme of ['light','dark']) {
+      const {page,releaseAuth,credentialRequests}=await pageFor(browser,app,{width:393,height:852,preset:'forest',colorScheme:scheme,holdAuth:true})
+      const account=page.getByRole('textbox',{name:'平台账号',exact:true})
+      const secret=page.locator('input[name=password]')
+      await account.fill('visual-test@example.test')
+      await secret.fill('OnlyASyntheticValue5!')
+      await page.getByRole('button',{name:'显示密码'}).click()
+      assert.equal(await secret.getAttribute('type'),'text')
+      await page.getByRole('button',{name:'登录',exact:true}).click()
+      const busy=page.getByRole('button',{name:'登录中…',exact:true})
+      await busy.waitFor()
+      assert.equal(await secret.getAttribute('type'),'password','hide revealed password as soon as submit starts')
+      assert.equal(await busy.getAttribute('aria-busy'),'true')
+      assert.equal(await busy.isEnabled(),false)
+      const style=await busy.evaluate(el=>{
+        const css=getComputedStyle(el), label=getComputedStyle(el.querySelector('.login-form__workbench-submit-label'))
+        return {opacity:css.opacity,fill:css.backgroundColor,ink:label.color}
+      })
+      assert.equal(style.opacity,'1')
+      if(scheme==='light' || scheme==='dark') assert(contrast(style.ink,style.fill)>=4.5,'loading CTA retains readable contrast')
+      for(const control of ['记住账号','忘记密码？','立即注册']) {
+        const item=page.getByRole(control==='记住账号'?'checkbox':'button',{name:control,exact:true})
+        assert.equal(await item.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)',control+' disability does not add a block')
+      }
+      await page.screenshot({path:path.join(output,app+'-busy-'+scheme+'.png')})
+      releaseAuth()
+      await page.getByRole('button',{name:'登录',exact:true}).waitFor()
+      assert.equal(credentialRequests(),1)
+      assert.equal(await secret.getAttribute('type'),'password','failed requests must not reveal a password')
+      await page.close()
+      console.log('checked loading privacy, secondary controls and contrast:',app,scheme)
     }
     if (!process.env.BASELINE) for(const app of ['workspace','platform']) {
       const {page,credentialRequests}=await pageFor(browser,app,{width:320,height:640,preset:'indigo',long:true,zoom:true})

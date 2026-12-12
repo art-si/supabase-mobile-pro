@@ -76,7 +76,7 @@
     }
     .tile--narrow.mobile-action,
     .directory-placeholder--narrow { width: 33.3333%; }
-    .tile.mobile-action--disabled { opacity: 1; background-color: transparent; }
+    .tile.mobile-action.mobile-action--disabled { opacity: 1; background-color: transparent; }
     .tile.mobile-action--disabled .tile-label { color: var(--mobile-workspace-muted); }
     .tile-icon {
       display: flex;
@@ -88,6 +88,10 @@
       margin-bottom: var(--mobile-space-1);
       color: var(--mobile-workspace-accent);
       background-color: var(--mobile-workspace-accent-surface);
+    }
+    .tile.mobile-action--disabled .tile-icon {
+      box-sizing: border-box;
+      border: var(--mobile-hairline) solid var(--mobile-workspace-line);
     }
     .tile-label {
       display: block;

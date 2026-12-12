@@ -122,6 +122,10 @@
     min-height: var(--mobile-auth-submit-height);
     border-radius: var(--mobile-control-radius);
   }
+  .login-form__workbench-submit.mobile-action.mobile-action--disabled {
+    background-color: var(--mobile-workspace-accent);
+    opacity: 1;
+  }
   .login-form__workbench-submit-label {
     font-size: var(--mobile-type-body);
     color: var(--mobile-workspace-on-accent);
@@ -136,9 +140,20 @@
     background-color: var(--login-field-bg);
   }
   .login-wb-field.login-wb-field-error:focus-within { border-color: var(--tms-red-strong); }
-  .login-wb-input :deep(input:-webkit-autofill) {
+  // The H5 native button preset paints its own disabled fill. Secondary
+  // controls keep their original geometry without those pale rectangles.
+  .login-wb-options :deep(.mobile-action.mobile-action--disabled),
+  .login-wb-affordance.mobile-action.mobile-action--disabled {
+    background-color: transparent;
+    opacity: 1;
+  }
+  .login-wb-options :deep(.mobile-action--disabled) .login-wb-remember-label,
+  .login-wb-options :deep(.mobile-action--disabled) .login-wb-recover {
+    color: var(--mobile-workspace-muted);
+  }
+  .login-wb-input :deep(input:is(:autofill, :-webkit-autofill)) {
     -webkit-text-fill-color: var(--mobile-workspace-ink);
-    box-shadow: 0 0 0 1000px var(--login-field-bg) inset;
+    box-shadow: 0 0 0 1000px var(--login-field-bg) inset !important;
     caret-color: var(--mobile-workspace-ink);
   }
   /* #endif */

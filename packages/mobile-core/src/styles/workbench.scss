@@ -124,6 +124,13 @@ $dark: (
     font-size: var(--mobile-type-label);
     line-height: 1.4;
   }
+  /* #ifdef H5 */
+  .mobile-workbench-auth__register .mobile-action.mobile-action--disabled {
+    background-color: transparent;
+    opacity: 1;
+    color: var(--mobile-workspace-muted);
+  }
+  /* #endif */
   .mobile-workbench-auth__register-label { font-size: var(--mobile-type-label); }
   .mobile-workbench-auth__error {
     color: var(--tms-red-strong);
