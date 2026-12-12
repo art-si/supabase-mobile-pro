@@ -17,7 +17,7 @@ $dark: (
   success: #a3e5ae, success-fill: #243a2d, warning: #ffd484, warning-fill: #433721
 );
 
-@mixin appearance($colors, $accent, $on-accent, $accent-mix: 9%) {
+@mixin appearance($colors, $accent, $rgb, $on-accent, $accent-mix: 9%) {
   $canvas: map.get($colors, canvas);
   $surface: map.get($colors, surface);
   $ink: map.get($colors, ink);
@@ -25,7 +25,6 @@ $dark: (
   $line: map.get($colors, line);
   $soft: color.mix($accent, $surface, $accent-mix);
   $auth-canvas: color.mix($accent, $canvas, 3%);
-  $rgb: color.channel($accent, "red", $space: rgb), color.channel($accent, "green", $space: rgb), color.channel($accent, "blue", $space: rgb);
   --mobile-workspace-on-accent: #{$on-accent};
   --mobile-auth-canvas: #{$auth-canvas};
   --mobile-auth-field-line: #{map.get($colors, boundary)};
@@ -157,13 +156,13 @@ $dark: (
   @each $id, $preset in presets.$palettes {
     $ramp: map.get($preset, shades);
     #{$root}.#{$theme-class}-#{$id} {
-      @include appearance($light, list.nth($ramp, 6), #ffffff);
+      @include appearance($light, list.nth($ramp, 6), map.get($preset, rgb), #ffffff);
     }
     /* #ifdef H5 */
     @media (prefers-color-scheme: dark) {
       #{$root}.#{$theme-class}-#{$id} {
         color-scheme: dark;
-        @include appearance($dark, list.nth($ramp, 4), #1c1c1e, 12%);
+        @include appearance($dark, list.nth($ramp, 4), map.get($preset, dark-rgb), #1c1c1e, 12%);
         // Wot renders an inline color for already-selected native-aware controls.
         .mobile-checkbox[aria-checked="true"] .wd-checkbox__icon {
           color: var(--mobile-workspace-accent) !important;

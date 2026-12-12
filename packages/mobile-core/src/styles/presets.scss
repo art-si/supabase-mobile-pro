@@ -8,17 +8,20 @@ $palettes: (
   'indigo': (
     shades: (#f7f5fd, #efecfb, #dcd5fa, #a99df8, #7769d9, #5145bf, #473ba7, #3b318c, #312776, #271f58),
     bright: #2563eb,
-    rgb: '81, 69, 191'
+    rgb: '81, 69, 191',
+    dark-rgb: '169, 157, 248'
   ),
   'ocean': (
     shades: (#f2f7ff, #e8f2ff, #c9e1ff, #78b7ff, #3b8ae6, #0066cc, #005bb8, #004a96, #003872, #00294f),
     bright: #3b82f6,
-    rgb: '0, 102, 204'
+    rgb: '0, 102, 204',
+    dark-rgb: '120, 183, 255'
   ),
   'forest': (
     shades: (#f0faf6, #e4f6ee, #bfe9da, #78d7bd, #309781, #127464, #0e6658, #0d5448, #0a443b, #08352e),
     bright: #139e84,
-    rgb: '18, 116, 100'
+    rgb: '18, 116, 100',
+    dark-rgb: '120, 215, 189'
   )
 );
 
