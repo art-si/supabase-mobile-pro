@@ -196,6 +196,7 @@ async function inspectMaterial(browser) {
       const overlay=await dialog.evaluate(el=>{const c=getComputedStyle(el);return {blur:c.backdropFilter,fill:c.backgroundColor}})
       if(fallback){assert.equal(overlay.blur,'none'); assert(solid(overlay.fill))}
       else {assert.match(overlay.blur,/blur/); assert(!solid(overlay.fill))}
+      await page.locator('.wd-popup--center:has(> .mobile-confirm)').evaluate(async el=>{ await Promise.allSettled(el.getAnimations().map(animation=>animation.finished)) })
       await page.screenshot({path:path.join(output,app+'-material-dialog-'+mode.name+'.png')})
       await dialog.getByRole('button',{name:'取消',exact:true}).click()
       await dialog.waitFor({state:'hidden'})
