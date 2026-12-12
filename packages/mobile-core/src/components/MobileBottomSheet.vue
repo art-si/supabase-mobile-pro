@@ -115,6 +115,8 @@ const portalThemeRoles = [
   '--mobile-type-title', '--mobile-type-heading', '--mobile-type-action', '--mobile-type-body',
   '--mobile-type-label', '--mobile-space-1', '--mobile-space-2', '--mobile-space-3', '--mobile-space-4',
   '--mobile-touch-min', '--mobile-control-radius', '--mobile-sheet-radius', '--mobile-font-semibold',
+  '--mobile-pill-radius', '--mobile-hairline', '--mobile-workspace-card-radius', '--mobile-workspace-action-height',
+  '--mobile-space-5', '--mobile-space-6', '--mobile-space-7', '--mobile-space-8', '--mobile-type-name', '--mobile-type-caption',
   '--tms-primary', '--tms-primary-strong', '--tms-primary-soft', '--tms-surface',
   '--tms-surface-soft', '--tms-line-subtle', '--tms-text-strong', '--tms-muted',
   '--smis-primary', '--smis-primary-strong', '--smis-primary-soft', '--smis-surface',
