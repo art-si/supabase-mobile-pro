@@ -26,6 +26,18 @@ const confirmation = ref('')
 const emailControl = ref<ElementTarget>()
 const passwordControl = ref<ElementTarget>()
 const confirmationControl = ref<ElementTarget>()
+type RecoveryValues = { email: string; password: string; confirmation: string }
+let submittedValues: Partial<RecoveryValues> | undefined
+
+function fieldChanged(field: keyof RecoveryValues, value: string) {
+  // A deferred Uni H5 model update may be the exact text just validated.
+  // Don't erase the corresponding error until the displayed value changes.
+  if (submittedValues?.[field] === value) {
+    delete submittedValues[field]
+    return
+  }
+  emit('clear-error')
+}
 
 function submit() {
   if (props.busy || props.rulesBusy || (props.mode === 'send' && !props.canSend)) return
@@ -36,6 +48,11 @@ function submit() {
   values.password = nativeFieldOf(passwordControl.value)?.value ?? values.password
   values.confirmation = nativeFieldOf(confirmationControl.value)?.value ?? values.confirmation
   // #endif
+  // Only retain values whose visible input was ahead of the reactive model.
+  submittedValues = {}
+  if (email.value !== values.email) submittedValues.email = values.email
+  if (password.value !== values.password) submittedValues.password = values.password
+  if (confirmation.value !== values.confirmation) submittedValues.confirmation = values.confirmation
   emit('submit', values)
 }
 </script>
@@ -46,7 +63,7 @@ function submit() {
       <MobileField ref="emailControl" v-model="email" :field="fieldPrefix + '-email'" label="平台邮箱"
         placeholder="输入账号绑定的邮箱" inputmode="email" autocomplete="email" :maxlength="-1"
         :focus="invalid === 'email'" :error="invalid === 'email' ? error : ''"
-        :disabled="busy || !canSend" no-bottom-space @confirm="submit" @update:model-value="emit('clear-error')" />
+        :disabled="busy || !canSend" no-bottom-space @confirm="submit" @update:model-value="fieldChanged('email', $event)" />
       <text v-if="!canSend" class="recover-notice" role="status">邮件找回暂未开放，请联系平台管理员重置密码。</text>
     </template>
     <template v-else>
@@ -54,11 +71,11 @@ function submit() {
         :focus="invalid === 'password'" :error="invalid === 'password' ? error : ''"
         :hint="!rulesBusy && invalid !== 'password' ? passwordHint : undefined"
         placeholder="请输入新密码" autocomplete="new-password" password allow-password-reveal :maxlength="-1"
-        :disabled="busy" no-bottom-space @update:model-value="emit('clear-error')" />
+        :disabled="busy" no-bottom-space @update:model-value="fieldChanged('password', $event)" />
       <MobileField ref="confirmationControl" v-model="confirmation" :field="fieldPrefix + '-confirmation'" label="确认新密码"
         :focus="invalid === 'confirmation'" :error="invalid === 'confirmation' ? error : ''"
         placeholder="再次输入新密码" autocomplete="new-password" password allow-password-reveal :maxlength="-1"
-        :disabled="busy" no-bottom-space @confirm="submit" @update:model-value="emit('clear-error')" />
+        :disabled="busy" no-bottom-space @confirm="submit" @update:model-value="fieldChanged('confirmation', $event)" />
     </template>
     <text v-if="error && !invalid" class="recover-error" role="alert">{{ error }}</text>
     <MobileAction class="recover-submit" tone="primary" block :loading="busy || rulesBusy" :aria-busy="busy || rulesBusy"
@@ -68,7 +85,7 @@ function submit() {
   </view>
 </template>
 
-<style>
+<style scoped>
 .mobile-recovery-form {
   display: flex;
   flex-direction: column;
@@ -76,20 +93,20 @@ function submit() {
   min-width: 0;
   gap: var(--mobile-space-3);
 }
-.mobile-recovery-form .recover-error, .mobile-recovery-form .recover-notice {
+.recover-error, .recover-notice {
   font-size: var(--mobile-type-label);
   line-height: 1.5;
   /* #ifndef APP */
   overflow-wrap: anywhere;
   /* #endif */
 }
-.mobile-recovery-form .recover-error { color: var(--tms-red-strong); }
-.mobile-recovery-form .recover-notice { color: var(--mobile-workspace-muted); }
-.mobile-recovery-form .recover-submit {
+.recover-error { color: var(--tms-red-strong); }
+.recover-notice { color: var(--mobile-workspace-muted); }
+.recover-submit {
   margin-top: var(--mobile-space-2);
   min-height: var(--mobile-auth-submit-height);
 }
-.mobile-recovery-form .recover-submit.mobile-action--disabled {
+.recover-submit.mobile-action--disabled {
   opacity: 1;
   color: var(--mobile-workspace-muted);
   background-color: var(--mobile-workspace-surface);
