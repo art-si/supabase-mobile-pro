@@ -264,6 +264,6 @@ $dark: (
 // The glass and motion treatment is an explicit app opt-in.
 @mixin interactions($root: '.workspace-hub') {
   @include material.apply($root);
+  @include material.liquid($root);
   @include motion.apply($root);
 }
-  @include material.liquid($root);
