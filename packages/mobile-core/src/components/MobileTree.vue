@@ -64,13 +64,24 @@ function indentation(depth:number){ return 'calc(var(--mobile-space-3, 12px) * '
 .mobile-tree__disclosure { display:flex; flex-direction:row; align-items:center; justify-content:center; }
 .mobile-tree__disclosure--expanded { transform:rotate(90deg); }
 .mobile-tree__select.mobile-action { flex:1; width:auto; min-width:0; margin:0; min-height:var(--mobile-touch-min, 44px); padding:var(--mobile-space-2, 8px) var(--mobile-space-2, 8px) var(--mobile-space-2, 8px) 0; color:var(--mobile-workspace-ink); text-align:left; }
-.mobile-tree__icon { display:flex; flex-direction:row; align-items:center; justify-content:center; flex-shrink:0; width:var(--mobile-space-7, 28px); height:var(--mobile-space-7, 28px); margin-right:var(--mobile-space-2, 8px); border-radius:var(--mobile-control-radius); background-color:var(--mobile-workspace-accent-surface); }
+.mobile-tree__icon { display:flex; flex-direction:row; align-items:center; justify-content:center; flex-shrink:0; width:var(--mobile-space-7, 28px); height:var(--mobile-space-7, 28px); margin-right:var(--mobile-space-2, 8px); border-radius:var(--mobile-control-radius); background-color:var(--mobile-workspace-canvas); }
+.mobile-tree__row--selected .mobile-tree__icon { background-color:var(--mobile-workspace-surface); }
 .mobile-tree__content { display:flex; flex:1; flex-direction:column; min-width:0; }
 .mobile-tree__label { color:var(--mobile-workspace-ink); font-size:var(--mobile-type-name); line-height:1.4; font-weight:var(--mobile-font-semibold); overflow-wrap:anywhere; }
 .mobile-tree__label--match { color:var(--mobile-workspace-accent); }
 .mobile-tree__caption { color:var(--mobile-workspace-muted); font-size:var(--mobile-type-caption); line-height:1.45; overflow-wrap:anywhere; }
 .mobile-tree__mark { display:flex; flex-shrink:0; justify-content:center; align-items:center; width:var(--mobile-space-5, 20px); }
  /* #ifdef H5 */
+.mobile-tree__row { position:relative; border-bottom:0; }
+.mobile-tree__row:not(:last-child)::after {
+  content:'';
+  position:absolute;
+  inset-inline:var(--mobile-space-3, 12px);
+  bottom:0;
+  height:var(--mobile-hairline, 1px);
+  background:var(--mobile-glass-line, var(--mobile-workspace-line));
+  pointer-events:none;
+}
 .mobile-tree .mobile-action:focus-visible { outline:2px solid var(--mobile-workspace-focus); outline-offset:-3px; }
  /* #endif */
 </style>

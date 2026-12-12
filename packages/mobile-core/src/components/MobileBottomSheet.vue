@@ -30,6 +30,7 @@ const props = withDefaults(defineProps<{
   rootPortal?: boolean
   compactTitle?: boolean
   material?: 'solid' | 'glass'
+  glassControls?: boolean
   zIndex?: number
   bodyHeight?: number
   bodyId?: string
@@ -210,15 +211,15 @@ function close() {
   <view class="mobile-native-sheet" :style="{ zIndex: nativeZIndex }">
     <view class="mobile-native-sheet__scrim" aria-hidden="true" @click="close" @touchmove.stop.prevent />
     <view class="mobile-native-sheet__surface" :style="popupStyle">
-    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle }"
+    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
-      <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading() }">
+      <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls }">
         <view v-if="hasHeading()" class="mobile-sheet__heading"><slot name="heading" /></view>
         <text v-else class="mobile-sheet__title" role="heading" aria-level="2">{{ title }}</text>
         <!-- #ifdef APP && VUE3-VAPOR -->
 <MobileAction
-          class="mobile-action mobile-action--icon mobile-sheet__close"
+          class="mobile-action mobile-action--icon mobile-sheet__close" :class="{ 'mobile-sheet__close--controls': glassControls }"
           role="button" :tabindex="busy ? -1 : 0" :disabled="busy" :aria-label="closeLabel"
           hover-class="mobile-action--pressed"
           @click="close"
@@ -226,14 +227,14 @@ function close() {
 <!-- #endif -->
 <!-- #ifndef APP && VUE3-VAPOR -->
 <button
-          class="mobile-action mobile-action--icon mobile-sheet__close"
+          class="mobile-action mobile-action--icon mobile-sheet__close" :class="{ 'mobile-sheet__close--controls': glassControls }"
           role="button" :tabindex="busy ? -1 : 0" :disabled="busy" :aria-label="closeLabel"
           hover-class="mobile-action--pressed"
           @click="close" @keydown="preventActionKey" @keyup="activateActionKey($event, close)"
         ><MobileIcon name="close" size="20px" color="var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted, #66738a)))" aria-hidden="true" /></button>
 <!-- #endif -->
       </view>
-      <view v-if="hasToolbar()" class="mobile-sheet__toolbar"><slot name="toolbar" /></view>
+      <view v-if="hasToolbar()" class="mobile-sheet__toolbar" :class="{ 'mobile-sheet__toolbar--controls': glassControls }"><slot name="toolbar" /></view>
       <scroll-view :id="bodyId" class="mobile-sheet__body" :class="{ 'mobile-sheet__body--tall': tall || fullscreen }" :style="bodyStyle" :scroll-y="!fullscreen" enhanced :show-scrollbar="false"
         :scroll-into-view="bodyScrollTarget"
         :refresher-enabled="refreshable && !busy" :refresher-triggered="refreshing"
@@ -256,7 +257,7 @@ function close() {
     :glass="material === 'glass' && !fullscreen && !tall"
     @dismiss="close" @after-enter="emit('after-enter')" @after-leave="emit('after-leave')"
   >
-    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle, 'mobile-sheet--keyboard': keyboardHeight }"
+    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle, 'mobile-sheet--keyboard': keyboardHeight }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
       <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading() }">
@@ -425,5 +426,54 @@ function close() {
   min-width: var(--mobile-sheet-close-size, 44px);
   min-height: var(--mobile-sheet-close-size, 44px);
 }
+/* #endif */
+
+/* Keep scrolling content opaque; only style the pinned controls. */
+/* #ifndef APP && VUE3-VAPOR */
+.mobile-sheet--glass-controls {
+  .mobile-sheet__header {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+  .mobile-sheet__header, .mobile-sheet__toolbar, .mobile-sheet__footer {
+    padding-left: max(var(--mobile-space-4, 16px), var(--mobile-safe-left, 0px));
+    padding-right: max(var(--mobile-space-4, 16px), var(--mobile-safe-right, 0px));
+    background: var(--mobile-workspace-surface, var(--mobile-sheet-surface));
+  }
+  .mobile-sheet__toolbar {
+    padding-top: var(--mobile-space-1, 4px);
+    padding-bottom: var(--mobile-space-3, 12px);
+    border-bottom: var(--mobile-hairline, 1px) solid var(--mobile-sheet-line);
+  }
+  .mobile-sheet__close.mobile-action {
+    border-radius: var(--mobile-pill-radius, 999px);
+    background: var(--mobile-workspace-canvas, var(--mobile-sheet-surface));
+  }
+  /* #ifdef H5 */
+  @supports (backdrop-filter: blur(1px)) {
+    .mobile-sheet__header, .mobile-sheet__toolbar, .mobile-sheet__footer {
+      background-color: var(--mobile-glass-rail, var(--mobile-workspace-surface));
+      backdrop-filter: blur(14px) saturate(1.2);
+      border-color: var(--mobile-glass-line, var(--mobile-sheet-line));
+    }
+    .mobile-sheet__close.mobile-action {
+      box-shadow: 0 var(--mobile-hairline, 1px) var(--mobile-space-2, 8px) var(--mobile-glass-line, transparent);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+    .mobile-sheet__header, .mobile-sheet__toolbar, .mobile-sheet__footer {
+      background-color: var(--mobile-workspace-surface, var(--mobile-sheet-surface));
+      backdrop-filter: none;
+      border-color: var(--mobile-sheet-line);
+    }
+    .mobile-sheet__close.mobile-action { box-shadow: none; }
+  }
+  /* #endif */
+}
+/* #endif */
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-sheet__header--controls { padding-bottom: 0; border-bottom-width: 0; }
+.mobile-sheet__toolbar--controls { padding-top: var(--mobile-space-1, 4px); }
+.mobile-sheet__close--controls.mobile-action { border-radius: 22px; }
 /* #endif */
 </style>
