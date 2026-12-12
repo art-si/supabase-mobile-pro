@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import MobileAction from './MobileAction.vue'
+// #ifdef APP && VUE3-VAPOR
+import { activateActionKey, preventActionKey } from '../action-keyboard'
+// #endif
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 defineProps<{ name: string; mark: string; message?: string; error?: string; action?: string; secondaryAction?: string }>()
 const emit = defineEmits<{ action: []; secondary: [] }>()
@@ -16,7 +19,16 @@ const emit = defineEmits<{ action: []; secondary: [] }>()
       <text v-else class="mobile-startup__message" role="status">{{ message || '正在启动…' }}</text>
       <view v-if="!error" class="mobile-startup__signal" aria-hidden="true" />
       <view v-else class="mobile-startup__actions">
+        <!-- #ifdef APP && VUE3-VAPOR -->
+        <view v-if="action" class="mobile-startup__native-action" role="button" tabindex="0" :aria-label="action"
+          hover-class="mobile-startup__native-action--pressed" @click="emit('action')"
+          @keydown="preventActionKey" @keyup="activateActionKey($event, () => emit('action'))">
+          <text class="mobile-startup__native-label">{{ action }}</text>
+        </view>
+        <!-- #endif -->
+        <!-- #ifndef APP && VUE3-VAPOR -->
         <MobileAction v-if="action" tone="primary" block @click="emit('action')">{{ action }}</MobileAction>
+        <!-- #endif -->
         <MobileAction v-if="secondaryAction" variant="link" @click="emit('secondary')">{{ secondaryAction }}</MobileAction>
       </view>
     </view>
@@ -44,6 +56,16 @@ const emit = defineEmits<{ action: []; secondary: [] }>()
 .mobile-startup__message { margin-top:var(--mobile-space-1); color:var(--mobile-workspace-muted); font-size:var(--mobile-type-name); line-height:1.45; text-align:center; }
 .mobile-startup__signal { margin-top:var(--mobile-space-4); width:var(--mobile-space-8); height:var(--mobile-space-1); border-radius:var(--mobile-pill-radius,999px); background-color:var(--mobile-workspace-accent); }
 .mobile-startup__actions { display:flex; flex-direction:column; align-items:center; width:100%; max-width:240px; margin-top:var(--mobile-space-5); gap:var(--mobile-space-1); }
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-startup__native-action {
+  display:flex; flex-direction:row; align-items:center; justify-content:center; width:100%;
+  min-height:44px; padding:8px var(--mobile-space-3,12px);
+  border-radius:var(--mobile-control-radius,12px);
+  background-color:var(--mobile-workspace-accent,#4f46e5);
+}
+.mobile-startup__native-action--pressed { opacity:.82; }
+.mobile-startup__native-label { color:var(--mobile-workspace-on-accent,#fff); font-size:var(--mobile-type-body,16px); font-weight:700; }
+/* #endif */
 /* #ifdef H5 */
 @media (prefers-reduced-motion:no-preference) {
   .mobile-startup__signal { animation:mobile-starting 1.65s ease-in-out infinite; }

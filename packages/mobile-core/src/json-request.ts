@@ -1,6 +1,6 @@
 export interface JsonRequestOptions {
   url: string
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH'
   header: Record<string, string>
   data?: UniApp.RequestOptions['data']
   timeout: number
@@ -9,7 +9,7 @@ export interface JsonRequestOptions {
 }
 
 type JsonTransport = (options: JsonRequestOptions) => { abort(): void }
-let transport: JsonTransport = options => uni.request(options)
+let transport: JsonTransport = options => uni.request({ ...options, method: options.method as UniApp.RequestOptions['method'] })
 
 export function setJsonTransport(next: JsonTransport) { transport = next }
 export function requestJson(options: JsonRequestOptions) { return transport(options) }

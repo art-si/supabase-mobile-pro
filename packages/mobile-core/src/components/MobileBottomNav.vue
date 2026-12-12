@@ -14,7 +14,8 @@ const nativeInsets = inject(systemInsetsKey, useSystemInsets, true)
 // #endif
 const barStyle = computed(() => {
   // #ifdef APP && VUE3-VAPOR
-  return { height: `${Math.max(64, 2.5 * Number.parseFloat(nativeInsets.value['--mobile-type-input'] || '16') + 24) - 9}px` }
+  const baseHeight = Math.max(64, 2.5 * Number.parseFloat(nativeInsets.value['--mobile-type-input'] || '16') + 24)
+  return { height: `${baseHeight - (props.liquid ? 4 : 9)}px` }
   // #endif
   // #ifndef APP && VUE3-VAPOR
   return {}
@@ -32,7 +33,7 @@ interface NavItem {
   prominent?: boolean
 }
 
-const props = defineProps<{ active: string; items: readonly NavItem[]; inPlace?: boolean }>()
+const props = defineProps<{ active: string; items: readonly NavItem[]; inPlace?: boolean; liquid?: boolean }>()
 const emit = defineEmits<{ action: [key: string]; navigate: [key: string] }>()
 
 function go(item: NavItem) {
@@ -44,8 +45,8 @@ function go(item: NavItem) {
 </script>
 
 <template>
-  <view class="bottom-nav">
-    <view class="bottom-nav__bar" role="navigation" aria-label="主导航" :style="barStyle">
+  <view class="bottom-nav" :class="{ 'bottom-nav--liquid': liquid }">
+    <view class="bottom-nav__bar" :class="{ 'bottom-nav__bar--liquid': liquid }" role="navigation" aria-label="主导航" :style="barStyle">
       <!-- #ifdef APP && VUE3-VAPOR -->
       <MobileAction
         v-for="item in items"
@@ -53,6 +54,8 @@ function go(item: NavItem) {
         class="mobile-action bottom-nav__item"
         :class="{
           'bottom-nav__item--active': item.key === props.active,
+          'bottom-nav__item--liquid': liquid,
+          'bottom-nav__item--liquid-active': liquid && item.key === props.active,
           'bottom-nav__item--action': item.action,
           'bottom-nav__item--prominent': item.prominent
         }"
@@ -63,14 +66,14 @@ function go(item: NavItem) {
         hover-class="bottom-nav__item--pressed"
         @click="go(item)"
       >
-        <view class="bottom-nav__content">
+        <view class="bottom-nav__content" :class="{ 'bottom-nav__content--liquid': liquid }">
           <view class="mobile-icon-box bottom-nav__icon-box" :class="{ 'bottom-nav__icon-box--action': item.action }" aria-hidden="true">
             <slot name="icon" :item="item" :active="item.key === props.active">
               <MobileIcon :name="item.icon" :size="20"
                 :tone="item.action ? 'on-accent' : item.key === props.active ? 'accent' : 'muted'" />
             </slot>
           </view>
-          <text class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active }">{{ item.label }}</text>
+          <text class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active, 'bottom-nav__label--liquid': liquid }">{{ item.label }}</text>
         </view>
       </MobileAction>
       <!-- #endif -->
@@ -224,7 +227,7 @@ function go(item: NavItem) {
 }
 
 @media (hover: hover) {
-  .bottom-nav__item:not(:active):hover {
+  .bottom-nav__item:not(.bottom-nav__item--active):not(:active):hover {
     background: rgba(var(--tms-primary-rgb, var(--smis-primary-rgb)), 0.05);
   }
 }
@@ -250,5 +253,31 @@ function go(item: NavItem) {
 .bottom-nav__label--active { font-weight: 700; color: var(--mobile-workspace-accent, #4f46e5); }
 .bottom-nav__icon-box--action { background-color: var(--mobile-workspace-accent, #4f46e5); }
 .bottom-nav__item--pressed { opacity: .75; }
+.bottom-nav--liquid {
+  align-items: center; background-color: transparent; border-top: 0;
+  padding-bottom: calc(8px + var(--mobile-safe-bottom, 0px));
+}
+.bottom-nav__bar--liquid {
+  width: 288px; padding: 0 4px; align-items: center;
+  border-radius: 32px; border: 1px solid var(--mobile-workspace-line, #d5d9e0);
+  background-color: var(--mobile-workspace-surface, #fff);
+}
+/* #ifdef APP-HARMONY */
+.bottom-nav__bar--liquid {
+  background-color: var(--mobile-directory-glass, var(--mobile-workspace-surface));
+  border-top-color: var(--mobile-directory-highlight, #fff);
+  background-image: linear-gradient(to bottom right, rgba(255,255,255,.025), rgba(40,46,66,.035));
+  backdrop-filter: blur(14px);
+  box-shadow: 0 8px 24px var(--mobile-directory-shadow, rgba(28,28,30,.13));
+}
+/* #endif */
+.bottom-nav__item--liquid { height: calc(100% - 8px); border-radius: 28px; }
+// Balance the icon's top inset against the label's smaller baseline inset.
+.bottom-nav__content--liquid { padding: 0 0 2px; justify-content: center; }
+.bottom-nav__label--liquid { margin-top: 0; }
+.bottom-nav__item--liquid-active {
+  box-shadow: 0 0 3px var(--mobile-directory-shadow, rgba(28,28,30,.13));
+  background-color: var(--mobile-directory-selection, var(--mobile-workspace-accent-surface, #eef5f2));
+}
 /* #endif */
 </style>

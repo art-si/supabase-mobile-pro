@@ -46,6 +46,7 @@ const props = withDefaults(
     suggestionIcon?: MobileIconName;
     floatingSuggestions?: boolean;
     compactSuggestions?: boolean;
+    liquid?: boolean;
   }>(),
   { maxlength: 64, loadingLabel: "正在加载" },
 );
@@ -307,7 +308,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   >
     <view
       class="mobile-search"
-      :class="{ 'mobile-search--with-action': visibleAction }"
+      :class="{ 'mobile-search--with-action': visibleAction, 'mobile-search--liquid': liquid }"
       :style="nativeLayout?.control"
       role="search"
     >
@@ -457,10 +458,11 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
           aria-hidden="true"
         />
         <view class="mobile-search__suggestion-body" :class="{ 'mobile-search__suggestion-body--spaced': item.prefix || suggestionIcon }">
-          <text class="mobile-search__suggestion-label" :max-lines="compactSuggestions ? 2 : undefined">{{ item.label }}</text>
+          <text class="mobile-search__suggestion-label" :class="{ 'mobile-search__line-clamp': compactSuggestions }" :max-lines="compactSuggestions ? 2 : undefined">{{ item.label }}</text>
           <text
             v-if="item.description"
             class="mobile-search__suggestion-description"
+            :class="{ 'mobile-search__line-clamp': compactSuggestions }"
             :max-lines="compactSuggestions ? 2 : undefined"
             >{{ item.description }}</text
           >
@@ -834,6 +836,16 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
 }
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-search { min-height: 44px; }
+.mobile-search--liquid { border-radius: 24px; }
+/* #ifdef APP-HARMONY */
+.mobile-search--liquid {
+  background-color: var(--mobile-directory-glass, var(--mobile-workspace-surface));
+  border-top-color: var(--mobile-directory-highlight, #fff);
+  background-image: linear-gradient(to bottom right, rgba(255,255,255,.025), rgba(40,46,66,.035));
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 6px rgba(0,0,0,.07);
+}
+/* #endif */
 .mobile-search__entry { flex-direction: row; min-height: 44px; }
 .mobile-search__field { min-height: 44px; padding-left: 8px; padding-right: 8px; }
 .mobile-search__icon { margin-left: 12px; }
@@ -897,7 +909,6 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
 .mobile-search__suggestion-icon--spaced, .mobile-search__suggestion-body--spaced { margin-left: 12px; }
 .mobile-search__suggestion-label { color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong))); }
 .mobile-search__suggestion-description { margin-top: 4px; }
-.mobile-search-group--compact-suggestions .mobile-search__suggestion-label,
-.mobile-search-group--compact-suggestions .mobile-search__suggestion-description { text-overflow: ellipsis; }
+.mobile-search__line-clamp { text-overflow: ellipsis; }
 /* #endif */
 </style>

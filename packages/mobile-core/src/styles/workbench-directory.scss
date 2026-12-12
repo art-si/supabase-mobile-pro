@@ -192,4 +192,54 @@
     }
     /* #endif */
   }
+
+  // Uni-app x does not support the descendant selectors used by the web
+  // directory. Hosts opt these classes in on the same real controls.
+  /* #ifdef APP && VUE3-VAPOR */
+  .mobile-native-directory-tabs {
+    display: flex; flex-direction: row; align-items: stretch;
+    margin-top: 12px; padding: 0 4px; border-radius: 24px;
+    background-color: var(--mobile-directory-surface, #fff);
+  }
+  .mobile-native-directory-tab {
+    display: flex; flex: 1; min-width: 44px; min-height: 44px;
+    margin: 0; padding: 0; align-items: stretch; justify-content: center;
+    background-color: transparent;
+  }
+  .mobile-native-directory-inner {
+    display: flex; flex: 1; min-height: 36px; margin-top: 4px; margin-bottom: 4px; align-items: center;
+    justify-content: center; border-radius: 22px;
+  }
+  .mobile-native-directory-inner--selected {
+    box-shadow: 0 1px 3px var(--mobile-directory-shadow, rgba(28,28,30,.13));
+    background-color: var(--mobile-directory-selection, var(--mobile-workspace-accent-surface, #e4f6ee));
+  }
+  .mobile-native-directory-label {
+    color: var(--mobile-workspace-muted, #50645e);
+    font-size: var(--mobile-type-label, 13px); font-weight: 550;
+  }
+  .mobile-native-directory-label--selected {
+    color: var(--mobile-workspace-accent, #0a6151); font-weight: 700;
+  }
+  .mobile-native-directory-grid {
+    display:flex; flex-direction:row; flex-wrap:wrap; align-items:stretch;
+    padding:8px 4px; margin-top:12px; border-radius:var(--mobile-workspace-card-radius,16px);
+    background-color:var(--mobile-directory-panel,var(--mobile-workspace-surface,#fff));
+  }
+  .mobile-native-directory-tile {
+    display:flex; flex-direction:column; align-items:center; justify-content:flex-start;
+    box-sizing:border-box; width:25%; min-height:64px; margin:0; padding:8px 2px;
+  }
+  .mobile-native-directory-tile--narrow { width:33.3333%; }
+  .mobile-native-directory-icon {
+    display:flex; align-items:center; justify-content:center; width:40px; height:40px; flex-shrink:0;
+    margin-bottom:6px; border-radius:var(--mobile-control-radius,12px);
+    background-color:var(--mobile-directory-active-fill,var(--mobile-workspace-accent-surface));
+  }
+  .mobile-native-directory-tile-label {
+    width:100%; text-align:center; lines:2; text-overflow:ellipsis;
+    color:var(--mobile-workspace-ink,#172033); font-weight:650;
+    font-size:var(--mobile-type-label,13px); line-height:1.4;
+  }
+  /* #endif */
 }

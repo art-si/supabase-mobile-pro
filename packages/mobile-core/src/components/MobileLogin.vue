@@ -5,7 +5,6 @@ import MobileCheckbox from './MobileCheckbox.vue'
 import MobileConfirmDialog from './MobileConfirmDialog.vue'
 import MobileIcon from './MobileIcon.vue'
 import { THEME_PRESETS } from '../theme'
-import { activateActionKey, preventActionKey } from '../action-keyboard'
 import { nativeFieldOf, useNativeFieldAttributes } from '../form-focus'
 import { useSystemInsets } from '../system-insets'
 import { wechatPhoneCode, type WechatPhoneEvent } from '../wechat-phone-login'
@@ -319,18 +318,13 @@ function forgotPassword() {
             @blur="blurInput('account')"
             @confirm="focusInput('password')"
           />
-          <button
+          <MobileAction
             v-if="account"
-            class="mobile-action mobile-action--icon login-form__affordance" :class="{ 'login-wb-affordance': isWorkbench }"
-            role="button"
-            :tabindex="loading ? -1 : 0"
+            class="login-form__affordance" :class="{ 'login-wb-affordance': isWorkbench }"
+            variant="icon"
             :disabled="loading"
-            :aria-disabled="loading || undefined"
             aria-label="清除账号"
-            hover-class="mobile-action--pressed"
             @click="clearAccount"
-            @keydown="preventActionKey"
-            @keyup="activateActionKey($event, clearAccount)"
           >
             <!-- #ifdef APP && VUE3-VAPOR -->
             <MobileIcon name="close" :size="fieldIconSize" color="#66738a" />
@@ -338,7 +332,7 @@ function forgotPassword() {
             <!-- #ifndef APP -->
             <wd-icon name="close-circle" :size="fieldIconSize" aria-hidden="true" />
             <!-- #endif -->
-          </button>
+          </MobileAction>
         </view>
         <text v-if="accountError" id="mobile-login-account-error" class="login-form__error" role="alert">{{ accountError }}</text>
       </view>
@@ -375,17 +369,12 @@ function forgotPassword() {
             @blur="blurInput('password')"
             @confirm="submit"
           />
-          <button
-            class="mobile-action mobile-action--icon login-form__affordance" :class="{ 'login-wb-affordance': isWorkbench }"
-            role="button"
-            :tabindex="loading ? -1 : 0"
+          <MobileAction
+            class="login-form__affordance" :class="{ 'login-wb-affordance': isWorkbench }"
+            variant="icon"
             :disabled="loading"
-            :aria-disabled="loading || undefined"
             :aria-label="passwordVisible ? '隐藏密码' : '显示密码'"
-            hover-class="mobile-action--pressed"
             @click="togglePassword"
-            @keydown="preventActionKey"
-            @keyup="activateActionKey($event, togglePassword)"
           >
             <!-- #ifdef APP && VUE3-VAPOR -->
             <view class="login-form__eye">
@@ -396,7 +385,7 @@ function forgotPassword() {
             <!-- #ifndef APP -->
             <wd-icon :name="passwordVisible ? 'eye' : 'eye-invisible'" :size="fieldIconSize" aria-hidden="true" />
             <!-- #endif -->
-          </button>
+          </MobileAction>
         </view>
         <text v-if="passwordError" id="mobile-login-password-error" class="login-form__error" role="alert">{{ passwordError }}</text>
       </view>
@@ -422,20 +411,24 @@ function forgotPassword() {
 
       <text v-if="notice && !loginError" class="login-form__notice">{{ notice }}</text>
       <view class="login-form__button" :class="{ 'login-form__button--plain': isPlain, 'login-wb-button': isWorkbench }">
+        <!-- #ifndef APP && VUE3-VAPOR -->
         <MobileAction v-if="isWorkbench" class="login-form__workbench-submit" tone="primary" block
           :disabled="loading || phoneLoading" :aria-busy="loading" @click="submit">
           <text class="login-form__workbench-submit-label">{{ loading ? '登录中…' : '登录' }}</text>
         </MobileAction>
+        <!-- #endif -->
         <!-- #ifdef APP && VUE3-VAPOR -->
-        <button
-          v-if="!isWorkbench" class="login-form__native-submit"
+        <MobileAction
+          class="login-form__native-submit"
           :class="{ 'login-form__native-submit--plain': isPlain }"
           :style="primaryButtonStyle"
-          :loading="loading"
+          tone="primary"
+          block
           :disabled="loading || phoneLoading"
-          aria-label="登录"
+          :aria-busy="loading"
+          :aria-label="loading ? '登录中' : '登录'"
           @click="submit"
-        ><text class="login-form__submit-label">登录</text></button>
+        ><text class="login-form__submit-label">{{ loading ? '登录中…' : '登录' }}</text></MobileAction>
         <!-- #endif -->
         <!-- #ifndef APP && VUE3-VAPOR -->
         <wd-button v-if="!isWorkbench"
@@ -1206,4 +1199,12 @@ function forgotPassword() {
 /* #endif */
 
 @include auth.login();
+
+/* #ifdef APP && VUE3-VAPOR */
+.login-page--workbench { padding-left:24px; padding-right:24px; }
+.login-wb-hero, .login-wb-form { align-self:center; width:100%; max-width:356px; }
+.login-wb-name, .login-wb-badge { margin-left:8px; }
+.login-wb-affordance { width:44px; height:44px; }
+.login-form__native-submit { min-height:50px; }
+/* #endif */
 </style>
