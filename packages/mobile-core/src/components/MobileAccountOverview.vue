@@ -94,7 +94,7 @@ const emit = defineEmits<{ retry: []; profile: []; appearance: []; 'login-method
 .mobile-account-overview__error { margin-top:var(--mobile-space-3); }
 .mobile-account-overview__logout { margin-top:var(--mobile-space-4); }
 .mobile-account-overview__theme { display:flex; flex-direction:row; align-items:center; justify-content:flex-end; min-width:0; }
-.mobile-account-overview__swatch { width:var(--mobile-space-2); height:var(--mobile-space-2); flex:none; border-radius:var(--mobile-pill-radius); margin-right:var(--mobile-space-2); }
+.mobile-account-overview__swatch { width:var(--mobile-space-2); height:var(--mobile-space-2); flex:none; border-radius:var(--mobile-pill-radius, 999px); margin-right:var(--mobile-space-2); }
 .mobile-account-overview__identity .mobile-account-card { width:100%; box-sizing:border-box; }
 .mobile-account-overview__identity .mobile-account-identity__copy { flex:1; }
 /* #ifdef H5 */
