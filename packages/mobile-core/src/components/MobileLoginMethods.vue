@@ -97,7 +97,12 @@ async function update(row?: OAuthLoginRow) {
 
 <style scoped>
 .mobile-row__detail.login-method__bound { color: var(--mobile-status-success-color); }
+/* #ifndef APP && VUE3-VAPOR */
 .login-method__protected { max-width: 42%; }
+/* #endif */
+/* #ifdef APP && VUE3-VAPOR */
+.login-method__protected { max-width: 112px; flex-shrink: 1; }
+/* #endif */
 .mobile-row__icon.login-method__icon--idle {
   background-color: var(--mobile-directory-segment-track);
   color: var(--mobile-workspace-muted);
