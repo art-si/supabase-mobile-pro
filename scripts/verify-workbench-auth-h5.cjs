@@ -67,7 +67,7 @@ async function pageFor(browser, app, fixture) {
   await page.getByRole('heading', { name: title[app] }).waitFor()
   await page.evaluate(() => document.fonts.ready)
   if (fixture.zoom) await page.addStyleTag({content:`
-    .mobile-workbench-auth.mobile-page {
+    .mobile-workbench-auth.mobile-page.mobile-workspace {
       --mobile-auth-title-size:41.6px;--mobile-type-title:28.8px;--mobile-type-name:22.4px;
       --mobile-type-body:25.6px;--mobile-type-input:25.6px;--mobile-type-label:20.8px;
     }`})
