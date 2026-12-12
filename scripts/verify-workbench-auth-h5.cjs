@@ -18,6 +18,8 @@ const tests = [
   { name: '440', width: 440, height: 900, preset: 'ocean' },
   { name: 'provider-disabled', width: 375, height: 812, preset: 'indigo', providersDisabled: true },
   { name: 'dark', width: 375, height: 812, preset: 'indigo', colorScheme: 'dark' },
+  { name: 'dark-ocean', width: 375, height: 812, preset: 'ocean', colorScheme: 'dark' },
+  { name: 'dark-forest', width: 375, height: 812, preset: 'forest', colorScheme: 'dark' },
   { name: 'landscape', width: 812, height: 375, preset: 'forest' },
   { name: 'desktop', width: 1024, height: 770, preset: 'indigo' },
   { name: 'large-type', width: 320, height: 640, preset: 'ocean', zoom: true },
@@ -28,7 +30,7 @@ const inspect = {
   label: '.login-form__label', recover: '.login-form__recover-label', remember: '.login-form__remember-label',
   login: '.login-form__workbench-submit', loginText: '.login-form__workbench-submit-label', clearOrEye: '.login-form__affordance',
   register: '.mobile-workbench-auth__register', provider: '.mobile-auth-providers__choice',
-  providerTile: '.provider-icon', providerLabel: '.provider-label', providerTitle: '.providers-title', art: '.login-page__backdrop', stage: '.login-page',
+  providerGlyph: '.provider-glyph--mask', providerTile: '.provider-icon', providerLabel: '.provider-label', providerTitle: '.providers-title', art: '.login-page__backdrop', stage: '.login-page',
 }
 async function pageFor(browser, app, fixture) {
   const view = { width: fixture.width, height: fixture.height }
@@ -114,8 +116,10 @@ async function main() {
           if(t.forcedColors !== 'active') {
             assert(contrast(m.title.fg,m.stage.bg)>=4.5,'heading contrast')
             assert(contrast(m.label.fg,m.stage.bg)>=4.5,'label contrast')
+            assert(contrast(m.input.fg,m.field.bg)>=4.5,'input contrast on raised surface')
             assert(contrast(m.recover.fg,m.stage.bg)>=4.5,'recovery link contrast')
             assert(contrast(m.loginText.fg,m.login.bg)>=4.5,'CTA contrast')
+            assert(contrast(m.providerGlyph.bg,m.providerTile.bg)>=4.5,'provider tint contrast')
             assert(contrast(m.field.line,m.stage.bg)>=3,'field boundary contrast')
           }
         }

@@ -45,7 +45,7 @@ const emit = defineEmits<{ back: [] }>()
 <style lang="scss">
 @use '../styles/workbench-auth.scss' as auth;
 .mobile-page.mobile-auth-support {
-  background-color: var(--mobile-workspace-search-surface, var(--mobile-workspace-canvas));
+  background-color: var(--mobile-auth-canvas, var(--mobile-workspace-canvas));
   --mobile-auth-stage-width: calc(var(--mobile-auth-form-width) + var(--mobile-space-6) + var(--mobile-space-6));
   --auth-form-surface: var(--mobile-workspace-account-surface, var(--mobile-workspace-surface));
   --mobile-skeleton-fill: var(--mobile-workspace-line);

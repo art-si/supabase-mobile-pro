@@ -126,3 +126,19 @@
 }
 [data-mobile-boot-brand] .app-boot[data-boot-state="failed"]::after,
 [data-mobile-boot-brand] .app-boot[data-boot-state="slow"]::after { display: none; }
+
+/* Opt-in remains available before the JavaScript theme store mounts. */
+[data-mobile-boot-appearance="workbench"] {
+  --boot-canvas: #f2f2f7;
+  --boot-ink: #1c1c1e;
+  --boot-muted: #505057;
+  --boot-signal: #5145bf;
+}
+@media (prefers-color-scheme: dark) {
+  [data-mobile-boot-appearance="workbench"] {
+    --boot-canvas: #1c1c1e;
+    --boot-ink: #f5f5f7;
+    --boot-muted: #c1c1c8;
+    --boot-signal: #a99df8;
+  }
+}

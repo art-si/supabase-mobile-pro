@@ -14,7 +14,7 @@ const options = THEME_PRESETS.map((preset) => ({
     background: 'var(--mobile-workspace-canvas, var(--tms-bg, var(--smis-bg, #f2f3f6)))',
     surface: 'var(--mobile-workspace-surface, var(--tms-surface, var(--smis-surface, #fff)))',
     ink: 'var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong, #172033)))',
-    accent: preset.color
+    accent: 'var(--mobile-theme-' + preset.id + '-accent, ' + preset.color + ')'
   }
 }))
 

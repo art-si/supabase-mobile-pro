@@ -6,19 +6,19 @@
 // Add a palette here and its label in ../theme.ts to expose another preset.
 $palettes: (
   'indigo': (
-    shades: (#f5f5ff, #eef2ff, #c7d2fe, #a5b4fc, #675ff1, #4f46e5, #4338ca, #3730a3, #312e81, #211d59),
+    shades: (#f7f5fd, #efecfb, #dcd5fa, #a99df8, #7769d9, #5145bf, #473ba7, #3b318c, #312776, #271f58),
     bright: #2563eb,
-    rgb: '79, 70, 229'
+    rgb: '81, 69, 191'
   ),
   'ocean': (
-    shades: (#f3f8ff, #eaf2ff, #bfd7ff, #8db9ff, #478cf5, #155eef, #174eb5, #123f93, #102f70, #0b2353),
+    shades: (#f2f7ff, #e8f2ff, #c9e1ff, #78b7ff, #3b8ae6, #0066cc, #005bb8, #004a96, #003872, #00294f),
     bright: #3b82f6,
-    rgb: '21, 94, 239'
+    rgb: '0, 102, 204'
   ),
   'forest': (
-    shades: (#f0fdfa, #e6f7f3, #bcece0, #86d5c3, #26a68f, #0f766e, #0c625d, #0a514d, #07433f, #052f2c),
+    shades: (#f0faf6, #e4f6ee, #bfe9da, #78d7bd, #309781, #127464, #0e6658, #0d5448, #0a443b, #08352e),
     bright: #139e84,
-    rgb: '15, 118, 110'
+    rgb: '18, 116, 100'
   )
 );
 

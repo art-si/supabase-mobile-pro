@@ -4,18 +4,47 @@
 @use './presets.scss';
 @use './spacing.scss';
 
-@mixin appearance($accent, $soft, $rgb, $canvas, $surface, $ink, $muted, $line, $account-canvas, $account-surface, $account-line) {
+// Common opaque semantic surfaces. Presets contribute a tint, not a different
+// set of grays. This keeps grouped lists, login and actions consistent.
+$light: (
+  canvas: #f2f2f7, surface: #ffffff, ink: #1c1c1e, muted: #505057,
+  line: #d1d1d6, boundary: #7b7b84, danger: #ad231c, danger-fill: #fff0ee,
+  success: #23633c, success-fill: #e7f5eb, warning: #764500, warning-fill: #fff3db
+);
+$dark: (
+  canvas: #1c1c1e, surface: #2c2c2e, ink: #f5f5f7, muted: #c1c1c8,
+  line: #48484a, boundary: #8e8e98, danger: #ff8e88, danger-fill: #442a29,
+  success: #a3e5ae, success-fill: #243a2d, warning: #ffd484, warning-fill: #433721
+);
+
+@mixin appearance($colors, $accent, $on-accent, $accent-mix: 9%) {
+  $canvas: map.get($colors, canvas);
+  $surface: map.get($colors, surface);
+  $ink: map.get($colors, ink);
+  $muted: map.get($colors, muted);
+  $line: map.get($colors, line);
+  $soft: color.mix($accent, $surface, $accent-mix);
+  $auth-canvas: color.mix($accent, $canvas, 3%);
+  $rgb: color.channel($accent, "red", $space: rgb), color.channel($accent, "green", $space: rgb), color.channel($accent, "blue", $space: rgb);
+  --mobile-workspace-on-accent: #{$on-accent};
+  --mobile-auth-canvas: #{$auth-canvas};
+  --mobile-auth-field-line: #{map.get($colors, boundary)};
+  --mobile-status-success-color: #{map.get($colors, success)};
+  --mobile-status-success-background: #{map.get($colors, success-fill)};
+  --mobile-status-warning-color: #{map.get($colors, warning)};
+  --mobile-status-warning-background: #{map.get($colors, warning-fill)};
+  --tms-red-strong: #{map.get($colors, danger)};
+  --tms-red-soft: #{map.get($colors, danger-fill)};
   --mobile-workspace-accent: #{$accent};
   --mobile-workspace-focus: #{$accent};
   --mobile-workspace-accent-surface: #{$soft};
   --mobile-workspace-canvas: #{$canvas};
   --mobile-workspace-surface: #{$surface};
   --mobile-workspace-search-surface: #{$surface};
-  --mobile-auth-field-line: #{color.mix($muted, $surface, 69%)};
   --mobile-auth-provider-idle: #{color.mix($accent, $surface, 6%)};
-  --mobile-workspace-account-canvas: #{$account-canvas};
-  --mobile-workspace-account-surface: #{$account-surface};
-  --mobile-workspace-account-line: #{$account-line};
+  --mobile-workspace-account-canvas: #{$canvas};
+  --mobile-workspace-account-surface: #{$surface};
+  --mobile-workspace-account-line: #{$line};
   --mobile-workspace-ink: #{$ink};
   --mobile-workspace-muted: #{$muted};
   --mobile-workspace-line: #{$line};
@@ -38,6 +67,18 @@
 @mixin apply($root: '.workspace-hub', $theme-class: 'workspace') {
   #{$root}.mobile-page {
     @include spacing.tokens();
+    @each $id, $preset in presets.$palettes {
+      $ramp: map.get($preset, shades);
+      --mobile-theme-#{$id}-accent: #{list.nth($ramp, 6)};
+    }
+    /* #ifdef H5 */
+    @media (prefers-color-scheme: dark) {
+      @each $id, $preset in presets.$palettes {
+        $ramp: map.get($preset, shades);
+        --mobile-theme-#{$id}-accent: #{list.nth($ramp, 4)};
+      }
+    }
+    /* #endif */
     --mobile-workspace-max-width: 640px;
     --mobile-workspace-inset: var(--mobile-space-4);
     --mobile-control-radius: 12px;
@@ -63,8 +104,8 @@
   }
 
   .mobile-workbench-auth.mobile-page {
-    --mobile-workspace-canvas: var(--mobile-workspace-search-surface);
-    background-color: var(--mobile-workspace-search-surface);
+    --mobile-workspace-canvas: var(--mobile-auth-canvas);
+    background-color: var(--mobile-auth-canvas);
   }
   .mobile-workbench-auth__options {
     display: flex;
@@ -115,39 +156,25 @@
 
   @each $id, $preset in presets.$palettes {
     $ramp: map.get($preset, shades);
-    $rgb: map.get($preset, rgb);
     #{$root}.#{$theme-class}-#{$id} {
-      --mobile-workspace-on-accent: #fff;
-      @include appearance(list.nth($ramp, 6), list.nth($ramp, 2), $rgb,
-        color.mix(list.nth($ramp, 1), #fff, 24%), color.mix(list.nth($ramp, 1), #f4f6fa, 38%),
-        #1d2333, #515c72, color.mix(list.nth($ramp, 3), #dee2ed, 24%),
-        color.mix(list.nth($ramp, 2), #f2f2f4, 55%),
-        color.mix(list.nth($ramp, 1), #fff, 48%),
-        color.mix(list.nth($ramp, 3), #e1e2e7, 22%));
+      @include appearance($light, list.nth($ramp, 6), #ffffff);
     }
     /* #ifdef H5 */
     @media (prefers-color-scheme: dark) {
       #{$root}.#{$theme-class}-#{$id} {
         color-scheme: dark;
-        --mobile-workspace-on-accent: #171d29;
-        --tms-red-strong: #ff8b8b;
-        --tms-red-soft: #40262c;
-        --mobile-status-success-color: #acf2bd;
-        --mobile-status-success-background: #243729;
-        --mobile-status-warning-color: #ffd495;
-        --mobile-status-warning-background: #4a3521;
-        // Wot renders an inline checked-color provided by the shared native-aware login.
+        @include appearance($dark, list.nth($ramp, 4), #1c1c1e, 12%);
+        // Wot renders an inline color for already-selected native-aware controls.
         .mobile-checkbox[aria-checked="true"] .wd-checkbox__icon {
           color: var(--mobile-workspace-accent) !important;
         }
-        $accent: list.nth($ramp, 4);
-        @include appearance($accent, color.mix(list.nth($ramp, 7), #242638, 32%),
-          '#{color.channel($accent, "red", $space: rgb)}, #{color.channel($accent, "green", $space: rgb)}, #{color.channel($accent, "blue", $space: rgb)}',
-          color.mix(list.nth($ramp, 10), #191a24, 20%), color.mix(list.nth($ramp, 10), #232532, 27%),
-          #f2f2fb, #b8bdd1, #50546c,
-          color.mix(list.nth($ramp, 10), #191a24, 32%),
-          color.mix(list.nth($ramp, 10), #232532, 28%),
-          color.mix(list.nth($ramp, 7), #44475b, 16%));
+      }
+    }
+    @media (prefers-contrast: more) {
+      #{$root}.#{$theme-class}-#{$id} {
+        --mobile-auth-field-line: var(--mobile-workspace-muted);
+        --mobile-workspace-line: var(--mobile-workspace-muted);
+        --mobile-workspace-account-line: var(--mobile-workspace-muted);
       }
     }
     /* #endif */

@@ -27,7 +27,7 @@
     --mobile-workspace-action-height: var(--mobile-auth-submit-height);
     --mobile-action-primary-radius: var(--mobile-control-radius);
     --mobile-workbench-auth-inset: var(--mobile-space-6);
-    background-color: var(--mobile-workspace-search-surface);
+    background-color: var(--mobile-auth-canvas, var(--mobile-workspace-search-surface));
     padding: calc(28px + var(--mobile-safe-top, 0px)) var(--mobile-workbench-auth-inset)
       calc(var(--mobile-space-6) + var(--mobile-safe-bottom, 0px));
     /* #ifndef APP */

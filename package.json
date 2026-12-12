@@ -26,6 +26,7 @@
     ".agents/references",
     "skills-lock.json",
     "docs/mobile-consumer.md",
+    "docs/apple-mobile-appearance.md",
     "scripts/mobile-design.mjs",
     "scripts/mobile-scaffold.mjs",
     "templates/starter"
