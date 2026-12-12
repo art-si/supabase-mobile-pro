@@ -142,7 +142,7 @@ async function run(browser, app, channel, width, colorScheme) {
     assert(confirmed)
     await button(page, '解绑' + linked.label).click()
     await button(page, '确认解绑').waitFor()
-    await page.getByRole('dialog').waitFor()
+    await page.getByRole('alertdialog').waitFor()
     await page.waitForTimeout(280)
     await screenshot('confirm')
     await button(page, '确认解绑').click()
