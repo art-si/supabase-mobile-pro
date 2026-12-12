@@ -2,11 +2,13 @@
 import { nextTick, ref } from 'vue'
 import { elementOf, type ElementTarget } from '../form-focus'
 import MobileAction from './MobileAction.vue'
+import MobileAppearanceMode from './MobileAppearanceMode.vue'
 import MobileThemePicker from './MobileThemePicker.vue'
 import type { ThemePresetId } from '../theme'
 
 const props = defineProps<{
   showHint?: boolean
+  showMode?: boolean
   modelValue: ThemePresetId
   persistPreset: (preset: ThemePresetId) => boolean
 }>()
@@ -30,6 +32,7 @@ function retry() {
 
 <template>
   <view ref="section" class="mobile-appearance-settings">
+    <MobileAppearanceMode v-if="showMode" />
     <MobileThemePicker :model-value="modelValue" @update:model-value="selectTheme" />
     <view v-if="pending" class="mobile-appearance-settings__feedback">
       <text role="alert">主题色已应用到当前页面，暂未保存。</text>

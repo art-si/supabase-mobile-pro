@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict')
+const checkWorkbenchSegments = require('./check-workbench-segments.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
@@ -71,7 +72,19 @@ async function pageFor(browser, app, fixture) {
       if(path === 'check_user_status') return reply({allowed:true})
       if(path === 'token' && u.searchParams.get('grant_type') === 'password') return reply({access_token:authToken,refresh_token:'material-fixture-refresh',expires_in:900,user:actor})
       assert.equal(req.headers().authorization,'Bearer '+authToken)
-      if(path === 'user' && u.pathname.startsWith('/auth/')) return reply(actor)
+      if(path === 'user' && u.pathname.startsWith('/auth/')) {
+        const preference = fixture.preference
+        if (req.method() === 'PUT') {
+          assert(preference, 'appearance updates only in the appearance test')
+          const data = req.postDataJSON()
+          const value = data?.data?.mobile_appearance_v1
+          assert(['auto','light','dark'].includes(value))
+          assert.deepEqual(data,{data:{mobile_appearance_v1:value}})
+          preference.saved = value
+          preference.writes.push({app,value})
+        }
+        return reply({...actor,user_metadata:preference?.saved ? {mobile_appearance_v1:preference.saved} : {}})
+      }
       if(path === 'sys_user') return reply([{id:actor.id,auth_user_id:actor.id,user_name:'验收人员',nick_name:'验收人员'}])
       if(path === 'get_accessible_applications') return reply([
         ["platform","平台管理","平台","building-4-line",true],
@@ -176,6 +189,7 @@ async function inspectMaterial(browser) {
       assert(rail.bottom>=8, JSON.stringify(rail))
       const entries=page.locator('.tiles .tile.mobile-action')
       assert.equal(await entries.count(),app==='workspace'?11:8)
+      await checkWorkbenchSegments(page)
       if (!mode.forcedColors) {
         const grid=await page.locator('.tiles').evaluate(el=>{
           const panel=el.getBoundingClientRect()
@@ -263,11 +277,83 @@ async function inspectMaterial(browser) {
   fs.writeFileSync(path.join(output,'materials.json'),JSON.stringify(measurements,null,2))
 }
 
+async function inspectAppearance(browser) {
+  const preference = {saved:undefined,writes:[]}
+  const init = (app, colorScheme) => pageFor(browser, app, {
+    width:393,height:852,colorScheme,preset:'forest',signedFlow:true,preference
+  })
+  async function signIn(page) {
+    await page.getByRole('textbox',{name:'平台账号',exact:true}).fill('material-qa@example.test')
+    await page.locator('input[name=password]').fill('OnlySynthetic5!x')
+    await page.getByRole('button',{name:'登录',exact:true}).click()
+    await page.getByRole('navigation',{name:'主导航',exact:true}).waitFor()
+  }
+  async function settings(page) {
+    await page.getByRole('link',{name:'我的',exact:true}).click()
+    await page.getByRole('button',{name:/主题配色/}).click()
+    await page.getByRole('group',{name:'显示模式'}).waitFor()
+    const choices = await page.locator('.mobile-appearance-mode__item').evaluateAll(nodes=>nodes.map(el=>{
+      const b=el.getBoundingClientRect(), t=el.querySelector('.mobile-appearance-mode__label').getBoundingClientRect()
+      return [b.height,(t.left+t.right-b.left-b.right)/2,(t.top+t.bottom-b.top-b.bottom)/2]
+    }))
+    assert.equal(choices.length,3)
+    assert(choices.every(([height,x,y])=>height>=44 && Math.abs(x)<1 && Math.abs(y)<1),JSON.stringify(choices))
+  }
+  async function settled(page, effective, selected) {
+    await page.waitForFunction(({effective,selected})=>{
+      const pageRoot=document.querySelector('.mobile-page.mobile-appearance-'+effective)
+      const choice=document.querySelector('.mobile-appearance-mode__item[aria-pressed="true"]')
+      const expected=effective==='dark'?'rgb(28, 28, 30)':'rgb(242, 242, 247)'
+      return pageRoot && choice?.textContent.trim()===selected
+        && getComputedStyle(document.documentElement).colorScheme===effective
+        && getComputedStyle(pageRoot).backgroundColor===expected
+    }, {effective,selected})
+  }
+  const first = await init('workspace','light')
+  let second
+  const workspace = first.page
+  try {
+    assert.equal(preference.writes.length,0)
+    await signIn(workspace)
+    await settings(workspace)
+    await settled(workspace,'light','跟随系统')
+    await workspace.getByRole('button',{name:'暗色',exact:true}).click()
+    await settled(workspace,'dark','暗色')
+    await workspace.waitForFunction(()=>document.querySelector('.mobile-appearance-mode')?.getAttribute('aria-busy')==='false')
+    assert.deepEqual(preference.writes,[{app:'workspace',value:'dark'}])
+    await workspace.screenshot({path:path.join(output,'workspace-shared-appearance-dark.png')})
+    second = await init('platform','light')
+    await signIn(second.page)
+    await settings(second.page)
+    await settled(second.page,'dark','暗色')
+    await second.page.screenshot({path:path.join(output,'platform-shared-appearance-dark.png')})
+    await second.page.emulateMedia({colorScheme:'dark'})
+    await second.page.getByRole('button',{name:'亮色',exact:true}).click()
+    await settled(second.page,'light','亮色')
+    await second.page.waitForFunction(()=>document.querySelector('.mobile-appearance-mode')?.getAttribute('aria-busy')==='false')
+    assert.equal(preference.saved,'light')
+    await workspace.evaluate(()=>window.dispatchEvent(new Event('focus')))
+    await settled(workspace,'light','亮色')
+    await workspace.getByRole('button',{name:'跟随系统',exact:true}).click()
+    await workspace.waitForFunction(()=>document.querySelector('.mobile-appearance-mode')?.getAttribute('aria-busy')==='false')
+    assert.equal(preference.saved,'auto')
+    await workspace.emulateMedia({colorScheme:'dark'})
+    await settled(workspace,'dark','跟随系统')
+    await workspace.emulateMedia({colorScheme:'light'})
+    await settled(workspace,'light','跟随系统')
+    assert.deepEqual(preference.writes,[
+      {app:'workspace',value:'dark'}, {app:'platform',value:'light'}, {app:'workspace',value:'auto'}
+    ])
+    console.log('checked Workspace ⇄ Platform appearance across origins; manual light/dark + follow system')
+  } finally { await workspace.close(); await second?.page.close() }
+}
+
 async function main() {
   fs.mkdirSync(output, {recursive:true})
   const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'msedge'})
   const reports = {}
   try {
+    if (process.env.APPEARANCE_ONLY) { await inspectAppearance(browser); return }
     for (const t of (process.env.MATERIAL_ONLY ? [] : tests)) {
       reports[t.name] = {}
       for (const app of ['workspace','platform']) {

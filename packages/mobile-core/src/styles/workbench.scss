@@ -71,21 +71,30 @@ $dark: (
 }
 
 // Opt-in for the workbench and other compact directories; existing app themes are unchanged.
-@mixin apply($root: '.workspace-hub', $theme-class: 'workspace') {
+@mixin apply($root: '.workspace-hub', $theme-class: 'workspace', $managed-appearance: false) {
   #{$root}.mobile-page {
     @include spacing.tokens();
     @each $id, $preset in presets.$palettes {
       $ramp: map.get($preset, shades);
       --mobile-theme-#{$id}-accent: #{list.nth($ramp, 6)};
     }
-    /* #ifdef H5 */
-    @media (prefers-color-scheme: dark) {
-      @each $id, $preset in presets.$palettes {
-        $ramp: map.get($preset, shades);
-        --mobile-theme-#{$id}-accent: #{list.nth($ramp, 4)};
+    @if $managed-appearance {
+      &.mobile-appearance-dark {
+        @each $id, $preset in presets.$palettes {
+          $ramp: map.get($preset, shades);
+          --mobile-theme-#{$id}-accent: #{list.nth($ramp, 4)};
+        }
       }
+    } @else {
+      /* #ifdef H5 */
+      @media (prefers-color-scheme: dark) {
+        @each $id, $preset in presets.$palettes {
+          $ramp: map.get($preset, shades);
+          --mobile-theme-#{$id}-accent: #{list.nth($ramp, 4)};
+        }
+      }
+      /* #endif */
     }
-    /* #endif */
     --mobile-workspace-max-width: 640px;
     --mobile-workspace-inset: var(--mobile-space-4);
     --mobile-control-radius: 12px;
@@ -170,12 +179,21 @@ $dark: (
   /* #ifdef H5 */
   // Uni's wide H5 canvas extends beyond the centered page. Style only
   // shells hosting this workbench; native/other apps keep their platform defaults.
-  @media (prefers-color-scheme: dark) {
-    html:has(#{$root}.mobile-page),
-    body:has(#{$root}.mobile-page),
-    uni-page-body:has(#{$root}.mobile-page) {
+  @if $managed-appearance {
+    html.mobile-appearance-dark:has(#{$root}.mobile-page),
+    html.mobile-appearance-dark body:has(#{$root}.mobile-page),
+    html.mobile-appearance-dark uni-page-body:has(#{$root}.mobile-page) {
       color-scheme: dark;
       background-color: #{map.get($dark, canvas)};
+    }
+  } @else {
+    @media (prefers-color-scheme: dark) {
+      html:has(#{$root}.mobile-page),
+      body:has(#{$root}.mobile-page),
+      uni-page-body:has(#{$root}.mobile-page) {
+        color-scheme: dark;
+        background-color: #{map.get($dark, canvas)};
+      }
     }
   }
   // Uni inserts this native input below the component's scoped host.
@@ -200,19 +218,34 @@ $dark: (
     #{$root}.#{$theme-class}-#{$id} {
       @include appearance($light, list.nth($ramp, 6), map.get($preset, rgb), #ffffff);
     }
-    /* #ifdef H5 */
-    @media (prefers-color-scheme: dark) {
-      #{$root}.#{$theme-class}-#{$id} {
-        color-scheme: dark;
+    @if $managed-appearance {
+      #{$root}.#{$theme-class}-#{$id}.mobile-appearance-dark {
         @include appearance($dark, list.nth($ramp, 4), map.get($preset, dark-rgb), #1c1c1e, 12%);
-        // Wot renders an inline color for already-selected native-aware controls.
+        /* #ifdef H5 */
+        color-scheme: dark;
         .mobile-checkbox[aria-checked="true"] .wd-checkbox__icon {
           color: var(--mobile-workspace-accent) !important;
         }
+        /* #endif */
       }
+    } @else {
+      /* #ifdef H5 */
+      @media (prefers-color-scheme: dark) {
+        #{$root}.#{$theme-class}-#{$id} {
+          color-scheme: dark;
+          @include appearance($dark, list.nth($ramp, 4), map.get($preset, dark-rgb), #1c1c1e, 12%);
+          // Wot renders an inline color for already-selected native-aware controls.
+          .mobile-checkbox[aria-checked="true"] .wd-checkbox__icon {
+            color: var(--mobile-workspace-accent) !important;
+          }
+        }
+      }
+      /* #endif */
     }
+    /* #ifdef H5 */
     @media (prefers-contrast: more) {
-      #{$root}.#{$theme-class}-#{$id} {
+      #{$root}.#{$theme-class}-#{$id},
+      #{$root}.#{$theme-class}-#{$id}.mobile-appearance-dark {
         --mobile-auth-field-line: var(--mobile-workspace-muted);
         --mobile-workspace-line: var(--mobile-workspace-muted);
         --mobile-workspace-account-line: var(--mobile-workspace-muted);

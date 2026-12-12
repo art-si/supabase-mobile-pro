@@ -1,5 +1,8 @@
 {
   "easycom": { "autoscan": true, "custom": { "^wd-(.*)": "@wot-ui/ui/components/wd-$1/wd-$1.vue" } },
   "pages": [{ "path": "pages/home/index" }],
-  "globalStyle": { "navigationBarTitleText": "移动端起步模板" }
+  "globalStyle": {
+    "navigationStyle": "custom",
+    "navigationBarTitleText": "移动端起步模板"
+  }
 }

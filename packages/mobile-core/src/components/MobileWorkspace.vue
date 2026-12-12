@@ -2,11 +2,14 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { nativeOverlayHostKey, nextWorkspaceOverlayId } from '../overlay-identity'
 import { createNativeOverlayStack } from '../native-overlay-stack'
+import { useAppearancePreference, usesManagedWorkspaceAppearance } from '../appearance-preference'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 // Mini Program class attributes on the component host don't reach this view.
-const props = defineProps<{ containerClass: string | string[]; scrollBodyId?: string; protectWeixinCapsule?: boolean; nativeStyle?: Record<string, string> }>()
+const props = defineProps<{ containerClass: string | string[]; scrollBodyId?: string; protectWeixinCapsule?: boolean; appearanceManaged?: boolean; nativeStyle?: Record<string, string> }>()
+const appearance = (props.appearanceManaged || usesManagedWorkspaceAppearance()) ? useAppearancePreference() : undefined
+const appearanceClass = computed(() => appearance?.modeClass.value || '')
 const systemInsets = useSystemInsets()
 // Native text widgets need the same resolved tokens as their surrounding views.
 // Keep the palette supplied by the consumer; Pro only passes its presentation on.
@@ -25,7 +28,7 @@ onBeforeUnmount(() => { overlayReady.value = false })
 </script>
 
 <template>
-  <view :id="overlayHostId" class="mobile-workspace" :class="[containerClass, scrollBodyId ? 'mobile-workspace--scroll-body' : '']" :style="providedStyles">
+  <view :id="overlayHostId" class="mobile-workspace" :class="[containerClass, appearanceClass, scrollBodyId ? 'mobile-workspace--scroll-body' : '']" :style="providedStyles">
     <!-- #ifdef APP && VUE3-VAPOR -->
     <view class="mobile-workspace__status-cover" aria-hidden="true" />
     <!-- #endif -->

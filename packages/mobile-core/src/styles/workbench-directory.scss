@@ -13,19 +13,23 @@
       background-color: var(--mobile-directory-segment-track, transparent);
     }
     .tab.mobile-action {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: center;
       flex: 1 1 56px;
       min-width: var(--mobile-touch-min);
       min-height: var(--mobile-touch-min);
       margin: 0;
-      padding: 0;
+      padding: var(--mobile-space-1) 0;
       border-radius: var(--mobile-control-radius);
     }
     .tab-inner {
       display: flex;
       flex-direction: column;
+      flex-grow: 1;
       align-items: center;
       justify-content: center;
-      min-height: calc(var(--mobile-space-8) + 2px);
       padding: 0 var(--mobile-space-2);
       border-radius: var(--mobile-control-radius);
       color: var(--mobile-workspace-muted);

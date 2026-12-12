@@ -11,7 +11,7 @@
   @media (max-width: 360px) { width: 162px; height: 108px; }
   /* #endif */
   /* #ifdef H5 */
-  @media (prefers-color-scheme: dark) { opacity: .42; }
+  .mobile-appearance-dark & { opacity: .42; }
   @media (orientation: landscape) and (max-height: 30em) { width: 180px; height: 120px; }
   /* #endif */
 }

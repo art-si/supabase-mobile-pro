@@ -8,13 +8,11 @@
     --mobile-glass-line: rgb(60 60 67 / 17%);
     --mobile-glass-shadow: 0 8px 24px rgb(28 28 30 / 13%);
   }
-  @media (prefers-color-scheme: dark) {
-    #{$root}.mobile-page {
+  #{$root}.mobile-page.mobile-appearance-dark {
       --mobile-glass-rail: rgb(44 44 46 / 94%);
       --mobile-glass-dialog: rgb(44 44 46 / 97%);
       --mobile-glass-line: rgb(235 235 245 / 18%);
       --mobile-glass-shadow: 0 8px 24px rgb(0 0 0 / 32%);
-    }
   }
   #{$root}.mobile-page .bottom-nav {
     background: transparent;
