@@ -36,7 +36,7 @@ const description = computed(() => `${props.steps[props.current]}，第 ${props.
       <view class="progress__marker">
         <view v-if="index < steps.length - 1" class="progress__rail" :class="{ 'progress__rail--completed': index < current }" />
         <view class="progress__dot mobile-icon-box" :class="{ 'progress__dot--completed': index < current, 'progress__dot--current': index === current }">
-          <MobileIcon v-if="index < current" name="check" size="11px" />
+          <MobileIcon v-if="index < current" name="check" size="11px" tone="on-accent" />
         </view>
       </view>
       <text class="progress__label" :class="{ 'progress__label--completed': index < current, 'progress__label--current': index === current }">{{ step }}</text>
@@ -122,7 +122,7 @@ const description = computed(() => `${props.steps[props.current]}，第 ${props.
   width: 16px;
   height: 16px;
   border: 0;
-  color: #fff;
+  color: var(--mobile-workspace-on-accent, #fff);
   background: var(--stage-accent);
 }
 .progress__dot--current {

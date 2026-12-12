@@ -70,10 +70,30 @@ $dark: (
   --tms-line: #{$line};
 }
 
+
+// Shared dimensions for workbench authentication and business shells.
+@mixin control-metrics() {
+  --mobile-control-radius: 12px;
+  --mobile-touch-min: 44px;
+  --mobile-auth-submit-height: 50px;
+  --mobile-auth-title-size: var(--mobile-type-display);
+  --mobile-auth-form-width: 356px;
+  --mobile-hairline: 1px;
+  --mobile-control-icon-size: 24px;
+  --mobile-icon-tile-size: 38px;
+  --mobile-icon-tile-size-compact: 34px;
+  --mobile-type-display: 26px;
+  --mobile-font-medium: 550;
+  --mobile-font-semibold: 650;
+  --mobile-font-bold: 700;
+  --mobile-header-title-size: var(--mobile-type-display);
+}
+
 // Opt-in for the workbench and other compact directories; existing app themes are unchanged.
 @mixin apply($root: '.workspace-hub', $theme-class: 'workspace', $managed-appearance: false) {
   #{$root}.mobile-page {
     @include spacing.tokens();
+    @include control-metrics();
     @each $id, $preset in presets.$palettes {
       $ramp: map.get($preset, shades);
       --mobile-theme-#{$id}-accent: #{list.nth($ramp, 6)};
@@ -97,8 +117,6 @@ $dark: (
     }
     --mobile-workspace-max-width: 640px;
     --mobile-workspace-inset: var(--mobile-space-4);
-    --mobile-control-radius: 12px;
-    --mobile-touch-min: 44px;
     --mobile-workspace-action-height: var(--mobile-touch-min);
     --tms-control-height: var(--mobile-touch-min);
     --mobile-nav-height: calc(64px + var(--mobile-safe-bottom, 0px));
@@ -116,20 +134,8 @@ $dark: (
     --mobile-action-link-height: var(--mobile-touch-min);
     --mobile-action-link-min-width: var(--mobile-touch-min);
     --mobile-action-link-font-size: var(--mobile-type-label);
-    --mobile-auth-submit-height: 50px;
-    --mobile-auth-title-size: var(--mobile-type-display);
-    --mobile-auth-form-width: 356px;
-    --mobile-hairline: 1px;
-    --mobile-control-icon-size: 24px;
-    --mobile-icon-tile-size: 38px;
-    --mobile-icon-tile-size-compact: 34px;
     --mobile-pill-radius: 999px;
     --mobile-splash-mark-size: 64px;
-    --mobile-type-display: 26px;
-    --mobile-font-medium: 550;
-    --mobile-font-semibold: 650;
-    --mobile-font-bold: 700;
-    --mobile-header-title-size: var(--mobile-type-display);
     --mobile-header-padding: calc(var(--mobile-space-4) + var(--mobile-safe-top, 0px))
       max(var(--mobile-workspace-inset), var(--mobile-safe-right, 0px)) var(--mobile-space-3)
       max(var(--mobile-workspace-inset), var(--mobile-safe-left, 0px));

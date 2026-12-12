@@ -27,7 +27,7 @@ const props = withDefaults(defineProps<{
   name: string
   size?: string | number
   color?: string
-  tone?: 'accent' | 'muted'
+  tone?: 'accent' | 'muted' | 'on-accent'
   containerClass?: string
   alignToLabel?: boolean
 }>(), { size: 36, color: '' })
@@ -96,6 +96,7 @@ const glyphStyle = computed(() => {
   /* #endif */
   -webkit-font-smoothing: antialiased;
 }
+.mobile-icon__glyph--on-accent { color: var(--mobile-workspace-on-accent, #fff); }
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-icon__glyph--label { color: var(--mobile-inline-label-color, #172033); }
 .mobile-icon__glyph--accent { color: var(--mobile-workspace-accent, #0f766e); }

@@ -1,20 +1,20 @@
 /* H5 workbench material. Keep forms, records, and long sheets solid. */
-@mixin apply($root) {
+@mixin apply($root, $shell: '.mobile-page') {
   /* #ifdef H5 */
-  #{$root}.mobile-page {
+  #{$root}#{$shell} {
     --mobile-nav-height: calc(max(72px, calc(var(--mobile-type-nav) + 52px)) + var(--mobile-safe-bottom, 0px));
     --mobile-glass-rail: rgb(255 255 255 / 90%);
     --mobile-glass-dialog: rgb(255 255 255 / 96%);
     --mobile-glass-line: rgb(60 60 67 / 17%);
     --mobile-glass-shadow: 0 8px 24px rgb(28 28 30 / 13%);
   }
-  #{$root}.mobile-page.mobile-appearance-dark {
+  #{$root}#{$shell}.mobile-appearance-dark {
       --mobile-glass-rail: rgb(44 44 46 / 94%);
       --mobile-glass-dialog: rgb(44 44 46 / 97%);
       --mobile-glass-line: rgb(235 235 245 / 18%);
       --mobile-glass-shadow: 0 8px 24px rgb(0 0 0 / 32%);
   }
-  #{$root}.mobile-page .bottom-nav {
+  #{$root}#{$shell} .bottom-nav {
     background: transparent;
     border-top: 0;
     overflow: visible;
@@ -22,7 +22,7 @@
     padding-top: var(--mobile-space-1);
     padding-bottom: calc(var(--mobile-space-2) + var(--mobile-safe-bottom, 0px));
   }
-  #{$root}.mobile-page .bottom-nav__bar {
+  #{$root}#{$shell} .bottom-nav__bar {
     pointer-events: auto;
     box-sizing: border-box;
     width: min(100%, 288px);
@@ -32,26 +32,26 @@
     border: var(--mobile-hairline) solid var(--mobile-workspace-line);
     border-radius: calc(var(--mobile-control-radius) + var(--mobile-space-4));
   }
-  #{$root}.mobile-page .bottom-nav__item {
+  #{$root}#{$shell} .bottom-nav__item {
     border-radius: calc(var(--mobile-control-radius) + var(--mobile-space-3));
   }
-  #{$root}.mobile-page .bottom-nav__item--active {
+  #{$root}#{$shell} .bottom-nav__item--active {
     background-color: var(--mobile-workspace-accent-surface);
   }
-  #{$root}.mobile-page .bottom-nav__content {
+  #{$root}#{$shell} .bottom-nav__content {
     justify-content: center;
     padding-top: 0;
     gap: 0;
   }
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    #{$root}.mobile-page .bottom-nav__bar {
+    #{$root}#{$shell} .bottom-nav__bar {
       background-color: var(--mobile-glass-rail);
       border-color: var(--mobile-glass-line);
       box-shadow: var(--mobile-glass-shadow);
       -webkit-backdrop-filter: blur(16px) saturate(1.2);
       backdrop-filter: blur(16px) saturate(1.2);
     }
-    #{$root}.mobile-page .mobile-confirm {
+    #{$root}#{$shell} .mobile-confirm {
       background-color: var(--mobile-glass-dialog);
       border-color: var(--mobile-glass-line);
       -webkit-backdrop-filter: blur(12px);
@@ -59,8 +59,8 @@
     }
   }
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-    #{$root}.mobile-page .bottom-nav__bar,
-    #{$root}.mobile-page .mobile-confirm {
+    #{$root}#{$shell} .bottom-nav__bar,
+    #{$root}#{$shell} .mobile-confirm {
       background-color: var(--mobile-workspace-surface);
       border-color: var(--mobile-workspace-line);
       box-shadow: none;
@@ -69,7 +69,7 @@
     }
   }
   @media (forced-colors: active) {
-    #{$root}.mobile-page .bottom-nav__item--active {
+    #{$root}#{$shell} .bottom-nav__item--active {
       outline: var(--mobile-hairline) solid Highlight;
       outline-offset: -1px;
     }

@@ -66,8 +66,8 @@ function go(item: NavItem) {
         <view class="bottom-nav__content">
           <view class="mobile-icon-box bottom-nav__icon-box" :class="{ 'bottom-nav__icon-box--action': item.action }" aria-hidden="true">
             <slot name="icon" :item="item" :active="item.key === props.active">
-              <MobileIcon :name="item.icon" :size="20" :color="item.action ? '#ffffff' : undefined"
-                :tone="item.action ? undefined : item.key === props.active ? 'accent' : 'muted'" />
+              <MobileIcon :name="item.icon" :size="20"
+                :tone="item.action ? 'on-accent' : item.key === props.active ? 'accent' : 'muted'" />
             </slot>
           </view>
           <text class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active }">{{ item.label }}</text>
@@ -97,8 +97,8 @@ function go(item: NavItem) {
         <view class="bottom-nav__content">
           <view class="mobile-icon-box bottom-nav__icon-box" :class="{ 'bottom-nav__icon-box--action': item.action }" aria-hidden="true">
             <slot name="icon" :item="item" :active="item.key === props.active">
-              <MobileIcon :name="item.icon" :size="20" :color="item.action ? '#ffffff' : undefined"
-                :tone="item.action ? undefined : item.key === props.active ? 'accent' : 'muted'" />
+              <MobileIcon :name="item.icon" :size="20"
+                :tone="item.action ? 'on-accent' : item.key === props.active ? 'accent' : 'muted'" />
             </slot>
           </view>
           <text class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active }">{{ item.label }}</text>
@@ -214,7 +214,7 @@ function go(item: NavItem) {
 }
 
 .bottom-nav__item--action .bottom-nav__icon-box {
-  color: #fff;
+  color: var(--mobile-workspace-on-accent, #fff);
   background: var(--bottom-nav-accent);
 }
 
