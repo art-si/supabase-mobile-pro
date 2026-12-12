@@ -89,7 +89,9 @@ async function pageFor(browser, app, fixture) {
         code,name,categoryName,shortName:code.toUpperCase(),icon:'ri:'+glyph,
         visible:true,available,sort,baseUrl:available?'https://'+code+'-mobile.example.test/':undefined
       })))
-      if(path === 'get_menus_for_current_applications') return reply({platform:[{path:'/system/user',type:'menu',name:'用户管理'}]})
+      if(path === 'get_menus_for_current_applications') return reply({platform:
+        ['organization','user','tenant','role','menu','field-permission','system-param','notification-reminder']
+          .map(id=>({path:'/system/'+id,type:'menu'}))})
       if(path === 'get_current_user_button_permissions') return reply([])
       throw new Error('Unexpected material fixture request: '+path)
     }
@@ -128,6 +130,8 @@ function contrast(c1,c2) {
 async function inspectMaterial(browser) {
   const modes = [
     { name:'320-light', width:320, height:700, colorScheme:'light', motion:'no-preference' },
+    { name:'375-light', width:375, height:812, colorScheme:'light', motion:'no-preference' },
+    { name:'440-light', width:440, height:900, colorScheme:'light', motion:'no-preference' },
     { name:'393-light', width:393, height:852, colorScheme:'light', motion:'no-preference' },
     { name:'393-dark', width:393, height:852, colorScheme:'dark', motion:'no-preference' },
     { name:'812-landscape', width:812, height:375, colorScheme:'light', motion:'no-preference' },
@@ -170,10 +174,9 @@ async function inspectMaterial(browser) {
       if(fallback){assert.equal(rail.blur,'none'); assert(solid(rail.fill))}
       else {assert.match(rail.blur,/blur/); assert(!solid(rail.fill))}
       assert(rail.bottom>=8, JSON.stringify(rail))
-      if(app==='workspace' && !mode.forcedColors) {
-        const entries=page.locator('.tiles .tile.mobile-action')
-        assert.equal(await entries.count(),11)
-        assert.equal(await page.locator('.mobile-workbench-entry--unavailable').count(),8)
+      const entries=page.locator('.tiles .tile.mobile-action')
+      assert.equal(await entries.count(),app==='workspace'?11:8)
+      if (!mode.forcedColors) {
         const grid=await page.locator('.tiles').evaluate(el=>{
           const panel=el.getBoundingClientRect()
           const bounds=[...el.querySelectorAll('.tile.mobile-action')].map(node=>node.getBoundingClientRect())
@@ -181,7 +184,11 @@ async function inspectMaterial(browser) {
             touch:bounds.every(r=>r.width>=44 && r.height>=44 && r.left>=panel.left && r.right<=panel.right)}
         })
         assert.deepEqual(grid,{cols:mode.width===320?3:4,touch:true})
-        const disabled=page.locator('.mobile-workbench-entry--unavailable').first()
+      }
+      if(app==='workspace' && !mode.forcedColors) {
+        const disabledEntries=page.locator('.mobile-workbench-entry--unavailable')
+        assert.equal(await disabledEntries.count(),8)
+        const disabled=disabledEntries.first()
         assert(await disabled.isDisabled())
         const tone=await disabled.evaluate(el=>{
           const canvas=el.closest('.tiles')
@@ -199,6 +206,19 @@ async function inspectMaterial(browser) {
         assert(contrast(tone.ink,tone.canvas)>=4.5)
       }
       await page.screenshot({path:path.join(output,app+'-material-home-'+mode.name+'.png')})
+      if (mode.name==='393-light') {
+        const tabs = page.locator('.tabs .tab.mobile-action')
+        assert.equal(await tabs.count(),4)
+        await tabs.last().click()
+        assert.equal(await tabs.last().getAttribute('aria-pressed'),'true')
+        assert.equal(await entries.count(),app==='workspace'?6:2)
+        await tabs.first().click()
+        const search = page.locator('.search-section input')
+        await search.fill(app==='workspace'?'TMS':'用户')
+        await page.waitForFunction(()=>document.querySelectorAll('.tiles .tile.mobile-action').length===1)
+        await search.fill('')
+        await entries.nth(app==='workspace'?10:7).waitFor()
+      }
       const target=await mine.boundingBox()
       await page.mouse.move(target.x+target.width/2,target.y+target.height/2)
       await page.mouse.down()
