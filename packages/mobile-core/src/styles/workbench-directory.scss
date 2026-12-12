@@ -5,14 +5,15 @@
     .tabs {
       display: flex;
       flex-direction: row;
+      flex-wrap: wrap;
       align-items: stretch;
       margin-top: var(--mobile-space-4);
       padding-bottom: var(--mobile-space-2);
       border-bottom: var(--mobile-hairline) solid var(--mobile-workspace-line);
     }
     .tab.mobile-action {
-      flex: 1;
-      min-width: 0;
+      flex: 1 1 56px;
+      min-width: var(--mobile-touch-min);
       min-height: var(--mobile-touch-min);
       margin: 0;
       padding: 0;
@@ -31,6 +32,8 @@
     .tab-label {
       /* #ifndef APP */
       color: inherit;
+      overflow-wrap: anywhere;
+      text-align: center;
       /* #endif */
       /* #ifdef APP */
       color: var(--mobile-workspace-muted);

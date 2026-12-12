@@ -1,13 +1,11 @@
 /** Browser-only handoff between individually deployed first-party mobile apps. */
-export const WORKSPACE_APPS = ['platform', 'tms', 'vms'] as const
-export type WorkspaceApp = typeof WORKSPACE_APPS[number]
+import { applicationCode } from './application-directory'
+
+export type WorkspaceApp = string
 const marker = 'workspaceLaunch'
 const protocol = 'art-mobile-workspace.v1'
 const timeoutMs = 15_000
 
-export function isWorkspaceApp(value: string): value is WorkspaceApp {
-  return WORKSPACE_APPS.some(app => app === value)
-}
 
 function trustedUrl(value: string) {
   try {
@@ -34,14 +32,14 @@ export function hasWorkspaceLaunch() {
 
 export type WorkspaceLaunchResult = 'opened' | 'blocked' | 'invalid'
 export function openWorkspaceApp({
-  destination, app, api, readAccess,
+  destination, app, api, readAccess, trustedOrigin,
 }: {
-  destination: string; app: WorkspaceApp; api: string;
+  destination: string; app: WorkspaceApp; api: string; trustedOrigin: string;
   readAccess: (app: WorkspaceApp) => Promise<string | null>
 }): WorkspaceLaunchResult {
   const target = trustedUrl(destination)
   const project = sameApi(api)
-  if (!target || !project) return 'invalid'
+  if (!target || !project || !applicationCode(app) || target.origin !== trustedOrigin) return 'invalid'
 
   // Open synchronously within the user's click. The only URL parameter is a
   // non-secret marker; the password, bearer and refresh token never enter URLs.
@@ -86,7 +84,7 @@ export function requestWorkspaceAccess({ app, api, workspaceOrigin }: {
   const host = trustedUrl(workspaceOrigin ?? '')
   const project = sameApi(api)
   const parent = window.opener
-  if (!host || host.href !== host.origin + '/' || !project || !parent || parent.closed)
+  if (!applicationCode(app) || !host || host.href !== host.origin + '/' || !project || !parent || parent.closed)
     return Promise.resolve(null)
 
   // This private channel ends after the handoff. Detach the opener so child
