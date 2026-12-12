@@ -29,7 +29,12 @@
       color: var(--mobile-workspace-muted);
     }
     .tab-label {
+      /* #ifndef APP */
       color: inherit;
+      /* #endif */
+      /* #ifdef APP */
+      color: var(--mobile-workspace-muted);
+      /* #endif */
       font-size: var(--mobile-type-name);
       line-height: 1.5;
       font-weight: var(--mobile-font-medium);
@@ -38,7 +43,12 @@
       color: var(--mobile-workspace-accent);
       background-color: var(--mobile-workspace-accent-surface);
     }
-    .tab-inner--selected .tab-label { font-weight: var(--mobile-font-bold); }
+    .tab-inner--selected .tab-label {
+      font-weight: var(--mobile-font-bold);
+      /* #ifdef APP */
+      color: var(--mobile-workspace-accent);
+      /* #endif */
+    }
 
     .tiles {
       display: flex;
@@ -85,10 +95,10 @@
       text-align: center;
       font-size: var(--mobile-type-label);
       line-height: 1.38;
-      max-height: 2.76em;
       font-weight: var(--mobile-font-semibold);
       color: var(--mobile-workspace-ink);
       /* #ifndef APP */
+      max-height: 2.76em;
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
@@ -101,7 +111,12 @@
     }
     .tile-code {
       margin-top: auto;
+      /* #ifndef APP */
       max-width: 100%;
+      /* #endif */
+      /* #ifdef APP */
+      width: 100%;
+      /* #endif */
       overflow: hidden;
       white-space: nowrap;
       text-overflow: ellipsis;

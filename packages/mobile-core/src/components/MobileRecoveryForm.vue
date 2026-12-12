@@ -79,7 +79,9 @@ function submit() {
 .mobile-recovery-form .recover-error, .mobile-recovery-form .recover-notice {
   font-size: var(--mobile-type-label);
   line-height: 1.5;
+  /* #ifndef APP */
   overflow-wrap: anywhere;
+  /* #endif */
 }
 .mobile-recovery-form .recover-error { color: var(--tms-red-strong); }
 .mobile-recovery-form .recover-notice { color: var(--mobile-workspace-muted); }
