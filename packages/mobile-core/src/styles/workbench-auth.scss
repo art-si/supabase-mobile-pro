@@ -142,13 +142,13 @@
   .login-wb-field.login-wb-field-error:focus-within { border-color: var(--tms-red-strong); }
   // The H5 native button preset paints its own disabled fill. Secondary
   // controls keep their original geometry without those pale rectangles.
-  .login-wb-options :deep(.mobile-action.mobile-action--disabled),
-  .login-wb-affordance.mobile-action.mobile-action--disabled {
+  .login-wb-options :deep(.mobile-action[aria-disabled="true"]),
+  .login-wb-affordance.mobile-action[aria-disabled="true"] {
     background-color: transparent;
     opacity: 1;
   }
-  .login-wb-options :deep(.mobile-action--disabled) .login-wb-remember-label,
-  .login-wb-options :deep(.mobile-action--disabled) .login-wb-recover {
+  .login-wb-options :deep(.mobile-action[aria-disabled="true"]) .login-wb-remember-label,
+  .login-wb-options :deep(.mobile-action[aria-disabled="true"]) .login-wb-recover {
     color: var(--mobile-workspace-muted);
   }
   .login-wb-input :deep(input:is(:autofill, :-webkit-autofill)) {
