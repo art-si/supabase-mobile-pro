@@ -1,0 +1,53 @@
+<script setup lang="ts">
+import MobileAction from './MobileAction.vue'
+defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
+defineProps<{ name: string; mark: string; message?: string; error?: string; action?: string; secondaryAction?: string }>()
+const emit = defineEmits<{ action: []; secondary: [] }>()
+</script>
+
+<template>
+  <view class="mobile-startup">
+    <view class="mobile-startup__content">
+      <view class="mobile-startup__mark" aria-hidden="true">
+        <image class="mobile-startup__image" :src="mark" mode="aspectFit" alt="" />
+      </view>
+      <text class="mobile-startup__title" role="heading" aria-level="1">{{ name }}</text>
+      <text v-if="error" class="mobile-startup__message" role="alert">{{ error }}</text>
+      <text v-else class="mobile-startup__message" role="status">{{ message || '正在启动…' }}</text>
+      <view v-if="!error" class="mobile-startup__signal" aria-hidden="true" />
+      <view v-else class="mobile-startup__actions">
+        <MobileAction v-if="action" tone="primary" block @click="emit('action')">{{ action }}</MobileAction>
+        <MobileAction v-if="secondaryAction" variant="link" @click="emit('secondary')">{{ secondaryAction }}</MobileAction>
+      </view>
+    </view>
+  </view>
+</template>
+
+<style scoped>
+.mobile-startup {
+  display:flex; flex:1; flex-direction:column; align-items:center; justify-content:center;
+  box-sizing:border-box; padding:var(--mobile-space-4); background-color:var(--mobile-workspace-search-surface);
+}
+/* #ifndef APP */
+.mobile-startup { min-height:100vh; }
+/* #endif */
+/* #ifdef H5 */
+.mobile-startup { min-height:100dvh; }
+/* #endif */
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-startup { min-height:var(--mobile-window-height); }
+/* #endif */
+.mobile-startup__content { display:flex; flex-direction:column; align-items:center; width:100%; max-width:320px; min-width:0; }
+.mobile-startup__mark { width:var(--mobile-splash-mark-size); height:var(--mobile-splash-mark-size); display:flex; align-items:center; justify-content:center; border-radius:var(--mobile-control-radius); margin-bottom:var(--mobile-space-4); background-color:var(--mobile-workspace-canvas); }
+.mobile-startup__image { width:82%; height:82%; }
+.mobile-startup__title { color:var(--mobile-workspace-ink); font-size:var(--mobile-type-title); font-weight:var(--mobile-font-bold); line-height:1.4; text-align:center; }
+.mobile-startup__message { margin-top:var(--mobile-space-1); color:var(--mobile-workspace-muted); font-size:var(--mobile-type-name); line-height:1.45; text-align:center; }
+.mobile-startup__signal { margin-top:var(--mobile-space-4); width:var(--mobile-space-8); height:var(--mobile-space-1); border-radius:var(--mobile-pill-radius,999px); background-color:var(--mobile-workspace-accent); }
+.mobile-startup__actions { display:flex; flex-direction:column; align-items:center; width:100%; max-width:240px; margin-top:var(--mobile-space-5); gap:var(--mobile-space-1); }
+/* #ifdef H5 */
+@media (prefers-reduced-motion:no-preference) {
+  .mobile-startup__signal { animation:mobile-starting 1.65s ease-in-out infinite; }
+  @keyframes mobile-starting { 0%,100% { opacity:.35; } 50% { opacity:1; } }
+}
+/* #endif */
+</style>
