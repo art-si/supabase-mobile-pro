@@ -42,7 +42,9 @@ $dark: (
   $directory-accent-mix: 12%;
   @if $accent-mix == 9% { $directory-accent-mix: 15%; }
   --mobile-directory-active-fill: #{color.mix($accent, $surface, $directory-accent-mix)};
-  --mobile-directory-segment-track: #{color.mix($ink, $canvas, 6%)};
+  --mobile-directory-segment-track: #{color.mix($ink, $surface, 4%)};
+  --mobile-directory-panel: #{$surface};
+  --mobile-directory-panel-radius: calc(var(--mobile-control-radius) + var(--mobile-space-2));
   --mobile-workspace-canvas: #{$canvas};
   --mobile-workspace-surface: #{$surface};
   --mobile-workspace-search-surface: #{$surface};

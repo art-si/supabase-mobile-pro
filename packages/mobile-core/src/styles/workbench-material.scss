@@ -2,6 +2,7 @@
 @mixin apply($root) {
   /* #ifdef H5 */
   #{$root}.mobile-page {
+    --mobile-nav-height: calc(max(72px, calc(var(--mobile-type-nav) + 52px)) + var(--mobile-safe-bottom, 0px));
     --mobile-glass-rail: rgb(255 255 255 / 90%);
     --mobile-glass-dialog: rgb(255 255 255 / 96%);
     --mobile-glass-line: rgb(60 60 67 / 17%);
@@ -21,17 +22,28 @@
     overflow: visible;
     pointer-events: none;
     padding-top: var(--mobile-space-1);
-    padding-bottom: calc(var(--mobile-space-1) + var(--mobile-safe-bottom, 0px));
+    padding-bottom: calc(var(--mobile-space-2) + var(--mobile-safe-bottom, 0px));
   }
   #{$root}.mobile-page .bottom-nav__bar {
     pointer-events: auto;
     box-sizing: border-box;
-    width: min(100%, 380px);
+    width: min(100%, 288px);
     margin-inline: auto;
-    padding: 2px var(--mobile-space-1);
+    padding: var(--mobile-space-1);
     background-color: var(--mobile-workspace-surface);
     border: var(--mobile-hairline) solid var(--mobile-workspace-line);
     border-radius: calc(var(--mobile-control-radius) + var(--mobile-space-4));
+  }
+  #{$root}.mobile-page .bottom-nav__item {
+    border-radius: calc(var(--mobile-control-radius) + var(--mobile-space-3));
+  }
+  #{$root}.mobile-page .bottom-nav__item--active {
+    background-color: var(--mobile-workspace-accent-surface);
+  }
+  #{$root}.mobile-page .bottom-nav__content {
+    justify-content: center;
+    padding-top: 0;
+    gap: 0;
   }
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     #{$root}.mobile-page .bottom-nav__bar {
@@ -52,10 +64,16 @@
     #{$root}.mobile-page .bottom-nav__bar,
     #{$root}.mobile-page .mobile-confirm {
       background-color: var(--mobile-workspace-surface);
-      border-color: var(--mobile-workspace-muted);
+      border-color: var(--mobile-workspace-line);
       box-shadow: none;
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
+    }
+  }
+  @media (forced-colors: active) {
+    #{$root}.mobile-page .bottom-nav__item--active {
+      outline: var(--mobile-hairline) solid Highlight;
+      outline-offset: -1px;
     }
   }
   /* #endif */

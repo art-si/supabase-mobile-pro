@@ -74,9 +74,21 @@ async function pageFor(browser, app, fixture) {
       if(path === 'user' && u.pathname.startsWith('/auth/')) return reply(actor)
       if(path === 'sys_user') return reply([{id:actor.id,auth_user_id:actor.id,user_name:'验收人员',nick_name:'验收人员'}])
       if(path === 'get_accessible_applications') return reply([
-        {id:actor.id,code:'platform',name:'平台管理',shortName:'PLATFORM',icon:'ri:building-4-line',categoryName:'平台',visible:true,available:true,baseUrl:'https://platform-mobile.example.test/'},
-        {id:'98765432-abcd-4567-a987-987654321abc',code:'mdm',name:'主数据管理',shortName:'MDM',icon:'ri:database-2-line',categoryName:'管理',visible:true,available:false},
-      ])
+        ["platform","平台管理","平台","building-4-line",true],
+        ["mdm","主数据管理","平台","database-2-line",false],
+        ["fms","财务管理","管理","bank-card-line",false],
+        ["hr","人力资源管理","管理","team-line",false],
+        ["smis","安全生产管理","管理","shield-check-line",false],
+        ["tms","运输管理","业务","apps-2-line",true],
+        ["vms","车辆管理","业务","truck-line",true],
+        ["wms","仓储管理","业务","store-3-line",false],
+        ["mes","生产管理","业务","tools-line",false],
+        ["scm","供应链管理","业务","links-line",false],
+        ["pmis","设备管理","业务","settings-5-line",false],
+      ].map(([code,name,categoryName,glyph,available], sort)=>({
+        code,name,categoryName,shortName:code.toUpperCase(),icon:'ri:'+glyph,
+        visible:true,available,sort,baseUrl:available?'https://'+code+'-mobile.example.test/':undefined
+      })))
       if(path === 'get_menus_for_current_applications') return reply({platform:[{path:'/system/user',type:'menu',name:'用户管理'}]})
       if(path === 'get_current_user_button_permissions') return reply([])
       throw new Error('Unexpected material fixture request: '+path)
@@ -148,20 +160,31 @@ async function inspectMaterial(browser) {
       await page.evaluate(()=>document.fonts.ready)
       const rail = await nav.evaluate(el=>{
         const css=getComputedStyle(el), r=el.getBoundingClientRect()
-        return {fill:css.backgroundColor,blur:css.backdropFilter,x:r.x,w:r.width,h:r.height}
+        return {fill:css.backgroundColor,blur:css.backdropFilter,x:r.x,w:r.width,h:r.height,bottom:innerHeight-r.bottom,border:css.borderTopColor}
       })
-      assert(rail.w>=240 && rail.w<=381, JSON.stringify(rail))
+      assert(rail.w>=240 && rail.w<=289 && rail.x>=8, JSON.stringify(rail))
       for(const node of await nav.getByRole('link').all()){
         const r = await node.boundingBox(); assert(r.width>=44 && r.height>=44,JSON.stringify(r))
       }
       const fallback = mode.forcedColors || mode.reduceTransparency || mode.moreContrast
       if(fallback){assert.equal(rail.blur,'none'); assert(solid(rail.fill))}
       else {assert.match(rail.blur,/blur/); assert(!solid(rail.fill))}
+      assert(rail.bottom>=8, JSON.stringify(rail))
       if(app==='workspace' && !mode.forcedColors) {
+        const entries=page.locator('.tiles .tile.mobile-action')
+        assert.equal(await entries.count(),11)
+        assert.equal(await page.locator('.mobile-workbench-entry--unavailable').count(),8)
+        const grid=await page.locator('.tiles').evaluate(el=>{
+          const panel=el.getBoundingClientRect()
+          const bounds=[...el.querySelectorAll('.tile.mobile-action')].map(node=>node.getBoundingClientRect())
+          return {cols:bounds.filter(r=>r.top===bounds[0].top).length,
+            touch:bounds.every(r=>r.width>=44 && r.height>=44 && r.left>=panel.left && r.right<=panel.right)}
+        })
+        assert.deepEqual(grid,{cols:mode.width===320?3:4,touch:true})
         const disabled=page.locator('.mobile-workbench-entry--unavailable').first()
         assert(await disabled.isDisabled())
         const tone=await disabled.evaluate(el=>{
-          const canvas=el.closest('.mobile-page')
+          const canvas=el.closest('.tiles')
           const read=(node, key)=>getComputedStyle(node)[key]
           const enabled=el.parentElement.querySelector('.tile:not(.mobile-workbench-entry--unavailable)')
           return {disabled:read(el.querySelector('.tile-icon'),'backgroundColor'),opacity:read(el,'opacity'),
