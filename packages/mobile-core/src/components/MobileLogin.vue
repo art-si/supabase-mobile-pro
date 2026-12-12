@@ -33,6 +33,7 @@ const props = withDefaults(defineProps<{
   rememberKey: string
   helpText?: string
   forgotPasswordText: string
+  forgotPasswordAction?: () => void
   authenticate: (account: string, password: string) => Promise<void>
   explainError: (error: unknown, channel?: 'phone') => string
   validateAccount?: (account: string) => string
@@ -228,6 +229,8 @@ async function phoneLogin(event?: WechatPhoneEvent) {
 // #endif
 
 function forgotPassword() {
+  if (loading.value || phoneLoading.value) return
+  if (props.forgotPasswordAction) { props.forgotPasswordAction(); return }
   if (isPlain.value) {
     recoveryVisible.value = true
     return
@@ -399,16 +402,16 @@ function forgotPassword() {
         <view class="login-form__remember">
           <MobileCheckbox
             v-model="remember"
-            shape="square"
-            indicator-size="32rpx"
-            icon-size="22px"
+            shape="circle"
+            indicator-size="20px"
             :checked-color="nativeTheme.color"
+            unchecked-color="#66738a"
             :disabled="loading"
           >
             <text class="login-form__remember-label">{{ isPlain ? '记住账号' : '记住我' }}</text>
           </MobileCheckbox>
         </view>
-        <MobileAction variant="link" @click="forgotPassword">
+        <MobileAction variant="link" :disabled="loading || phoneLoading" @click="forgotPassword">
           <text class="login-form__link-label" :class="{ 'login-form__recover-label': isPlain }">忘记密码？</text>
         </MobileAction>
       </view>
@@ -472,6 +475,7 @@ function forgotPassword() {
       <text v-if="phoneError" class="login-page__phone-error" role="alert">{{ phoneError }}</text>
     </view>
     <!-- #endif -->
+    <slot name="login-options" />
     <text v-if="helpText" class="login-page__agreement" :class="{ 'login-page__agreement--plain': isPlain }">
       {{ helpText }}
     </text>
@@ -825,13 +829,6 @@ function forgotPassword() {
   display: flex;
   align-items: center;
   font-size: max(24rpx, 12px);
-}
-
-.login-form__remember :deep(.wd-checkbox__shape) {
-  width: 32rpx;
-  height: 32rpx;
-  border-width: 2rpx;
-  border-radius: 10rpx;
 }
 
 .login-form__remember-label {

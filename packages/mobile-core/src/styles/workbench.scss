@@ -1,0 +1,99 @@
+@use 'sass:color';
+@use 'sass:list';
+@use 'sass:map';
+@use './presets.scss';
+@use './spacing.scss';
+
+@mixin appearance($accent, $soft, $rgb, $canvas, $surface, $ink, $muted, $line, $account-canvas, $account-surface, $account-line) {
+  --mobile-workspace-accent: #{$accent};
+  --mobile-workspace-focus: #{$accent};
+  --mobile-workspace-accent-surface: #{$soft};
+  --mobile-workspace-canvas: #{$canvas};
+  --mobile-workspace-surface: #{$surface};
+  --mobile-workspace-search-surface: #{$surface};
+  --mobile-workspace-account-canvas: #{$account-canvas};
+  --mobile-workspace-account-surface: #{$account-surface};
+  --mobile-workspace-account-line: #{$account-line};
+  --mobile-workspace-ink: #{$ink};
+  --mobile-workspace-muted: #{$muted};
+  --mobile-workspace-line: #{$line};
+  --mobile-header-background: #{$canvas};
+  --mobile-header-foreground: #{$ink};
+  --tms-primary: #{$accent};
+  --tms-primary-strong: #{$accent};
+  --tms-primary-soft: #{$soft};
+  --tms-primary-rgb: #{$rgb};
+  --tms-surface: #{$surface};
+  --tms-surface-soft: #{$surface};
+  --tms-text: #{$ink};
+  --tms-text-strong: #{$ink};
+  --tms-text-secondary: #{$muted};
+  --tms-muted: #{$muted};
+  --tms-line: #{$line};
+}
+
+// Opt-in for the workbench and other compact directories; existing app themes are unchanged.
+@mixin apply($root: '.workspace-hub', $theme-class: 'workspace') {
+  #{$root}.mobile-page {
+    @include spacing.tokens();
+    --mobile-workspace-max-width: 640px;
+    --mobile-workspace-inset: var(--mobile-space-4);
+    --mobile-control-radius: 12px;
+    --mobile-touch-min: 44px;
+    --mobile-hairline: 1px;
+    --mobile-control-icon-size: 24px;
+    --mobile-icon-tile-size: 38px;
+    --mobile-icon-tile-size-compact: 34px;
+    --mobile-pill-radius: 999px;
+    --mobile-splash-mark-size: 64px;
+    --mobile-type-display: 26px;
+    --mobile-font-medium: 550;
+    --mobile-font-semibold: 650;
+    --mobile-font-bold: 700;
+    --mobile-header-title-size: var(--mobile-type-display);
+    --mobile-header-padding: calc(var(--mobile-space-4) + var(--mobile-safe-top, 0px))
+      max(var(--mobile-workspace-inset), var(--mobile-safe-right, 0px)) var(--mobile-space-3)
+      max(var(--mobile-workspace-inset), var(--mobile-safe-left, 0px));
+    background-color: var(--mobile-workspace-canvas);
+  }
+
+  @each $id, $preset in presets.$palettes {
+    $ramp: map.get($preset, shades);
+    $rgb: map.get($preset, rgb);
+    #{$root}.#{$theme-class}-#{$id} {
+      --mobile-workspace-on-accent: #fff;
+      @include appearance(list.nth($ramp, 6), list.nth($ramp, 2), $rgb,
+        color.mix(list.nth($ramp, 1), #fff, 24%), color.mix(list.nth($ramp, 1), #f4f6fa, 38%),
+        #1d2333, #515c72, color.mix(list.nth($ramp, 3), #dee2ed, 24%),
+        color.mix(list.nth($ramp, 2), #f2f2f4, 55%),
+        color.mix(list.nth($ramp, 1), #fff, 48%),
+        color.mix(list.nth($ramp, 3), #e1e2e7, 22%));
+    }
+    /* #ifdef H5 */
+    @media (prefers-color-scheme: dark) {
+      #{$root}.#{$theme-class}-#{$id} {
+        color-scheme: dark;
+        --mobile-workspace-on-accent: #171d29;
+        --tms-red-strong: #ff8b8b;
+        --tms-red-soft: #40262c;
+        --mobile-status-success-color: #acf2bd;
+        --mobile-status-success-background: #243729;
+        --mobile-status-warning-color: #ffd495;
+        --mobile-status-warning-background: #4a3521;
+        // Wot renders an inline checked-color provided by the shared native-aware login.
+        .mobile-checkbox[aria-checked="true"] .wd-checkbox__icon {
+          color: var(--mobile-workspace-accent) !important;
+        }
+        $accent: list.nth($ramp, 4);
+        @include appearance($accent, color.mix(list.nth($ramp, 7), #242638, 32%),
+          '#{color.channel($accent, "red", $space: rgb)}, #{color.channel($accent, "green", $space: rgb)}, #{color.channel($accent, "blue", $space: rgb)}',
+          color.mix(list.nth($ramp, 10), #191a24, 20%), color.mix(list.nth($ramp, 10), #232532, 27%),
+          #f2f2fb, #b8bdd1, #50546c,
+          color.mix(list.nth($ramp, 10), #191a24, 32%),
+          color.mix(list.nth($ramp, 10), #232532, 28%),
+          color.mix(list.nth($ramp, 7), #44475b, 16%));
+      }
+    }
+    /* #endif */
+  }
+}

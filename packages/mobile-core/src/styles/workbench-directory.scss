@@ -1,0 +1,157 @@
+// Opt-in only. The app owns the directory data, authorization and launch behavior.
+@mixin apply($root: '.mobile-workbench-directory') {
+  #{$root} {
+    .search-section { --mobile-workspace-surface: var(--mobile-workspace-search-surface); }
+    .tabs {
+      display: flex;
+      flex-direction: row;
+      align-items: stretch;
+      margin-top: var(--mobile-space-4);
+      padding-bottom: var(--mobile-space-2);
+      border-bottom: var(--mobile-hairline) solid var(--mobile-workspace-line);
+    }
+    .tab.mobile-action {
+      flex: 1;
+      min-width: 0;
+      min-height: var(--mobile-touch-min);
+      margin: 0;
+      padding: 0;
+      border-radius: var(--mobile-control-radius);
+    }
+    .tab-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: var(--mobile-icon-tile-size-compact);
+      padding: 0 var(--mobile-space-2);
+      border-radius: var(--mobile-control-radius);
+      color: var(--mobile-workspace-muted);
+    }
+    .tab-label {
+      color: inherit;
+      font-size: var(--mobile-type-name);
+      line-height: 1.5;
+      font-weight: var(--mobile-font-medium);
+    }
+    .tab-inner--selected {
+      color: var(--mobile-workspace-accent);
+      background-color: var(--mobile-workspace-accent-surface);
+    }
+    .tab-inner--selected .tab-label { font-weight: var(--mobile-font-bold); }
+
+    .tiles {
+      display: flex;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: stretch;
+      padding-top: var(--mobile-space-3);
+    }
+    .tile.mobile-action,
+    .directory-placeholder {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      box-sizing: border-box;
+      width: 25%;
+      min-width: 0;
+      min-height: var(--mobile-touch-min);
+      margin: 0;
+      padding: var(--mobile-space-2) 0 var(--mobile-space-3);
+      border-radius: var(--mobile-control-radius);
+    }
+    .tile--narrow.mobile-action,
+    .directory-placeholder--narrow { width: 33.3333%; }
+    .tile.mobile-action--disabled { opacity: 1; background-color: transparent; }
+    .tile.mobile-action--disabled .tile-label { color: var(--mobile-workspace-muted); }
+    .tile-icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: var(--mobile-icon-tile-size);
+      height: var(--mobile-icon-tile-size);
+      border-radius: var(--mobile-control-radius);
+      margin-bottom: var(--mobile-space-1);
+      color: var(--mobile-workspace-accent);
+      background-color: var(--mobile-workspace-accent-surface);
+    }
+    .tile-label {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+      overflow: hidden;
+      text-align: center;
+      font-size: var(--mobile-type-label);
+      line-height: 1.38;
+      max-height: 2.76em;
+      font-weight: var(--mobile-font-semibold);
+      color: var(--mobile-workspace-ink);
+      /* #ifndef APP */
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow-wrap: anywhere;
+      /* #endif */
+      /* #ifdef APP */
+      lines: 2;
+      text-overflow: ellipsis;
+      /* #endif */
+    }
+    .tile-code {
+      margin-top: auto;
+      max-width: 100%;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      text-align: center;
+      font-size: var(--mobile-type-caption);
+      line-height: 1.35;
+      font-weight: var(--mobile-font-medium);
+      color: var(--mobile-workspace-muted);
+    }
+
+    .directory-skeleton { --mobile-skeleton-fill: var(--mobile-workspace-line); }
+    .directory-placeholder .directory-placeholder__icon { background-color: var(--mobile-skeleton-fill); }
+    .directory-placeholder .mobile-skeleton__placeholder {
+      width: 62%;
+      max-width: calc(var(--mobile-space-8) * 2 + var(--mobile-space-1));
+      height: var(--mobile-space-2);
+      margin: 0 auto var(--mobile-space-1);
+    }
+    .directory-placeholder__code {
+      width: 35%;
+      max-width: var(--mobile-icon-tile-size);
+      height: var(--mobile-space-2);
+      border-radius: var(--mobile-pill-radius);
+      background-color: var(--mobile-skeleton-fill);
+    }
+    /* #ifndef APP */
+    @media (max-width: 22em) {
+      .tile.mobile-action, .directory-placeholder { width: 33.3333%; padding-block: var(--mobile-space-2); }
+      .tile-icon { width: var(--mobile-icon-tile-size-compact); height: var(--mobile-icon-tile-size-compact); }
+    }
+    /* #endif */
+    /* #ifdef H5 */
+    .tiles {
+      display: grid;
+      gap: var(--mobile-space-2) var(--mobile-space-1);
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .tile.mobile-action, .directory-placeholder { width: 100%; }
+    .tile.mobile-action:focus-visible,
+    .tab.mobile-action:focus-visible {
+      outline: 2px solid var(--mobile-workspace-focus);
+      outline-offset: -2px;
+    }
+    @media (max-width: 22em) {
+      .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (orientation: landscape) and (max-height: 30em) {
+      .tabs { margin-top: var(--mobile-space-2); padding-bottom: var(--mobile-space-1); }
+      .tiles { padding-top: var(--mobile-space-2); }
+    }
+    /* #endif */
+  }
+}

@@ -6,6 +6,7 @@ import MobileThemePicker from './MobileThemePicker.vue'
 import type { ThemePresetId } from '../theme'
 
 const props = defineProps<{
+  showHint?: boolean
   modelValue: ThemePresetId
   persistPreset: (preset: ThemePresetId) => boolean
 }>()
@@ -34,14 +35,14 @@ function retry() {
       <text role="alert">主题色已应用到当前页面，暂未保存。</text>
       <MobileAction variant="link" @click="retry">重试保存</MobileAction>
     </view>
-    <text v-else class="mobile-appearance-settings__hint">切换后立即应用，下次打开时保留。</text>
+    <text v-else-if="showHint !== false" class="mobile-appearance-settings__hint">切换后立即应用，下次打开时保留。</text>
   </view>
 </template>
 
 <style scoped lang="scss">
-.mobile-appearance-settings { display: flex; flex-direction: column; min-width: 0; gap: 8px; }
+.mobile-appearance-settings { display: flex; flex-direction: column; min-width: 0; gap: var(--mobile-space-2, 8px); }
 .mobile-appearance-settings__hint, .mobile-appearance-settings__feedback {
-  margin-inline: 4px;
+  margin-inline: var(--mobile-space-1, 4px);
   color: var(--mobile-workspace-muted, var(--tms-text-secondary, var(--smis-text-secondary)));
   font-size: var(--mobile-type-label, max(13px, .8125rem));
   line-height: 1.5;
@@ -53,6 +54,6 @@ function retry() {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 8px;
+  gap: var(--mobile-space-1, 4px) var(--mobile-space-2, 8px);
 }
 </style>

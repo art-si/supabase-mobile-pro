@@ -290,7 +290,7 @@ $button-border: 1px;
 }
 
 .mobile-confirm__submit.mobile-action {
-  color: #fff;
+  color: var(--mobile-workspace-on-accent, #fff);
   background: var(--mobile-confirm-accent);
 }
 

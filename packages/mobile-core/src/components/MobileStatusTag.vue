@@ -48,13 +48,13 @@ defineProps<{ label: string; tone: MobileStatusTone; hideDot?: boolean }>()
 }
 
 .status-tag--green {
-  color: #087451;
-  background: var(--tms-green-soft, var(--smis-green-soft));
+  color: var(--mobile-status-success-color, #087451);
+  background: var(--mobile-status-success-background, var(--tms-green-soft, var(--smis-green-soft, #ecfdf5)));
 }
 
 .status-tag--orange {
-  color: #8a4b06;
-  background: var(--tms-orange-soft, var(--smis-orange-soft));
+  color: var(--mobile-status-warning-color, #8a4b06);
+  background: var(--mobile-status-warning-background, var(--tms-orange-soft, var(--smis-orange-soft, #fffbeb)));
 }
 
 .status-tag--red {
@@ -91,8 +91,8 @@ defineProps<{ label: string; tone: MobileStatusTone; hideDot?: boolean }>()
 }
 .status-tag__label--accent { color: var(--mobile-status-accent-color, #315ea8); }
 .status-tag__dot--accent { background-color: var(--mobile-status-accent-color, #315ea8); }
-.status-tag--green { --mobile-status-foreground: #087451; background-color: #ecfdf5; }
-.status-tag--orange { --mobile-status-foreground: #8a4b06; background-color: #fffbeb; }
+.status-tag--green { --mobile-status-foreground: var(--mobile-status-success-color, #087451); background-color: var(--mobile-status-success-background, #ecfdf5); }
+.status-tag--orange { --mobile-status-foreground: var(--mobile-status-warning-color, #8a4b06); background-color: var(--mobile-status-warning-background, #fffbeb); }
 .status-tag--red { --mobile-status-foreground: #c52228; background-color: #fef2f2; }
 .status-tag--gray { background-color: #f2f2f4; }
 /* #endif */
