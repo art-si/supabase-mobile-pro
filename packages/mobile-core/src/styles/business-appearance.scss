@@ -1,0 +1,82 @@
+@use 'sass:map';
+@use 'sass:list';
+@use 'sass:color';
+@use './presets.scss';
+@use './workbench.scss';
+
+// Existing TMS/SMIS views still consume their own namespaces. Reuse the
+// workbench palette, without changing their layout or preset in light mode.
+@mixin shades($prefix, $preset) {
+  $ramp: map.get($preset, shades);
+  $tint: list.nth($ramp, 4);
+  $soft: color.mix($tint, map.get(workbench.$dark, surface), 12%);
+  --#{$prefix}-primary: #{$tint};
+  --#{$prefix}-primary-strong: #{$tint};
+  --#{$prefix}-primary-deep: #{$tint};
+  --#{$prefix}-primary-soft: #{$soft};
+  --#{$prefix}-primary-soft-strong: #{$soft};
+  --#{$prefix}-primary-rgb: #{map.get($preset, dark-rgb)};
+  --mobile-workspace-accent: #{$tint};
+  --mobile-workspace-focus: #{$tint};
+  --mobile-header-accessory-color: #{$tint};
+  --mobile-header-accessory-focus: #{$tint};
+  --mobile-directory-active-fill: #{$soft};
+  --mobile-workspace-accent-surface: #{$soft};
+  --mobile-header-pressed-background: #{$soft};
+  --mobile-business-button: #{list.nth($ramp, 6)};
+}
+
+@mixin surfaces($prefix, $preset) {
+  $base: workbench.$dark;
+  $surface: map.get($base, surface);
+  $muted: map.get($base, muted);
+  $ink: map.get($base, ink);
+  @include workbench.appearance($base, list.nth(map.get($preset, shades), 4), map.get($preset, dark-rgb), map.get($base, canvas), 12%);
+  @include shades($prefix, $preset);
+
+  --#{$prefix}-bg: #{map.get($base, canvas)};
+  @each $key in surface, panel, surface-raised, material-thin, material-regular, control-bg {
+    --#{$prefix}-#{$key}: #{$surface};
+  }
+  @each $key in text, text-strong { --#{$prefix}-#{$key}: #{$ink}; }
+  @each $key in text-secondary, muted, text-muted, light { --#{$prefix}-#{$key}: #{$muted}; }
+  @each $key in line, line-subtle, line-soft { --#{$prefix}-#{$key}: #{map.get($base, line)}; }
+  --#{$prefix}-surface-soft: #{color.mix($ink, $surface, 6%)};
+  --#{$prefix}-surface-muted: #{color.mix($ink, $surface, 4%)};
+  $info: list.nth(map.get(map.get(presets.$palettes, 'ocean'), shades), 4);
+  --#{$prefix}-info: #{$info};
+  --#{$prefix}-info-soft: #{color.mix($info, $surface, 12%)};
+  --#{$prefix}-control-border: #{map.get($base, boundary)};
+  @each $role, $token in ('green': success, 'red': danger, 'orange': warning) {
+    --#{$prefix}-#{$role}: #{map.get($base, $token)};
+    --#{$prefix}-#{$role}-strong: #{map.get($base, $token)};
+    --#{$prefix}-#{$role}-soft: #{map.get($base, '#{$token}-fill')};
+  }
+  --mobile-segmented-background: #{map.get($base, canvas)};
+  --mobile-field-background: #{$surface};
+  --mobile-field-line: #{map.get($base, boundary)};
+  --mobile-header-meta-color: #{$muted};
+  --mobile-header-accessory-background: #{$surface};
+  --mobile-header-accessory-border: #{map.get($base, line)};
+  @each $name, $value in presets.$palettes {
+    --mobile-theme-#{$name}-accent: #{list.nth(map.get($value, shades), 4)};
+  }
+}
+
+@mixin apply($prefix) {
+  $base-preset: map.get(presets.$palettes, 'forest');
+  .mobile-workspace.mobile-appearance-dark { @include surfaces($prefix, $base-preset); }
+  /* #ifdef H5 */
+  html.mobile-appearance-dark, html.mobile-appearance-dark page, html.mobile-appearance-dark .wd-root-portal {
+    @include surfaces($prefix, $base-preset);
+  }
+  /* #endif */
+  @each $name, $preset in presets.$palettes {
+    .wot-theme-#{$prefix}-#{$name} .mobile-workspace.mobile-appearance-dark,
+    .#{$prefix}-theme-#{$name}.mobile-workspace.mobile-appearance-dark {
+      @include shades($prefix, $preset);
+    }
+  }
+  .mobile-workspace.mobile-appearance-dark .#{$prefix}-primary-action { background-color: var(--mobile-business-button) !important; }
+  .mobile-workspace.mobile-appearance-dark .#{$prefix}-danger-action { background-color: var(--#{$prefix}-red-soft) !important; }
+}
