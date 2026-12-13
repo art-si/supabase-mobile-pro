@@ -90,7 +90,7 @@ watch(() => props.disabled, disabled => { if (disabled) open.value = false })
     </view>
 
     <MobileBottomSheet v-model="open" :trigger-id="triggerId" :dialog-id="dialogId" title="选择图标" close-label="关闭图标选择"
-      :keyboard-height="keyboard" :z-index="180" root-portal compact-title glass-controls>
+      :keyboard-height="keyboard" :z-index="180" root-portal compact-title glass-controls tall>
       <template #toolbar>
         <MobileSearch v-if="open" v-model="query" :name="triggerId + '-search'" label="搜索图标名称" placeholder="搜索图标名称"
           live liquid fit-keyboard @keyboard="keyboard = $event" />
