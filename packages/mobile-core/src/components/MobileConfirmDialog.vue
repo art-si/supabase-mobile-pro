@@ -28,6 +28,7 @@ const props = withDefaults(defineProps<{
   cancelText?: string
   showCancel?: boolean
   confirmText?: string
+  confirmDisabled?: boolean
   busyText?: string
   destructive?: boolean
   keepOpenOnConfirm?: boolean
@@ -85,7 +86,7 @@ useOverlayFocus(visible, {
 })
 
 function close(outcome: 'cancel' | 'confirm') {
-  if (!visible.value || props.busy) return
+  if (!visible.value || props.busy || (outcome === 'confirm' && props.confirmDisabled)) return
   if (outcome === 'cancel' || !props.keepOpenOnConfirm) visible.value = false
   if (outcome === 'confirm') emit('confirm')
   else emit('cancel')
@@ -163,11 +164,11 @@ function close(outcome: 'cancel' | 'confirm') {
         <!-- #ifdef APP && VUE3-VAPOR -->
 <MobileAction
           class="mobile-action mobile-confirm__button mobile-confirm__submit"
-          :class="{ 'mobile-confirm__submit--danger': destructive, 'mobile-confirm__submit--normal': !destructive, 'mobile-confirm__button--disabled': busy }"
+          :class="{ 'mobile-confirm__submit--danger': destructive, 'mobile-confirm__submit--normal': !destructive, 'mobile-confirm__button--disabled': busy || confirmDisabled }"
           role="button"
-          :tabindex="busy ? -1 : 0"
-          :disabled="busy || undefined"
-          :aria-disabled="busy || undefined"
+          :tabindex="busy || confirmDisabled ? -1 : 0"
+          :disabled="busy || confirmDisabled || undefined"
+          :aria-disabled="busy || confirmDisabled || undefined"
           hover-class="mobile-action--pressed"
           @click="close('confirm')"
         >
@@ -177,11 +178,11 @@ function close(outcome: 'cancel' | 'confirm') {
 <!-- #ifndef APP && VUE3-VAPOR -->
 <button
           class="mobile-action mobile-confirm__button mobile-confirm__submit"
-          :class="{ 'mobile-confirm__submit--danger': destructive, 'mobile-confirm__submit--normal': !destructive, 'mobile-confirm__button--disabled': busy }"
+          :class="{ 'mobile-confirm__submit--danger': destructive, 'mobile-confirm__submit--normal': !destructive, 'mobile-confirm__button--disabled': busy || confirmDisabled }"
           role="button"
-          :tabindex="busy ? -1 : 0"
-          :disabled="busy || undefined"
-          :aria-disabled="busy || undefined"
+          :tabindex="busy || confirmDisabled ? -1 : 0"
+          :disabled="busy || confirmDisabled || undefined"
+          :aria-disabled="busy || confirmDisabled || undefined"
           hover-class="mobile-action--pressed"
           @click="close('confirm')"
           @keydown="preventActionKey"
