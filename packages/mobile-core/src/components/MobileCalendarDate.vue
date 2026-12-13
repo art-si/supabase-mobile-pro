@@ -3,8 +3,9 @@ import { computed, nextTick, ref, watch } from 'vue'
 import MobileBottomSheet from './MobileBottomSheet.vue'
 import MobileTimeWheel from './MobileTimeWheel.vue'
 import MobileIcon from './MobileIcon.vue'
-// #ifdef APP && VUE3-VAPOR
 import MobileAction from './MobileAction.vue'
+import { calendarBounds, calendarCursor, localIsoCalendarDate } from '../iso-calendar-date'
+// #ifdef APP && VUE3-VAPOR
 import MobileControlRow from './MobileControlRow.vue'
 import { inject } from 'vue'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
@@ -24,12 +25,17 @@ import { CALENDAR_WEEKDAYS, monthDayNumbers } from '../month-calendar'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 
-const props = defineProps<{ title: string; triggerId?: string; disableFuture?: boolean; showTime?: boolean }>()
+const props = defineProps<{ title: string; triggerId?: string; disableFuture?: boolean; showTime?: boolean; min?:string; max?:string }>()
 const date = defineModel<number>({ required: true })
 const visible = defineModel<boolean>('visible', { required: true })
 
-const steps = [{ delta: -12, label: '上一年' }, { delta: -1, label: '上个月' },
-  { delta: 1, label: '下个月' }, { delta: 12, label: '下一年' }] as const
+type CalendarPanel = 'day' | 'month' | 'year'
+const panel = ref<CalendarPanel>('day')
+const yearPage = ref(0)
+const monthChoices = Array.from({length:12}, (_, index) => index + 1)
+const yearChoices = computed(() => monthChoices.map(value => yearPage.value + value - 1))
+const chooser = ref<ElementTarget>()
+const boundsValid = ref(true)
 const grid = ref<ElementTarget>()
 const selected = ref(0)
 const cursor = ref(0)
@@ -51,9 +57,14 @@ watch(visible, (open) => {
   if (!open) return
   const now = new Date()
   today.value = midnight(now)
-  minDate.value = new Date(now.getFullYear() - 5, 0, 1).getTime()
-  maxDate.value = props.disableFuture ? today.value : new Date(now.getFullYear() + 1, 11, 31).getTime()
   const initial = new Date(date.value)
+  const saved = Number.isFinite(initial.getTime()) ? localIsoCalendarDate(initial.getTime()) : ''
+  const bounds = calendarBounds(props.min, props.max, props.disableFuture, now, saved)
+  boundsValid.value = bounds.min <= bounds.max
+  minDate.value = midnight(new Date(calendarCursor(bounds.min) ?? today.value))
+  maxDate.value = midnight(new Date(calendarCursor(bounds.max) ?? today.value))
+  if (!boundsValid.value) minDate.value = maxDate.value = today.value
+  panel.value = 'day'
   const value = midnight(initial)
   const initialTime = Number.isFinite(initial.getTime()) ? initial : now
   time.value = [initialTime.getHours(), initialTime.getMinutes()]
@@ -71,12 +82,65 @@ const period = computed(() => `${year.value}年${month.value + 1}月`)
 const days = computed(() => monthDayNumbers(year.value, month.value).map((number, index) => {
   if (!number) return { key: `blank-${index}` }
   const value = new Date(year.value, month.value, number).getTime()
-  return { key: value, value, label: formatDate(value), number, disabled: value > maxDate.value }
+  return { key: value, value, label: formatDate(value), number, disabled: !boundsValid.value || value < minDate.value || value > maxDate.value }
 }))
 
+function canShowMonth(targetYear:number, targetMonth:number) {
+  const start = new Date(targetYear, targetMonth, 1).getTime()
+  const end = new Date(targetYear, targetMonth + 1, 0).getTime()
+  return boundsValid.value && end >= minDate.value && start <= maxDate.value
+}
+function canChooseYear(targetYear:number) {
+  return boundsValid.value && new Date(targetYear, 11, 31).getTime() >= minDate.value &&
+    new Date(targetYear, 0, 1).getTime() <= maxDate.value
+}
 function canChangeMonth(delta: number) {
-  const monthStart = new Date(year.value, month.value + delta, 1).getTime()
-  return monthStart >= minDate.value && monthStart <= maxDate.value
+  return canShowMonth(year.value, month.value + delta)
+}
+function stepLabel(direction:number) {
+  const prefix = direction < 0 ? '上' : '下'
+  return prefix + (panel.value === 'year' ? '一组年份' : panel.value === 'month' ? '一年' : '个月')
+}
+function canStep(direction:number) {
+  if (panel.value === 'year') return yearChoices.value.some(value => canChooseYear(value + direction * 12))
+  if (panel.value === 'month') return canChooseYear(year.value + direction)
+  return canChangeMonth(direction)
+}
+function moveTo(targetYear:number, targetMonth:number) {
+  const last = new Date(targetYear, targetMonth + 1, 0).getDate()
+  cursor.value = clampDay(new Date(targetYear, targetMonth, Math.min(cursorDate.value.getDate(), last)).getTime())
+}
+async function focusChoice() {
+  // #ifdef H5
+  await nextTick()
+  const group = elementOf(chooser.value)
+  const option = group?.querySelector<HTMLElement>('.mobile-calendar__choice[aria-pressed="true"]:not([aria-disabled="true"])')
+    || group?.querySelector<HTMLElement>('.mobile-calendar__choice:not([aria-disabled="true"])')
+  option?.focus()
+  // #endif
+}
+function togglePanel(next:'year'|'month') {
+  panel.value = panel.value === next ? 'day' : next
+  if (panel.value === 'year') yearPage.value = Math.floor(year.value / 12) * 12
+  if (panel.value === 'day') void focusCursor()
+  else void focusChoice()
+}
+function choosePeriod(option:number) {
+  if (panel.value === 'year' && canChooseYear(option)) {
+    moveTo(option, month.value)
+    panel.value = 'month'
+    void focusChoice()
+  } else if (panel.value === 'month' && canShowMonth(year.value, option - 1)) {
+    moveTo(year.value, option - 1)
+    panel.value = 'day'
+    void focusCursor()
+  }
+}
+function stepPeriod(direction:number) {
+  if (!canStep(direction)) return
+  if (panel.value === 'year') yearPage.value += direction * 12
+  else if (panel.value === 'month') moveTo(year.value + direction, month.value)
+  else changeMonth(direction)
 }
 
 function changeMonth(delta: number) {
@@ -87,7 +151,7 @@ function changeMonth(delta: number) {
 }
 
 function pick(value: number) {
-  if (value <= maxDate.value) selected.value = cursor.value = value
+  if (boundsValid.value && value >= minDate.value && value <= maxDate.value) selected.value = cursor.value = value
 }
 
 function cancel() {
@@ -108,7 +172,7 @@ const timeError = computed(() => {
   if (selectedDateTime.value === undefined) return '该日期没有此时间，请重新选择。'
   return props.disableFuture && selectedDateTime.value > Date.now() ? '时间不能晚于当前时间。' : ''
 })
-const canConfirm = computed(() => !props.showTime || (selectedDateTime.value !== undefined && !timeError.value))
+const canConfirm = computed(() => boundsValid.value && (!props.showTime || (selectedDateTime.value !== undefined && !timeError.value)))
 const selectedLabel = computed(() => {
   const suffix = props.showTime && selectedDateTime.value !== undefined
     ? ` ${String(time.value[0]).padStart(2, '0')}:${String(time.value[1]).padStart(2, '0')}` : ''
@@ -156,29 +220,35 @@ function onDayKey(event: KeyboardEvent) {
     initial-focus=".mobile-calendar__day[tabindex='0']">
     <view class="mobile-calendar" :style="nativeCalendarStyle">
       <view class="mobile-calendar__navigation">
-        <template v-for="step in steps" :key="step.delta">
-          <view v-if="step.delta === 1" class="mobile-calendar__period" role="status">
-            <text class="mobile-calendar__period-label">{{ year }}年</text><text class="mobile-calendar__period-label">{{ month + 1 }}月</text>
-          </view>
-          <MobileAction
-            class="mobile-action mobile-action--icon mobile-calendar__step" role="button"
-            :class="{ 'mobile-action--disabled': !canChangeMonth(step.delta) }" :aria-label="step.label"
-            :disabled="(!canChangeMonth(step.delta)) || undefined" :aria-disabled="!!(!canChangeMonth(step.delta))"
-            :tabindex="canChangeMonth(step.delta) ? 0 : -1" hover-class="mobile-action--pressed"
-            @click="changeMonth(step.delta)"
-          >
-            <view class="mobile-calendar__glyph" :class="{ 'mobile-calendar__glyph--previous': step.delta < 0 }">
-              <MobileIcon name="chevron" :size="13" color="var(--mobile-workspace-accent,#0f6b5b)" />
-              <MobileIcon v-if="Math.abs(step.delta) === 12" name="chevron" :size="13" color="var(--mobile-workspace-accent,#0f6b5b)" />
-            </view>
+        <MobileAction class="mobile-calendar__step" variant="icon" :aria-label="stepLabel(-1)" :disabled="!canStep(-1)" @click="stepPeriod(-1)">
+          <view class="mobile-calendar__glyph mobile-calendar__glyph--previous"><MobileIcon name="chevron" :size="15" tone="accent" /></view>
+        </MobileAction>
+        <view class="mobile-calendar__period">
+          <MobileAction class="mobile-calendar__period-button" variant="link" aria-label="选择年份" :aria-expanded="panel === 'year'" @click="togglePanel('year')">
+            <text class="mobile-calendar__period-label">{{ year }}年</text><MobileIcon name="chevron" :size="12" container-class="mobile-calendar__period-chevron" tone="accent" />
           </MobileAction>
-        </template>
+          <MobileAction class="mobile-calendar__period-button" variant="link" aria-label="选择月份" :aria-expanded="panel === 'month'" @click="togglePanel('month')">
+            <text class="mobile-calendar__period-label">{{ month + 1 }}月</text><MobileIcon name="chevron" :size="12" container-class="mobile-calendar__period-chevron" tone="accent" />
+          </MobileAction>
+        </view>
+        <MobileAction class="mobile-calendar__step" variant="icon" :aria-label="stepLabel(1)" :disabled="!canStep(1)" @click="stepPeriod(1)">
+          <view class="mobile-calendar__glyph"><MobileIcon name="chevron" :size="15" tone="accent" /></view>
+        </MobileAction>
+      </view>
+      <view v-if="panel !== 'day'" ref="chooser" class="mobile-calendar__choices" role="group" :aria-label="panel === 'year' ? '年份列表' : '月份列表'">
+        <text class="mobile-calendar__choice-caption" role="status">{{ panel === 'year' ? yearChoices[0] + '–' + yearChoices[11] + ' 年' : year + ' 年' }}</text>
+        <MobileAction v-for="option in panel === 'year' ? yearChoices : monthChoices" :key="panel + '-' + option"
+          class="mobile-calendar__choice" :class="{ 'mobile-calendar__choice--selected': option === (panel === 'year' ? year : month + 1) }"
+          :aria-label="option + (panel === 'year' ? '年' : '月')" :aria-pressed="option === (panel === 'year' ? year : month + 1)"
+          :disabled="panel === 'year' ? !canChooseYear(option) : !canShowMonth(year, option - 1)" @click="choosePeriod(option)">
+          <text class="mobile-calendar__choice-text" :class="{ 'mobile-calendar__choice-text--selected': option === (panel === 'year' ? year : month + 1) }">{{ option }}{{ panel === 'year' ? '年' : '月' }}</text>
+        </MobileAction>
       </view>
 
-      <view class="mobile-calendar__grid" aria-hidden="true">
+      <view v-if="panel === 'day'" class="mobile-calendar__grid" aria-hidden="true">
         <text v-for="weekday in CALENDAR_WEEKDAYS" :key="weekday" class="mobile-calendar__weekday">{{ weekday }}</text>
       </view>
-      <view ref="grid" class="mobile-calendar__grid" role="group" :aria-label="period">
+      <view v-if="panel === 'day'" ref="grid" class="mobile-calendar__grid" role="group" :aria-label="period">
         <template v-for="cell in days" :key="cell.key">
           <MobileAction v-if="cell.value !== undefined" class="mobile-action mobile-calendar__day" role="button"
             :class="{ 'mobile-action--disabled': cell.disabled }"
@@ -195,7 +265,7 @@ function onDayKey(event: KeyboardEvent) {
           <view v-else class="mobile-calendar__blank" aria-hidden="true" />
         </template>
       </view>
-      <view v-if="showTime" class="mobile-calendar__time">
+      <view v-if="showTime && panel === 'day'" class="mobile-calendar__time">
         <text class="mobile-calendar__time-title">时间 · 24 小时制</text>
         <MobileTimeWheel v-if="visible" v-model="time" compact />
         <text v-if="timeError" class="mobile-calendar__time-error" role="alert">{{ timeError }}</text>
@@ -223,29 +293,35 @@ function onDayKey(event: KeyboardEvent) {
     initial-focus=".mobile-calendar__day[tabindex='0']">
     <view class="mobile-calendar">
       <view class="mobile-calendar__navigation">
-        <template v-for="step in steps" :key="step.delta">
-          <view v-if="step.delta === 1" class="mobile-calendar__period" role="status">
-            <text class="mobile-calendar__period-label">{{ year }}年</text><text class="mobile-calendar__period-label">{{ month + 1 }}月</text>
-          </view>
-          <button
-            class="mobile-action mobile-action--icon mobile-calendar__step" role="button"
-            :class="{ 'mobile-action--disabled': !canChangeMonth(step.delta) }" :aria-label="step.label"
-            :disabled="(!canChangeMonth(step.delta)) || undefined" :aria-disabled="!!(!canChangeMonth(step.delta))"
-            :tabindex="canChangeMonth(step.delta) ? 0 : -1" hover-class="mobile-action--pressed"
-            @click="changeMonth(step.delta)" @keydown="preventActionKey" @keyup="activateActionKey($event, () => changeMonth(step.delta))"
-          >
-            <view class="mobile-calendar__glyph" :class="{ 'mobile-calendar__glyph--previous': step.delta < 0 }">
-              <MobileIcon name="chevron" :size="13" color="var(--mobile-calendar-accent)" />
-              <MobileIcon v-if="Math.abs(step.delta) === 12" name="chevron" :size="13" color="var(--mobile-calendar-accent)" />
-            </view>
-          </button>
-        </template>
+        <MobileAction class="mobile-calendar__step" variant="icon" :aria-label="stepLabel(-1)" :disabled="!canStep(-1)" @click="stepPeriod(-1)">
+          <view class="mobile-calendar__glyph mobile-calendar__glyph--previous"><MobileIcon name="chevron" :size="15" tone="accent" /></view>
+        </MobileAction>
+        <view class="mobile-calendar__period">
+          <MobileAction class="mobile-calendar__period-button" variant="link" aria-label="选择年份" :aria-expanded="panel === 'year'" @click="togglePanel('year')">
+            <text class="mobile-calendar__period-label">{{ year }}年</text><MobileIcon name="chevron" :size="12" container-class="mobile-calendar__period-chevron" tone="accent" />
+          </MobileAction>
+          <MobileAction class="mobile-calendar__period-button" variant="link" aria-label="选择月份" :aria-expanded="panel === 'month'" @click="togglePanel('month')">
+            <text class="mobile-calendar__period-label">{{ month + 1 }}月</text><MobileIcon name="chevron" :size="12" container-class="mobile-calendar__period-chevron" tone="accent" />
+          </MobileAction>
+        </view>
+        <MobileAction class="mobile-calendar__step" variant="icon" :aria-label="stepLabel(1)" :disabled="!canStep(1)" @click="stepPeriod(1)">
+          <view class="mobile-calendar__glyph"><MobileIcon name="chevron" :size="15" tone="accent" /></view>
+        </MobileAction>
+      </view>
+      <view v-if="panel !== 'day'" ref="chooser" class="mobile-calendar__choices" role="group" :aria-label="panel === 'year' ? '年份列表' : '月份列表'">
+        <text class="mobile-calendar__choice-caption" role="status">{{ panel === 'year' ? yearChoices[0] + '–' + yearChoices[11] + ' 年' : year + ' 年' }}</text>
+        <MobileAction v-for="option in panel === 'year' ? yearChoices : monthChoices" :key="panel + '-' + option"
+          class="mobile-calendar__choice" :class="{ 'mobile-calendar__choice--selected': option === (panel === 'year' ? year : month + 1) }"
+          :aria-label="option + (panel === 'year' ? '年' : '月')" :aria-pressed="option === (panel === 'year' ? year : month + 1)"
+          :disabled="panel === 'year' ? !canChooseYear(option) : !canShowMonth(year, option - 1)" @click="choosePeriod(option)">
+          <text class="mobile-calendar__choice-text" :class="{ 'mobile-calendar__choice-text--selected': option === (panel === 'year' ? year : month + 1) }">{{ option }}{{ panel === 'year' ? '年' : '月' }}</text>
+        </MobileAction>
       </view>
 
-      <view class="mobile-calendar__grid" aria-hidden="true">
+      <view v-if="panel === 'day'" class="mobile-calendar__grid" aria-hidden="true">
         <text v-for="weekday in CALENDAR_WEEKDAYS" :key="weekday" class="mobile-calendar__weekday">{{ weekday }}</text>
       </view>
-      <view ref="grid" class="mobile-calendar__grid" role="group" :aria-label="period">
+      <view v-if="panel === 'day'" ref="grid" class="mobile-calendar__grid" role="group" :aria-label="period">
         <template v-for="cell in days" :key="cell.key">
           <button v-if="cell.value !== undefined" class="mobile-action mobile-calendar__day" role="button"
             :class="{ 'mobile-action--disabled': cell.disabled }"
@@ -262,7 +338,7 @@ function onDayKey(event: KeyboardEvent) {
           <view v-else class="mobile-calendar__blank" aria-hidden="true" />
         </template>
       </view>
-      <view v-if="showTime" class="mobile-calendar__time">
+      <view v-if="showTime && panel === 'day'" class="mobile-calendar__time">
         <text class="mobile-calendar__time-title">时间 · 24 小时制</text>
         <MobileTimeWheel v-if="visible" v-model="time" compact />
         <text v-if="timeError" class="mobile-calendar__time-error" role="alert">{{ timeError }}</text>
@@ -311,7 +387,19 @@ function onDayKey(event: KeyboardEvent) {
   font-weight: 700;
   line-height: 1.25;
 }
-.mobile-calendar__period-label { white-space: nowrap; }
+.mobile-calendar__period-label { white-space: nowrap; font-weight:700; font-size:var(--mobile-type-heading,16px); color:var(--mobile-workspace-ink,#182d27); }
+.mobile-calendar__period-button.mobile-action {
+  display:flex; flex-direction:row; align-items:center; justify-content:center;
+  min-height:44px; min-width:44px; padding:0 4px;
+}
+.mobile-calendar__period-chevron { margin-left:3px; transform:rotate(90deg); }
+.mobile-calendar__choices { display:flex; flex-direction:row; flex-wrap:wrap; align-content:flex-start; min-height:230px; padding-bottom:8px; }
+.mobile-calendar__choice-caption { width:100%; padding:4px 0 8px; text-align:center; color:var(--mobile-workspace-muted,#566174); font-size:var(--mobile-type-label,13px); }
+.mobile-calendar__choice.mobile-action { display:flex; flex-direction:row; align-items:center; justify-content:center; text-align:center; flex:0 0 33.3333%; min-width:0; min-height:48px; border-radius:var(--mobile-control-radius,12px); }
+.mobile-calendar__choice-text { color:var(--mobile-workspace-ink,#182d27); font-size:var(--mobile-type-action,15px); font-weight:600; }
+.mobile-calendar__choice--selected.mobile-action { background-color:var(--mobile-workspace-accent,#0f6b5b); }
+.mobile-calendar__choice-text--selected { color:var(--mobile-workspace-on-accent,#fff); }
+.mobile-calendar__choice.mobile-action--disabled { opacity:.45; }
 
 .mobile-calendar__grid { display: flex; flex-direction: row; flex-wrap: wrap; align-items: stretch; }
 .mobile-calendar__weekday, .mobile-calendar__blank, .mobile-calendar__day.mobile-action {

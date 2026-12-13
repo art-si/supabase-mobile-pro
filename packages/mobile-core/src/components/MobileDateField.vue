@@ -53,7 +53,7 @@ function open() {
   if (props.disabled || visible.value) return
   const initial = calendarCursor(day.value, props.min, props.max)
   if (initial === undefined) {
-    uni.showToast({ title:'超出快捷日历范围，请按 YYYY-MM-DD 直接输入', icon:'none' })
+    uni.showToast({ title:'可选日期范围无效', icon:'none' })
     return
   }
   emit('keyboard',0)
@@ -118,7 +118,7 @@ onScopeDispose(() => { if (focused.value) reportFocus?.(false) })
     </view>
   </MobileField>
   <MobileCalendarDate :model-value="cursor" v-model:visible="visible" :title="'选择' + label"
-    :trigger-id="field + '-open'" @update:model-value="choose" />
+    :trigger-id="field + '-open'" :min="min" :max="max" @update:model-value="choose" />
 </template>
 
 <style scoped lang="scss">

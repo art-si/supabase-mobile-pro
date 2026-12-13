@@ -11,13 +11,27 @@ export function localIsoCalendarDate(timestamp:number) {
   return [String(d.getFullYear()), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-')
 }
 
+/** Build month navigation bounds from date-only values; never silently trim a saved long-term date. */
+export function calendarBounds(min?:string, max?:string, disableFuture = false, now = new Date(), saved = '') {
+  const today = localIsoCalendarDate(now.getTime())
+  let first = '1900-01-01', last = '2100-12-31'
+  for (const value of [saved,min,max]) {
+    if (!isIsoCalendarDate(value)) continue
+    if (value < first) first = value.slice(0,4)+'-01-01'
+    if (value > last) last = value.slice(0,4)+'-12-31'
+  }
+  const lower = isIsoCalendarDate(min) ? min : first
+  const upper = isIsoCalendarDate(max) ? max : last
+  return { min:lower, max:disableFuture && today < upper ? today : upper }
+}
+
 /** Use local noon to avoid a UTC day shift or skipped midnight at a DST boundary. */
 export function calendarCursor(value:string, min?:string, max?:string, now = new Date()) {
+  const bounds = calendarBounds(min,max,false,now,value)
+  if (bounds.min > bounds.max) return undefined
   let day = isIsoCalendarDate(value) ? value : localIsoCalendarDate(now.getTime())
-  if (isIsoCalendarDate(min) && day < min) day = min
-  if (isIsoCalendarDate(max) && day > max) day = max
+  if (day < bounds.min) day = bounds.min
+  if (day > bounds.max) day = bounds.max
   const [year,month,date] = day.split('-').map(Number)
-  // MobileCalendarDate's short-range picker must not clamp a typed long-term date invisibly.
-  if (year > now.getFullYear()+1 || year < now.getFullYear()-5) return undefined
   return new Date(year,month-1,date,12).getTime()
 }
