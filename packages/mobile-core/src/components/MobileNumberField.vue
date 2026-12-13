@@ -94,6 +94,10 @@ function confirm() {
 .mobile-number__button {
   display:flex; align-items:center; justify-content:center; width:var(--mobile-touch-min,44px);
   min-width:44px; min-height:44px; height:var(--tms-control-height,44px); flex-shrink:0;
+  /* #ifndef APP */
+  /* Match MobileField's expanded line box, not the validation text below it. */
+  height:max(var(--tms-control-height,var(--smis-control-height,44px)),calc(1.4 * var(--mobile-type-input,16px) + 12px));
+  /* #endif */
 }
 .mobile-number__divider { width:var(--mobile-hairline,1px); height:var(--mobile-space-5,20px); background-color:var(--mobile-workspace-line,#d1d1d6); }
 .mobile-number__bar, .mobile-number__cross {
