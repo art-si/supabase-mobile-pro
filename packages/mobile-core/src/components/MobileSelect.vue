@@ -9,7 +9,7 @@ import MobileSearch from "./MobileSearch.vue";
 
 defineOptions({ options: { styleIsolation: "shared" } });
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   options: readonly { id: string; name: string }[];
   label: string;
   placeholder: string;
@@ -21,7 +21,7 @@ const props = defineProps<{
   disabled?: boolean;
   invalid?: boolean;
   describedBy?: string;
-}>();
+}>(), { clearable: true });
 const model = defineModel<string>({ default: "" });
 const emit = defineEmits<{ select: [id: string] }>();
 const instance = getCurrentInstance();
@@ -34,8 +34,11 @@ const query = ref("");
 const filterQuery = ref("");
 const keyboardHeight = ref(0);
 const measuredHeight = ref<number>();
-const canClear = computed(() => props.clearable && !props.compact && !props.iconOnly && Boolean(model.value));
-const availableOptions = computed(() => props.clearable ? props.options.filter(option => option.id !== "") : props.options);
+// Compact action menus keep their emit-only behaviour until the host supplies a selection.
+const checkable = computed(() => !props.compact || Boolean(model.value));
+const canClear = computed(() => props.clearable && !props.disabled && Boolean(model.value));
+const inlineClear = computed(() => canClear.value && (props.compact || props.iconOnly));
+const availableOptions = computed(() => props.clearable && checkable.value ? props.options.filter(option => option.id !== "") : props.options);
 const searchEnabled = computed(() => availableOptions.value.length > 8);
 const displayValue = computed(() =>
   props.compact
@@ -97,7 +100,7 @@ function open() {
 }
 
 function choose(value: string) {
-  if (!props.compact) model.value = value;
+  if (checkable.value) model.value = value;
   emit("select", value);
   visible.value = false;
 }
@@ -112,13 +115,13 @@ function clearSelection() {
 </script>
 
 <template>
-  <view class="mobile-select" :class="{ 'mobile-select--compact': compact, 'mobile-select--clearable': canClear }">
+  <view class="mobile-select" :class="{ 'mobile-select--compact': compact, 'mobile-select--clearable': canClear, 'mobile-select--inline-clear': inlineClear }">
     <MobilePickerTrigger
       :id="triggerId"
       class="mobile-select__control"
       :value="displayValue"
       :placeholder="placeholder"
-      :compact="compact" :icon-only="iconOnly" :trailing-action="canClear"
+      :compact="compact" :icon-only="iconOnly" :trailing-action="canClear && !inlineClear"
       :expanded="visible"
       :disabled="disabled"
       :label="label"
@@ -129,7 +132,7 @@ function clearSelection() {
       @click="open"
     />
 
-    <MobileAction v-if="canClear" class="mobile-select__clear" variant="icon" :disabled="disabled"
+    <MobileAction v-if="canClear" class="mobile-select__clear" :class="{ 'mobile-select__clear--separate': inlineClear }" variant="icon"
       :aria-label="clearLabel || '清除' + label + '筛选'" @click="clearSelection">
       <MobileIcon name="close" size="16px" tone="muted" aria-hidden="true" />
     </MobileAction>
@@ -171,17 +174,17 @@ function clearSelection() {
           :key="choice.id"
           class="mobile-action mobile-select__option"
           :class="{
-            'mobile-select__option--selected': !compact && choice.id === model,
+            'mobile-select__option--selected': checkable && choice.id === model,
           }"
           role="button"
           tabindex="0"
-          :aria-pressed="!compact && choice.id === model"
+          :aria-pressed="checkable && choice.id === model"
           hover-class="mobile-action--pressed"
           @click="choose(choice.id)"
         >
-          <text class="mobile-select__option-label" :class="{ 'mobile-select__option-label--selected': !compact && choice.id === model }">{{ choice.name }}</text>
+          <text class="mobile-select__option-label" :class="{ 'mobile-select__option-label--selected': checkable && choice.id === model }">{{ choice.name }}</text>
           <MobileIcon
-            v-if="!compact && choice.id === model"
+            v-if="checkable && choice.id === model"
             name="check"
             size="20px"
             color="var(--mobile-workspace-accent, #0f6b5b)"
@@ -195,11 +198,11 @@ function clearSelection() {
           :key="choice.id"
           class="mobile-action mobile-select__option"
           :class="{
-            'mobile-select__option--selected': !compact && choice.id === model,
+            'mobile-select__option--selected': checkable && choice.id === model,
           }"
           role="button"
           tabindex="0"
-          :aria-pressed="!compact && choice.id === model"
+          :aria-pressed="checkable && choice.id === model"
           hover-class="mobile-action--pressed"
           @click="choose(choice.id)"
           @keydown="preventActionKey"
@@ -207,7 +210,7 @@ function clearSelection() {
         >
           <text>{{ choice.name }}</text>
           <MobileIcon
-            v-if="!compact && choice.id === model"
+            v-if="checkable && choice.id === model"
             name="check"
             size="20px"
             aria-hidden="true"
@@ -228,6 +231,7 @@ function clearSelection() {
 <style scoped lang="scss">
 .mobile-select { min-width: 0; }
 .mobile-select--clearable { position: relative; }
+.mobile-select--inline-clear { display:flex; flex-direction:row; align-items:center; gap:var(--mobile-space-1); }
 .mobile-select__clear.mobile-action {
   position: absolute;
   top: 0;
@@ -240,6 +244,7 @@ function clearSelection() {
   padding: 0;
   border-radius: var(--mobile-control-radius, 12px);
 }
+.mobile-select__clear--separate.mobile-action { position:relative; flex-shrink:0; }
 /* #ifdef H5 */
 .mobile-select__clear.mobile-action:focus-visible { outline-offset: -3px; }
 /* #endif */
