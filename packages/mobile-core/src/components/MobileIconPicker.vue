@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, getCurrentInstance, ref, watch } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, ref, watch } from 'vue'
 import MobileAction from './MobileAction.vue'
 import MobileBottomSheet from './MobileBottomSheet.vue'
 import MobileEmptyState from './MobileEmptyState.vue'
@@ -19,17 +19,63 @@ const props = withDefaults(defineProps<{
   pageSize?: number
   disabled?: boolean
   clearable?: boolean
-}>(), { label:'图标', placeholder:'请选择图标', pageSize:30 })
+}>(), { label:'图标', placeholder:'请选择图标' })
 const value = defineModel<string>({ default:'' })
 const emit = defineEmits<{ select:[id:string]; clear:[] }>()
 const uid = getCurrentInstance()?.uid
 const triggerId = computed(() => props.field || 'mobile-icon-picker-' + uid)
 const dialogId = computed(() => triggerId.value + '-dialog')
+const bodyId = computed(() => triggerId.value + '-grid-body')
 const open = ref(false)
 const query = ref('')
 const keyboard = ref(0)
 const page = ref(1)
-const size = computed(() => Number.isSafeInteger(props.pageSize) && props.pageSize > 0 ? props.pageSize : 30)
+const columns = 5
+const adaptiveSize = ref(45)
+const size = computed(() => typeof props.pageSize === 'number' && Number.isSafeInteger(props.pageSize) && props.pageSize > 0 ? props.pageSize : adaptiveSize.value)
+function fitRows(height:number, rowHeight = 52, padding = 24) {
+  if (!Number.isFinite(height) || height <= 0 || rowHeight <= 0) return
+  adaptiveSize.value = columns * Math.max(1, Math.min(14, Math.floor((height - padding) / rowHeight)))
+}
+function estimateRows() {
+  const height = Number(uni.getWindowInfo().windowHeight)
+  fitRows(Math.min(height * 0.9, 800) - 164)
+}
+
+// #ifdef H5
+let layoutObserver:ResizeObserver | undefined
+let layoutFrame = 0
+function stopLayout() {
+  layoutObserver?.disconnect()
+  layoutObserver = undefined
+  if (layoutFrame) cancelAnimationFrame(layoutFrame)
+  layoutFrame = 0
+}
+function measureOnOpen(attempts = 24) {
+  if (!open.value || props.pageSize) return
+  const body = document.getElementById(bodyId.value)
+  if (!body || body.clientHeight <= 0) {
+    if (attempts > 0) layoutFrame = requestAnimationFrame(() => measureOnOpen(attempts - 1))
+    return
+  }
+  layoutFrame = 0
+  const measure = () => {
+    // Keep the full catalogue geometry stable while a search is in progress.
+    if (!open.value || query.value.trim()) return
+    const firstCell = body.querySelector('.mobile-icon-picker__cell')
+    const grid = body.querySelector('.mobile-icon-picker__grid')
+    const css = grid ? getComputedStyle(grid) : undefined
+    const padding = css ? (parseFloat(css.paddingTop) || 0) + (parseFloat(css.paddingBottom) || 0) : 24
+    fitRows(body.clientHeight, firstCell?.getBoundingClientRect().height || 52, padding)
+  }
+  measure()
+  if (typeof ResizeObserver !== 'undefined') {
+    layoutObserver = new ResizeObserver(measure)
+    layoutObserver.observe(body)
+  }
+}
+onBeforeUnmount(stopLayout)
+// #endif
 const clearable = computed(() => props.clearable && Boolean(value.value))
 
 const catalogue = computed(() => {
@@ -55,6 +101,7 @@ function show() {
   if (props.disabled || open.value) return
   query.value = ''
   keyboard.value = 0
+  estimateRows()
   const index = current.value ? catalogue.value.indexOf(current.value) : 0
   page.value = Math.floor(index / size.value) + 1
   open.value = true
@@ -66,7 +113,19 @@ function choose(id:string) {
   if (!id) emit('clear')
   open.value = false
 }
-watch(open, visible => { if (!visible) query.value = '' })
+watch(open, visible => {
+  if (!visible) query.value = ''
+  // #ifdef H5
+  stopLayout()
+  if (visible) measureOnOpen()
+  // #endif
+}, { flush:'post' })
+watch(size, (next, previous) => {
+  if (!open.value) return
+  const anchor = current.value && page.value === Math.floor(catalogue.value.indexOf(current.value) / previous) + 1 && !query.value
+    ? catalogue.value.indexOf(current.value) : (page.value - 1) * previous
+  page.value = Math.floor(anchor / next) + 1
+}, { flush:'sync' })
 watch(query, () => { page.value = 1 }, { flush:'sync' })
 watch(pages, total => { if (page.value > total) page.value = total })
 watch(() => props.disabled, disabled => { if (disabled) open.value = false })
@@ -90,7 +149,7 @@ watch(() => props.disabled, disabled => { if (disabled) open.value = false })
     </view>
 
     <MobileBottomSheet v-model="open" :trigger-id="triggerId" :dialog-id="dialogId" title="选择图标" close-label="关闭图标选择"
-      :keyboard-height="keyboard" :z-index="180" root-portal compact-title glass-controls tall>
+      :body-id="bodyId" :keyboard-height="keyboard" :z-index="180" root-portal compact-title glass-controls tall>
       <template #toolbar>
         <MobileSearch v-if="open" v-model="query" :name="triggerId + '-search'" label="搜索图标名称" placeholder="搜索图标名称"
           live liquid fit-keyboard @keyboard="keyboard = $event" />
