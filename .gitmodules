@@ -31,3 +31,31 @@
 	path = modules/supabase-mobile-vms
 	url = https://gitee.com/art-si/supabase-mobile-vms.git
 	branch = master
+[submodule "modules/supabase-mobile-fms"]
+	path = modules/supabase-mobile-fms
+	url = https://gitee.com/art-si/supabase-mobile-fms.git
+	branch = master
+[submodule "modules/supabase-mobile-hr"]
+	path = modules/supabase-mobile-hr
+	url = https://gitee.com/art-si/supabase-mobile-hr.git
+	branch = master
+[submodule "modules/supabase-mobile-mdm"]
+	path = modules/supabase-mobile-mdm
+	url = https://gitee.com/art-si/supabase-mobile-mdm.git
+	branch = master
+[submodule "modules/supabase-mobile-mes"]
+	path = modules/supabase-mobile-mes
+	url = https://gitee.com/art-si/supabase-mobile-mes.git
+	branch = master
+[submodule "modules/supabase-mobile-pmis"]
+	path = modules/supabase-mobile-pmis
+	url = https://gitee.com/art-si/supabase-mobile-pmis.git
+	branch = master
+[submodule "modules/supabase-mobile-scm"]
+	path = modules/supabase-mobile-scm
+	url = https://gitee.com/art-si/supabase-mobile-scm.git
+	branch = master
+[submodule "modules/supabase-mobile-wms"]
+	path = modules/supabase-mobile-wms
+	url = https://gitee.com/art-si/supabase-mobile-wms.git
+	branch = master
