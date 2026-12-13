@@ -5,8 +5,8 @@ import MobileIcon from './MobileIcon.vue'
 import { buildMobileTree, filterMobileTree, mobileTreeAncestors, type MobileTreeNode } from '../mobile-tree'
 
 defineOptions({ options: { styleIsolation:'apply-shared' } })
-const props=defineProps<{ nodes:readonly MobileTreeNode[]; selectedId?:string; selectedIds?:readonly string[]; query?:string; label:string; readOnly?:boolean }>()
-const emit=defineEmits<{ select:[id:string] }>()
+const props=defineProps<{ nodes:readonly MobileTreeNode[]; selectedId?:string; selectedIds?:readonly string[]; query?:string; label:string; readOnly?:boolean; expandableIds?:readonly string[]; unavailableIds?:readonly string[] }>()
+const emit=defineEmits<{ select:[id:string]; expand:[id:string] }>()
 const expanded=shallowRef(new Set<string>())
 const tree=computed(()=>buildMobileTree(props.nodes))
 const rows=computed(()=>filterMobileTree(tree.value,expanded.value,props.query))
@@ -20,7 +20,7 @@ watch([tree,()=>props.selectedId],([model,selected])=>{
 function toggle(id:string){
   const next=new Set(expanded.value)
   if(next.has(id))next.delete(id)
-  else next.add(id)
+  else { next.add(id); emit('expand',id) }
   expanded.value=next
 }
 function indentation(depth:number){ return 'calc(var(--mobile-space-3, 12px) * '+Math.min(depth,3)+')' }
@@ -31,14 +31,14 @@ function indentation(depth:number){ return 'calc(var(--mobile-space-3, 12px) * '
     <view v-for="row in rows" :key="row.id" class="mobile-tree__row"
       :class="{ 'mobile-tree__row--selected':!readOnly && selectedSet.has(row.id) }">
       <view v-if="row.depth" class="mobile-tree__indent" :style="{width:indentation(row.depth)}" aria-hidden="true" />
-      <MobileAction v-if="row.branch && !searching" variant="icon" class="mobile-tree__toggle"
+      <MobileAction v-if="(row.branch || expandableIds?.includes(row.id)) && !searching" variant="icon" class="mobile-tree__toggle"
         :aria-label="(expanded.has(row.id)?'收起':'展开') + row.label" :aria-expanded="expanded.has(row.id)" @click="toggle(row.id)">
         <view class="mobile-tree__disclosure" :class="{ 'mobile-tree__disclosure--expanded':expanded.has(row.id) }" aria-hidden="true">
           <MobileIcon name="chevron" size="var(--mobile-space-3, 12px)" tone="muted" />
         </view>
       </MobileAction>
       <view v-else class="mobile-tree__spacer" aria-hidden="true" />
-      <view v-if="readOnly" class="mobile-tree__read">
+      <view v-if="readOnly || unavailableIds?.includes(row.id)" class="mobile-tree__read">
         <view class="mobile-tree__content">
           <text class="mobile-tree__label" :class="{ 'mobile-tree__label--match':row.match }">{{ row.label }}</text>
           <text v-if="row.description" class="mobile-tree__caption">{{ row.description }}</text>
