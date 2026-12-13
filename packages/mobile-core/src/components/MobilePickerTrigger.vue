@@ -16,6 +16,7 @@ const props = defineProps<{
   compact?: boolean
   iconOnly?: boolean
   trailingAction?: boolean
+  indicator?: 'schedule' | 'time'
   description?: string
   describedBy?: string
 }>()
@@ -38,15 +39,15 @@ function activate() {
 <template>
   <!-- #ifdef APP -->
   <view class="mobile-picker-trigger"
-    :class="{ 'mobile-picker-trigger--compact': compact, 'mobile-picker-trigger--invalid': isInvalid, 'mobile-picker-trigger--icon-only': iconOnly, 'mobile-picker-trigger--trailing-action': trailingAction }"
+    :class="{ 'mobile-picker-trigger--compact': compact, 'mobile-picker-trigger--invalid': isInvalid, 'mobile-picker-trigger--icon-only': iconOnly, 'mobile-picker-trigger--trailing-action': trailingAction, 'mobile-picker-trigger--temporal': indicator }"
     role="button" :tabindex="disabled ? -1 : 0" :aria-disabled="disabled || undefined" :aria-label="label"
     :aria-description="valueDescription" aria-haspopup="dialog" :aria-expanded="expanded" :aria-invalid="isInvalid"
     :aria-describedby="describedBy" hover-class="mobile-action--pressed" @click="activate"
     @keydown="preventActionKey" @keyup="activateActionKey($event, activate)">
     <text v-if="!iconOnly" class="mobile-picker-trigger__value"
       :class="{ 'mobile-picker-trigger__value--hint': !value && !compact, 'mobile-picker-trigger__value--compact': compact }">{{ value || placeholder }}</text>
-    <view v-if="!trailingAction" class="mobile-picker-trigger__caret" aria-hidden="true">
-      <MobileIcon name="chevron" size="12px" :tone="compact ? 'accent' : 'muted'" />
+    <view v-if="indicator || !trailingAction" class="mobile-picker-trigger__caret" :class="{ 'mobile-picker-trigger__indicator': indicator }" aria-hidden="true">
+      <MobileIcon :name="indicator || 'chevron'" :size="indicator ? '18px' : '12px'" :tone="indicator || compact ? 'accent' : 'muted'" />
     </view>
     <text v-if="describedBy && valueDescription" :id="valueId" class="mobile-picker-trigger__description">{{ valueDescription }}</text>
   </view>
@@ -59,7 +60,8 @@ function activate() {
       'mobile-picker-trigger--invalid': isInvalid,
       'mobile-picker-trigger--compact': compact,
       'mobile-picker-trigger--icon-only': iconOnly,
-      'mobile-picker-trigger--trailing-action': trailingAction
+      'mobile-picker-trigger--trailing-action': trailingAction,
+      'mobile-picker-trigger--temporal': indicator
     }"
     :disabled="disabled"
     role="button"
@@ -78,8 +80,8 @@ function activate() {
   >
     <text v-if="!iconOnly" class="mobile-picker-trigger__value">{{ value || placeholder }}</text>
     <text v-if="describedBy && valueDescription" :id="valueId" hidden>{{ valueDescription }}</text>
-    <view v-if="!trailingAction" class="mobile-picker-trigger__chevron" aria-hidden="true">
-      <MobileIcon name="chevron" size="12px" />
+    <view v-if="indicator || !trailingAction" class="mobile-picker-trigger__chevron" :class="{ 'mobile-picker-trigger__indicator': indicator }" aria-hidden="true">
+      <MobileIcon :name="indicator || 'chevron'" :size="indicator ? '18px' : '12px'" />
     </view>
   </button>
   <!-- #endif -->
@@ -138,4 +140,7 @@ function activate() {
   min-height: var(--mobile-touch-min, 44px);
   padding-right: var(--mobile-touch-min, 44px);
 }
+.mobile-picker-trigger__indicator { transform: none; color: var(--mobile-workspace-accent); }
+.mobile-picker-trigger--temporal.mobile-picker-trigger--trailing-action .mobile-picker-trigger__value { margin-right: var(--mobile-touch-min, 44px); }
+.mobile-picker-trigger--temporal.mobile-picker-trigger--trailing-action { padding-right: var(--mobile-space-3, 12px); }
 </style>

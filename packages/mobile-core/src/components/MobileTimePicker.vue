@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import MobileBottomSheet from './MobileBottomSheet.vue'
-// #ifdef APP && VUE3-VAPOR
 import MobileAction from './MobileAction.vue'
-// #endif
-// #ifndef APP && VUE3-VAPOR
-import { preventActionKey, activateButtonKey } from '../action-keyboard'
-// #endif
 import MobileTimeWheel from './MobileTimeWheel.vue'
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
@@ -40,14 +35,8 @@ function confirm() {
       <MobileTimeWheel v-if="wheelMounted" v-model="selection" />
     </view>
     <template #footer><view class="mobile-time__actions">
-      <!-- #ifdef APP && VUE3-VAPOR -->
-      <MobileAction class="secondary mobile-time__button mobile-time__button--first" @click="visible = false">取消</MobileAction>
-      <MobileAction class="primary mobile-time__button" @click="confirm">确定</MobileAction>
-      <!-- #endif -->
-      <!-- #ifndef APP && VUE3-VAPOR -->
-      <button class="mobile-action secondary mobile-time__button mobile-time__button--first" hover-class="mobile-action--pressed" @click="visible = false" @keydown="preventActionKey" @keyup="activateButtonKey">取消</button>
-      <button class="mobile-action primary mobile-time__button" hover-class="mobile-action--pressed" @click="confirm" @keydown="preventActionKey" @keyup="activateButtonKey">确定</button>
-      <!-- #endif -->
+      <MobileAction class="mobile-time__button mobile-time__button--first" variant="link" @click="visible = false">取消</MobileAction>
+      <MobileAction class="mobile-time__button" tone="primary" @click="confirm">确定</MobileAction>
     </view></template>
   </MobileBottomSheet>
 </template>
@@ -61,5 +50,5 @@ function confirm() {
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-time__button--first { margin-right: 12px; }
 /* #endif */
-.mobile-time__button { flex: 1; min-width: 0; }
+.mobile-time__button { flex:1; min-width:0; min-height:var(--mobile-touch-min,44px); }
 </style>
