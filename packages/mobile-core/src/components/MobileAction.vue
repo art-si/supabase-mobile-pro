@@ -25,7 +25,8 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ click: [] }>()
 
 function activate() {
-  if (!props.disabled) emit('click')
+  // Ignore repeated touch and keyboard activation while preserving the trigger's focus.
+  if (!props.disabled && !props.loading) emit('click')
 }
 </script>
 
@@ -36,13 +37,13 @@ function activate() {
     :class="{ 'mobile-action--link': variant === 'link', 'mobile-action--danger': tone === 'danger', 'mobile-action--primary': tone === 'primary', 'mobile-action--icon': variant === 'icon', 'mobile-action--card': variant === 'card', 'mobile-action--row': variant === 'row', 'mobile-action--block': block, 'mobile-action--nowrap': wrap === false, 'mobile-action--disabled': disabled, 'mobile-action--icon-label': leadingIcon && label }"
     role="button"
     :tabindex="disabled ? -1 : 0"
-    :aria-disabled="!!disabled"
+    :aria-disabled="!!disabled || !!loading"
     :aria-label="ariaLabel"
     :aria-pressed="ariaPressed"
     :aria-expanded="ariaExpanded"
     :aria-controls="ariaControls"
     :aria-busy="loading || ariaBusy"
-    hover-class="mobile-action--pressed"
+    :hover-class="loading || disabled ? 'none' : 'mobile-action--pressed'"
     @click="activate"
     @keydown="preventActionKey"
     @keyup="activateActionKey($event, activate)"
@@ -62,14 +63,14 @@ function activate() {
     role="button"
     :tabindex="disabled ? -1 : 0"
     :disabled="disabled || undefined"
-    :aria-disabled="!!disabled"
+    :aria-disabled="!!disabled || !!loading"
     :aria-label="ariaLabel"
     :aria-pressed="ariaPressed"
     :aria-expanded="ariaExpanded"
     :aria-controls="ariaControls"
-    :aria-busy="ariaBusy"
+    :aria-busy="loading || ariaBusy"
     :loading="loading || undefined"
-    hover-class="mobile-action--pressed"
+    :hover-class="loading || disabled ? 'none' : 'mobile-action--pressed'"
     @click="activate"
     @keydown="preventActionKey"
     @keyup="activateActionKey($event, activate)"

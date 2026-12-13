@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+
+const component = readFileSync(new URL('../../packages/mobile-core/src/components/MobileAction.vue', import.meta.url),'utf8').replace(/\r\n/g,'\n')
+const implementation = /^function activate\(\) \{[\s\S]*?^\}/m.exec(component)?.[0]
+
+test('a loading action ignores repeat pointer and keyboard activation and works again after loading', () => {
+  assert.ok(implementation)
+  let clicks = 0
+  const props = { disabled:false, loading:true }
+  const activate = Function('props','emit', implementation+'\nreturn activate')(props, event => {
+    assert.equal(event,'click')
+    clicks++
+  })
+  activate(); activate()
+  assert.equal(clicks,0)
+  props.loading = false
+  activate()
+  assert.equal(clicks,1)
+  props.disabled = true
+  activate()
+  assert.equal(clicks,1)
+})
+
+test('H5 and native mark the busy state and keep the loading-only tab stop', () => {
+  for (const [start, end] of [['<view\n    class="mobile-action"', '</view>'], ['<button\n    class="mobile-action"', '</button>']]) {
+    const a = component.indexOf(start)
+    assert.ok(a >= 0)
+    const root = component.slice(a,component.indexOf(end,a))
+    assert.match(root, /:aria-disabled="!!disabled \|\| !!loading"/)
+    assert.match(root, /:aria-busy="loading \|\| ariaBusy"/)
+    assert.match(root, /:tabindex="disabled \? -1 : 0"/)
+    assert.match(root, /@click="activate"/)
+    assert.match(root, /activateActionKey\(\$event, activate\)/)
+  }
+})
