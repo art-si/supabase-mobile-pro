@@ -370,7 +370,7 @@ onBeforeUnmount(() => {
       </view>
       <view class="avatar-crop__actions"><MobileControlRow :field-basis="104" :action-basis="104" :field-grow="1" :action-grow="1" :gap="12" stretch>
         <MobileAction class="avatar-crop__button avatar-crop__cancel" @click="emit('cancel')"><text class="avatar-crop__label">取消</text></MobileAction>
-        <template #action><MobileAction class="primary avatar-crop__button" :disabled="!ready || saving" @click="confirm"><text class="avatar-crop__label avatar-crop__label--confirm">{{ saving ? '正在保存…' : '使用头像' }}</text></MobileAction></template>
+        <template #action><MobileAction class="avatar-crop__button" tone="primary" :disabled="!ready || saving" @click="confirm"><text class="avatar-crop__label avatar-crop__label--confirm">{{ saving ? '正在保存…' : '使用头像' }}</text></MobileAction></template>
       </MobileControlRow></view>
       <!-- #endif -->
     </view>

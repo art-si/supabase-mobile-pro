@@ -23,7 +23,7 @@ import type { UploadImageNormalizer } from '../image-prepare'
 defineOptions({options:{styleIsolation:'apply-shared'}})
 type UploadRecovery = 'login' | 'retry' | 'remove'
 const recoveryLabels: Record<UploadRecovery, string> = { login: '登录后继续', retry: '重试上传', remove: '重新选择照片' }
-const props=withDefaults(defineProps<{name?:string;scope:string|number;disabled?:boolean;upload:(path:string,options:UploadOptions)=>Promise<UploadedMedia>;errorText:(error:unknown)=>string;recovery?:(error:unknown)=>UploadRecovery;maxBytes?:number;normalizeUnsupportedImage?:UploadImageNormalizer}>(),{name:'',maxBytes:8*1024*1024})
+const props=withDefaults(defineProps<{name?:string;emptyLabel?:string;scope:string|number;disabled?:boolean;upload:(path:string,options:UploadOptions)=>Promise<UploadedMedia>;errorText:(error:unknown)=>string;recovery?:(error:unknown)=>UploadRecovery;maxBytes?:number;normalizeUnsupportedImage?:UploadImageNormalizer}>(),{name:'',maxBytes:8*1024*1024})
 const model=defineModel<UploadedMedia|null>({default:null})
 const emit=defineEmits<{busy:[value:boolean];login:[]}>()
 const selecting=ref(false),uploading=ref(false),visible=ref(false),raw=ref(''),local=ref(''),error=ref(''),progress=ref<number>(),pending=ref(''),rawNotice=ref('')
@@ -119,16 +119,16 @@ onBeforeUnmount(()=>{disposed=true;queue.clear();releaseRaw?.();clearCropFile()}
 <template>
   <view class="mobile-avatar-editor">
     <!-- #ifdef APP && VUE3-VAPOR -->
-<MobileAction class="mobile-action mobile-avatar-editor__row" aria-label="更换头像" :disabled="disabled||busy" :aria-busy="busy" @click="choose" role="button" :tabindex="(disabled||busy) ? -1 : 0" :aria-disabled="(disabled||busy) || undefined" hover-class="mobile-action--pressed"  >
+<MobileAction class="mobile-action mobile-avatar-editor__row" :aria-label="model ? '更换头像' : emptyLabel || '更换头像'" :disabled="disabled||busy" :aria-busy="busy" @click="choose" role="button" :tabindex="(disabled||busy) ? -1 : 0" :aria-disabled="(disabled||busy) || undefined" hover-class="mobile-action--pressed"  >
       <MobileAvatar :src="local||model?.url" :name="name" :size="72"><slot /></MobileAvatar>
-      <view class="mobile-avatar-editor__copy"><text class="mobile-avatar-editor__title">头像</text><text class="mobile-avatar-editor__hint" role="status">{{uploading?(progress!=null&&progress<100?`正在上传 ${Math.floor(progress)}%`:'正在处理头像…'):selecting?'正在选择…':'点击更换头像'}}</text></view>
+      <view class="mobile-avatar-editor__copy"><text class="mobile-avatar-editor__title">头像</text><text class="mobile-avatar-editor__hint" role="status">{{uploading?(progress!=null&&progress<100?`正在上传 ${Math.floor(progress)}%`:'正在处理头像…'):selecting?'正在选择…':model?'更换头像':emptyLabel||'点击更换头像'}}</text></view>
       <MobileIcon name="camera" :size="22" />
     </MobileAction>
 <!-- #endif -->
 <!-- #ifndef APP && VUE3-VAPOR -->
-<button class="mobile-action mobile-avatar-editor__row" aria-label="更换头像" :disabled="disabled||busy" :aria-busy="busy" @click="choose" role="button" :tabindex="(disabled||busy) ? -1 : 0" :aria-disabled="(disabled||busy) || undefined" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">
+<button class="mobile-action mobile-avatar-editor__row" :aria-label="model ? '更换头像' : emptyLabel || '更换头像'" :disabled="disabled||busy" :aria-busy="busy" @click="choose" role="button" :tabindex="(disabled||busy) ? -1 : 0" :aria-disabled="(disabled||busy) || undefined" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">
       <MobileAvatar :src="local||model?.url" :name="name" :size="72"><slot /></MobileAvatar>
-      <view class="mobile-avatar-editor__copy"><text class="mobile-avatar-editor__title">头像</text><text class="mobile-avatar-editor__hint" role="status">{{uploading?(progress!=null&&progress<100?`正在上传 ${Math.floor(progress)}%`:'正在处理头像…'):selecting?'正在选择…':'点击更换头像'}}</text></view>
+      <view class="mobile-avatar-editor__copy"><text class="mobile-avatar-editor__title">头像</text><text class="mobile-avatar-editor__hint" role="status">{{uploading?(progress!=null&&progress<100?`正在上传 ${Math.floor(progress)}%`:'正在处理头像…'):selecting?'正在选择…':model?'更换头像':emptyLabel||'点击更换头像'}}</text></view>
       <MobileIcon name="camera" :size="22" />
     </button>
 <!-- #endif -->
@@ -163,8 +163,8 @@ onBeforeUnmount(()=>{disposed=true;queue.clear();releaseRaw?.();clearCropFile()}
   </view>
 </template>
 <style scoped>
-.mobile-avatar-editor{display:flex;flex-direction:column;gap:8px;min-width:0}
-.mobile-avatar-editor__row.mobile-action{display:flex;align-items:center;gap:16px;width:100%;padding:8px 0;min-height:88px;border-radius:12px}
+.mobile-avatar-editor{display:flex;flex-direction:column;gap:var(--mobile-space-2,8px);min-width:0}
+.mobile-avatar-editor__row.mobile-action{display:flex;align-items:center;gap:var(--mobile-space-4,16px);width:100%;padding:var(--mobile-space-2,8px) 0;min-height:88px;border-radius:var(--mobile-control-radius,12px)}
 .mobile-avatar-editor__copy{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px;line-height:1.5}
 .mobile-avatar-editor__title{font-weight:650;font-size: var(--mobile-type-heading, 1rem);color:var(--mobile-workspace-ink,var(--tms-text-strong,var(--smis-text-strong)))}
 .mobile-avatar-editor__hint{font-size: var(--mobile-type-label, .875rem);color:var(--mobile-workspace-muted,var(--tms-muted,var(--smis-muted)))}
