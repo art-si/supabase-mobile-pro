@@ -9,7 +9,7 @@
 	url = https://gitee.com/wangyanghub/supabase-mobile-smis.git
 [submodule "modules/art-supabase-civic-guide"]
 	path = modules/art-supabase-civic-guide
-	url = https://gitee.com/art-si/art-supabase-civic-guide.git
+	url = https://gitee.com/art-si/supabase-mobile-civic-guide.git
 	branch = master
 [submodule "modules/supabase-mobile-note"]
 	path = modules/supabase-mobile-note
