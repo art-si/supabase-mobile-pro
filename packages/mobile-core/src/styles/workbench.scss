@@ -43,6 +43,7 @@ $dark: (
   @if $accent-mix == 9% { $directory-accent-mix: 15%; }
   --mobile-directory-active-fill: #{color.mix($accent, $surface, $directory-accent-mix)};
   --mobile-directory-segment-track: #{color.mix($ink, $surface, 4%)};
+  --mobile-segmented-background: var(--mobile-directory-segment-track);
   --mobile-directory-panel: #{$surface};
   --mobile-directory-panel-radius: calc(var(--mobile-control-radius) + var(--mobile-space-2));
   --mobile-workspace-canvas: #{$canvas};
@@ -140,6 +141,13 @@ $dark: (
       max(var(--mobile-workspace-inset), var(--mobile-safe-right, 0px)) var(--mobile-space-3)
       max(var(--mobile-workspace-inset), var(--mobile-safe-left, 0px));
     background-color: var(--mobile-workspace-canvas);
+    /* #ifdef H5 */
+    .status-tag {
+      min-height: var(--mobile-space-6, 24px);
+      font-size: var(--mobile-type-caption);
+    }
+    .mobile-action-group { --tms-control-font-size: var(--mobile-type-action); }
+    /* #endif */
   }
 
   .mobile-workbench-auth.mobile-page {

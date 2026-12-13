@@ -715,7 +715,7 @@ const type = computed(() => {
 /* #endif */
 .mobile-field__control.mobile-field__control--error { border-color: var(--mobile-field-error, #e5484d); }
 .mobile-field__placeholder, .mobile-field__hint, .mobile-field__count { color: var(--mobile-workspace-muted, #66738a); }
-.mobile-field__required { margin-left: 4px; color: var(--mobile-field-error, #c52228); font-size: var(--mobile-type-label, 14px); }
+.mobile-field__required { margin-left: 4px; color: var(--tms-red-strong, var(--smis-red-strong, #c52228)); font-size: var(--mobile-type-label, 14px); }
 .mobile-field__error { margin-top: 7px; color: var(--mobile-field-error, #c52228); font-size: var(--mobile-type-label, 13px); line-height: 1.45; }
 .mobile-field__details { flex-direction: row; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; min-width: 0; margin-top: 7px; }
 .mobile-field__hint, .mobile-field__count { font-size: var(--mobile-type-caption, 12px); line-height: 1.45; }
