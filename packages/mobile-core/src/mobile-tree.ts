@@ -6,6 +6,7 @@ export type MobileTreeNode = {
   keywords?: string
   accessibleLabel?: string
   icon?: string
+  badge?: string
   disabled?: boolean
 }
 
