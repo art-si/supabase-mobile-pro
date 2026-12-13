@@ -81,6 +81,8 @@
 // action menus opt into this surface. Record sheets retain the solid default.
 @mixin liquid($root, $shell: '.mobile-page', $theme-prefix: 'tms') {
   #{$root}#{$shell} {
+    --mobile-sheet-close-fill: var(--mobile-workspace-canvas);
+    --mobile-sheet-close-radius: 22px;
     .mobile-action-menu {
       display: flex;
       flex-direction: column;
@@ -107,7 +109,7 @@
     /* #ifdef H5 */
     .mobile-search, .top-bar__icon.mobile-action, .bottom-nav__bar, .bottom-nav__item,
     .mobile-sheet__close, .mobile-appearance-mode__choices,
-    .mobile-appearance-mode__item { border-radius: 999px; }
+    .mobile-appearance-mode__item.mobile-action { border-radius: 999px; }
     .mobile-confirm { border-radius: 24px; }
     .mobile-confirm__button { border-radius: 999px; }
     .mobile-sheet-frame__surface:has(> .mobile-sheet:not(.mobile-sheet--fullscreen)) {

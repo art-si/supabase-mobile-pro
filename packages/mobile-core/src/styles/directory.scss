@@ -5,26 +5,38 @@
 @use './spacing.scss';
 
 $light: (
-  surface: #ffffff, ink: #162523, muted: #50645e, line: #d2dfda,
+  glass: rgba(255,255,255,.72), highlight: rgba(255,255,255,.96), shadow: rgba(28,28,30,.13),
+  canvas: #f2f5f4, surface: #ffffff, ink: #162523, muted: #50645e, line: #d2dfda,
+  selection: #d6ebe4, urgent: #fcebe8, guidance: #eaf0fd, warning: #fdf1df,
   accent-fill: #176354, on-accent: #ffffff, subtle: #eef5f2,
   danger: #982c26, danger-fill: #992e27, on-danger: #ffffff,
   info: #32559c, notice: #825018, success: #226451, focus: #0a6151
 );
 $dark: (
-  surface: #15221e, ink: #eff7f3, muted: #b6cdc4, line: #476158,
+  glass: rgba(36,36,40,.82), highlight: rgba(255,255,255,.30), shadow: rgba(0,0,0,.32),
+  canvas: #0e1715, surface: #192723, ink: #eff7f3, muted: #b6cdc4, line: #476158,
+  selection: #284d40, urgent: #452625, guidance: #23334b, warning: #403021,
   accent-fill: #9cddc5, on-accent: #102d23, subtle: #233931,
   danger: #ffb5ac, danger-fill: #91362e, on-danger: #ffffff,
   info: #b4caff, notice: #ffd292, success: #a5e1c4, focus: #a4e7ce
 );
 
 @mixin colors($palette) {
+  --mobile-skeleton-fill: #{map.get($palette, line)};
+  --mobile-glass-radius: 24px;
+  --mobile-glass-dialog-action: 50px;
+  --mobile-glass-dialog-cancel: #{map.get($palette, subtle)};
+  --mobile-action-primary-fill: #{map.get($palette, accent-fill)};
+  --mobile-action-primary-ink: #{map.get($palette, on-accent)};
+  --mobile-action-danger: #{map.get($palette, danger)};
+  --mobile-sheet-close-fill: #{map.get($palette, subtle)};
   @each $role, $color in $palette {
     --mobile-directory-#{$role}: #{$color};
   }
   // Concrete values on native as well: avoid chained CSS variables in widgets.
   @each $role, $color in (
-    canvas: surface, surface: surface, ink: ink, muted: muted, line: line,
-    accent: focus, focus: focus
+    canvas: canvas, surface: surface, ink: ink, muted: muted, line: line,
+    accent: focus, focus: focus, on-accent: on-accent
   ) {
     --mobile-workspace-#{$role}: #{map.get($palette, $color)};
   }
@@ -41,15 +53,13 @@ $dark: (
     @include colors($light);
     @include spacing.tokens('mobile-directory-space');
     --mobile-directory-radius-control: 10px;
+    --mobile-directory-panel-radius: 20px;
     --mobile-directory-touch: 44px;
-    --mobile-skeleton-fill: var(--mobile-directory-subtle);
     --mobile-workspace-action-height: 44px;
     --mobile-action-link-height: 44px;
     --mobile-action-link-font-size: var(--mobile-type-label, 13px);
-    --mobile-action-primary-radius: var(--mobile-directory-radius-control);
-    --mobile-action-primary-fill: var(--mobile-directory-accent-fill);
-    --mobile-action-primary-ink: var(--mobile-directory-on-accent);
-    --mobile-action-danger: var(--mobile-directory-danger);
+    --mobile-action-primary-radius: 10px;
+    --mobile-loading-gap: 8px;
     --mobile-directory-row-height: 56px;
     --mobile-workspace-max-width: 720px;
     /* #ifdef H5 */
@@ -64,6 +74,32 @@ $dark: (
   /* #endif */
   // Native/mini shells can apply this when the host's theme changes.
   .mobile-directory--dark { @include colors($dark); }
+
+  /* #ifdef H5 */
+  @media (orientation: portrait) and (max-height: 792px) {
+    .mobile-directory {
+      --mobile-directory-icon-size: 36px;
+      --mobile-directory-tile-padding: 2px;
+      --mobile-directory-tile-min: 80px;
+      --mobile-directory-row-gap: 0px;
+      --mobile-directory-caption-gap: 1px;
+    }
+  }
+  /* #endif */
+  .mobile-directory-panel {
+    box-sizing: border-box;
+    background-color: var(--mobile-directory-surface);
+    border-radius: var(--mobile-directory-panel-radius);
+    padding: var(--mobile-directory-space-2) var(--mobile-directory-space-1);
+  }
+  .mobile-directory-group {
+    display: flex;
+    flex-direction: column;
+    padding: 0 var(--mobile-directory-space-3);
+    border-radius: var(--mobile-directory-panel-radius);
+    background-color: var(--mobile-directory-surface);
+  }
+  .mobile-directory-group .mobile-directory-row.mobile-action:last-child { border-bottom-width: 0; }
 
   .mobile-directory-history {
     display: flex;
@@ -88,6 +124,9 @@ $dark: (
     background-color: transparent;
     text-align: left;
   }
+  /* #ifdef APP && VUE3-VAPOR */
+  .mobile-directory-row.mobile-action { padding-top: 0; padding-bottom: 0; }
+  /* #endif */
 
   .mobile-directory-row__icon {
     display: flex;

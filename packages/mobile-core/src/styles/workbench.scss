@@ -56,6 +56,14 @@ $dark: (
   --mobile-workspace-ink: #{$ink};
   --mobile-workspace-muted: #{$muted};
   --mobile-workspace-line: #{$line};
+  /* #ifdef APP && VUE3-VAPOR */
+  @if $colors == $dark {
+    --mobile-inline-label-color: #{$ink};
+    --mobile-route-ink: #{$ink};
+    --mobile-metric-grid-background: #{$surface};
+    --mobile-status-neutral-background: #{color.mix($ink, $surface, 8%)};
+  }
+  /* #endif */
   --mobile-header-background: #{$canvas};
   --mobile-header-foreground: #{$ink};
   --tms-primary: #{$accent};

@@ -1,9 +1,15 @@
 <script setup lang="ts">
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
+defineProps<{ items?: readonly string[] }>()
 </script>
 
 <template>
-  <view class="mobile-route-meta"><slot /></view>
+  <view class="mobile-route-meta">
+    <template v-if="items">
+      <text v-for="(item, index) in items" :key="index" class="mobile-route-meta__item" translate="no">{{ item }}</text>
+    </template>
+    <slot v-else />
+  </view>
 </template>
 
 <style scoped lang="scss">
@@ -28,4 +34,15 @@ defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } }
   align-items: center;
   /* #endif */
 }
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-route-meta__item {
+  min-width: 0;
+  flex-shrink: 1;
+  margin-right: 10px;
+  margin-bottom: 3px;
+  color: var(--mobile-workspace-muted, #566174);
+  font-size: var(--mobile-type-caption, 12px);
+  line-height: 1.45;
+}
+/* #endif */
 </style>

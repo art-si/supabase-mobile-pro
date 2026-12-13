@@ -30,8 +30,9 @@ try {
   const pkg = join(unpack, 'package')
   const expected = [
     '.agents/skills/mobile-platform/SKILL.md', '.agents/skills/mobile-platform/sources.json',
+    '.agents/skills/mobile-liquid-glass/SKILL.md', '.agents/skills/mobile-liquid-glass/agents/openai.yaml',
     '.agents/skills/apple-design/references/hig/typography.md',
-    '.agents/skills/ui-ux-pro-max/scripts/search.py',
+    '.agents/skills/impeccable/SKILL.md', '.agents/skills/impeccable/reference/operate.md', '.agents/skills/impeccable/LICENSE',
     '.agents/skills/mobile-native/SKILL.md', '.agents/skills/mobile-native/UPSTREAM.md', '.agents/skills/mobile-native/OUTDOOR.md',
     '.agents/skills/break-ui/SKILL.md', '.agents/skills/break-ui/CATALOG.md',
     '.agents/skills/uniapp/SKILL.md', '.agents/skills/uniapp/references/pages-layout.md', 'skills-lock.json',

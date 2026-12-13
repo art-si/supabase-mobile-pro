@@ -15,8 +15,8 @@ const avatarReady = computed(() => Boolean(props.avatarUrl && loadedAvatarUrl.va
     <view class="mobile-row mobile-row--static mobile-account-identity">
       <view class="mobile-icon-box mobile-account-identity__avatar" aria-hidden="true">
         <template v-if="!avatarReady">
-          <text v-if="initial">{{ initial }}</text>
-          <MobileIcon v-else name="user" size="22px" />
+          <text v-if="initial" class="mobile-account-identity__initial">{{ initial }}</text>
+          <MobileIcon v-else name="user" size="22px" tone="accent" />
         </template>
         <image
           v-if="avatarUrl" :key="avatarUrl" :src="avatarUrl" mode="aspectFill"
@@ -70,4 +70,7 @@ const avatarReady = computed(() => Boolean(props.avatarUrl && loadedAvatarUrl.va
 }
 
 .mobile-account-identity__detail { font-size: var(--mobile-type-label, max(13px, .8125rem)); }
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-account-identity__initial { color: var(--mobile-workspace-accent, #127464); font-size: 20px; font-weight: 700; }
+/* #endif */
 </style>

@@ -198,7 +198,12 @@
   .#{$prefix}-primary-action {
     color: #fff !important;
     border: 0 !important;
+    /* #ifndef APP */
     background: var(--#{$prefix}-primary) !important;
+    /* #endif */
+    /* #ifdef APP */
+    background-color: var(--mobile-business-button, #5145bf) !important;
+    /* #endif */
     box-shadow: none;
     /* #ifdef APP */
     --mobile-inline-label-color: #ffffff;

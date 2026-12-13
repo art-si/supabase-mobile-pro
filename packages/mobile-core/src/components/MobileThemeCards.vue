@@ -76,16 +76,14 @@ function select(id: string) {
         <view
           class="theme-preview"
           aria-hidden="true"
-          :style="{
-            backgroundColor: option.preview.background,
-            '--theme-preview-surface': option.preview.surface,
-            '--theme-preview-ink': option.preview.ink,
-            '--theme-preview-accent': option.preview.accent
-          }"
+          :style="{ backgroundColor: option.preview.background }"
         >
-          <view class="theme-preview__heading" />
-          <view class="theme-preview__content"><view class="theme-preview__line" /><view class="theme-preview__line theme-preview__line--short" /></view>
-          <view class="theme-preview__action" />
+          <view class="theme-preview__heading" :style="{ backgroundColor: option.preview.ink }" />
+          <view class="theme-preview__content" :style="{ backgroundColor: option.preview.surface }">
+            <view class="theme-preview__line" :style="{ backgroundColor: option.preview.ink }" />
+            <view class="theme-preview__line theme-preview__line--short" :style="{ backgroundColor: option.preview.ink }" />
+          </view>
+          <view class="theme-preview__action" :style="{ backgroundColor: option.preview.accent }" />
         </view>
         <text class="theme-picker__name">{{ option.name }}</text>
         <view class="theme-picker__state">
@@ -293,6 +291,8 @@ function select(id: string) {
 }
 .theme-picker__choice--selected.mobile-action { border-color: var(--mobile-workspace-accent, #0f766e); }
 .theme-preview { flex-shrink: 0; margin-bottom: 8px; }
+.theme-preview__heading, .theme-preview__content { flex-shrink: 0; margin-bottom: 4px; }
+.theme-preview__line--short { margin-top: 3px; }
 .theme-picker__name { font-size: var(--mobile-type-name, 14px); color: var(--mobile-workspace-ink, #172033); }
 .theme-picker__state { flex-direction: row; margin-top: 8px; }
 .theme-picker__check { margin-right: 4px; }

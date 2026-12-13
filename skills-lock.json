@@ -179,16 +179,6 @@
       "importedEntrySha256": "44f4cfefb57751abf9288fb2920de621c748964de1301db627dea725e187bccf",
       "entrySha256": "697e0e949f97621c6fc1784169eb3ccbf673747d6bb8299a52962d3d84d93dc6"
     },
-    "ui-ux-pro-max": {
-      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
-      "sourceType": "github",
-      "ref": "902bf616a0cc590d3f89f233f0c4e00072e549f0",
-      "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
-      "installMode": "pro-adapted",
-      "canonicalOwner": "supabase-mobile-pro",
-      "importedEntrySha256": "763bce6c912863996d78a00195b5ef2b12626caef42d7e006d4e2cae67e531c0",
-      "entrySha256": "8da6d417956393fe7d4412916aff667e4141480e69e665399f2ecc47709bb063"
-    },
     "wot-ui-cli": {
       "source": "wot-ui/open-wot",
       "sourceType": "github",
@@ -235,7 +225,7 @@
       "importedOn": "2026-11-25",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "18923b547f3b2a475285a2a09af25847c21f864218aea597b2f26c7055518096",
-      "entrySha256": "d2766ae233ad8abdcbfeb77e94bc0e9bcac988e8198cdff43e901bae91cbc9d8"
+      "entrySha256": "012b36d2e893a73237028d9c1b60f390fe2ba5d121610d47653f9069d31c2810"
     },
     "project-code-quality": {
       "source": "art-si/supabase-mobile-note",
@@ -247,7 +237,7 @@
       "importedOn": "2026-11-25",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "5f02b7b8c641c431e62272863faf7865c52be6e837068407958c60ff934590b9",
-      "entrySha256": "2aba067cffbe0fe7370cee580810342bd8dfbb843f1399023cc8de9ae3dbd92a"
+      "entrySha256": "81227a2a6fa3d2162081b02739f415d75d8d38dc47a04e6a3edcd23a0d115abe"
     },
     "web-design-guidelines": {
       "source": "art-si/supabase-mobile-note",
@@ -269,7 +259,7 @@
       "installMode": "pro-adapted",
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "705e267bc47ea61e4c6f94d121efeebdb994055f482673b8a72f4a0dd62f1968",
-      "entrySha256": "54faa5097fc86371204bfd9b1d751348d713b5b70323c735a0236c9c709ed053"
+      "entrySha256": "4b5624c7910122705013675cda467791bf8cf3a4d9913b7857a0c95b5cad341e"
     },
     "break-ui": {
       "source": "emilkowalski/skills",
@@ -290,6 +280,16 @@
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "8c17e4a39da55d566df27bd63b4ff37f1203368232418dba8edd75b884649d0e",
       "entrySha256": "3f0e5ee47ce88d7b3dd959abc1d8b42c437d58c0db11fc2746de78ba4cf7ac58"
+    },
+    "impeccable": {
+      "source": "pbakaus/impeccable",
+      "sourceType": "github",
+      "ref": "b1f13fb119aae2a19c84545bc2f57d71c6cd2a20",
+      "skillPath": "skill/SKILL.src.md",
+      "installMode": "pro-adapted",
+      "canonicalOwner": "supabase-mobile-pro",
+      "importedEntrySha256": "56ed20a054c0eb14d96c849f2eddba4e210cad648d9f668547ac81990b52bb61",
+      "entrySha256": "e492c562c9ee7e7faf1833391d028c66e13d6171b1dde53f142b1869587ed071"
     }
   },
   "entryHashNormalization": "LF"

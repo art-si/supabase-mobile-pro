@@ -22,7 +22,7 @@ const description = computed(() => `${props.steps[props.current]}，第 ${props.
     :aria-describedby="descriptionId"
     :style="{ '--mobile-stage-count': steps.length }"
   >
-    <text :id="descriptionId" hidden>{{ description }}</text>
+    <text :id="descriptionId" class="progress__description" hidden>{{ description }}</text>
     <view
       v-for="(step, index) in steps"
       :key="index"
@@ -62,6 +62,8 @@ const description = computed(() => `${props.steps[props.current]}，第 ${props.
 /* #endif */
   min-width: 0;
 }
+
+.progress__description { display: none; }
 
 /* #ifdef APP && VUE3-VAPOR */
 .progress__step { display: flex; flex-direction: column; flex: 1; min-width: 0; }
@@ -104,9 +106,9 @@ const description = computed(() => `${props.steps[props.current]}，第 ${props.
   inset: calc(50% - 1px) -50% auto 50%;
 /* #endif */
   height: 2px;
-  background: var(--stage-track);
+  background-color: var(--stage-track, #e2e8f0);
 }
-.progress__rail--completed { background: var(--stage-accent); }
+.progress__rail--completed { background-color: var(--stage-accent, #0f766e); }
 .progress__dot {
   position: relative;
   z-index: 1;
@@ -115,7 +117,7 @@ const description = computed(() => `${props.steps[props.current]}，第 ${props.
   height: 10px;
   border: 2px solid var(--stage-surface);
   border-radius: 50%;
-  background: var(--stage-track);
+  background-color: var(--stage-track, #e2e8f0);
   box-shadow: 0 0 0 1px var(--stage-track);
 }
 .progress__dot--completed {
@@ -123,13 +125,27 @@ const description = computed(() => `${props.steps[props.current]}，第 ${props.
   height: 16px;
   border: 0;
   color: var(--mobile-workspace-on-accent, #fff);
-  background: var(--stage-accent);
+  background-color: var(--stage-accent, #0f766e);
 }
 .progress__dot--current {
   width: 16px;
   height: 16px;
   border: 3px solid var(--stage-surface);
-  background: var(--stage-accent);
+  background-color: var(--stage-accent, #0f766e);
   box-shadow: 0 0 0 2px var(--stage-accent);
 }
+
+/* #ifdef APP-HARMONY */
+.progress__label { color: var(--mobile-workspace-muted, #566174); }
+.progress__label--completed, .progress__label--current { color: var(--mobile-workspace-accent, #0f766e); }
+.progress__rail, .progress__dot { background-color: var(--mobile-workspace-line, #e2e8f0); }
+.progress__dot { border-width: 0; box-shadow: none; }
+.progress__rail--completed, .progress__dot--completed { background-color: var(--mobile-workspace-accent, #0f766e); }
+.progress__dot--current {
+  border-width: 3px;
+  border-style: solid;
+  border-color: var(--mobile-workspace-accent, #0f766e);
+  background-color: var(--mobile-workspace-surface, #fff);
+}
+/* #endif */
 </style>

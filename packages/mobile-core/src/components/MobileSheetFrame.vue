@@ -161,6 +161,7 @@ watch(() => props.open, async (open, _, onCleanup) => {
    to the frame itself and use the opener's shared theme roles. */
 .mobile-sheet-frame__surface--glass :deep(.mobile-sheet__close.mobile-action) {
   border-radius: 50%;
+  background-color: var(--mobile-workspace-canvas, var(--mobile-workspace-surface));
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .mobile-sheet-frame__surface--glass {

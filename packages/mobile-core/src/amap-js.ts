@@ -7,15 +7,21 @@ type AmapWindow = Window & {
 }
 
 /** H5 only. The public Web JS key is not the server security code. */
-export function createAmapBrowserLoader(publicKey: string) {
+export function createAmapBrowserLoader(publicKey: string, serviceHost = '') {
   const key = publicKey.trim()
   const mapWindow = () => window as AmapWindow
   const loader = createBrowserSdkLoader<MobileMapSdk>({
     url: () => 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(key),
     readSdk: () => mapWindow().AMap,
     async prepare() {
-      const host = new URL('/_AMapService', window.location.origin)
-      const ready = await fetch(host.href + '/health', { cache: 'no-store', credentials: 'same-origin' })
+      const host = new URL(serviceHost.trim() || '/_AMapService', window.location.origin)
+      if (host.protocol !== 'https:' && !(host.protocol === 'http:' && host.origin === window.location.origin))
+        throw new Error('地图安全代理地址不可用')
+      if (host.username || host.password || host.search || host.hash || host.pathname !== '/_AMapService')
+        throw new Error('地图安全代理地址不可用')
+      const ready = await fetch(host.href + '/health', {
+        cache: 'no-store', credentials: host.origin === window.location.origin ? 'same-origin' : 'omit'
+      })
       if (ready.status !== 204) throw new Error('地图安全代理尚未接通')
       mapWindow()._AMapSecurityConfig = { serviceHost: host.href }
     },

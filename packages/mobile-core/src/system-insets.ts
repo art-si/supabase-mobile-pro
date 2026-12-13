@@ -90,6 +90,15 @@ function nativeInsets(): Record<string, string> {
   const pageInset = Math.min(24, Math.max(16, (windowInfo.windowWidth || screenWidth) * 0.04))
   styles['--mobile-page-inset-left'] = Math.max(left, pageInset) + 'px'
   styles['--mobile-page-inset-right'] = Math.max(right, pageInset) + 'px'
+  // Match the web directory's short portrait layout after system bars.
+  const usableHeight = (windowInfo.windowHeight || screenHeight) - top - bottom
+  if (usableHeight <= 792 && usableHeight > (windowWidth || screenWidth)) {
+    styles['--mobile-directory-icon-size'] = '36px'
+    styles['--mobile-directory-tile-padding'] = '2px'
+    styles['--mobile-directory-tile-min'] = '80px'
+    styles['--mobile-directory-row-gap'] = '0px'
+    styles['--mobile-directory-caption-gap'] = '1px'
+  }
   // #endif
   for (const [side, inset] of Object.entries({ top, bottom, left, right })) {
     // #ifdef APP && VUE3-VAPOR

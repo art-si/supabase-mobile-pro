@@ -161,7 +161,12 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
 }
 /* #endif */
 /* #ifdef APP && VUE3-VAPOR */
-.mobile-segmented { flex-direction: row; width: 100%; padding: 2px; }
+.mobile-segmented {
+  flex-direction: row;
+  width: 100%;
+  padding: 2px;
+  background-color: var(--mobile-segmented-background, #e6e8ee);
+}
 .mobile-segmented__option {
   flex-grow: 1;
   flex-shrink: 1;
@@ -175,7 +180,7 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
   border-radius: 10px;
 }
 .mobile-segmented__option--selected {
-  background-color: var(--mobile-segmented-selection, var(--mobile-workspace-surface, #ffffff));
+  background-color: var(--mobile-segmented-selection, #ffffff);
   box-shadow: 0 1px 3px rgba(21, 32, 51, 0.12);
 }
 .mobile-segmented__label { font-size: var(--mobile-type-name, 14px); font-weight: 600; color: var(--mobile-workspace-muted, #566174); }

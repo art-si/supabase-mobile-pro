@@ -12,7 +12,7 @@ for (const part of ['supabase', 'functions', '_shared', 'mobile-pro']) {
     mkdirSync(directory)
   }
 }
-for (const file of ['amap.ts', 'amap-static.ts']) {
+for (const file of ['amap.ts', 'amap-static.ts', 'amap-js.ts']) {
   const source = resolve(import.meta.dirname, '../packages/mobile-server', file)
   const target = join(directory, file)
   const existing = lstatSync(target, { throwIfNoEntry: false })
@@ -20,4 +20,4 @@ for (const file of ['amap.ts', 'amap-static.ts']) {
   const content = readFileSync(source)
   if (!existing || !content.equals(readFileSync(target))) writeFileSync(target, content)
 }
-console.log('已从 Pro 准备 Supabase Edge 的高德查询与静态图适配器。')
+console.log('已从 Pro 准备 Supabase Edge 的高德查询、静态图与地图代理适配器。')

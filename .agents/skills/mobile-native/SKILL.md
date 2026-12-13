@@ -24,4 +24,4 @@ Read the host's `AGENTS.md`, the shared `mobile-platform` skill and [Emil Kowals
 
 For outdoor or field work, run the [outdoor acceptance matrix](OUTDOOR.md). Keep strong-light and one-handed device evidence separate from browser layout proxies.
 
-This skill complements Apple Design and UI UX Pro Max. It does not add decorative motion or authorize unrelated UI changes.
+This skill complements Apple Design and Impeccable. It does not add decorative motion or authorize unrelated UI changes.

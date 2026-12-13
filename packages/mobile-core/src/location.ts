@@ -1,6 +1,6 @@
 import { wgs84ToGcj02 } from './coordinates'
 // #ifdef APP-HARMONY && VUE3-VAPOR
-import { getHarmonyApproximateLocation, harmonyApproximateLocationState, hasPreciseHarmonyLocation } from '@/uni_modules/mobile-pro-location'
+import { getHarmonyApproximateLocation, getHarmonyPreciseLocation, harmonyApproximateLocationState } from '@/uni_modules/mobile-pro-location'
 // #endif
 
 export interface LocationCoordinates {
@@ -165,13 +165,23 @@ export function captureNativeGcj02({ requirePrecise = false, requestLocationServ
   systemGps = true
   // #endif
   // #ifdef APP-HARMONY && VUE3-VAPOR
-  // The system one-shot location API accepts approximate permission on its own.
-  if (!requirePrecise) return getHarmonyApproximateLocation(requestLocationService).then(fix => {
+  // Request the appropriate system permissions together, only after the host invokes location.
+  const requestHarmonyFix = requirePrecise ? getHarmonyPreciseLocation : getHarmonyApproximateLocation
+  return requestHarmonyFix(requestLocationService).then(fix => {
     if (!validSystemFix(fix.longitude, fix.latitude, fix.accuracy))
       throw new Error('暂时无法获取有效坐标，请重新定位')
+    if (requirePrecise && fix.reducedAccuracy)
+      throw new Error('请在系统设置中允许应用访问精确位置后重试')
     return { ...toGcj02Location(fix), address: null, reducedAccuracy: fix.reducedAccuracy }
+  }).catch(error => {
+    if (!requirePrecise) throw error
+    const message = error instanceof Error ? error.message : String(error)
+    if (message.includes('LOCATION_PRECISE_DENIED')) throw new Error('请在系统设置中允许应用访问精确位置后重试')
+    if (message.includes('LOCATION_DENIED')) throw new Error('定位权限未开启，请在应用设置中允许访问位置后重试')
+    if (message.includes('LOCATION_SERVICE_OFF')) throw new Error('系统定位服务未开启，请开启后重试')
+    if (message.includes('LOCATION_UNAVAILABLE')) throw new Error('暂时无法获取位置，请稍后重试')
+    throw error
   })
-  hasPreciseLocation = hasPreciseHarmonyLocation
   // #endif
   // #ifdef APP-ANDROID && VUE3-VAPOR
   // Android's system provider rejects reverse geocoding. Consumers can resolve the GCJ02 point.

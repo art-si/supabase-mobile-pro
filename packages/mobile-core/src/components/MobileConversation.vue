@@ -4,17 +4,27 @@ import { activateActionKey, preventActionKey } from '../action-keyboard'
 import { formatConversationText } from '../conversation-format'
 import { nativeFieldOf, revealControl, useNativeFieldAttributes } from '../form-focus'
 import { useVisibleViewport } from '../visible-viewport'
+// #ifdef APP-HARMONY && VUE3-VAPOR
+import { inject } from 'vue'
+import { systemInsetsKey, useSystemInsets } from '../system-insets'
+// #endif
+import MobileAction from './MobileAction.vue'
 import MobileIcon from './MobileIcon.vue'
 import MobileInlineLabel from './MobileInlineLabel.vue'
 import MobileTopBar from './MobileTopBar.vue'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
+// #ifdef APP-HARMONY && VUE3-VAPOR
+const nativeInsets = inject(systemInsetsKey, useSystemInsets, true)
+const nativePlaceholderStyle = computed(() => `color:${nativeInsets.value['--mobile-workspace-muted'] || '#66738a'}`)
+// #endif
 
 const props = withDefaults(defineProps<{
   title: string
   intro: string
   scope: string
   assistance: string
+  replyAttribution?: string
   backFallback: string
   field: string
   placeholder?: string
@@ -91,7 +101,7 @@ function selectPrompt(question: string) {
   // #ifdef H5
   void revealControl(`${props.field}-input`)
   // #endif
-  // #ifndef H5
+  // #ifndef H5 || APP-HARMONY
   composerFocused.value = true
   // #endif
 }
@@ -167,7 +177,8 @@ watch(
 )
 
 function copy(content: string) {
-  uni.setClipboardData({ data: content, fail: () => uni.showToast({ title: '暂时无法复制', icon: 'none' }) })
+  const data = props.replyAttribution ? `${props.replyAttribution}\n${content}` : content
+  uni.setClipboardData({ data, fail: () => uni.showToast({ title: '暂时无法复制', icon: 'none' }) })
 }
 </script>
 
@@ -183,21 +194,19 @@ function copy(content: string) {
     >
       <view class="conversation__body" role="main">
         <view v-if="!turns.length" class="conversation__welcome">
-          <view class="mobile-icon-box conversation__emblem"><MobileIcon name="message" :size="26" /></view>
+          <view class="mobile-icon-box conversation__emblem"><MobileIcon name="message" :size="26" tone="accent" /></view>
           <text class="conversation__intro" role="heading" aria-level="2">{{ intro }}</text>
           <text class="conversation__scope">{{ scope }}</text>
           <view class="conversation__starters">
             <text class="conversation__section-label" role="heading" aria-level="3">常见问题</text>
             <view class="conversation__prompts">
-              <button
-                v-for="(prompt, index) in prompts" :key="prompt.label" class="mobile-action conversation__prompt"
+              <MobileAction
+                v-for="(prompt, index) in prompts" :key="prompt.label" class="conversation__prompt"
                 :class="{ 'conversation__prompt--next-row': index > 1 }"
-                role="button" :tabindex="ready ? 0 : -1" :disabled="!ready" :aria-disabled="!ready || undefined"
-                hover-class="mobile-action--pressed" @click="selectPrompt(prompt.question)"
-                @keydown="preventActionKey" @keyup="activateActionKey($event, () => selectPrompt(prompt.question))"
+                :disabled="!ready" @click="selectPrompt(prompt.question)"
               >
-                <MobileInlineLabel :icon="prompt.icon" :label="prompt.label" :icon-size="19" icon-color="var(--conversation-accent)" />
-              </button>
+                <MobileInlineLabel :icon="prompt.icon" :label="prompt.label" :icon-size="19" icon-color="var(--mobile-workspace-accent, #126f64)" />
+              </MobileAction>
             </view>
           </view>
         </view>
@@ -214,6 +223,13 @@ function copy(content: string) {
                   <view class="mobile-inline-pair__icon"><MobileIcon name="info" :size="16" /></view>
                   <text class="mobile-inline-pair__label">{{ turn.failure.message }}</text>
                 </view>
+                <!-- #ifdef APP-HARMONY -->
+                <MobileAction
+                  v-if="index === turns.length - 1 && turn.failure.action"
+                  class="conversation__recover" variant="link" :disabled="!ready || sending" @click="recover()"
+                ><text>{{ turn.failure.action === 'retry' ? '重试' : '开始新对话' }}</text></MobileAction>
+                <!-- #endif -->
+                <!-- #ifndef APP-HARMONY -->
                 <button
                   v-if="index === turns.length - 1 && turn.failure.action"
                   class="mobile-action mobile-action--link conversation__recover" role="button"
@@ -222,12 +238,13 @@ function copy(content: string) {
                   hover-class="mobile-action--pressed" @click="recover()" @keydown="preventActionKey"
                   @keyup="activateActionKey($event, () => recover(true))"
                 >{{ turn.failure.action === 'retry' ? '重试' : '开始新对话' }}</button>
+                <!-- #endif -->
               </view>
             </template>
             <template v-else>
               <view class="conversation__byline">
                 <view class="mobile-icon-box conversation__avatar"><MobileIcon name="message" :size="15" /></view>
-                <text class="conversation__byline-label">{{ title }}</text>
+                <text class="conversation__byline-label">{{ replyAttribution || title }}</text>
               </view>
               <view class="conversation__answer">
                 <view
@@ -240,10 +257,9 @@ function copy(content: string) {
                   <text class="conversation__line-copy" user-select><text v-for="(part, column) in line.parts" :key="column" :class="part.emphasis && `conversation__part--${part.emphasis}`">{{ part.text }}</text></text>
                 </view>
               </view>
-              <button class="mobile-action conversation__copy" role="button" tabindex="0"
-                aria-label="复制这条回复" hover-class="mobile-action--pressed" @click="copy(turn.content)"
-                @keydown="preventActionKey" @keyup="activateActionKey($event, () => copy(turn.content))"
-              >复制</button>
+              <MobileAction class="conversation__copy" aria-label="复制这条回复" @click="copy(turn.content)">
+                <text class="conversation__copy-label">复制</text>
+              </MobileAction>
             </template>
           </view>
         </view>
@@ -255,18 +271,37 @@ function copy(content: string) {
       </view>
     </scroll-view>
     <view class="conversation__footer">
-      <button v-if="!following && turns.length" class="mobile-action conversation__jump" role="button" tabindex="0"
-        hover-class="mobile-action--pressed" @click="toLatest" @keydown="preventActionKey"
-        @keyup="activateActionKey($event, toLatest)"
-      >查看最新</button>
+      <MobileAction v-if="!following && turns.length" class="conversation__jump" @click="toLatest">
+        <text>查看最新</text>
+      </MobileAction>
       <view class="conversation__composer" :class="{ 'conversation__composer--focused': composerFocused }">
-        <textarea
-          :id="field" ref="nativeField" v-model="draft" class="conversation__input"
-          :class="{ 'conversation__input--empty': !draft }"
-          aria-label="你的问题" :placeholder="placeholder" placeholder-class="conversation__placeholder"
-          :maxlength="limit" auto-height :focus="composerFocused" :show-confirm-bar="false"
-          @focus="focusComposer" @blur="composerFocused = false"
-        />
+        <view class="conversation__editor">
+          <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
+          <input
+            :id="field" ref="nativeField" v-model="draft" class="conversation__input"
+            type="text" aria-label="你的问题" :placeholder="placeholder" :placeholder-style="nativePlaceholderStyle"
+            :maxlength="limit" :focus="composerFocused" confirm-type="send"
+            @focus="focusComposer" @blur="composerFocused = false" @confirm="submit()"
+          />
+          <!-- #endif -->
+          <!-- #ifndef APP-HARMONY && VUE3-VAPOR -->
+          <textarea
+            :id="field" ref="nativeField" v-model="draft" class="conversation__input"
+            :class="{ 'conversation__input--empty': !draft }"
+            aria-label="你的问题" :placeholder="placeholder" placeholder-class="conversation__placeholder"
+            :maxlength="limit" auto-height :focus="composerFocused" :show-confirm-bar="false"
+            @focus="focusComposer" @blur="composerFocused = false"
+          />
+          <!-- #endif -->
+        </view>
+        <!-- #ifdef APP-HARMONY -->
+        <MobileAction class="conversation__send" :class="{ 'conversation__send--disabled': !canSend }" variant="icon"
+          :aria-label="sending ? '等待回复…' : '发送'" :disabled="!canSend" @click="submit()"
+        >
+          <view class="conversation__send-icon"><MobileIcon name="arrow-right" :size="22" :color="canSend ? '#fff' : '#667085'" /></view>
+        </MobileAction>
+        <!-- #endif -->
+        <!-- #ifndef APP-HARMONY -->
         <button class="mobile-action mobile-action--icon conversation__send" :class="{ 'conversation__send--disabled': !canSend }"
           role="button" :tabindex="canSend ? 0 : -1" :aria-label="sending ? '等待回复…' : '发送'"
           :disabled="!canSend" :aria-disabled="!canSend || undefined" hover-class="mobile-action--pressed"
@@ -274,6 +309,7 @@ function copy(content: string) {
         >
           <view class="conversation__send-icon"><MobileIcon name="arrow-right" :size="22" /></view>
         </button>
+        <!-- #endif -->
       </view>
       <text class="conversation__notice">{{ assistance }}</text>
     </view>
@@ -599,14 +635,19 @@ function copy(content: string) {
 /* #ifndef APP && VUE3-VAPOR */
 .conversation__composer:focus-within { border-color: var(--conversation-accent); }
 /* #endif */
+.conversation__editor {
+  position: relative;
+  display: flex;
+  flex: 1 1 0px;
+  min-width: 0;
+}
 .conversation__input {
 /* #ifndef APP && VUE3-VAPOR */
   --conversation-input-padding: max(0px, calc((44px - 1.5em) / 2));
 /* #endif */
   display: flex;
   align-items: center;
-  flex: 1 1 auto;
-  width: 0;
+  width: 100%;
   min-width: 0;
   min-height: 44px;
 /* #ifdef APP && VUE3-VAPOR */
@@ -699,5 +740,33 @@ function copy(content: string) {
 .conversation__line-copy { flex-shrink: 1; font-size: var(--mobile-type-body, 16px); line-height: 1.66; color: var(--mobile-workspace-ink, #172033); }
 .conversation__feedback-label { margin-left: 12px; color: var(--conversation-muted); }
 .conversation__failure-copy { margin-right: 8px; }
+/* #endif */
+
+/* #ifdef APP-HARMONY */
+.conversation__body { padding: 18px 16px 12px; }
+.conversation__header, .conversation__footer { border-color: var(--mobile-workspace-line, #e4e7eb); }
+.conversation__scope { color: var(--mobile-workspace-muted, #566174); font-size: 15px; }
+.conversation__section-label, .conversation__copy-label { color: var(--mobile-workspace-muted, #566174); font-size: 13px; }
+.conversation__emblem, .conversation__avatar, .conversation__bubble {
+  background-color: var(--tms-primary-soft, #e4f3f0);
+}
+.conversation__prompt, .conversation__composer {
+  border-width: 1px;
+  border-style: solid;
+  border-color: var(--mobile-workspace-line, #e4e7eb);
+}
+.conversation__composer--focused { border-color: var(--mobile-workspace-accent, #126f64); }
+.conversation__footer { padding: 8px 16px 12px; }
+.conversation__editor { flex-direction: row; align-items: center; margin-right: 8px; }
+.conversation__input { flex: 1; height: 44px; margin-right: 0; font-size: 16px; }
+.conversation__copy { align-self: flex-start; }
+.conversation__send {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  background-color: var(--mobile-workspace-accent, #126f64);
+}
+.conversation__send--disabled { background-color: var(--mobile-workspace-line, #e4e7eb); }
+.conversation__notice { color: var(--mobile-workspace-muted, #566174); font-size: 12px; }
 /* #endif */
 </style>

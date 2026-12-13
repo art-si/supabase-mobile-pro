@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref } from 'vue'
+// #ifdef APP-HARMONY && VUE3-VAPOR
+import { watch } from 'vue'
+import { onPageHide, onPageShow } from '@dcloudio/uni-app'
+// #endif
 import { nativeOverlayHostKey, nextWorkspaceOverlayId } from '../overlay-identity'
 import { createNativeOverlayStack } from '../native-overlay-stack'
 import { useAppearancePreference, usesManagedWorkspaceAppearance } from '../appearance-preference'
@@ -17,10 +21,38 @@ function requestRefresh() {
 }
 const appearance = (props.appearanceManaged || usesManagedWorkspaceAppearance()) ? useAppearancePreference() : undefined
 const appearanceClass = computed(() => appearance?.modeClass.value || '')
+// #ifdef APP-HARMONY && VUE3-VAPOR
+if (appearance) {
+  const { isDark } = appearance
+  let visible = false
+  function syncStatusBar(dark: boolean) {
+    uni.setNavigationBarColor({
+      frontColor: dark ? '#ffffff' : '#000000',
+      backgroundColor: dark ? '#1c1c1e' : '#f0f1f3'
+    })
+  }
+  onPageShow(() => {
+    visible = true
+    syncStatusBar(isDark.value)
+  })
+  onPageHide(() => { visible = false })
+  watch(isDark, dark => { if (visible) syncStatusBar(dark) })
+}
+// #endif
 const systemInsets = useSystemInsets()
 // Native text widgets need the same resolved tokens as their surrounding views.
 // Keep the palette supplied by the consumer; Pro only passes its presentation on.
-const providedStyles = computed(() => ({ ...systemInsets.value, ...props.nativeStyle }))
+const providedStyles = computed<Record<string, string>>(() => {
+  const styles = { ...systemInsets.value, ...props.nativeStyle }
+  // #ifdef APP && VUE3-VAPOR
+  // The directory palette supplies its own native text colors in both modes.
+  const classes = Array.isArray(props.containerClass) ? props.containerClass : props.containerClass.split(' ')
+  if (appearance?.isDark.value && !classes.includes('mobile-directory')) {
+    return { '--mobile-workspace-ink': '#f5f5f7', '--mobile-workspace-muted': '#c1c1c8', ...styles }
+  }
+  // #endif
+  return styles
+})
 provide(systemInsetsKey, providedStyles)
 const overlayHostId = nextWorkspaceOverlayId()
 // #ifdef APP && VUE3-VAPOR

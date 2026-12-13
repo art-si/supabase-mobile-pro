@@ -46,6 +46,8 @@ $palettes: (
   --wot-feedback-accent: rgba(var(--#{$prefix}-primary-rgb), 0.08);
   /* #ifdef APP */
   --mobile-workspace-accent: #{list.nth($shades, 6)};
+  --mobile-business-button: #{list.nth($shades, 6)};
+  --mobile-directory-selection: #{list.nth($shades, 2)};
   --mobile-workspace-focus: #{list.nth($shades, 6)};
   --mobile-header-accessory-color: #{list.nth($shades, 6)};
   --mobile-header-accessory-focus: #{list.nth($shades, 6)};
@@ -62,7 +64,8 @@ $palettes: (
   }
   /* #endif */
   /* #ifdef APP */
-  page, .mobile-workspace, .wd-root-portal {
+  // Workspaces inherit the preset selected by their enclosing theme provider.
+  page, .wd-root-portal {
     @include palette(map.get($palettes, 'indigo'), $prefix);
   }
   /* #endif */

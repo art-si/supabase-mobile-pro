@@ -18,6 +18,13 @@ const applications = {
     appId: 'com.artsi.tms.shipper.debug',
     appName: 'TMS 货主端',
     locationAndCamera: false
+  },
+  civic: {
+    module: 'art-supabase-civic-guide',
+    appId: 'com.minshenglubiao.civicguide.debug',
+    appName: '小灯指路',
+    location: true,
+    icon: 'src/static/brand/android-192.png'
   }
 }
 const windows = process.platform === 'win32'
@@ -70,15 +77,28 @@ function configureProject(platform, app, version) {
   const shared = join(import.meta.dirname, 'android')
   const manifestPath = join(main, 'AndroidManifest.xml')
   const manifest = readFileSync(join(shared, 'AndroidManifest.xml'), 'utf8')
+  const locationPermissions = `    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />`
   const permissions = app.locationAndCamera ? `    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <queries>
         <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
-    </queries>` : ''
-  writeFileSync(manifestPath, manifest.replace('    <!-- App permissions -->', permissions))
+    </queries>` : app.location ? locationPermissions : ''
+  writeFileSync(manifestPath, manifest.replace('    <!-- App permissions -->', permissions)
+    .replaceAll('@drawable/tms_launcher', app.icon ? '@drawable/civic_launcher' : '@drawable/tms_launcher'))
   copyFileSync(join(shared, 'file_paths.xml'), join(resources, 'xml', 'file_paths.xml'))
   copyFileSync(join(shared, 'tms_launcher.xml'), join(resources, 'drawable', 'tms_launcher.xml'))
-  copyFileSync(join(shared, 'styles.xml'), join(resources, 'values', 'styles.xml'))
+  if (app.icon) copyFileSync(join(root, 'modules', app.module, app.icon), join(resources, 'drawable', 'civic_launcher.png'))
+  const styles = readFileSync(join(shared, 'styles.xml'), 'utf8')
+  writeFileSync(join(resources, 'values', 'styles.xml'), app.icon
+    ? styles.replace('@drawable/tms_launcher</item>', '@drawable/civic_splash</item>')
+    : styles)
+  if (app.icon) {
+    copyFileSync(join(shared, 'civic_splash.xml'), join(resources, 'drawable', 'civic_splash.xml'))
+    copyFileSync(join(shared, 'CivicMainActivity.java'), join(main, 'java', ...app.appId.split('.'), 'MainActivity.java'))
+    copyFileSync(join(shared, 'MobileSystemBarsPlugin.java'), join(main, 'java', ...app.appId.split('.'), 'MobileSystemBarsPlugin.java'))
+    copyFileSync(join(shared, 'CivicMapWebViewClient.java'), join(main, 'java', ...app.appId.split('.'), 'CivicMapWebViewClient.java'))
+  }
 
   const gradlePath = join(nativeApp, 'build.gradle')
   const gradle = readFileSync(gradlePath, 'utf8')
@@ -119,7 +139,7 @@ function prepare(name, pnpm) {
   const platform = join(project, 'android')
   const webDir = 'web'
   const version = appVersion(application)
-  const includePlugins = app.locationAndCamera
+  const includePlugins = app.locationAndCamera || app.location
     ? [...baseNativePlugins, '@capacitor/geolocation']
     : baseNativePlugins
   let cli
@@ -140,9 +160,12 @@ function prepare(name, pnpm) {
     webDir,
     includePlugins,
     server: { androidScheme: 'https' },
-    plugins: { SystemBars: { insetsHandling: 'css', initialViewportFitValueHint: 'cover' } }
+    plugins: { SystemBars: app.icon ? { insetsHandling: 'disable' } : { insetsHandling: 'css', initialViewportFitValueHint: 'cover' } }
   })
-  run(process.execPath, [pnpm, 'run', 'build:h5'], application, {
+  const buildArgs = name === 'civic'
+    ? ['exec', 'mobile-pro', 'uni', 'build', '-p', 'h5', '--outDir', join(project, webDir)]
+    : ['run', 'build:h5']
+  run(process.execPath, [pnpm, ...buildArgs], application, {
     ...process.env,
     MOBILE_PRO_ROOT: root,
     UNI_OUTPUT_DIR: join(project, webDir)
@@ -159,7 +182,7 @@ function prepare(name, pnpm) {
 
 function main() {
   if (!['sync', 'build'].includes(operation) || extra.length || (requested && !Object.hasOwn(applications, requested))) {
-    throw new Error('请运行 pnpm android:sync 或 pnpm build:android，可选应用为 driver 或 shipper。')
+    throw new Error('请运行 pnpm android:sync 或 pnpm build:android，可选应用为 driver、shipper 或 civic。')
   }
   const pnpm = process.env.npm_execpath
   if (!pnpm) throw new Error('请从主仓通过 pnpm 运行此命令。')
@@ -172,7 +195,7 @@ function main() {
     buildDebug(platform, env)
     const outputDirectory = join(root, 'artifacts', 'android', name)
     mkdirSync(outputDirectory, { recursive: true })
-    const apk = join(outputDirectory, `tms-${name}-${version.name}-debug.apk`)
+    const apk = join(outputDirectory, `${name === 'civic' ? 'civic' : `tms-${name}`}-${version.name}-debug.apk`)
     copyFileSync(join(platform, 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk'), apk)
     console.log(`[${name}] 调试 APK：${apk}`)
   }

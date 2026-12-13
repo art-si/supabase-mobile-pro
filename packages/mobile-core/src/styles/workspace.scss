@@ -306,12 +306,9 @@
   /* #endif */
 
   /* #ifdef APP && VUE3-VAPOR */
-  .#{$page-class} {
-    --mobile-workspace-inset: 16px;
-    --mobile-workspace-max-width: 560px;
-    --mobile-workspace-card-radius: 20px;
-    --mobile-workspace-card-padding: 16px;
-    --mobile-workspace-action-height: 44px;
+  // Keep the light palette on the page so a managed workspace can apply its
+  // appearance on its own root without competing with native light defaults.
+  page {
     --mobile-workspace-line: rgba(60, 60, 67, 0.1);
     --mobile-workspace-surface: #ffffff;
     --mobile-workspace-canvas: #f0f1f3;
@@ -322,6 +319,14 @@
     --mobile-header-meta-color: #566174;
     --mobile-header-accessory-background: #ffffff;
     --mobile-header-accessory-border: rgba(60, 60, 67, 0.1);
+  }
+  .#{$page-class} {
+    --mobile-workspace-inset: 16px;
+    --mobile-workspace-max-width: 560px;
+    --mobile-workspace-card-radius: 20px;
+    --mobile-workspace-card-padding: 16px;
+    --mobile-workspace-action-height: 44px;
+    --mobile-header-title-size: 30px;
     --mobile-header-accessory-size: 44px;
     --mobile-nav-height: 66px;
     --mobile-metric-height: 76px;

@@ -92,6 +92,9 @@ withDefaults(defineProps<{
   border-radius: 14px;
   color: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary)));
   background: var(--tms-primary-soft, var(--smis-primary-soft));
+  /* #ifdef APP-HARMONY */
+  background-color: var(--mobile-directory-subtle, var(--tms-primary-soft, var(--smis-primary-soft)));
+  /* #endif */
 }
 
 .mobile-empty__title {

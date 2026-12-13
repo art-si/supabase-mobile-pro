@@ -27,7 +27,14 @@
   --mobile-directory-active-fill: #{$soft};
   --mobile-workspace-accent-surface: #{$soft};
   --mobile-header-pressed-background: #{$soft};
+  --mobile-status-accent-color: #{$tint};
+  --mobile-status-accent-background: #{$soft};
   --mobile-business-button: #{list.nth($ramp, 6)};
+  /* #ifdef APP && VUE3-VAPOR */
+  --mobile-route-accent: #{$tint};
+  --mobile-segmented-selection: #{$soft};
+  --mobile-directory-selection: #{$soft};
+  /* #endif */
 }
 
 @mixin surfaces($prefix, $preset, $base: workbench.$dark) {
@@ -67,6 +74,9 @@
     --#{$prefix}-#{$role}-soft: #{map.get($base, '#{$token}-fill')};
   }
   --mobile-segmented-background: #{map.get($base, canvas)};
+  /* #ifdef APP && VUE3-VAPOR */
+  --mobile-segmented-background: #{color.mix($ink, $surface, 4%)};
+  /* #endif */
   --mobile-field-background: #{$surface};
   --mobile-field-line: #{map.get($base, boundary)};
   --mobile-header-meta-color: #{$muted};
@@ -83,6 +93,8 @@
 @mixin workbench-style($prefix, $root) {
   $shell: '.mobile-workspace';
   $base-preset: map.get(presets.$palettes, 'indigo');
+  // Vapor reads the selected palette from its provider and uses native control metrics.
+  /* #ifndef APP && VUE3-VAPOR */
   /* #ifndef APP */
   :root, page, .wd-root-portal {
     --#{$prefix}-bg: #{map.get(workbench.$light, canvas)};
@@ -125,6 +137,7 @@
     // Legacy Wot/native buttons keep their dark brand fill and white text.
     --mobile-workspace-on-accent: #fff;
   }
+  /* #endif */
 
   /* #ifdef H5 */
   html.mobile-appearance-dark .login-page--workbench { color-scheme: dark; }

@@ -42,4 +42,20 @@ async function choose(value: AppearanceMode) {
 .mobile-appearance-mode__item--selected.mobile-action { background-color:var(--mobile-directory-active-fill,var(--tms-primary-soft)); }
 .mobile-appearance-mode__label { text-align:center; color:var(--mobile-workspace-muted,var(--tms-text-secondary)); font-size:var(--mobile-type-label,13px); line-height:1.4; }
 .mobile-appearance-mode__label--selected { color:var(--mobile-workspace-accent,var(--tms-primary)); font-weight:700; }
+
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-appearance-mode__choices {
+  margin-top: 8px;
+  border-radius: 26px;
+  background-color: var(--mobile-directory-surface, var(--mobile-workspace-surface, #fff));
+}
+.mobile-appearance-mode__item.mobile-action {
+  flex: 1; min-width: 0; min-height: 44px; padding: 0 8px;
+  box-sizing: border-box; border-radius: 22px;
+}
+.mobile-appearance-mode__item--selected.mobile-action {
+  box-shadow: 0 1px 3px var(--mobile-directory-shadow, transparent);
+  background-color: var(--mobile-directory-selection, var(--mobile-directory-subtle, var(--mobile-directory-active-fill, var(--mobile-header-pressed-background, #e4f6ee))));
+}
+/* #endif */
 </style>

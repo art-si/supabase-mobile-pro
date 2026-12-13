@@ -433,6 +433,7 @@ function forgotPassword() {
         <!-- #ifndef APP && VUE3-VAPOR -->
         <wd-button v-if="!isWorkbench"
           :custom-class="themeScope + '-primary-action'"
+          custom-style="--tms-control-height:var(--login-control-height);--smis-control-height:var(--login-control-height);"
           aria-label="登录"
           type="primary"
           size="large"
@@ -492,6 +493,7 @@ function forgotPassword() {
 
 /* #ifndef APP */
 .login-page {
+  --login-control-height: max(44px, 98rpx);
   --mobile-action-link-padding: 0 4rpx 0 18rpx;
   --mobile-action-link-active-color: var(--login-primary-deep);
   --mobile-action-link-active-background: rgba(var(--login-primary-rgb), 0.06);
@@ -744,11 +746,11 @@ function forgotPassword() {
 }
 
 .login-form__field {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 14rpx;
-  height: 98rpx;
-  min-height: 44px;
+  height: var(--login-control-height);
   padding-left: 24rpx;
   border: 1rpx solid var(--login-field-border, var(--login-line));
   border-radius: 18rpx;
@@ -820,6 +822,7 @@ function forgotPassword() {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   color: var(--login-text-strong);
   font-size: max(26rpx, 12px);
 }
@@ -835,8 +838,10 @@ function forgotPassword() {
 
 .login-form__remember-label {
   color: var(--login-text-strong);
-  font-size: max(23rpx, 12px);
+  font-size: max(14px, .875rem);
 }
+.login-form__link-label { font-size: max(14px, .875rem); }
+.login-form__remember-label, .login-form__recover-label { white-space: nowrap; }
 
 .login-form__button {
   margin-top: 24rpx;
@@ -1080,8 +1085,8 @@ function forgotPassword() {
 .login-form__eye-slash { position: absolute; width: 16px; height: 1px; background-color: #66738a; transform: rotate(45deg); }
 .login-form__options { min-height: 44px; margin-top: 20rpx; justify-content: space-between; }
 .login-form__remember { --mobile-checkbox-gap: 8px; --mobile-checkbox-min-height: 44px; }
-.login-form__remember-label { color: #172033; font-size: 12px; }
-.login-form__link-label { color: var(--login-primary); font-size: 12px; font-weight: 700; }
+.login-form__remember-label { color: #172033; font-size: 14px; }
+.login-form__link-label { color: var(--login-primary); font-size: 14px; font-weight: 700; }
 .login-form__button { margin-top: 24rpx; }
 .login-form__native-submit {
   display: flex;
@@ -1145,16 +1150,17 @@ function forgotPassword() {
 .login-form__label--plain { margin-bottom: 8px; line-height: 1.4; }
 .login-form__recover-label {
   color: var(--login-primary-deep, #0f635e);
-  font-size: 14px;
   font-weight: 600;
   line-height: 1.4;
 }
 .login-page__agreement--plain { padding-top: 24px; }
 /* #ifndef APP */
 .login-page--plain {
+  --login-control-height: max(50px, calc(1rem + 20px));
   padding: calc(28px + var(--mobile-safe-top, 0px)) max(24px, var(--mobile-safe-right, 0px)) calc(20px + var(--mobile-safe-bottom, 0px)) max(24px, var(--mobile-safe-left, 0px));
   background: var(--login-bg);
 }
+.login-page--workbench { --login-control-height: var(--mobile-auth-submit-height); }
 .login-page__backdrop { max-width: 690px; pointer-events: none; }
 .login-page--plain .login-page__hero,
 .login-page--plain .login-form,
@@ -1165,12 +1171,10 @@ function forgotPassword() {
   margin-right: auto;
   box-sizing: border-box;
 }
-.login-form__field--plain { min-height: 50px; height: auto; }
 .login-form__input--plain { min-height: 48px; font-size: var(--mobile-type-input, 16px); }
 .login-form__control--plain-password { margin-top: 18px; }
 .login-form__options--plain { margin-top: 8px; }
 .login-form__button--plain { margin-top: 8px; }
-.login-form__button--plain :deep(.wd-button) { min-height: 48px; }
 @media (min-width: 700px) {
   .login-page--plain { padding-top: calc(64px + var(--mobile-safe-top, 0px)); }
   .login-page__backdrop { height: 256px; }
@@ -1195,10 +1199,15 @@ function forgotPassword() {
 .login-form__control--plain-password { margin-top: 18px; }
 .login-form__options--plain { margin-top: 8px; }
 .login-form__button--plain { margin-top: 8px; }
-.login-form__native-submit--plain { min-height: 48px; }
+.login-form__native-submit--plain { height: 50px; min-height: 50px; }
 /* #endif */
 
+/* #ifndef APP && VUE3-VAPOR */
 @include auth.login();
+/* #endif */
+/* #ifdef APP && VUE3-VAPOR */
+@include auth.native-login();
+/* #endif */
 
 /* #ifdef APP && VUE3-VAPOR */
 .login-page--workbench { padding-left:24px; padding-right:24px; }

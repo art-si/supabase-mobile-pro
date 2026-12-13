@@ -1,5 +1,6 @@
 import { call } from '@kit.TelephonyKit'
 import { Want, OpenLinkOptions } from '@kit.AbilityKit'
+import { privacyManager } from '@kit.AppGalleryKit'
 import { OpenDeviceLink } from '../interface.uts'
 import { isAllowedDeviceLink } from '../link-policy.uts'
 
@@ -20,6 +21,18 @@ export const openDeviceLink: OpenDeviceLink = async (url) => {
   } catch (_error) {
     return false
   }
+}
+
+export async function openHarmonyHostedPrivacyPolicy(): Promise<boolean> {
+  try {
+    const links = privacyManager.getAppPrivacyMgmtInfo().privacyInfo
+    for (const link of links) {
+      if (link.type == privacyManager.AppPrivacyLinkType.PRIVACY_STATEMENT_LINK && /^https:\/\//i.test(link.url)) {
+        return await openDeviceLink(link.url)
+      }
+    }
+  } catch (_error) { /* The policy can be unavailable before app distribution. */ }
+  return false
 }
 
 // Foreground, user-initiated dial screen; never place a call or request contacts access.

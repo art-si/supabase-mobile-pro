@@ -118,6 +118,7 @@ const portalThemeRoles = [
   '--mobile-touch-min', '--mobile-control-radius', '--mobile-sheet-radius', '--mobile-font-semibold',
   '--mobile-pill-radius', '--mobile-hairline', '--mobile-workspace-card-radius', '--mobile-workspace-action-height',
   '--mobile-space-5', '--mobile-space-6', '--mobile-space-7', '--mobile-space-8', '--mobile-type-name', '--mobile-type-caption',
+  '--mobile-sheet-close-fill', '--mobile-sheet-close-radius',
   '--tms-primary', '--tms-primary-strong', '--tms-primary-soft', '--tms-surface',
   '--tms-surface-soft', '--tms-line-subtle', '--tms-text-strong', '--tms-muted',
   '--smis-primary', '--smis-primary-strong', '--smis-primary-soft', '--smis-surface',
@@ -162,7 +163,7 @@ const popupStyle = computed(() => {
 })
 const panelSize = computed(() => {
   // #ifdef APP && VUE3-VAPOR
-  const height = bounds.value?.height || Number.parseFloat(systemInsets.value['--mobile-window-height'])
+  const height = bounds.value?.height || Number.parseFloat(systemInsets.value['--mobile-window-height'] || '0')
   if (height > 0) {
     const safeTop = Number.parseFloat(systemInsets.value['--mobile-safe-top'] || '0')
     const safeBottom = bounds.value ? 0 : Number.parseFloat(systemInsets.value['--mobile-safe-bottom'] || '0')
@@ -214,9 +215,9 @@ function close() {
     <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
-      <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls }">
+      <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls, 'mobile-sheet__header--compact': compactTitle }">
         <view v-if="hasHeading()" class="mobile-sheet__heading"><slot name="heading" /></view>
-        <text v-else class="mobile-sheet__title" role="heading" aria-level="2">{{ title }}</text>
+        <text v-else class="mobile-sheet__title" :class="{ 'mobile-sheet__title--compact': compactTitle }" role="heading" aria-level="2">{{ title }}</text>
         <!-- #ifdef APP && VUE3-VAPOR -->
 <MobileAction
           class="mobile-action mobile-action--icon mobile-sheet__close" :class="{ 'mobile-sheet__close--controls': glassControls }"
@@ -368,6 +369,7 @@ function close() {
   overflow-wrap: anywhere;
 }
 
+/* #ifndef APP && VUE3-VAPOR */
 .mobile-sheet--compact-title .mobile-sheet__title {
   font-size: var(--mobile-type-heading, 16px);
 }
@@ -376,15 +378,16 @@ function close() {
   padding-top: var(--mobile-space-2, 8px);
   padding-bottom: var(--mobile-space-2, 8px);
 }
+/* #endif */
 
 .mobile-sheet__close.mobile-action {
   flex-shrink: 0;
   /* #ifdef APP && VUE3-VAPOR */
   margin-left: 12px;
   /* #endif */
-  border-radius: 14px;
+  border-radius: var(--mobile-sheet-close-radius, var(--mobile-glass-radius, 14px));
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted)));
-  background: var(--mobile-workspace-search-surface, var(--tms-surface-soft, var(--smis-surface-soft, #f2f3f6)));
+  background: var(--mobile-sheet-close-fill, var(--mobile-workspace-search-surface, var(--tms-surface-soft, var(--smis-surface-soft, #f2f3f6))));
 }
 
 .mobile-sheet__body { flex: 0 1 auto; min-height: 0; overscroll-behavior: contain; }
@@ -422,9 +425,13 @@ function close() {
 }
 .mobile-sheet__header, .mobile-sheet__footer { border-color: var(--mobile-workspace-line, #dbe4df); }
 .mobile-sheet__title { color: var(--mobile-workspace-ink, #172033); }
+.mobile-sheet__title--compact { font-size: var(--mobile-type-heading, 16px); }
+.mobile-sheet__header--compact { padding-top: var(--mobile-space-2, 8px); padding-bottom: var(--mobile-space-2, 8px); }
 .mobile-sheet__close.mobile-action {
+  box-shadow: 0 2px 6px var(--mobile-directory-shadow, transparent);
   min-width: var(--mobile-sheet-close-size, 44px);
   min-height: var(--mobile-sheet-close-size, 44px);
+  background-color: var(--mobile-sheet-close-fill, var(--mobile-workspace-search-surface, var(--tms-surface-soft, #f2f3f6)));
 }
 /* #endif */
 

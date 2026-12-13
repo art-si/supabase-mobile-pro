@@ -9,7 +9,7 @@ const props = withDefaults(defineProps<{
   label: string
   block?: boolean
   bare?: boolean
-  row?: 'avatar' | 'text'
+  row?: 'avatar' | 'text' | 'icon'
   rowHeight?: number
   fieldHeights?: readonly number[]
 }>(), { block: true })
@@ -35,7 +35,7 @@ function panelStyle() {
 <template>
   <view
     class="mobile-skeleton"
-    :class="{ 'mobile-skeleton--panel': block && !bare, 'mobile-skeleton--ruled-row': rowHeight }"
+    :class="{ 'mobile-skeleton--panel': block && !bare, 'mobile-skeleton--ruled-row': rowHeight, 'mobile-skeleton--icon-row': row === 'icon' }"
     :style="panelStyle()"
     role="status"
     :aria-label="label"
@@ -50,6 +50,7 @@ function panelStyle() {
     <view v-else-if="block" class="mobile-skeleton__card" aria-hidden="true">
       <view class="mobile-skeleton__header" :class="{ 'mobile-skeleton__header--row': row, 'mobile-skeleton__header--text': row === 'text' }">
         <MobileAvatar v-if="row === 'avatar'" :size="36" compact />
+        <view v-else-if="row === 'icon'" class="mobile-skeleton__shape mobile-skeleton__icon" />
         <view v-else-if="!row" class="mobile-skeleton__shape mobile-skeleton__avatar" />
         <view class="mobile-skeleton__lines" :class="{ 'mobile-skeleton__lines--no-avatar': row === 'text' }">
           <view class="mobile-skeleton__shape mobile-skeleton__line mobile-skeleton__line--title" />
@@ -66,7 +67,19 @@ function panelStyle() {
 </template>
 
 <style scoped>
-.mobile-skeleton { width: 100%; min-width: 0; }
+.mobile-skeleton { width: 100%; min-width: 0; box-sizing: border-box; }
+.mobile-skeleton--icon-row {
+  --mobile-skeleton-row-height: 60px;
+  --mobile-skeleton-line-height: 10px;
+  --mobile-skeleton-line-gap: 6px;
+  --mobile-skeleton-fill: var(--mobile-workspace-line, #dfe1e7);
+}
+.mobile-skeleton__icon {
+  flex: none;
+  width: var(--mobile-skeleton-icon-size, 36px);
+  height: var(--mobile-skeleton-icon-size, 36px);
+  border-radius: var(--mobile-control-radius, 12px);
+}
 .mobile-skeleton--ruled-row {
   box-sizing: border-box;
   display: flex;
@@ -105,17 +118,20 @@ function panelStyle() {
 /* #endif */
 /* #ifdef APP && VUE3-VAPOR */
 /* Native layout needs explicit avatar height and gaps to retain the H5 card geometry. */
+.mobile-skeleton__card, .mobile-skeleton__header { width: 100%; }
+.mobile-skeleton__shape { background-color: var(--mobile-skeleton-fill, #dfe7e4); }
 .mobile-skeleton__header {
   flex-shrink: 0;
   min-height: var(--mobile-skeleton-avatar-size, 44px);
   margin-bottom: calc(var(--mobile-skeleton-header-margin, 6px) + var(--mobile-skeleton-card-gap, 10px));
 }
 .mobile-skeleton__lines { margin-left: var(--mobile-skeleton-header-gap, 12px); }
+.mobile-skeleton__lines--no-avatar { flex: none; }
 .mobile-skeleton__line { flex-shrink: 0; height: var(--mobile-skeleton-line-height, 12px); }
 .mobile-skeleton__line--short { margin-top: var(--mobile-skeleton-line-gap, 10px); }
 .mobile-skeleton__line--following { margin-top: var(--mobile-skeleton-card-gap, 10px); }
 /* #endif */
-.mobile-skeleton__header--row { min-height: 44px; margin-bottom: 0; }
+.mobile-skeleton__header--row { min-height: var(--mobile-skeleton-row-height, 44px); margin-bottom: 0; }
 .mobile-skeleton__lines--no-avatar { margin-left: 0; width: 100%; }
 /* #ifdef MP-WEIXIN */
 /* Text-only rows need a definite width in WeChat, not a zero-basis flex slot. */

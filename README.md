@@ -4,7 +4,7 @@
 
 ## 新业务接入
 
-新项目从 [独立接入与升级指南](docs/mobile-consumer.md) 开始，直接引用 Pro 包而不是复制 `mobile-core`。模板使用公共组件和主题，不带项目账号、API、权限或地图配置。开发规范通过 `pnpm exec mobile-pro design` 读取当前包版本，包含 Apple Design、UI UX Pro Max、Ponytail 的统一来源。
+新项目从 [独立接入与升级指南](docs/mobile-consumer.md) 开始，直接引用 Pro 包而不是复制 `mobile-core`。模板使用公共组件和主题，不带项目账号、API、权限或地图配置。开发规范通过 `pnpm exec mobile-pro design` 读取当前包版本，包含 Apple Design、Impeccable、Ponytail 的统一来源。
 
 ## 开发
 

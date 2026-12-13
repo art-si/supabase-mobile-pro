@@ -1,0 +1,4 @@
+interface:
+  display_name: "移动端液态玻璃设计"
+  short_description: "为移动端登录、导航、搜索、分段选择和操作菜单实现可访问的液态玻璃风格"
+  default_prompt: "请按 $mobile-liquid-glass 设计并验证这个移动端界面，保留现有业务逻辑和品牌色。"

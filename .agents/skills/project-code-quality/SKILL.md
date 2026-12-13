@@ -12,7 +12,7 @@ Keep every change maintainable at repository scale, not merely functional in the
 1. Read `AGENTS.md`, the target module, related types, and the closest established implementation.
 2. Run `git status --short` and preserve unrelated user changes.
 3. Search with `rg` for existing utilities, components, tokens, dependencies, duplicated patterns, imports, and callers before adding code.
-4. Load relevant domain skills. UI work uses the project's Apple Design and UI UX Pro Max references; use the local web guidelines for H5 concerns. Supabase work follows the available Supabase skill and the project confirmed by the current application’s `AGENTS.md` and `.mcp.json`.
+4. Load relevant domain skills. UI work uses the project's Apple Design and Impeccable references; use the local web guidelines for H5 concerns. Supabase work follows the available Supabase skill and the project confirmed by the current application’s `AGENTS.md` and `.mcp.json`.
 
 ## Keep Clear Ownership
 

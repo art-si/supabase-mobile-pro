@@ -23,6 +23,8 @@ export function createAmapJsHandler(options: {
   key: string
   securityCode: string
   allowedOrigins: readonly string[]
+  /** Enable only when an explicitly allowed WebView origin needs a separate HTTPS host. */
+  allowCrossSite?: boolean
   reserve: () => boolean | Promise<boolean>
   fetcher?: typeof fetch
 }) {
@@ -33,16 +35,21 @@ export function createAmapJsHandler(options: {
   const fetcher = options.fetcher || fetch
 
   return async (request: Request) => {
-    const fail = (reason: string, status: number) => Response.json({ code: reason }, { status, headers: commonHeaders })
     const origin = requestOrigin(request)
-    if (!origin || !options.allowedOrigins.includes(origin) || request.headers.get('sec-fetch-site') === 'cross-site')
-      return fail('MAP_ORIGIN_DENIED', 403)
+    const permitted = !!origin && options.allowedOrigins.includes(origin)
+    const crossSite = request.headers.get('sec-fetch-site') === 'cross-site'
+    const crossOrigin = permitted && origin !== new URL(request.url).origin
+    const headers = crossOrigin && options.allowCrossSite
+      ? { ...commonHeaders, 'Access-Control-Allow-Origin': origin, 'Cross-Origin-Resource-Policy': 'cross-origin', Vary: 'Origin' }
+      : commonHeaders
+    const fail = (reason: string, status: number) => Response.json({ code: reason }, { status, headers })
+    if (!permitted || (crossSite && !options.allowCrossSite)) return fail('MAP_ORIGIN_DENIED', 403)
     if (request.method !== 'GET') return fail('METHOD_NOT_ALLOWED', 405)
     const url = new URL(request.url)
     if (!url.pathname.startsWith(prefix)) return fail('MAP_ROUTE_DENIED', 404)
     const path = '/' + url.pathname.slice(prefix.length)
     if (!key || !code) return fail('MAP_NOT_CONFIGURED', 503)
-    if (path === '/health' && !url.search) return new Response(null, { status: 204, headers: commonHeaders })
+    if (path === '/health' && !url.search) return new Response(null, { status: 204, headers })
     const upstreamHost = sdkPaths.get(path)
     if (!upstreamHost) return fail('MAP_ROUTE_DENIED', 404)
     const keys = url.searchParams.getAll('key')
@@ -89,7 +96,7 @@ export function createAmapJsHandler(options: {
       }
       if (new TextDecoder().decode(bytes).includes(code)) return fail('MAP_UNAVAILABLE', 502)
       return new Response(bytes, { headers: {
-        ...commonHeaders,
+        ...headers,
         'Content-Type': callback ? 'application/javascript; charset=utf-8' : mime
       } })
     } catch {

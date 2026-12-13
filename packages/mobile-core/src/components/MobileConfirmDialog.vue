@@ -265,7 +265,7 @@ $button-border: 1px;
   /* #endif */
   /* #ifdef APP && VUE3-VAPOR */
   // Native min-height excludes padding and borders even with border-box.
-  min-height: calc(var(--tms-control-height, var(--smis-control-height, 44px)) - #{2 * ($button-padding + $button-border)});
+  min-height: calc(var(--mobile-glass-dialog-action, var(--tms-control-height, var(--smis-control-height, 44px))) - #{2 * ($button-padding + $button-border)});
   /* #endif */
   padding: $button-padding;
   border: $button-border solid transparent;
@@ -301,10 +301,14 @@ $button-border: 1px;
   border-color: rgba(220, 38, 38, .18);
 }
 /* #ifdef APP && VUE3-VAPOR */
-.mobile-confirm { width: 84%; max-width: 360px; }
+.mobile-confirm { width: 84%; max-width: 360px; border-radius: var(--mobile-glass-radius, 12px); background-color: var(--mobile-workspace-surface, #ffffff); }
+.mobile-confirm__button.mobile-action { border-radius: var(--mobile-confirm-button-radius, var(--mobile-glass-radius, var(--tms-control-radius, 12px))); }
 .mobile-confirm__title--with-copy { margin-bottom: 12px; }
 .mobile-confirm__actions { margin-top: 14px; }
-.mobile-confirm__cancel.mobile-action { border-color: var(--mobile-workspace-line, #dbe4df); }
+.mobile-confirm__cancel.mobile-action {
+  border-color: var(--mobile-workspace-line, #dbe4df);
+  background-color: var(--mobile-glass-dialog-cancel, var(--tms-primary-soft));
+}
 .mobile-confirm__submit--normal.mobile-action { background-color: var(--mobile-workspace-accent, #0f6b5b); }
 .mobile-confirm__submit--danger.mobile-action { background-color: var(--tms-red-soft, #fef2f2); }
 .mobile-confirm__cancel-label, .mobile-confirm__submit-label { font-size: var(--mobile-type-action, 15px); font-weight: 700; }

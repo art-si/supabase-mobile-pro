@@ -26,7 +26,7 @@ Treat visual and interaction quality as part of feature completion. Read the hos
 
 ## Required Workflow
 
-1. Read the target page, child modules, host brand tokens, `docs/design-direction.md`, and relevant local Apple Design / UI UX Pro Max references.
+1. Read the target page, child modules, host brand tokens, `docs/design-direction.md`, and relevant local Apple Design / Impeccable references.
 2. Identify the primary task, primary action, hierarchy, high-frequency data, and narrowest supported viewport.
 3. Reuse or extend shared components and tokens. Do not introduce a competing local design system.
 4. Implement relevant loading, empty, error/retry, disabled, busy, success, long-text, missing-value, and dense-data states.

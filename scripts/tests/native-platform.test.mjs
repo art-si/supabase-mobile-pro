@@ -112,7 +112,6 @@ test('Harmony keeps the first location prompt distinct from a refusal, and accep
     './coordinates': coordinates,
     '@/uni_modules/mobile-pro-location': {
       harmonyApproximateLocationState: () => state,
-      hasPreciseHarmonyLocation: () => false,
       getHarmonyApproximateLocation: async requestService => { switchRequests.push(requestService); return fix }
     }
   })
@@ -129,6 +128,38 @@ test('Harmony keeps the first location prompt distinct from a refusal, and accep
   assert.deepEqual(switchRequests, [false, true])
   fix.latitude = NaN
   await assert.rejects(location.captureNativeGcj02(), /有效坐标/)
+})
+
+test('Harmony precise location waits for permission and reports refusal and disabled service', async () => {
+  const harmony = { APP: true, APP_HARMONY: true, VUE3_VAPOR: true }
+  const coordinates = load('coordinates', harmony, {})
+  const fix = { longitude: 114, latitude: 30, accuracy: 8, reducedAccuracy: false }
+  let outcome = fix
+  const calls = []
+  const location = load('location', harmony, {}, {
+    './coordinates': coordinates,
+    '@/uni_modules/mobile-pro-location': {
+      getHarmonyPreciseLocation: async requestService => {
+        calls.push(requestService)
+        if (outcome instanceof Error) throw outcome
+        return outcome
+      }
+    }
+  })
+  const precise = await location.captureNativeGcj02({ requirePrecise: true })
+  assert.deepEqual([precise.longitude, precise.latitude], coordinates.wgs84ToGcj02(114, 30))
+  assert.equal(precise.accuracyM, 8)
+  assert.deepEqual(calls, [false])
+  for (const [code, message] of [
+    ['LOCATION_DENIED', /定位权限/],
+    ['LOCATION_PRECISE_DENIED', /精确位置/],
+    ['LOCATION_SERVICE_OFF', /系统定位服务/]
+  ]) {
+    outcome = new Error(code)
+    await assert.rejects(location.captureNativeGcj02({ requirePrecise: true }), message)
+  }
+  outcome = { ...fix, reducedAccuracy: true }
+  await assert.rejects(location.captureNativeGcj02({ requirePrecise: true }), /精确位置/)
 })
 
 test('appearance uses the native OS, Mini Program host, and browser media listeners', () => {

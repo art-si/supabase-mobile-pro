@@ -82,6 +82,9 @@ const glyphStyle = computed(() => {
 }
 
 .mobile-icon__glyph {
+  /* #ifdef APP && VUE3-VAPOR */
+  color: var(--mobile-workspace-ink, #172033);
+  /* #endif */
   /* #ifndef APP */
   display: block;
   font-size: inherit;

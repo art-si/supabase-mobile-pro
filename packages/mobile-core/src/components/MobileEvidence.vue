@@ -422,7 +422,6 @@ defineExpose({ preview });
       <MobileIcon
         :name="uploadIcon"
         size="18px"
-        color="var(--mobile-evidence-upload-ink)"
         align-to-label
       />
       <text class="mobile-evidence__add-label">{{ uploading && !allowUploadWhileBusy ? '正在处理…' : uploadLabel }}</text>
@@ -687,7 +686,7 @@ defineExpose({ preview });
 }
 .mobile-evidence__add-label {
   margin-left: 8px;
-  color: var(--mobile-evidence-upload-ink);
+  color: var(--mobile-workspace-ink, #172033);
   font-size: var(--mobile-type-body, 16px);
   font-weight: 650;
 }

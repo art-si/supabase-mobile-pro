@@ -159,3 +159,33 @@
   }
   /* #endif */
 }
+
+@mixin native-login() {
+  .login-page--workbench {
+    padding: calc(28px + var(--mobile-safe-top, 0px)) 24px calc(20px + var(--mobile-safe-bottom, 0px));
+    background-color: var(--mobile-auth-canvas, #eaedf1);
+    background-image: none;
+  }
+  .login-wb-backdrop { @include art(); }
+  .login-wb-hero, .login-wb-form {
+    align-self: center;
+    width: 100%;
+    max-width: 356px;
+  }
+  .login-wb-name { margin-left: 8px; font-size: 20px; color: var(--mobile-workspace-ink, #172033); }
+  .login-wb-badge { margin-left: 8px; color: var(--mobile-workspace-muted, #566174); }
+  .login-wb-title { margin-top: 20px; font-size: 26px; color: var(--mobile-workspace-ink, #172033); }
+  .login-wb-label { color: var(--mobile-workspace-muted, #566174); }
+  .login-wb-field {
+    padding-left: 12px;
+    border-radius: 12px;
+    background-color: var(--mobile-workspace-surface, #fff);
+    border-color: var(--mobile-auth-field-line, #7b7b84);
+  }
+  .login-wb-field-focused { border-color: var(--mobile-workspace-accent, #127464); }
+  .login-wb-field-error { border-color: var(--tms-red-strong, #c52228); }
+  .login-wb-input { margin-left: 8px; color: var(--mobile-workspace-ink, #172033); }
+  .login-wb-affordance { width: 44px; height: 44px; }
+  .login-wb-remember-label { color: var(--mobile-workspace-ink, #172033); }
+  .login-wb-recover { color: var(--mobile-workspace-accent, #127464); }
+}

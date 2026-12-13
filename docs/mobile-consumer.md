@@ -30,7 +30,7 @@ pnpm dev:h5
 | 工作 | 使用技能 | 重点 |
 | --- | --- | --- |
 | 工程实现 | `mobile-platform`、`project-code-quality`、`ponytail`、`uniapp` | 公共归属、跨端 API、Wot 版本、Vapor 编译约束和最小实现 |
-| 设计 | `apple-design`、`ui-ux-pro-max`、`professional-ui-quality` | 内容层级、字号、触控目标、主题和平台惯例 |
+| 设计 | `apple-design`、`impeccable`、`professional-ui-quality` | 内容层级、字号、触控目标、主题和平台惯例 |
 | 数据边界验收 | `break-ui` | 中文长文本、空/单条/分页、缺图、大数、加载和失败状态 |
 | 手机体验验收 | `mobile-native` | 触控反馈、键盘、滚动、安全区、视口与真实设备 |
 
