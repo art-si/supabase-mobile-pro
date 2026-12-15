@@ -34,7 +34,7 @@ function onKey(event: KeyboardEvent) {
         :maxlength="limit" :disabled="busy" :adjust-position="false" @keyboard="emit('keyboard', $event)"
         @linechange="lines = $event" @confirm="enterToSend && emit('send')" />
     </view>
-    <MobileAction variant="icon" class="send" :aria-label="busy ? '停止匹配' : sendLabel || '发送问题'"
+    <MobileAction variant="icon" class="send" :aria-label="sendLabel || (busy ? '停止匹配' : '发送问题')"
       :disabled="!question.trim() && !busy" @click="emit('send')">
       <view class="send-face">
         <view v-if="busy" class="stop" />
