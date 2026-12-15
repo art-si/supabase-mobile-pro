@@ -25,3 +25,10 @@ export function redirectToLogin() {
   // #endif
   reset()
 }
+
+// A recovery callback can replace the H5 hash while leaving the form in history.
+export function returnFromRecovery(enteredViaReset: boolean) {
+  const pages = getCurrentPages()
+  if (!enteredViaReset && pages[pages.length - 2]?.route === loginRoute) uni.navigateBack()
+  else uni.reLaunch({ url: loginUrl })
+}

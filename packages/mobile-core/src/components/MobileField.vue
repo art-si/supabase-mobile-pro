@@ -50,7 +50,11 @@ watch(
     passwordVisible.value = false;
   },
 );
-const emit = defineEmits<{ confirm: []; keyboard: [height: number] }>();
+const emit = defineEmits<{ confirm: []; keyboard: [height: number]; linechange: [rows: number] }>();
+function reportLines(event: { detail?: { lineCount?: number } }) {
+  const count = event.detail?.lineCount;
+  if (typeof count === 'number' && Number.isFinite(count) && count > 0) emit('linechange', count);
+}
 function reportKeyboard(event: { detail?: { height?: number } }) {
   const height = event.detail?.height;
   if (typeof height === 'number' && Number.isFinite(height)) emit('keyboard', Math.max(0, height));
@@ -293,6 +297,7 @@ const type = computed(() => {
         :placeholder="textareaPlaceholder"
         :placeholder-class="placeholderClass"
         :placeholder-style="placeholderStyle"
+        @linechange="reportLines"
         :maxlength="maxlength"
         :disabled="disabled"
         :focus="focus"
@@ -597,12 +602,12 @@ const type = computed(() => {
   outline: none;
   box-shadow: none;
   background: transparent;
-  padding: 4px 0;
+  padding: var(--mobile-field-plain-inset, 4px) 0;
 }
 .mobile-field--plain .mobile-field__control--textarea {
   min-height: var(--mobile-field-textarea-height, 84px);
   height: var(--mobile-field-textarea-height, 84px);
-  padding-block: 0;
+  padding-block: var(--mobile-field-plain-inset, 0px);
 }
 .mobile-field__control--disabled {
   opacity: 0.6;
@@ -675,8 +680,8 @@ const type = computed(() => {
 .mobile-field__control--plain.mobile-field__control--textarea {
   height: 100%;
   min-height: 0;
-  padding-top: 0;
-  padding-bottom: 0;
+  padding-top: var(--mobile-field-plain-inset, 0px);
+  padding-bottom: var(--mobile-field-plain-inset, 0px);
 }
 .mobile-field__control--readonly { height: auto; }
 /* #ifdef APP-HARMONY */
@@ -689,7 +694,7 @@ const type = computed(() => {
   line-height: 1.4;
   pointer-events: none;
 }
-.mobile-field__textarea-placeholder--plain { top: 0; left: 0; right: 0; }
+.mobile-field__textarea-placeholder--plain { top: var(--mobile-field-plain-inset, 0px); left: 0; right: 0; }
 /* #endif */
 .mobile-field__control--disabled { opacity: 0.6; }
 .mobile-field__focus-ring { border-radius: var(--mobile-field-focus-radius, 13px); }

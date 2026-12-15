@@ -14,6 +14,7 @@ defineOptions({ options: { styleIsolation: 'apply-shared' } })
 const props = withDefaults(
   defineProps<{
     title: string
+    markSrc?: string
     eyebrow?: string
     subtitle?: string
     showBack?: boolean
@@ -92,7 +93,11 @@ function menu() {
     <view class="top-bar__copy">
       <text v-if="eyebrow" class="top-bar__eyebrow">{{ eyebrow }}</text>
       <slot name="title">
-        <text class="top-bar__title" role="heading" aria-level="1">{{ title }}</text>
+        <view v-if="markSrc" class="top-bar__brand">
+          <image :src="markSrc" class="top-bar__brand-mark" mode="aspectFit" alt="" aria-hidden="true" />
+          <text class="top-bar__title" role="heading" aria-level="1">{{ title }}</text>
+        </view>
+        <text v-else class="top-bar__title" role="heading" aria-level="1">{{ title }}</text>
       </slot>
       <text v-if="subtitle" class="top-bar__subtitle">{{ subtitle }}</text>
     </view>
@@ -129,6 +134,13 @@ function menu() {
 </template>
 
 <style scoped lang="scss">
+.top-bar__brand {
+  display:flex; flex-direction:row; align-items:center; min-width:0;
+  /* #ifndef APP && VUE3-VAPOR */
+  max-width:100%;
+  /* #endif */
+}
+.top-bar__brand-mark { flex-shrink:0; width:var(--mobile-space-6, 24px); height:var(--mobile-space-6, 24px); margin-right:var(--mobile-space-2, 8px); border-radius:var(--mobile-space-1, 4px); }
 /* #ifndef APP && VUE3-VAPOR */
 .top-bar {
   --top-bar-ease: var(--tms-apple-ease, var(--smis-apple-ease));

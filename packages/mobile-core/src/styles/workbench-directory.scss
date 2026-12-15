@@ -12,7 +12,9 @@
       border-radius: var(--mobile-control-radius);
       background-color: var(--mobile-directory-segment-track, transparent);
     }
+    .tabs.tabs--inline { margin-top: 0; }
     .tab.mobile-action {
+      box-sizing: border-box;
       display: flex;
       flex-direction: column;
       align-items: stretch;
@@ -28,6 +30,7 @@
       display: flex;
       flex-direction: column;
       flex-grow: 1;
+      min-height: calc(var(--mobile-touch-min) - 2 * var(--mobile-space-1));
       align-items: center;
       justify-content: center;
       padding: 0 var(--mobile-space-2);
@@ -199,8 +202,9 @@
   .mobile-native-directory-tabs {
     display: flex; flex-direction: row; align-items: stretch;
     margin-top: 12px; padding: 0 4px; border-radius: 24px;
-    background-color: var(--mobile-directory-surface, #fff);
+    background-color: var(--mobile-directory-segment-track, var(--mobile-directory-surface, #fff));
   }
+  .mobile-native-directory-tabs--inline { margin-top: 0; }
   .mobile-native-directory-tab {
     display: flex; flex: 1; min-width: 44px; min-height: 44px;
     margin: 0; padding: 0; align-items: stretch; justify-content: center;
@@ -211,7 +215,7 @@
     justify-content: center; border-radius: 22px;
   }
   .mobile-native-directory-inner--selected {
-    box-shadow: 0 1px 3px var(--mobile-directory-shadow, rgba(28,28,30,.13));
+    box-shadow: 0 0 3px var(--mobile-directory-shadow, rgba(28,28,30,.13));
     background-color: var(--mobile-directory-selection, var(--mobile-workspace-accent-surface, #e4f6ee));
   }
   .mobile-native-directory-label {

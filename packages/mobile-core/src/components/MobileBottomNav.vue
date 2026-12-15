@@ -30,6 +30,7 @@ interface NavItem {
   icon: string
   url?: string
   action?: boolean
+  iconOnly?: boolean
   prominent?: boolean
 }
 
@@ -66,14 +67,14 @@ function go(item: NavItem) {
         hover-class="bottom-nav__item--pressed"
         @click="go(item)"
       >
-        <view class="bottom-nav__content" :class="{ 'bottom-nav__content--liquid': liquid }">
-          <view class="mobile-icon-box bottom-nav__icon-box" :class="{ 'bottom-nav__icon-box--action': item.action }" aria-hidden="true">
+        <view class="bottom-nav__content" :class="{ 'bottom-nav__content--liquid': liquid, 'bottom-nav__content--only': item.iconOnly }">
+          <view class="mobile-icon-box bottom-nav__icon-box" :class="{ 'bottom-nav__icon-box--action': item.action && !item.iconOnly, 'bottom-nav__icon-box--only': item.iconOnly }" aria-hidden="true">
             <slot name="icon" :item="item" :active="item.key === props.active">
               <MobileIcon :name="item.icon" :size="20"
                 :tone="item.action ? 'on-accent' : item.key === props.active ? 'accent' : 'muted'" />
             </slot>
           </view>
-          <text class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active, 'bottom-nav__label--liquid': liquid }">{{ item.label }}</text>
+          <text v-if="!item.iconOnly" class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active, 'bottom-nav__label--liquid': liquid }">{{ item.label }}</text>
         </view>
       </MobileAction>
       <!-- #endif -->
@@ -97,14 +98,14 @@ function go(item: NavItem) {
         @keydown="preventActionKey"
         @keyup="activateButtonKey"
       >
-        <view class="bottom-nav__content">
-          <view class="mobile-icon-box bottom-nav__icon-box" :class="{ 'bottom-nav__icon-box--action': item.action }" aria-hidden="true">
+        <view class="bottom-nav__content" :class="{ 'bottom-nav__content--only': item.iconOnly }">
+          <view class="mobile-icon-box bottom-nav__icon-box" :class="{ 'bottom-nav__icon-box--action': item.action && !item.iconOnly, 'bottom-nav__icon-box--only': item.iconOnly }" aria-hidden="true">
             <slot name="icon" :item="item" :active="item.key === props.active">
               <MobileIcon :name="item.icon" :size="20"
                 :tone="item.action ? 'on-accent' : item.key === props.active ? 'accent' : 'muted'" />
             </slot>
           </view>
-          <text class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active }">{{ item.label }}</text>
+          <text v-if="!item.iconOnly" class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active }">{{ item.label }}</text>
         </view>
       </button>
       <!-- #endif -->
@@ -216,7 +217,7 @@ function go(item: NavItem) {
   box-shadow: inset 0 0 0 1px var(--bottom-nav-line);
 }
 
-.bottom-nav__item--action .bottom-nav__icon-box {
+.bottom-nav__item--action .bottom-nav__icon-box--action {
   color: var(--mobile-workspace-on-accent, #fff);
   background: var(--bottom-nav-accent);
 }
@@ -280,4 +281,7 @@ function go(item: NavItem) {
   background-color: var(--mobile-directory-selection, var(--mobile-workspace-accent-surface, #eef5f2));
 }
 /* #endif */
+/* The baseline adjustment for labelled items would shift a standalone icon. */
+.bottom-nav__content--only { padding: 0; justify-content: center; }
+.bottom-nav__icon-box--only { width: 44px; height: 44px; border-radius: 22px; }
 </style>

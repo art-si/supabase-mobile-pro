@@ -48,7 +48,7 @@ const props = withDefaults(
     compactSuggestions?: boolean;
     liquid?: boolean;
   }>(),
-  { maxlength: 64, loadingLabel: "正在加载" },
+  { maxlength: 64, loadingLabel: "正在加载", live: true },
 );
 const emit = defineEmits<{
   "update:modelValue": [value: string];
@@ -95,7 +95,7 @@ const nativeLayout = computed(() => {
 });
 // Live search has no redundant submit affordance. Hosts can still request an explicit action.
 const visibleAction = computed(
-  () => props.actionLabel ?? (props.live ? "" : "搜索"),
+  () => props.live ? "" : (props.actionLabel ?? "搜索"),
 );
 const active = ref(-1);
 const expanded = computed(() => open.value && !!props.suggestions?.length);
@@ -127,23 +127,23 @@ function cancelSearch() {
   clearTimeout(timer);
   timer = undefined;
 }
-function searchNow(value: string, force = false) {
+function searchNow(value: string) {
   cancelSearch();
   if (!props.live || props.disabled || composing) return;
   const keyword = value.trim();
-  if (!force && lastSearch === keyword) return;
+  if (lastSearch === keyword) return;
   lastSearch = keyword;
   emit("search", keyword);
 }
-function schedule(value: string) {
+function schedule(value: string, previous?: string) {
   cancelSearch();
   // A value can return to the same normalized keyword after an intervening edit.
   // Hosts may already have invalidated the previous request; search it again.
-  lastSearch = undefined;
+  if (previous !== undefined && value.trim() !== previous.trim()) lastSearch = undefined;
   active.value = -1;
   open.value = true;
   if (!props.live || props.disabled || composing) return;
-  if (!value.trim()) searchNow(value);
+  if (!value.trim() || props.debounce === 0) searchNow(value);
   else timer = setTimeout(() => searchNow(value), props.debounce ?? 350);
 }
 watch(() => props.modelValue, schedule);
@@ -189,8 +189,11 @@ async function clear() {
 
 function submit(value = text.value) {
   if (props.disabled || composing) return;
-  if (value !== text.value) text.value = value;
-  searchNow(value, true);
+  if (value !== text.value) {
+    text.value = value;
+    // Let v-model and its watcher catch up before flushing the pending query.
+    void nextTick(() => { if (text.value === value) searchNow(value); });
+  } else searchNow(value);
   emit("submit");
 }
 
@@ -218,7 +221,7 @@ watchPostEffect((cleanup) => {
     composing || event.isComposing || event.keyCode === 229;
   const onDown = (event: Event) => {
     if (!(event instanceof KeyboardEvent) || isComposing(event)) return;
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && props.suggestions) {
       cancelSearch();
       open.value = false;
       active.value = -1;

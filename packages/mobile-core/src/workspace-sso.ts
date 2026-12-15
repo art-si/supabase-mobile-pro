@@ -1,18 +1,28 @@
 /** Browser-only handoff between individually deployed first-party mobile apps. */
 import { applicationCode } from './application-directory'
+import { isLocalWorkspacePreview, localAppHost } from './workspace-preview'
+
+export { isLocalWorkspacePreview }
 
 export type WorkspaceApp = string
 const marker = 'workspaceLaunch'
 const protocol = 'art-mobile-workspace.v1'
 const timeoutMs = 15_000
 
+export function isPreviewWorkspaceOrigin(url: URL) {
+  return isLocalWorkspacePreview() && url.hostname === 'workspace.localhost' &&
+    url.protocol === 'http:' && url.port === window.location.port
+}
 
 function trustedUrl(value: string) {
   try {
     const url = new URL(value)
     const loopback = ['localhost', '127.0.0.1'].includes(url.hostname)
+    const localPreview = import.meta.env.DEV && typeof window !== 'undefined' &&
+      window.location.hostname === 'workspace.localhost' && url.port === window.location.port && localAppHost.test(url.hostname)
     if (url.username || url.password || url.origin === 'null') return null
-    return url.protocol === 'https:' || (import.meta.env.DEV && loopback && url.protocol === 'http:') ? url : null
+    return url.protocol === 'https:' || (url.protocol === 'http:' &&
+      ((import.meta.env.DEV && loopback) || localPreview || isPreviewWorkspaceOrigin(url))) ? url : null
   } catch { return null }
 }
 
@@ -30,56 +40,93 @@ export function hasWorkspaceLaunch() {
   return new URLSearchParams(window.location.search).get(marker) === '1'
 }
 
-export type WorkspaceLaunchResult = 'opened' | 'blocked' | 'invalid'
 export function openWorkspaceApp({
-  destination, app, api, readAccess, trustedOrigin, canResume,
+  frame, destination, app, api, readAccess, trustedOrigin, isCurrent, onReturn, onConnect, onSwitch,
 }: {
-  destination: string; app: WorkspaceApp; api: string; trustedOrigin: string;
+  frame: HTMLIFrameElement; destination: string; app: WorkspaceApp; api: string; trustedOrigin: string;
   readAccess: (app: WorkspaceApp) => Promise<string | null>
-  canResume?: () => boolean
-}): WorkspaceLaunchResult {
+  isCurrent: () => boolean; onReturn: () => void; onConnect?: () => void;
+  onSwitch?: (code: string) => void
+}): (() => void) | null {
   const target = trustedUrl(destination)
   const project = sameApi(api)
-  if (!target || !project || !applicationCode(app) || target.origin !== trustedOrigin) return 'invalid'
+  const frameWindow = frame.contentWindow
+  if (!frameWindow || !target || !project || !applicationCode(app) || target.origin !== trustedOrigin ||
+    target.origin === window.location.origin) return null
+  const child: Window = frameWindow
 
-  // Open synchronously within the user's click. The only URL parameter is a
-  // non-secret marker; the password, bearer and refresh token never enter URLs.
-  const opened = window.open('about:blank', '_blank')
-  if (!opened) return 'blocked'
-  const popup: Window = opened
+  // Only a non-secret marker travels in the frame URL. The private channel
+  // below is bound to this WindowProxy, origin, application and Auth project.
   target.searchParams.set(marker, '1')
   const origin = target.origin
-  let timer: ReturnType<typeof setTimeout>
+  let pending = false
+  let closed = false
+  let cancelRenewal: (() => void) | undefined
+  const current = () => !closed && frame.isConnected && isCurrent()
   function cleanup() {
-    clearTimeout(timer)
+    closed = true
+    cancelRenewal?.()
     window.removeEventListener('message', onMessage)
+    window.removeEventListener('pagehide', cleanup)
   }
   async function onMessage(event: MessageEvent) {
-    if (event.source !== popup || event.origin !== origin) return
+    if (!current() || event.source !== child || event.origin !== origin) return
     const data = event.data
+    if (data?.protocol === protocol && data.type === 'return') { onReturn(); return }
+    if (data?.protocol === protocol && data.type === 'switch') {
+      if (typeof data.app === 'string' && data.app !== app && applicationCode(data.app)) onSwitch?.(data.app)
+      return
+    }
+    if (pending) return
     const port = event.ports[0]
     if (!port || data?.protocol !== protocol || data?.app !== app || data?.api !== project
       || typeof data.nonce !== 'string' || !/^[a-f0-9]{32}$/.test(data.nonce)) return
-    cleanup()
+    pending = true
     try {
+      onConnect?.()
       const token = await readAccess(app)
-      if (popup.closed) return
-      const renewable = canResume && data.renewable === true && shortToken(token) && canResume()
-      const lease = renewable ? randomId() + randomId() : undefined
-      if (lease && canResume) offerRenewal(popup, origin, app, project, lease, readAccess, canResume)
-      const access = shortToken(token) && (!canResume || canResume()) ? token : null
+      const access = current() && shortToken(token) ? token : null
+      const lease = access && data.renewable === true ? randomId() + randomId() : undefined
+      if (lease) {
+        cancelRenewal?.()
+        cancelRenewal = offerRenewal(child, origin, app, project, lease, readAccess, current)
+      }
       port.postMessage({ protocol, nonce: data.nonce, access, ...(lease ? { lease } : {}) })
     } catch {
       port.postMessage({ protocol, nonce: data.nonce, access: null })
     } finally {
+      pending = false
       port.close()
     }
   }
   window.addEventListener('message', onMessage)
-  timer = setTimeout(cleanup, timeoutMs)
-  try { popup.location.replace(target.href) }
-  catch { cleanup(); popup.close(); return 'invalid' }
-  return 'opened'
+  window.addEventListener('pagehide', cleanup)
+  // Keep the frame binding while mounted (an app may reload its own entry).
+  // The child itself bounds each individual request to timeoutMs.
+  frame.src = target.href
+  return cleanup
+}
+
+export function workspaceReturnLocation(workspaceOrigin: string, returnUrl?: string): string {
+  const host = trustedUrl(workspaceOrigin)
+  if (!host || host.href !== host.origin + '/') return ''
+  const target = returnUrl ? trustedUrl(returnUrl) : host
+  if (!target || target.origin !== host.origin || target.search || target.hash) return ''
+  return target.href
+}
+
+export function returnToWorkspaceFrame(workspaceOrigin: string): boolean {
+  const host = trustedUrl(workspaceOrigin)
+  if (!host || host.href !== host.origin + '/' || window.parent === window) return false
+  window.parent.postMessage({ protocol, type: 'return' }, host.origin)
+  return true
+}
+
+export function switchWorkspaceFrame(workspaceOrigin: string, app: string): boolean {
+  const host = trustedUrl(workspaceOrigin)
+  if (!host || host.href !== host.origin + '/' || window.parent === window || !applicationCode(app)) return false
+  window.parent.postMessage({ protocol, app, type: 'switch' }, host.origin)
+  return true
 }
 
 export function requestWorkspaceAccess({ app, api, workspaceOrigin, receiveLease }: {
@@ -88,9 +135,10 @@ export function requestWorkspaceAccess({ app, api, workspaceOrigin, receiveLease
   if (!hasWorkspaceLaunch()) return Promise.resolve(null)
   const host = trustedUrl(workspaceOrigin ?? '')
   const project = sameApi(api)
-  const parent = window.opener
+  const parent = window.parent !== window ? window.parent : window.opener
   if (!applicationCode(app) || !host || host.href !== host.origin + '/' || !project || !parent || parent.closed)
     return Promise.resolve(null)
+  if (window.parent !== window) document.documentElement.classList.add('mobile-workspace-embedded')
 
   // This private channel ends after the handoff. Detach the opener so child
   // navigation cannot later replace the workspace tab.
@@ -164,6 +212,7 @@ function offerRenewal(
   const timer = setInterval(beacon, 1200)
   window.addEventListener('message', handle)
   window.addEventListener('pagehide', stop)
+  return stop
 }
 
 export async function resumeWorkspaceAccess({ app, api, workspaceOrigin, lease }: {

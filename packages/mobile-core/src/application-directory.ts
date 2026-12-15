@@ -1,3 +1,5 @@
+import { isLocalWorkspacePreview } from './workspace-preview'
+
 /** Runtime application directory shared by the workbench and the platform switcher. */
 export interface DirectoryApplication {
   code: string
@@ -24,7 +26,8 @@ export function directoryRequest(): Record<string, string> {
   const mode = import.meta.env.MODE
   return {
     p_client: client,
-    p_environment: import.meta.env.DEV
+    // Uni's on-demand H5 build sets DEV=false even with --mode development.
+    p_environment: import.meta.env.DEV || isLocalWorkspacePreview()
       ? 'development'
       : mode === 'staging' || mode === 'pages'
         ? mode
@@ -47,6 +50,7 @@ function validUrl(url: string, local: boolean) {
 export function parseApplicationDirectory(payload: unknown): DirectoryApplication[] {
   if (!Array.isArray(payload)) throw new Error('平台返回的应用列表不完整，请重试')
   const seen = new Set<string>()
+  const local = import.meta.env.DEV || isLocalWorkspacePreview()
   const list: DirectoryApplication[] = []
   for (const value of payload) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('平台目录返回格式异常')
@@ -59,7 +63,7 @@ export function parseApplicationDirectory(payload: unknown): DirectoryApplicatio
     const validPage = !raw || /^\/?[a-z0-9_-][^:\s\\]*$/i.test(raw)
     const appId =
       available && validPage && /^wx[0-9a-zA-Z]{16}$/.test(text(row.appId)) ? text(row.appId) : ''
-    const url = !available ? '' : appId ? raw : validUrl(raw, import.meta.env.DEV) ? raw : ''
+    const url = !available ? '' : appId ? raw : validUrl(raw, local) ? raw : ''
     const origin = text(row.trustedOrigin)
     const trustedOrigin =
       row.appType !== 'external' &&
