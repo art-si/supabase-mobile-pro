@@ -1,6 +1,6 @@
 # Supabase Mobile Pro
 
-**简体中文** · [English](README.en.md)　|　[在线体验](https://art-si.github.io/supabase-mobile-pro/) · [部署记录](https://github.com/art-si/supabase-mobile-pro/actions/workflows/pages.yml) · [Gitee](https://gitee.com/art-si/supabase-mobile-pro) · [GitHub](https://github.com/art-si/supabase-mobile-pro)
+**简体中文** · [English](README.en.md)　|　[工作台](https://art-si.github.io/supabase-mobile-pro/) · [组件体验](https://art-si.github.io/supabase-mobile-pro/demo/) · [部署记录](https://github.com/art-si/supabase-mobile-pro/actions/workflows/pages.yml) · [Gitee](https://gitee.com/art-si/supabase-mobile-pro) · [GitHub](https://github.com/art-si/supabase-mobile-pro)
 
 [![uni-app](https://img.shields.io/badge/uni--app-Vue_3-27845f)](https://uniapp.dcloud.net.cn/)
 [![Vapor](https://img.shields.io/badge/uni--app_x-Vapor-5746bb)](templates/starter/mobile-x.json)
@@ -20,7 +20,7 @@
 
 前两张来自[交互示例](examples/pages/home.vue)，第三张来自[移动工作台](https://gitee.com/art-si/supabase-mobile-workspace)的未登录页面。均为 H5 浏览器截图。点击图片可查看原图。
 
-**第一次体验**　选择「暗色」和「青松绿」，刷新后查看保留的外观。打开日历选择日期，再试试「恢复默认设置」的取消和确认。公开示例无需账号，外观偏好保存在当前浏览器。
+**首次访问**　使用组织账号登录[工作台](https://art-si.github.io/supabase-mobile-pro/)，按账号权限打开应用。想先看看界面，可以直接打开[免登录示例](https://art-si.github.io/supabase-mobile-pro/demo/)，切换到暗色和青松绿，刷新检查偏好保存，再试试日期选择和恢复默认设置。
 
 ## 本地运行
 
@@ -107,17 +107,19 @@ pnpm modules:install workspace
 [Mobile H5 Pages](.github/workflows/pages.yml) 在 GitHub 的 `master` 收到推送时自动构建，也支持手动运行。**首次部署成功后**，[在线体验](https://art-si.github.io/supabase-mobile-pro/)才可访问。Fork 的访问地址以部署结果为准。
 
 1. 将 `master` 同步到 GitHub，确认仓库已启用 Actions。
-2. 在 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。
+2. 在 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。 如果 `github-pages` 环境限制了发布分支，请在 **Settings → Environments → github-pages** 将 `master` 加入允许列表，保留已有规则。
 3. 在 **Actions → Mobile H5 Pages → Run workflow** 选择 `master`。发布成功后，从 `github-pages` 环境打开站点。需要自行托管时，在同一次运行的 **Artifacts** 下载 `supabase-mobile-pro-h5`，保留 14 天。
 
 | 站点内容 | GitHub 仓库配置 |
 | --- | --- |
 | 交互示例（默认） | 无需设置变量。只构建主仓的示例和组件 |
-| 工作台登录入口 | 在 **Settings → Secrets and variables → Actions → Variables** 同时设置 `VITE_WORKSPACE_API_URL`（HTTPS 服务根地址）及 `VITE_WORKSPACE_API_PUBLIC_KEY`（`sb_publishable_` 开头），重新运行工作流 |
+| 工作台、应用目录与组件示例 | 在 **Settings → Secrets and variables → Actions → Variables** 同时设置 `VITE_WORKSPACE_API_URL`（HTTPS 服务根地址）及 `VITE_WORKSPACE_API_PUBLIC_KEY`（`sb_publishable_` 开头），重新运行工作流 |
 
-工作台模式只检出主仓锁定的工作台子仓。只填一个参数、使用非 HTTPS 地址或传入服务端密钥都会中止构建。启用找回密码或第三方登录时，按工作台的配置要求设置 `VITE_WORKSPACE_H5_AUTH_REDIRECT_URL` 和 `VITE_WORKSPACE_H5_OAUTH_REDIRECT_URL`，使用包含仓库路径的同源地址，并在认证服务登记回调地址。
+工作流按主仓记录的提交从 Gitee 检出工作台、财务、平台管理、运输和车辆五个子仓，无需在 GitHub 创建同名仓库。工作台的十个目录入口沿用已有路径，按账号权限展示查询结果。需要完整管理功能时，分别打开[平台管理](https://art-si.github.io/supabase-mobile-pro/apps/platform/)、[运输管理](https://art-si.github.io/supabase-mobile-pro/apps/tms/)或[车辆管理](https://art-si.github.io/supabase-mobile-pro/apps/vms/)，使用应用自己的登录入口。组件示例保留在 `demo/`。
 
-**发布边界**　所有 `VITE_*` 客户端配置对访问者可见。只使用浏览器可公开的配置。数据库密码、服务端密钥和个人令牌都不得进入构建。Pages 托管静态前端，工作台需要可访问的服务、有效账号和业务权限。各业务应用仍按自己的地址独立发布。
+只填一个参数、使用非 HTTPS 地址或传入服务端密钥都会中止构建。启用找回密码或第三方登录时，按工作台的配置要求设置 `VITE_WORKSPACE_H5_AUTH_REDIRECT_URL` 和 `VITE_WORKSPACE_H5_OAUTH_REDIRECT_URL`，使用包含仓库路径的同源地址，并在认证服务登记回调地址。
+
+**发布边界**　所有 `VITE_*` 客户端配置对访问者可见。只使用浏览器可公开的配置。数据库密码、服务端密钥和个人令牌都不得进入构建。Pages 托管静态前端，工作台需要可访问的服务、有效账号和业务权限。司机端、货主端等独立站点仍由各子仓发布。
 
 ## 代码与设计资源
 

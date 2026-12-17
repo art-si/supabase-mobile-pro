@@ -26,9 +26,14 @@ if (workspace) {
   }
 }
 
-const source = join(root, workspace ? 'modules/supabase-mobile-workspace' : 'templates/starter')
-if (!existsSync(join(source, 'src/manifest.json'))) {
-  throw new Error('Run git submodule update --init modules/supabase-mobile-workspace first.')
+const moduleRoot = name => join(root, 'modules/supabase-mobile-' + name)
+const workspaceRoot = moduleRoot('workspace')
+const standalone = ['platform', 'tms', 'vms']
+const needed = workspace ? ['workspace', 'fms', ...standalone] : []
+for (const name of needed) {
+  if (!existsSync(join(moduleRoot(name), 'src/manifest.json'))) {
+    throw new Error('Initialize the Pages submodules before building: ' + needed.join(', '))
+  }
 }
 if (existsSync(output) && (lstatSync(output).isSymbolicLink() || !existsSync(join(output, '.nojekyll')))) {
   throw new Error('Refusing to replace an unknown directory at artifacts/pages.')
@@ -37,45 +42,13 @@ if (existsSync(output) && (lstatSync(output).isSymbolicLink() || !existsSync(joi
 mkdirSync(artifacts, { recursive: true })
 if (!lstatSync(artifacts).isDirectory()) throw new Error('Expected a local artifacts directory.')
 const temp = mkdtempSync(join(artifacts, 'build-pages-'))
-const app = join(temp, 'app')
-const dist = join(app, 'dist/build/h5')
-const pro = join(app, 'node_modules/supabase-mobile-pro')
+const dist = join(temp, 'site')
+const env = { ...process.env, MOBILE_PRO_ROOT: root, UNI_PLATFORM: 'h5' }
+for (const name of Object.keys(env)) {
+  if (name.startsWith('VITE_') || name.startsWith('UNI_INPUT_')) delete env[name]
+}
 
-try {
-  // Build with this checkout and its frozen dependencies. Never import a developer's .env or docs/.
-  mkdirSync(join(app, 'node_modules'), { recursive: true })
-  for (const file of ['src', 'index.html', 'tsconfig.json', 'vite.config.ts']) {
-    cpSync(join(source, file), join(app, file), {
-      recursive: true,
-      filter: path => path !== join(source, 'src/_mobile-core')
-    })
-  }
-  if (!workspace) {
-    cpSync(join(root, 'examples/pages/home.vue'), join(app, 'src/pages/home/index.vue'))
-    for (const file of ['index.html', 'src/pages.json', 'src/manifest.json']) {
-      const path = join(app, file)
-      writeFileSync(path, readFileSync(path, 'utf8').replaceAll('移动端起步模板', 'Supabase Mobile Pro'))
-    }
-  }
-  writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'mobile-pro-pages', private: true, type: 'module' }))
-  symlinkSync(root, pro, 'junction')
-  const env = { ...process.env, MOBILE_PRO_ROOT: root, UNI_OUTPUT_DIR: dist, UNI_PLATFORM: 'h5' }
-  for (const name of Object.keys(env)) {
-    if (name.startsWith('VITE_')) delete env[name]
-  }
-  if (workspace) {
-    env.VITE_WORKSPACE_API_URL = api
-    env.VITE_WORKSPACE_API_PUBLIC_KEY = key
-    for (const name of redirects) {
-      if (process.env[name]) env[name] = process.env[name]
-    }
-  }
-  const run = (...args) => execFileSync(process.execPath, [join(root, 'scripts/mobile-cli.mjs'), ...args],
-    { cwd: app, env, stdio: 'inherit' })
-  console.log(workspace ? 'Building the mobile workspace' : 'Building the standalone preview')
-  run('typecheck', '--noEmit', '--pretty', 'false')
-  run('uni', 'build', '-p', 'h5')
-
+function verifyEntry(dist) {
   // The same H5 package must load under a repository path or a custom domain.
   const html = readFileSync(join(dist, 'index.html'), 'utf8')
   const entries = [...html.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)=["']([^"']+)["']/gi)]
@@ -87,6 +60,91 @@ try {
     if (path.startsWith('/') || path.includes('..') || !existsSync(join(dist, path))) {
       throw new Error('Missing or non-relative H5 asset: ' + path)
     }
+  }
+}
+
+function prepareQueryClient(app) {
+  const labels = JSON.parse(readFileSync(join(workspaceRoot, 'src/workspace-directory-queries.json'), 'utf8'))
+  for (const item of labels) {
+    item.table = ''
+    item.permission = ''
+  }
+  writeFileSync(join(app, 'src/page-labels.json'), JSON.stringify(labels))
+  cpSync(join(workspaceRoot, 'scripts/pages-client/index.vue'), join(app, 'src/pages/home/index.vue'))
+}
+
+// Stage only app sources. Avoid local .env files, generated code and existing docs/ releases.
+function build(name, source, target, values = {}) {
+  const app = join(temp, name)
+  const modules = join(app, 'node_modules')
+  mkdirSync(modules, { recursive: true })
+  for (const file of ['src', 'index.html', 'tsconfig.json', 'vite.config.ts']) {
+    cpSync(join(source, file), join(app, file), {
+      recursive: true,
+      filter: path => path !== join(source, 'src/_mobile-core')
+    })
+  }
+  if (name === 'preview') cpSync(join(root, 'examples/pages/home.vue'), join(app, 'src/pages/home/index.vue'))
+  if (name === 'query') prepareQueryClient(app)
+  if (name === 'query' || name === 'preview') {
+    const original = name === 'query' ? '财务管理' : '移动端起步模板'
+    const title = name === 'query' ? '移动工作台' : 'Supabase Mobile Pro'
+    for (const file of ['index.html', 'src/pages.json', 'src/manifest.json']) {
+      const path = join(app, file)
+      writeFileSync(path, readFileSync(path, 'utf8').replaceAll(original, title))
+    }
+  }
+  writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'mobile-pages-' + name, private: true, type: 'module' }))
+  const links = []
+  function dependency(key, directory) {
+    const path = join(modules, key)
+    if (!existsSync(directory)) throw new Error('Install dependencies in ' + source + ' before building ' + name)
+    mkdirSync(resolve(path, '..'), { recursive: true })
+    symlinkSync(directory, path, 'junction')
+    links.push(path)
+  }
+  try {
+    dependency('supabase-mobile-pro', root)
+    if (standalone.includes(name)) {
+      const { dependencies } = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'))
+      for (const key of Object.keys(dependencies)) {
+        if (key !== 'supabase-mobile-pro') dependency(key, join(source, 'node_modules', key))
+      }
+    }
+    const run = (...args) => execFileSync(process.execPath, [join(root, 'scripts/mobile-cli.mjs'), ...args],
+      { cwd: app, env: { ...env, ...values, UNI_OUTPUT_DIR: target }, stdio: 'inherit' })
+    console.log('Building ' + name)
+    run('typecheck', '--noEmit', '--pretty', 'false')
+    run('uni', 'build', '-p', 'h5', '--outDir', target)
+    verifyEntry(target)
+  } finally {
+    for (const path of links) unlinkSync(path)
+  }
+}
+
+try {
+  if (workspace) {
+    const values = { VITE_WORKSPACE_API_URL: api, VITE_WORKSPACE_API_PUBLIC_KEY: key }
+    for (const name of redirects) {
+      if (process.env[name]) values[name] = process.env[name]
+    }
+    build('workspace', workspaceRoot, dist, values)
+    build('preview', join(root, 'templates/starter'), join(dist, 'demo'))
+
+    // The workbench sends authorized, projected rows to these frames, never an access token.
+    const query = join(temp, 'query-client')
+    build('query', moduleRoot('fms'), query)
+    execFileSync(process.execPath, ['scripts/pages-client/stage.cjs', query, dist],
+      { cwd: workspaceRoot, env, stdio: 'inherit' })
+
+    // Standalone management apps have their own sign-in. No cross-app session handoff on Pages.
+    for (const name of standalone) {
+      build(name, moduleRoot(name), join(dist, 'apps', name), {
+        VITE_PLATFORM_API_URL: api, VITE_PLATFORM_API_PUBLIC_KEY: key
+      })
+    }
+  } else {
+    build('preview', join(root, 'templates/starter'), dist)
   }
   for (const file of readdirSync(dist, { recursive: true, withFileTypes: true })) {
     if (file.isSymbolicLink() || /^(?:\.env|\.git)|\.map$/i.test(file.name)) {
@@ -103,6 +161,5 @@ try {
   }
   console.log('Ready to publish: artifacts/pages/')
 } finally {
-  if (existsSync(pro)) unlinkSync(pro)
   rmSync(temp, { recursive: true, force: true, maxRetries: 3 })
 }

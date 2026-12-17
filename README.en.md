@@ -1,6 +1,6 @@
 # Supabase Mobile Pro
 
-[简体中文](README.md) · **English**　|　[Live preview](https://art-si.github.io/supabase-mobile-pro/) · [Deployments](https://github.com/art-si/supabase-mobile-pro/actions/workflows/pages.yml) · [Gitee](https://gitee.com/art-si/supabase-mobile-pro) · [GitHub](https://github.com/art-si/supabase-mobile-pro)
+[简体中文](README.md) · **English**　|　[Workspace](https://art-si.github.io/supabase-mobile-pro/) · [Component demo](https://art-si.github.io/supabase-mobile-pro/demo/) · [Deployments](https://github.com/art-si/supabase-mobile-pro/actions/workflows/pages.yml) · [Gitee](https://gitee.com/art-si/supabase-mobile-pro) · [GitHub](https://github.com/art-si/supabase-mobile-pro)
 
 [![uni-app](https://img.shields.io/badge/uni--app-Vue_3-27845f)](https://uniapp.dcloud.net.cn/)
 [![Vapor](https://img.shields.io/badge/uni--app_x-Vapor-5746bb)](templates/starter/mobile-x.json)
@@ -20,7 +20,7 @@ The standard uni-app build targets H5 and WeChat Mini Programs. **uni-app x Vapo
 
 The first two screenshots show the [interactive example](examples/pages/home.vue). The third shows the [mobile workspace](https://gitee.com/art-si/supabase-mobile-workspace) before sign-in. All three were captured in a browser from H5 builds. Select an image to see it at full size.
 
-**Try it**　Choose 暗色 (dark) and 青松绿 (pine green), then reload. Your browser remembers the appearance settings. Pick a date with 选择日期 and try both options in the 恢复默认设置 (reset defaults) dialog. The public example needs no account.
+**First visit**　Sign in to the [workspace](https://art-si.github.io/supabase-mobile-pro/) with your organization account to see the apps you can access. The [component demo](https://art-si.github.io/supabase-mobile-pro/demo/) needs no account. Choose 暗色 (dark) and 青松绿 (pine green), then reload to check your settings. Try the date picker and the reset dialog.
 
 ## Run the preview locally
 
@@ -107,17 +107,19 @@ For Android Studio, run `pnpm android:sync driver` or `pnpm android:sync shipper
 [Mobile H5 Pages](.github/workflows/pages.yml) runs on pushes to `master` on GitHub and supports manual runs. The [preview URL](https://art-si.github.io/supabase-mobile-pro/) becomes available after the first successful deployment. For a fork, use the URL from its deployment.
 
 1. Sync `master` to GitHub and enable Actions for the repository.
-2. Under **Settings → Pages → Build and deployment → Source**, select **GitHub Actions**.
+2. Under **Settings → Pages → Build and deployment → Source**, select **GitHub Actions**. If the `github-pages` environment limits deployment branches, add `master` under **Settings → Environments → github-pages** and keep the existing rules.
 3. Open **Actions → Mobile H5 Pages → Run workflow** and choose `master`. Open the deployed URL from the `github-pages` environment. To host the same build yourself, download `supabase-mobile-pro-h5` from the run’s **Artifacts** section within 14 days.
 
 | Site | Repository configuration |
 | --- | --- |
 | Interactive example (default) | No variables required. Builds the example and shared controls from this repository |
-| Workspace sign-in | Under **Settings → Secrets and variables → Actions → Variables**, set both `VITE_WORKSPACE_API_URL` (HTTPS API origin) and `VITE_WORKSPACE_API_PUBLIC_KEY` (starting with `sb_publishable_`). Run the workflow again |
+| Workspace, apps and demo | Under **Settings → Secrets and variables → Actions → Variables**, set both `VITE_WORKSPACE_API_URL` (HTTPS API origin) and `VITE_WORKSPACE_API_PUBLIC_KEY` (starting with `sb_publishable_`). Run the workflow again |
 
-Workspace mode fetches only the pinned workspace submodule. A missing value, an insecure API URL or a server key stops the build. For password recovery or third-party sign-in, configure `VITE_WORKSPACE_H5_AUTH_REDIRECT_URL` and `VITE_WORKSPACE_H5_OAUTH_REDIRECT_URL` as needed. Use same-origin URLs that include the repository path and register the callbacks with your authentication service.
+The workflow checks out five pinned Gitee submodules for the workspace, finance, platform, transport and vehicle apps. You can use these directly without GitHub mirrors. The ten directory routes retain their existing paths and show results according to the signed-in user’s permissions. For full management features, sign in directly to the [platform](https://art-si.github.io/supabase-mobile-pro/apps/platform/), [transport](https://art-si.github.io/supabase-mobile-pro/apps/tms/) or [vehicle](https://art-si.github.io/supabase-mobile-pro/apps/vms/) app. The component demo stays at `demo/`.
 
-**Public configuration**　Visitors can read client-side `VITE_*` values. Use only publishable settings. Keep database passwords, server credentials and personal access tokens out of the build. Pages serves the static frontend. The workspace requires a reachable backend, valid accounts and access rules. Business apps retain their own deployments.
+A missing value, an insecure API URL or a server key stops the build. For password recovery or third-party sign-in, configure `VITE_WORKSPACE_H5_AUTH_REDIRECT_URL` and `VITE_WORKSPACE_H5_OAUTH_REDIRECT_URL` as needed. Use same-origin URLs that include the repository path and register the callbacks with your authentication service.
+
+**Public configuration**　Visitors can read client-side `VITE_*` values. Use only publishable settings. Keep database passwords, server credentials and personal access tokens out of the build. Pages serves the static frontend. The workspace requires a reachable backend, valid accounts and access rules. The driver, shipper and other standalone sites retain their own deployments.
 
 ## Code and design resources
 
