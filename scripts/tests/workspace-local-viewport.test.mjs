@@ -53,6 +53,27 @@ test('same-site preview keeps separate origins, an exact hub, and one port', () 
   assert.equal(child.workspaceReturnLocation(host.replace('localhost','localhost.example.invalid')),'')
 })
 
+test('Pages binds the frame to the bundled app, exact directory, and top-level workbench', () => {
+  const base = 'https://example.test/mobile/'
+  const env = { DEV:false, VITE_MOBILE_WORKSPACE_URL:base, VITE_WORKSPACE_PAGES_APPS:'platform,tms' }
+  const window = { location:new URL(base), addEventListener(){}, removeEventListener(){} }
+  window.top = window.parent = window
+  const { sso } = load(window, env)
+  const open = destination => sso.openWorkspaceApp({
+    frame:{contentWindow:{}}, destination, app:'platform', api:'https://qa.invalid/', trustedOrigin:window.location.origin,
+    isCurrent:()=>true, readAccess:()=>assert.fail('Navigation alone cannot request credentials')
+  })
+  const app = base + 'apps/platform/'
+  assert.equal(typeof open(app),'function')
+  assert.equal(sso.bundledAppUrl('unlisted'),'')
+  assert.equal(open(base+'apps/tms/'),null)
+  assert.equal(open(app+'?redirect=other'),null)
+  assert.equal(open(base+'platform/'),null)
+  window.location = new URL('/other/',base)
+  assert.equal(open(app),null)
+  assert.equal(sso.fromWorkspace(window.location.origin),false)
+})
+
 for (const app of ['tms-driver', 'fishing']) test(app + ' preview matches its own build and returns to the hub without becoming an SSO target', () => {
   const destination = 'http://' + app + '.workspace.localhost:5176'
   const window = { location:new URL(destination) }

@@ -8,6 +8,34 @@ export type WorkspaceApp = string
 const marker = 'workspaceLaunch'
 const protocol = 'art-mobile-workspace.v1'
 const timeoutMs = 15_000
+let connectedHost = ''
+
+// A combined H5 release pins both ends of the channel. Never infer a
+// same-origin grant from a directory URL, a referrer or a query parameter.
+export function bundledAppUrl(app: string) {
+  const root = trustedUrl(import.meta.env.VITE_MOBILE_WORKSPACE_URL || '')
+  const apps = String(import.meta.env.VITE_WORKSPACE_PAGES_APPS || '').split(',')
+  if (!root || root.protocol !== 'https:' || !root.pathname.endsWith('/') || root.search || root.hash ||
+      !applicationCode(app) || !apps.includes(app)) return ''
+  return new URL('apps/' + app + '/', root).href
+}
+
+function atPage(current: Location, expected: string) {
+  return current.origin + current.pathname === expected || current.origin + current.pathname === expected + 'index.html'
+}
+
+function bundledParent(app: string) {
+  const target = bundledAppUrl(app)
+  if (!target || typeof window === 'undefined' || window.parent === window) return false
+  try {
+    return window.parent === window.top && atPage(window.location, target) &&
+      atPage(window.parent.location, import.meta.env.VITE_MOBILE_WORKSPACE_URL)
+  } catch { return false }
+}
+
+export function fromWorkspace(origin: string) {
+  return typeof window !== 'undefined' && window.parent !== window && !!origin && connectedHost === origin
+}
 
 export function isPreviewWorkspaceOrigin(url: URL) {
   return isLocalWorkspacePreview() && url.hostname === 'workspace.localhost' &&
@@ -37,6 +65,7 @@ function shortToken(value: unknown): value is string {
 
 export function hasWorkspaceLaunch() {
   if (typeof window === 'undefined') return false
+  if (import.meta.env.VITE_WORKSPACE_PAGES_APPS && window.parent === window) return false
   return new URLSearchParams(window.location.search).get(marker) === '1'
 }
 
@@ -51,8 +80,10 @@ export function openWorkspaceApp({
   const target = trustedUrl(destination)
   const project = sameApi(api)
   const frameWindow = frame.contentWindow
-  if (!frameWindow || !target || !project || !applicationCode(app) || target.origin !== trustedOrigin ||
-    target.origin === window.location.origin) return null
+  if (!frameWindow || !target || !project || !applicationCode(app) || target.origin !== trustedOrigin) return null
+  const bundled = target.origin === window.location.origin
+  if (bundled && (window.top !== window || target.href !== bundledAppUrl(app) ||
+      !atPage(window.location, import.meta.env.VITE_MOBILE_WORKSPACE_URL))) return null
   const child: Window = frameWindow
 
   // Only a non-secret marker travels in the frame URL. The private channel
@@ -62,7 +93,13 @@ export function openWorkspaceApp({
   let pending = false
   let closed = false
   let cancelRenewal: (() => void) | undefined
-  const current = () => !closed && frame.isConnected && isCurrent()
+  function current() {
+    if (closed || !frame.isConnected || !isCurrent()) return false
+    if (!bundled) return true
+    try {
+      return atPage(child.location, destination) && atPage(window.location, import.meta.env.VITE_MOBILE_WORKSPACE_URL)
+    } catch { return false }
+  }
   function cleanup() {
     closed = true
     cancelRenewal?.()
@@ -136,6 +173,7 @@ export function requestWorkspaceAccess({ app, api, workspaceOrigin, receiveLease
   const host = trustedUrl(workspaceOrigin ?? '')
   const project = sameApi(api)
   const parent = window.parent !== window ? window.parent : window.opener
+  if (host?.origin === window.location.origin && !bundledParent(app)) return Promise.resolve(null)
   if (!applicationCode(app) || !host || host.href !== host.origin + '/' || !project || !parent || parent.closed)
     return Promise.resolve(null)
   if (window.parent !== window) document.documentElement.classList.add('mobile-workspace-embedded')
@@ -155,7 +193,10 @@ export function requestWorkspaceAccess({ app, api, workspaceOrigin, receiveLease
     channel.port1.onmessage = event => {
       const data = event.data
       if (data?.protocol !== protocol || data?.nonce !== nonce) return
-      if (shortToken(data.access) && typeof data.lease === 'string' && /^[a-f0-9]{64}$/.test(data.lease)) receiveLease?.(data.lease)
+      if (shortToken(data.access)) {
+        connectedHost = host.origin
+        if (typeof data.lease === 'string' && /^[a-f0-9]{64}$/.test(data.lease)) receiveLease?.(data.lease)
+      }
       finish(shortToken(data.access) ? data.access : null)
     }
     try { parent.postMessage({ protocol, app, api: project, nonce, ...(receiveLease ? { renewable: true } : {}) }, host.origin, [channel.port2]) }
@@ -220,6 +261,7 @@ export async function resumeWorkspaceAccess({ app, api, workspaceOrigin, lease }
 }): Promise<string | null> {
   const host = trustedUrl(workspaceOrigin)
   const project = sameApi(api)
+  if (host?.origin === window.location.origin && !bundledParent(app)) return null
   if (!applicationCode(app) || !host || host.href !== host.origin + '/' || !project || !/^[a-f0-9]{64}$/.test(lease)) {
     return null
   }
@@ -238,6 +280,7 @@ export async function resumeWorkspaceAccess({ app, api, workspaceOrigin, lease }
     }
     function receive(event: MessageEvent) {
       if (!host || event.origin !== host.origin || !event.source || port) return
+      if (host.origin === window.location.origin && event.source !== window.parent) return
       const data = event.data
       if (data?.protocol !== leaseProtocol || data.app !== app || data.api !== project || data.proof !== lease.slice(32)) return
       window.removeEventListener('message', receive)
@@ -248,6 +291,7 @@ export async function resumeWorkspaceAccess({ app, api, workspaceOrigin, lease }
       port.onmessage = answer => {
         const reply = answer.data
         if (reply?.protocol !== leaseProtocol || reply.nonce !== nonce) return
+        if (shortToken(reply.access)) connectedHost = host.origin
         finish(shortToken(reply.access) ? reply.access : null, reply.retry === true)
       }
       try {

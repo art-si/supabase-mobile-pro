@@ -3,13 +3,13 @@ import { computed } from 'vue'
 import MobileAction from './MobileAction.vue'
 import MobileInlineLabel from './MobileInlineLabel.vue'
 // #ifdef H5
-import { returnToWorkspaceFrame, workspaceReturnLocation } from '../workspace-sso'
+import { fromWorkspace, returnToWorkspaceFrame, workspaceReturnLocation } from '../workspace-sso'
 // #endif
 
 const props = defineProps<{ workspaceOrigin: string; returnUrl?: string }>()
 const destination = computed(() => {
   // #ifdef H5
-  return workspaceReturnLocation(props.workspaceOrigin, props.returnUrl)
+  return fromWorkspace(props.workspaceOrigin) ? workspaceReturnLocation(props.workspaceOrigin, props.returnUrl) : ''
   // #endif
   // #ifndef H5
   return ''
