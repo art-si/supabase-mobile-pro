@@ -43,6 +43,9 @@ jobs:
           VITE_WORKSPACE_H5_AUTH_REDIRECT_URL: ${{ vars.VITE_WORKSPACE_H5_AUTH_REDIRECT_URL }}
           VITE_WORKSPACE_H5_OAUTH_REDIRECT_URL: ${{ vars.VITE_WORKSPACE_H5_OAUTH_REDIRECT_URL }}
         run: node scripts/build-pages.mjs
+      - name: Verify workspace app navigation in Chrome
+        if: vars.VITE_WORKSPACE_API_URL != '' && vars.VITE_WORKSPACE_API_PUBLIC_KEY != ''
+        run: node scripts/check-pages-navigation.mjs
       - name: Save a downloadable H5 build
         uses: actions/upload-artifact@v7
         with:

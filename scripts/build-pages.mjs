@@ -124,7 +124,8 @@ function build(name, source, target, values = {}) {
 
 try {
   if (workspace) {
-    const values = { VITE_WORKSPACE_API_URL: api, VITE_WORKSPACE_API_PUBLIC_KEY: key }
+    const clients = { VITE_WORKSPACE_PAGES_APPS: standalone.join(',') }
+    const values = { ...clients, VITE_WORKSPACE_API_URL: api, VITE_WORKSPACE_API_PUBLIC_KEY: key }
     for (const name of redirects) {
       if (process.env[name]) values[name] = process.env[name]
     }
@@ -133,7 +134,7 @@ try {
 
     // The workbench sends authorized, projected rows to these frames, never an access token.
     const query = join(temp, 'query-client')
-    build('query', moduleRoot('fms'), query)
+    build('query', moduleRoot('fms'), query, clients)
     execFileSync(process.execPath, ['scripts/pages-client/stage.cjs', query, dist],
       { cwd: workspaceRoot, env, stdio: 'inherit' })
 

@@ -115,7 +115,7 @@ pnpm modules:install workspace
 | 交互示例（默认） | 无需设置变量。只构建主仓的示例和组件 |
 | 工作台、应用目录与组件示例 | 在 **Settings → Secrets and variables → Actions → Variables** 同时设置 `VITE_WORKSPACE_API_URL`（HTTPS 服务根地址）及 `VITE_WORKSPACE_API_PUBLIC_KEY`（`sb_publishable_` 开头），重新运行工作流 |
 
-工作流按主仓记录的提交从 Gitee 检出工作台、财务、平台管理、运输和车辆五个子仓，无需在 GitHub 创建同名仓库。工作台的十个目录入口沿用已有路径，按账号权限展示查询结果。需要完整管理功能时，分别打开[平台管理](https://art-si.github.io/supabase-mobile-pro/apps/platform/)、[运输管理](https://art-si.github.io/supabase-mobile-pro/apps/tms/)或[车辆管理](https://art-si.github.io/supabase-mobile-pro/apps/vms/)，使用应用自己的登录入口。组件示例保留在 `demo/`。
+工作流按主仓记录的提交从 Gitee 检出工作台、财务、平台管理、运输和车辆五个子仓，无需在 GitHub 创建同名仓库。从工作台点击[平台管理](https://art-si.github.io/supabase-mobile-pro/apps/platform/)、[运输管理](https://art-si.github.io/supabase-mobile-pro/apps/tms/)或[车辆管理](https://art-si.github.io/supabase-mobile-pro/apps/vms/)会直接进入各自的完整应用。首次进入时可能需要单独登录。其余七个模块在工作台内打开，按账号权限展示功能。组件示例保留在 `demo/`。
 
 只填一个参数、使用非 HTTPS 地址或传入服务端密钥都会中止构建。启用找回密码或第三方登录时，按工作台的配置要求设置 `VITE_WORKSPACE_H5_AUTH_REDIRECT_URL` 和 `VITE_WORKSPACE_H5_OAUTH_REDIRECT_URL`，使用包含仓库路径的同源地址，并在认证服务登记回调地址。
 
