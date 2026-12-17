@@ -17,6 +17,8 @@ jobs:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      PAGES_BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
     steps:
       - uses: actions/checkout@v6
         with:
@@ -32,7 +34,7 @@ jobs:
       - name: Fetch the workspace and the clients required by the app directory
         if: vars.VITE_WORKSPACE_API_URL != '' && vars.VITE_WORKSPACE_API_PUBLIC_KEY != ''
         run: |
-          modules=(modules/supabase-mobile-{workspace,fms,platform,tms,vms})
+          modules=(modules/supabase-mobile-{workspace,fms,platform,tms,vms,smis,tms-driver,tms-shipper})
           git submodule update --init --depth 1 --jobs 3 -- "${modules[@]}" ||
             git submodule update --init -- "${modules[@]}"
           pnpm --dir modules/supabase-mobile-platform install --frozen-lockfile --ignore-scripts
@@ -81,7 +83,7 @@ jobs:
         run: |
           routes=("")
           if [[ "$WORKSPACE" == true ]]; then
-            routes+=(demo/ mdm/ fms/ hr/ wms/ mes/ scm/ pmis/ platform/ tms/ vms/ apps/platform/ apps/tms/ apps/vms/)
+            routes+=(demo/ mdm/ fms/ hr/ wms/ mes/ scm/ pmis/ platform/ tms/ vms/ apps/platform/ apps/tms/ apps/vms/ apps/smis/ apps/tms-driver/ apps/tms-shipper/)
           fi
           for route in "${routes[@]}"; do
             curl --fail --silent --show-error --location --retry 4 --retry-all-errors --max-time 20 "${SITE%/}/${route}" -o "$RUNNER_TEMP/page.html"

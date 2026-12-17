@@ -28,8 +28,9 @@ if (workspace) {
 
 const moduleRoot = name => join(root, 'modules/supabase-mobile-' + name)
 const workspaceRoot = moduleRoot('workspace')
-const standalone = ['platform', 'tms', 'vms']
-const needed = workspace ? ['workspace', 'fms', ...standalone] : []
+const management = ['platform', 'tms', 'vms']
+const clients = [...management, 'smis', 'tms-driver', 'tms-shipper']
+const needed = workspace ? ['workspace', 'fms', ...clients] : []
 for (const name of needed) {
   if (!existsSync(join(moduleRoot(name), 'src/manifest.json'))) {
     throw new Error('Initialize the Pages submodules before building: ' + needed.join(', '))
@@ -105,7 +106,7 @@ function build(name, source, target, values = {}) {
   }
   try {
     dependency('supabase-mobile-pro', root)
-    if (standalone.includes(name)) {
+    if (clients.includes(name)) {
       const { dependencies } = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'))
       for (const key of Object.keys(dependencies)) {
         if (key !== 'supabase-mobile-pro') dependency(key, join(source, 'node_modules', key))
@@ -124,8 +125,17 @@ function build(name, source, target, values = {}) {
 
 try {
   if (workspace) {
-    const clients = { VITE_WORKSPACE_PAGES_APPS: standalone.join(',') }
-    const values = { ...clients, VITE_WORKSPACE_API_URL: api, VITE_WORKSPACE_API_PUBLIC_KEY: key }
+    const home = new URL(process.env.PAGES_BASE_URL || 'https://art-si.github.io/supabase-mobile-pro/')
+    if (home.protocol !== 'https:' || home.username || home.password || home.search || home.hash || !home.pathname.endsWith('/')) {
+      throw new Error('PAGES_BASE_URL must be the HTTPS workspace directory including the trailing slash.')
+    }
+    const bundle = {
+      VITE_WORKSPACE_PAGES_APPS: clients.join(','),
+      VITE_MOBILE_WORKSPACE_URL: home.href,
+      VITE_MOBILE_WORKSPACE_ORIGIN: home.origin,
+      VITE_MOBILE_WORKSPACE_RETURN_URL: home.href
+    }
+    const values = { ...bundle, VITE_WORKSPACE_API_URL: api, VITE_WORKSPACE_API_PUBLIC_KEY: key }
     for (const name of redirects) {
       if (process.env[name]) values[name] = process.env[name]
     }
@@ -134,15 +144,16 @@ try {
 
     // The workbench sends authorized, projected rows to these frames, never an access token.
     const query = join(temp, 'query-client')
-    build('query', moduleRoot('fms'), query, clients)
+    build('query', moduleRoot('fms'), query, { VITE_WORKSPACE_PAGES_APPS: bundle.VITE_WORKSPACE_PAGES_APPS })
     execFileSync(process.execPath, ['scripts/pages-client/stage.cjs', query, dist],
       { cwd: workspaceRoot, env, stdio: 'inherit' })
 
-    // Standalone management apps have their own sign-in. No cross-app session handoff on Pages.
-    for (const name of standalone) {
-      build(name, moduleRoot(name), join(dist, 'apps', name), {
-        VITE_PLATFORM_API_URL: api, VITE_PLATFORM_API_PUBLIC_KEY: key
-      })
+    // A direct visit uses the app's own sign-in. Only the workbench can launch an authorized frame.
+    for (const name of clients) {
+      const config = management.includes(name)
+        ? { VITE_PLATFORM_API_URL: api, VITE_PLATFORM_API_PUBLIC_KEY: key }
+        : { VITE_SUPABASE_URL: api, VITE_SUPABASE_KEY: key }
+      build(name, moduleRoot(name), join(dist, 'apps', name), { ...bundle, ...config })
     }
   } else {
     build('preview', join(root, 'templates/starter'), dist)
