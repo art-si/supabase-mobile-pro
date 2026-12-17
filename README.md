@@ -115,7 +115,7 @@ pnpm modules:install workspace
 | 交互示例（默认） | 无需设置变量。只构建主仓的示例和组件 |
 | 工作台、应用目录与组件示例 | 在 **Settings → Secrets and variables → Actions → Variables** 同时设置 `VITE_WORKSPACE_API_URL`（HTTPS 服务根地址）及 `VITE_WORKSPACE_API_PUBLIC_KEY`（`sb_publishable_` 开头），重新运行工作流 |
 
-工作流从 Gitee 检出主仓锁定的 8 个子仓，无需在 GitHub 建立同名仓库。登录[工作台](https://art-si.github.io/supabase-mobile-pro/)一次，即可打开已获授权的应用。平台、运输、车辆、安全生产、司机端和货主端在工作台内加载各自的完整客户端。主数据、财务、人力、仓储、生产、供应链和设备使用工作台内的模块入口。司机端和货主端还会核验对应的业务身份。
+工作流从 Gitee 检出主仓锁定的 9 个子仓，无需在 GitHub 建立同名仓库。登录[工作台](https://art-si.github.io/supabase-mobile-pro/)一次，即可打开已获授权的应用。平台、[主数据](https://art-si.github.io/supabase-mobile-pro/apps/mdm/)、运输、车辆、安全生产、司机端和货主端在工作台内加载各自的完整客户端。财务、人力、仓储、生产、供应链和设备使用工作台内的模块入口。司机端和货主端还会核验对应的业务身份。
 
 从工作台进入应用后，可通过「返回工作台」回到应用列表。在[独立平台管理](https://art-si.github.io/supabase-mobile-pro/apps/platform/)等独立入口，应用沿用自己的登录流程，不显示该按钮。组件示例保留在 `demo/`。
 

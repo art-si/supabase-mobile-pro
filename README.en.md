@@ -115,7 +115,7 @@ For Android Studio, run `pnpm android:sync driver` or `pnpm android:sync shipper
 | Interactive example (default) | No variables required. Builds the example and shared controls from this repository |
 | Workspace, apps and demo | Under **Settings → Secrets and variables → Actions → Variables**, set both `VITE_WORKSPACE_API_URL` (HTTPS API origin) and `VITE_WORKSPACE_API_PUBLIC_KEY` (starting with `sb_publishable_`). Run the workflow again |
 
-The workflow fetches eight pinned submodules from Gitee. No GitHub mirrors are required. Sign in to the [workspace](https://art-si.github.io/supabase-mobile-pro/) once to open authorized apps. Platform, transport, vehicle management, safety, driver and shipper run their full clients inside the workspace. Master data, finance, HR, warehousing, manufacturing, supply chain and equipment open as workspace modules. Driver and shipper access also requires the corresponding business profile.
+The workflow fetches nine pinned submodules from Gitee. No GitHub mirrors are required. Sign in to the [workspace](https://art-si.github.io/supabase-mobile-pro/) once to open authorized apps. Platform, [master data](https://art-si.github.io/supabase-mobile-pro/apps/mdm/), transport, vehicle management, safety, driver and shipper run their full clients inside the workspace. Finance, HR, warehousing, manufacturing, supply chain and equipment open as workspace modules. Driver and shipper access also requires the corresponding business profile.
 
 Choose **返回工作台** (Back to workspace) to return to the app list. Direct links such as the [standalone platform](https://art-si.github.io/supabase-mobile-pro/apps/platform/) keep their own sign-in flow and omit this button. The component demo remains at `demo/`.
 

@@ -18,14 +18,14 @@ apps.push({
   appType: 'hosted', baseUrl: 'https://art-si.github.io/supabase-mobile-smis/'
 })
 const embedded = {
-  platform: '切换业务平台', tms: '运输管理操作', vms: '车辆管理操作',
+  platform: '切换业务平台', mdm: '切换业务平台', tms: '运输管理操作', vms: '车辆管理操作',
   smis: '', 'tms-driver': '工作台操作', 'tms-shipper': '工作台操作'
 }
 const user = { id: '12345678-abcd-4567-89ab-123456789abc', email: 'navigation@example.invalid' }
 const headers = {
   'access-control-allow-origin': new URL(root).origin,
-  'access-control-allow-headers': 'content-type,apikey,authorization',
-  'access-control-allow-methods': 'GET,POST,OPTIONS'
+  'access-control-allow-headers': 'content-type,apikey,authorization,prefer',
+  'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS'
 }
 const session = { access_token: 'fixture-only-session', refresh_token: 'fixture-only-refresh', expires_in: 3600, user }
 const browser = await chromium.launch({ channel: 'chrome' })
@@ -35,6 +35,18 @@ try {
   })
   page.setDefaultTimeout(15000)
   const errors = []
+  const tenant = '33333333-3333-4333-8333-333333333333'
+  const unitId = '44444444-4444-4444-8444-444444444444'
+  const unit = { id: unitId, tenant_id: tenant, unit_code: 'KG', unit_name: '千克', dimension: '质量', symbol: 'kg',
+    is_base_unit: true, decimal_places: 2, conversion_factor: 1, status: 'enabled', sort: 10 }
+  const menusMdm = ['MaterialArchive', 'UnitOfMeasure', 'MaterialType', 'MaterialCategory', 'MaterialAttributeGroup', 'MaterialCodeRule',
+    'SalesCustomer', 'SalesProject', 'PurchaseSupplier', 'WarehouseDefinition', 'WarehouseZone', 'WarehouseBin', 'StockMovementType',
+    'PaymentPurpose', 'PaymentTerm', 'ReceiptCondition', 'SettlementMethod', 'ProductionDepartment', 'WorkCenter', 'Workstation',
+    'OperationSet', 'ProcessRoute', 'BomMaintenance', 'BusinessType', 'DocumentType', 'ComponentType']
+  let created
+  let deleted = false
+  const references = true
+  let readonly = false
   let passwords = 0
   let hidePlatform = false
   let waitForDirectory
@@ -46,7 +58,7 @@ try {
     const url = new URL(request.url())
     if (url.href.startsWith(root)) {
       const name = url.pathname.slice(new URL(root).pathname.length)
-      if (name.includes('pages-tools-query') && name.endsWith('.js')) await firstModule
+      if (name === 'apps/mdm/' && request.isNavigationRequest()) await firstModule
       const path = resolve(site, name + (url.pathname.endsWith('/') ? 'index.html' : ''))
       if (request.headers().authorization || url.href.includes('fixture-only-')) errors.push('Credential sent to static host')
       if (!path.startsWith(site + sep) || !existsSync(path) || !statSync(path).isFile()) {
@@ -70,6 +82,8 @@ try {
       case '/rest/v1/rpc/get_menus_for_current_applications': {
         const [code] = request.postDataJSON().p_app_codes
         const menus = {
+          mdm: [...menusMdm, 'Workbench', 'OrganizationDirectory', 'VehicleDirectory', 'EmployeeDirectory'].map(name =>
+            ({ type: 'menu', name: 'Mdm' + name, path: '/mdm/' + name })),
           platform: [
             { id: 'system', type: 'directory', name: 'System', path: '/system' },
             { id: 'user', parentId: 'system', type: 'menu', name: 'User', path: '/system/user', meta: { title: '用户管理' } }
@@ -79,6 +93,21 @@ try {
         }
         return reply({ [code]: menus[code] || [] })
       }
+      case '/rest/v1/sys_user': return reply(url.searchParams.get('select')?.startsWith('tenant_id,user_name') ? [{ tenant_id: tenant, user_name: '资料管理员', nick_name: '李明' }] : [])
+      case '/rest/v1/rpc/current_is_super': return reply(false)
+      case '/rest/v1/rpc/get_current_user_button_permissions':
+        return reply(menusMdm.flatMap(menu => (readonly ? ['View'] : ['View', 'Add', 'Edit', 'Copy', 'Enable', 'Disable', 'Delete'])
+          .map(action => ({ type: 'button', name: 'Mdm' + menu + ':' + action }))))
+      case '/rest/v1/rpc/get_record_delete_dependency_details':
+        return reply(references && url.searchParams.get('offset') === '0'
+          ? [{ resource_id: unitId, record_no: 'MAT-001', record_summary: '轴承', record_status: '启用', source_table: 'mdm_material' }] : [])
+      case '/rest/v1/mdm_unit_of_measure':
+        if (request.method() === 'POST') {
+          created = request.postDataJSON()
+          return reply([{ id: unitId }])
+        }
+        if (request.method() === 'DELETE') deleted = true
+        return reply([unit])
       case '/rest/v1/rpc/vms_list_vehicle_archives_secure': return reply({ records: [], rows: [], total: 0 })
       case '/rest/v1/rpc/smis_get_hazard_reporting_options_secure': return reply({ profile: { id: user.id }, organizations: [], sites: [] })
       case '/rest/v1/rpc/tms_get_driver_mobile_profile': return reply({ driver: { id: user.id, name: '测试司机' } })
@@ -105,7 +134,7 @@ try {
     const menu = embedded[app.code]
     if (menu) await button(frame, menu).click()
     else await frame.getByText('现场隐患上报', { exact: true }).first().waitFor()
-    await button(frame, '返回工作台').waitFor()
+    await button(frame, '返回工作台').last().waitFor()
     assert.equal(await frame.locator('input[type=password]').count(), 0)
     const child = page.frames().find(child => child.parentFrame() === page.mainFrame())
     assert.equal(new URL(child.url()).pathname, new URL('apps/' + app.code + '/', root).pathname)
@@ -113,6 +142,7 @@ try {
   async function checkModule(app) {
     await page.waitForURL(url => url.hash.includes('/pages/tools/query?id=' + app.code))
     await page.getByText(specs[app.sort].features[0].name, { exact: true }).first().waitFor()
+    await button(page, '切换业务平台').click()
     await button(page, '返回工作台').click()
     await tile(app).waitFor()
   }
@@ -130,7 +160,7 @@ try {
     console.log('Launching', app.code)
     if (Object.hasOwn(embedded, app.code)) {
       await openClient(app)
-      await button(frame, '返回工作台').click()
+      await button(frame, '返回工作台').last().click()
       await page.locator('iframe').waitFor({ state: 'detached' })
       await tile(app).waitFor()
     } else {
@@ -146,23 +176,52 @@ try {
   try {
     await button(frame, mdm.name).click()
     const loading = page.locator('.mobile-startup').filter({ hasText: mdm.name })
-    await loading.getByText('正在打开应用…', { exact: true }).waitFor()
+    await loading.getByText('正在进入' + mdm.name + '…', { exact: true }).waitFor()
     await button(loading, '返回工作台').waitFor()
   } finally {
     allowDirectory()
     waitForDirectory = undefined
   }
-  await checkModule(mdm)
+  await button(frame, '物料编码').waitFor()
+  assert.equal(await frame.getByText('待接入').count(), 0)
+  await button(frame, '计量单位').click()
+  await button(frame, '查看千克').click()
+  await button(frame, '删除').click()
+  await frame.getByText('MAT-001', { exact: true }).waitFor()
+  assert.equal(deleted, false)
+  await button(frame, '关闭关联记录检查').click()
+  await button(frame, '关闭详情').click()
+  await button(frame, '新增计量单位').click()
+  await frame.locator('#unit_code-input').fill('cm')
+  await frame.locator('#unit_name-input').fill('厘米')
+  await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/mdm_unit_of_measure') && response.request().method() === 'POST'),
+    button(frame, '保存').click()
+  ])
+  await frame.locator('#unit_code-input').waitFor({ state: 'detached' })
+  assert.equal(created.unit_code, 'CM')
+  assert.equal(created.tenant_id, tenant)
+  assert.equal(created.base_unit_id, null)
+  await button(frame, '返回上一页').click()
+  await frame.getByText('我的', { exact: true }).last().click()
+  await frame.getByText('外观设置', { exact: true }).first().click()
+  await frame.getByText('跟随系统', { exact: true }).first().waitFor()
+  await button(frame, '返回上一页').click()
+  await button(frame, '切换业务平台').click()
+  await button(frame, platform.name).click()
+  await button(frame, embedded.platform).click()
+  await button(frame, '返回工作台').last().click()
+  await tile(platform).waitFor()
   await openClient(platform)
   await button(frame, '运输管理').click()
   await button(frame, embedded.tms).click()
-  await button(frame, '返回工作台').click()
+  await button(frame, '返回工作台').last().click()
   await tile(platform).waitFor()
   assert.equal(passwords, 1)
   // A stale tile cannot grant access after the directory has revoked it.
   hidePlatform = true
   await tile(platform).click()
-  await button(frame, '返回工作台').waitFor()
+  await button(frame, '返回工作台').last().waitFor()
   assert.equal(await button(frame, embedded.platform).count(), 0)
   hidePlatform = false
   await page.goto(root + 'apps/platform/')
@@ -173,11 +232,24 @@ try {
   await button(page, mdm.name).waitFor()
   assert.equal(await button(page, '返回工作台').count(), 0)
   await button(page, mdm.name).click()
-  await checkModule(mdm)
+  await page.waitForURL(url => url.pathname.endsWith('/apps/mdm/'))
+  readonly = true
+  await page.locator('input[autocomplete=username]').fill(user.email)
+  await page.locator('input[autocomplete=current-password]').fill('fixture-only-password')
+  await button(page, '登录').click()
+  await button(page, '计量单位').click()
+  await button(page, '查看千克').waitFor()
+  assert.equal(await button(page, '新增计量单位').count(), 0)
+  await button(page, '返回上一页').click()
+  await button(page, embedded.mdm).click()
+  await button(page, platform.name).waitFor()
+  assert.equal(await button(page, '返回工作台').count(), 0)
   console.log('Check legacy master data bookmark')
   await page.goto(root + 'mdm/', { waitUntil: 'commit' })
-  await checkModule(mdm)
-  assert.equal(passwords, 2)
+  await button(frame, embedded.mdm).click()
+  await button(frame, '返回工作台').last().click()
+  await tile(mdm).waitFor()
+  assert.equal(passwords, 3)
   assert.deepEqual(errors, [])
   console.log('Verified workspace sign-in, app switching, revocation and direct sign-in')
 } finally {

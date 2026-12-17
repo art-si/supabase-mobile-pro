@@ -29,7 +29,7 @@ if (workspace) {
 
 const moduleRoot = name => join(root, 'modules/supabase-mobile-' + name)
 const workspaceRoot = moduleRoot('workspace')
-const management = ['platform', 'tms', 'vms']
+const management = ['platform', 'tms', 'vms', 'mdm']
 const clients = [...management, 'smis', 'tms-driver', 'tms-shipper']
 const needed = workspace ? ['workspace', 'fms', ...clients] : []
 for (const name of needed) {
@@ -169,7 +169,7 @@ try {
     // The workbench sends authorized, projected rows to these frames, never an access token.
     const query = join(temp, 'query-client')
     build('query', moduleRoot('fms'), query)
-    execFileSync(process.execPath, ['scripts/pages-client/stage.cjs', query, dist, ...management],
+    execFileSync(process.execPath, ['scripts/pages-client/stage.cjs', query, dist, ...management.filter(code => code !== 'mdm')],
       { cwd: workspaceRoot, env, stdio: 'inherit' })
 
     // A direct visit uses the app's own sign-in. Only the workbench can launch an authorized frame.
