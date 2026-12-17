@@ -1,121 +1,138 @@
-# supabase-mobile-pro
+# Supabase Mobile Pro
 
-司机端、货主端、SMIS 和民生路标共用 Pro 移动端基础。主仓维护样式、主题状态、字体、通用组件和构建脚本；各 Git 子仓维护品牌、业务页面、数据、权限、路由和应用发布配置。
+**简体中文** · [English](README.en.md)　|　[在线体验](https://art-si.github.io/supabase-mobile-pro/) · [部署记录](https://github.com/art-si/supabase-mobile-pro/actions/workflows/pages.yml) · [Gitee](https://gitee.com/art-si/supabase-mobile-pro) · [GitHub](https://github.com/art-si/supabase-mobile-pro)
 
-## 新业务接入
+[![uni-app](https://img.shields.io/badge/uni--app-Vue_3-27845f)](https://uniapp.dcloud.net.cn/)
+[![Vapor](https://img.shields.io/badge/uni--app_x-Vapor-5746bb)](templates/starter/mobile-x.json)
+[![Wot UI](https://img.shields.io/badge/Wot_UI-2-1668bf)](package.json)
+[![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6)](package.json)
+[![GitHub Pages](https://img.shields.io/badge/GitHub_Pages-H5-24292f?logo=github)](.github/workflows/pages.yml)
 
-新项目从 [独立接入与升级指南](docs/mobile-consumer.md) 开始，直接引用 Pro 包而不是复制 `mobile-core`。模板使用公共组件和主题，不带项目账号、API、权限或地图配置。开发规范通过 `pnpm exec mobile-pro design` 读取当前包版本，包含 Apple Design、Impeccable、Ponytail 的统一来源。
+用 **uni-app、Vue 3、TypeScript 和 Wot UI** 开发跨端业务应用。你可以从一个独立模板起步，也可以把已有应用接入同一套登录、导航、表单和主题组件。配套移动工作台通过 Supabase 读取应用目录，按当前账号的权限展示入口。
 
-## 开发
+标准 uni-app 构建用于 H5 和微信小程序。需要 **uni-app x 蒸汽模式（Vapor）** 时，使用独立的构建命令和 HBuilderX 工具链。
 
-使用 Node.js 22.13 或更新版本，并按主仓 `package.json` 中的版本使用 pnpm。
+## 界面预览
 
-```sh
-git clone --recurse-submodules https://gitee.com/art-si/supabase-mobile-pro.git
-cd supabase-mobile-pro
-pnpm modules:install
-pnpm dev:h5:driver
-```
+| 外观与主题 | 日期选择 · 深色 | 移动工作台 · 账号登录 |
+| :---: | :---: | :---: |
+| [![显示模式和三种主题色](docs/images/pages/appearance.png)](docs/images/pages/appearance.png) | [![深色模式下的日期选择面板](docs/images/pages/date-picker.png)](docs/images/pages/date-picker.png) | [![移动工作台实际登录界面](docs/images/pages/workspace-login.png)](docs/images/pages/workspace-login.png) |
 
-已有主仓检出可用 `pnpm modules:init` 初始化或同步到主仓记录的子仓版本。用 `pnpm modules:pull` 则会快进主仓当前分支，再逐个拉取子仓，切到 `master` 并快进至 `origin/master`。如果子仓的最新提交与主仓记录的版本不同，主仓会显示子仓指针变更，可用 `pnpm modules:status` 查看。
+前两张来自[交互示例](examples/pages/home.vue)，第三张来自[移动工作台](https://gitee.com/art-si/supabase-mobile-workspace)的未登录页面。均为 H5 浏览器截图。点击图片可查看原图。
 
-各应用使用自己的依赖目录、锁文件和环境配置。环境配置参见对应应用的 README。
+**第一次体验**　选择「暗色」和「青松绿」，刷新后查看保留的外观。打开日历选择日期，再试试「恢复默认设置」的取消和确认。公开示例无需账号，外观偏好保存在当前浏览器。
 
-| 应用参数 | Git 子仓 |
-| --- | --- |
-| `driver` | `modules/supabase-mobile-tms-driver` |
-| `shipper` | `modules/supabase-mobile-tms-shipper` |
-| `smis` | `modules/supabase-mobile-smis` |
-| `civic` | `modules/art-supabase-civic-guide` |
-| `note` | `modules/supabase-mobile-note` |
+## 本地运行
 
-所有 H5 开发服务都会显示本机和局域网访问地址。各端从 Vite 的默认起始端口开始，端口被占用时自动递增，不为应用分配固定端口；用同一局域网的设备访问终端输出的 Network 地址。需要指定起始端口时，可在命令后追加 `--port <端口>`；只有显式使用 `--strictPort` 才会在端口被占用时直接报错。
-
-在主仓先运行 `pnpm modules:list` 查看应用别名及登记状态，再按需运行：
+推荐 Node.js 24。使用 [package.json](package.json) 中 `packageManager` 指定的 pnpm 版本。下面的命令只需要主仓。
 
 ~~~sh
-pnpm modules:install platform
-pnpm dev:h5 platform
-pnpm dev:h5:platform
-pnpm dev:mp-weixin workspace
-pnpm modules:check tms
-pnpm build:h5 vms
-pnpm build:mp-weixin workspace
-pnpm modules:dispatch build:x:app-harmony platform
+git clone https://gitee.com/art-si/supabase-mobile-pro.git
+cd supabase-mobile-pro
+pnpm install --frozen-lockfile
+node scripts/build-pages.mjs
+pnpm exec vite preview --outDir artifacts/pages --host 127.0.0.1
 ~~~
 
-旧命令 `pnpm dev:h5:driver`、`pnpm dev:h5:shipper`、`pnpm dev:h5:smis`、`pnpm dev:h5:civic`、`pnpm dev:h5:note`
-不变。H5 以终端显示的实际端口为准；遇到占用时使用下一可用端口，也可传入 `--port 5180` 作为起始端口。根命令调度各应用自身的平台脚本，不替换其运行时。
+打开终端显示的地址。`artifacts/pages/` 是完整静态站点，可直接交给静态服务器。重新构建会更新这个目录。示例复用起步模板和公共组件，单独替换预览首页，不会改写业务应用的发布目录。
 
-安装、检查和构建可按顺序指定多个应用，例如 `pnpm modules:install workspace platform tms vms`。应用别名放在选项前，启动命令只接受一个应用。
-不带应用名的安装、检查和构建只处理已登记的子仓，Note 继续排除在隐式批量构建之外。仅本机的工程可逐个调用，例如
-`pnpm dev:h5:mdm`，或用 `pnpm modules:check --include-local` 加入当前检出的本机工程。已登记不等于已发布；
-`modules:init` 只检出主仓记录的 Git 子模块。可对调度命令加 `--dry-run` 查看计划，不安装、不启动、不构建。
-H5 默认产物目录由各子仓的 `build:h5` 脚本决定。已发布的 Note 输出到自己的 `docs/`，仍不参与隐式批量构建。
-工作台、平台管理、TMS、VMS 的远端提交默认输出到 `dist/build/h5/`；当前新建工程模板默认是 `docs/`。不要将检出中的脚本变化视为已发布配置。
-验证时一律使用独立的产物目录：单独执行 H5 或微信构建，并传 `--outDir <目录>`，避免覆盖业务文档和发布文件。批量验证示例：`pnpm build:h5 --outDir dist/qa-h5`，
-会按每个子仓解析相对目录。批量中若多个构建解析到同一目录或互相嵌套，会在构建前拒绝；绝对路径通常只用于单个应用。设置 `UNI_OUTPUT_DIR` 时也遵守此规则。
+## 选择接入方式
 
-进入任一子仓亦可独立运行 `pnpm install --frozen-lockfile`、`pnpm dev:h5`、`pnpm dev:mp-weixin`、
-`pnpm typecheck`、`pnpm build:h5` 和 `pnpm build:mp-weixin`。鸿蒙命令仅适用于本仓已经配置此目标的应用。
+### 新建独立应用
 
-在主仓运行 `pnpm modules:build`，先构建完各子仓的 H5 静态站，再构建微信小程序：
+在已发布的 Pro 提交上执行。命令会把当前提交的完整 SHA 写入新应用的依赖地址。目标目录必须尚未创建。
 
-| 产物 | 各子仓的输出目录 | 只构建这一套 |
+~~~sh
+node scripts/mobile-cli.mjs init ../my-mobile-app --pro "https://gitee.com/art-si/supabase-mobile-pro/repository/archive/$(git rev-parse HEAD).tar.gz"
+cd ../my-mobile-app
+pnpm install
+pnpm dev:h5
+~~~
+
+提交生成的 `pnpm-lock.yaml`，后续安装使用 `pnpm install --frozen-lockfile`。需要离线传递 Pro 源码包时，可以用 `npm pack --ignore-scripts` 打包，然后给 `--pro` 传入相对新应用的 `file:../包名.tgz`。更多步骤见[独立应用接入与升级](docs/mobile-consumer.md)。
+
+### 运行已有工作台
+
+在 Pro 根目录按需检出工作台。其他业务应用拥有独立仓库和环境配置。
+
+~~~sh
+git submodule update --init -- modules/supabase-mobile-workspace
+pnpm modules:install workspace
+~~~
+
+参考工作台的 [环境变量示例](https://gitee.com/art-si/supabase-mobile-workspace/blob/master/.env.example)，在其目录下创建 `.env.development.local`，填写 `VITE_WORKSPACE_API_URL` 和 `VITE_WORKSPACE_API_PUBLIC_KEY`。回到主仓运行 `pnpm dev:h5:workspace`。使用所属组织提供的账号登录。
+
+| 在主仓执行 | 用途 |
+| --- | --- |
+| `pnpm modules:list` · `pnpm modules:status` | 查看应用别名、登记状态和检出的版本 |
+| `pnpm modules:install workspace platform` | 安装已检出应用的依赖，可按顺序指定多个别名 |
+| `pnpm dev:h5 platform` · `pnpm dev:mp-weixin workspace` | 分别启动平台管理 H5 或工作台微信小程序 |
+| `pnpm modules:check workspace` | 检查工作台类型 |
+| `pnpm build:h5 workspace --outDir dist/qa-h5` | 构建到工作台的独立 H5 验证目录 |
+| `pnpm build:mp-weixin workspace --outDir dist/qa-mp-weixin` | 构建后用微信开发者工具导入，使用自己的 AppID |
+| `pnpm test:starter` | 打包 Pro，在临时目录安装并编译模板的 H5 和微信小程序 |
+
+<details>
+<summary>多应用联调、版本与产物管理</summary>
+
+- 工作台、平台管理、运输管理和车辆管理分别使用 `workspace`、`platform`、`tms`、`vms`。司机端、货主端、安全生产管理和时光记事分别使用 `driver`、`shipper`、`smis`、`note`。具体可用应用以 `pnpm modules:list` 为准。时光记事需要显式指定。
+- `pnpm modules:init` 检出主仓记录的全部子模块，需要每个仓库的访问权限。`pnpm modules:pull` 会快进主仓和各子仓的分支，可能产生子仓指针变更。复现某个版本时使用 `git submodule update --init -- <子仓路径>`。
+- H5 端口以终端输出为准，可追加 `--port 5180`，要求端口被占用时退出可加 `--strictPort`。启动命令一次接受一个应用。安装、检查和构建可以指定多个别名，可加 `--dry-run` 预览计划。
+- `pnpm modules:build` 先构建 H5，再构建微信小程序。各应用的 `build:h5` 决定正式输出目录。批量验证请分别运行单平台命令，使用各子仓内互不重叠的相对路径，避免覆盖 `docs/`。可用 `node scripts/check-weixin-wxss.mjs --compiler "<wcsc.exe 路径>" <小程序目录>` 检查 WXSS。
+- 部分联调版本另有 `dev:h5:workspace:local`、`dev:h5:workbench`、`modules:check-auth` 和 `check:cross-platform`。仅在 `pnpm run` 列出相应脚本时使用。需要独立登录的应用沿用自己的会话。
+
+</details>
+
+## 平台与构建
+
+| 目标 | 路线 | 准备工作 |
 | --- | --- | --- |
-| H5 静态站 | 由各子仓 `build:h5` 决定 | `pnpm build:h5` |
-| 微信小程序 | `dist/build/mp-weixin/` | `pnpm build:mp-weixin` |
+| H5 / 微信小程序 | uni-app + Vue 3 | 使用常规 `dev:*`、`build:*` 命令。Pages 发布其中的 H5 静态资源 |
+| Web / 微信小程序 / Android / iOS / HarmonyOS | uni-app x + Vapor | 查看应用自己的 `mobile-x.json` 和 `build:x:*`，安装 HBuilderX 及编译插件，指定 `HBUILDERX_ROOT` |
+| 司机端、货主端 Android 调试包 | Capacitor 8 加载应用内置 H5 | 安装 JDK 21、Android SDK Platform 36、Build-Tools 35.0.0，设置 `JAVA_HOME` 和 `ANDROID_HOME` |
 
-上述命令可加 `pnpm modules:list` 中的一个或多个别名，只构建所选子仓；不指定应用时不构建 Note。H5 包包含 `index.html`、`.nojekyll` 和相对路径的静态资源，可直接部署到 GitHub Pages 的仓库子路径。货主端未接入真实服务时，可在构建前设置 `VITE_ENABLE_DEMO=true`，生成带演示入口的 H5 包。
+[起步模板](templates/starter/mobile-x.json)已设置 `"uni-app-x": { "vapor": true }`。例如，在已配置对应目标的应用里运行 `pnpm build:x:web`，或在主仓执行 `pnpm modules:dispatch build:x:app-harmony platform`。签名、权限和设备测试随各应用维护。
 
-小程序打包后，在装有微信开发者工具的机器上用 `node scripts/check-weixin-wxss.mjs --compiler "<wcsc.exe 路径>" <小程序输出目录>` 检查原生 WXSS 编译，再打开模拟器走业务流程。该脚本可以一次检查多个输出目录。
+<details>
+<summary>构建 Android 调试包</summary>
 
-仅对已将 `docs/` 专用于 GitHub Pages 的子仓按下列方式发布；含业务文档的目录不得作为构建目标。
+检出并安装司机端或货主端后，执行 `pnpm build:android driver` 或 `pnpm build:android shipper`。两个应用都就绪时可运行 `pnpm build:android`。APK 在 `artifacts/android/driver/` 和 `artifacts/android/shipper/`，使用本机调试证书，版本来自各应用的 `src/manifest.json`。
 
-1. 在这些子仓把源码改动和更新后的 `docs/` 一起提交。用 `git add -A -- docs/` 纳入新增资源以及已经被新构建替换的旧文件。
-2. 先推送各子仓，再提交、推送主仓中的子仓指针。若 GitHub 远程名为 `github`，在各子仓用 `git push github master`。主仓的子仓地址指向 Gitee 时，也要先把对应提交推到 Gitee。
-3. 在各 GitHub 子仓的 **Settings → Pages** 选择 **Deploy from a branch → `master` → `/docs`**。之后推送该分支时会发布对应的静态包。[GitHub Pages 官方说明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+使用 Android Studio 时，先执行 `pnpm android:sync driver` 或 `pnpm android:sync shipper`，再打开子仓的 `dist/mobile-pro-android/android`。默认使用 Gradle Wrapper，必要时可用 `GRADLE_HOME` 指向匹配的 Gradle 安装。
 
-## Android 调试包
+</details>
 
-司机端和货主端沿用 Note 项目的 Capacitor 8 方案。Android 应用从包内加载各自的 Uni-app H5 产物，使用子仓的 H5 环境配置。请使用 HTTPS 服务地址。调试包使用本机 Gradle 默认调试证书。
+## 用 GitHub Actions 发布 H5
 
-安装 JDK 21、Android SDK Platform 36 和 Build-Tools 35.0.0，然后设置 `JAVA_HOME` 和 `ANDROID_HOME`。在主仓执行：
+[Mobile H5 Pages](.github/workflows/pages.yml) 在 GitHub 的 `master` 收到推送时自动构建，也支持手动运行。**首次部署成功后**，[在线体验](https://art-si.github.io/supabase-mobile-pro/)才可访问。Fork 的访问地址以部署结果为准。
 
-```sh
-pnpm modules:install
-pnpm build:android driver
-pnpm build:android shipper
-```
+1. 将 `master` 同步到 GitHub，确认仓库已启用 Actions。
+2. 在 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。
+3. 在 **Actions → Mobile H5 Pages → Run workflow** 选择 `master`。发布成功后，从 `github-pages` 环境打开站点。需要自行托管时，在同一次运行的 **Artifacts** 下载 `supabase-mobile-pro-h5`，保留 14 天。
 
-也可以直接运行 `pnpm build:android` 构建两个应用。调试 APK 分别写入 `artifacts/android/driver/` 和 `artifacts/android/shipper/`，包名分别为 `com.artsi.tms.driver.debug` 和 `com.artsi.tms.shipper.debug`。APK 版本取自各子仓的 `src/manifest.json`。
+| 站点内容 | GitHub 仓库配置 |
+| --- | --- |
+| 交互示例（默认） | 无需设置变量。只构建主仓的示例和组件 |
+| 工作台登录入口 | 在 **Settings → Secrets and variables → Actions → Variables** 同时设置 `VITE_WORKSPACE_API_URL`（HTTPS 服务根地址）及 `VITE_WORKSPACE_API_PUBLIC_KEY`（`sb_publishable_` 开头），重新运行工作流 |
 
-默认使用生成工程的 Gradle Wrapper。如果下载 Gradle 受限，可把 `GRADLE_HOME` 指向本机已安装的同版本 Gradle（当前为 8.14.3）。
+工作台模式只检出主仓锁定的工作台子仓。只填一个参数、使用非 HTTPS 地址或传入服务端密钥都会中止构建。启用找回密码或第三方登录时，按工作台的配置要求设置 `VITE_WORKSPACE_H5_AUTH_REDIRECT_URL` 和 `VITE_WORKSPACE_H5_OAUTH_REDIRECT_URL`，使用包含仓库路径的同源地址，并在认证服务登记回调地址。
 
-如需在 Android Studio 中调试，运行 `pnpm android:sync driver` 或 `pnpm android:sync shipper`，再打开相应子仓的 `dist/mobile-pro-android/android`。工程由主仓脚本生成，共用原生资源维护在 `scripts/android/`。
+**发布边界**　所有 `VITE_*` 客户端配置对访问者可见。只使用浏览器可公开的配置。数据库密码、服务端密钥和个人令牌都不得进入构建。Pages 托管静态前端，工作台需要可访问的服务、有效账号和业务权限。各业务应用仍按自己的地址独立发布。
 
-## 公共样式
+## 代码与设计资源
 
-在 `packages/mobile-core/src` 修改公共实现。三端从同一套 Sass 样式获取主题色、字体、卡片、按钮和表单控件样式。主题选择沿用各自的缓存键，图标字体沿用各自的图标集。业务页面的专有样式放在所在子仓。
+| 路径 | 维护内容 |
+| --- | --- |
+| [packages/mobile-core/src](packages/mobile-core/src) | 登录、导航、表单、搜索、日期、弹窗、加载与错误状态，主题、字号、安全区和返回行为 |
+| [templates/starter](templates/starter) · [examples/pages](examples/pages) | 独立应用模板和公开预览首页 |
+| [scripts](scripts) · [modules](modules) | `mobile-pro` 脚手架、应用调度及独立业务子仓。品牌、数据、路由、权限由业务仓维护 |
+| [Mobile Liquid Glass](.agents/skills/mobile-liquid-glass/SKILL.md) · [移动端外观](docs/apple-mobile-appearance.md) | 导航、操作层、深浅色和可读性规范 |
+| [组件审查](docs/mobile-component-audit.md) · [树形选择](docs/mobile-tree.md) · [字体与授权](packages/mobile-core/assets/fonts/README.md) | 组件边界、交互细节和字库说明 |
 
-皮肤预览可复用 `MobileThemeCards`：应用传入选中值和包含 `id`、`name`、`description`、`preview` 的选项，预览颜色使用 `background`、`surface`、`ink`、`accent`。组件通过 `update:modelValue` 通知选择；皮肤配置、明暗模式及保存逻辑由应用管理。
+组件从 `@mobile-core/` 引用。开发、类型检查和构建会生成应用的 `src/_mobile-core/`，修改公共实现时请编辑主仓源码。应用内运行 `pnpm exec mobile-pro design` 可查看当前依赖所带的设计规范，禁用安装脚本时可用 `pnpm exec mobile-pro design --link` 建立链接。
 
-三个子仓的登录路由统一渲染 `packages/mobile-core/src/components/MobileLogin.vue`。登录布局、校验、加载状态和账号记忆由主仓维护。子仓提供品牌文案、账号规则、认证回调和登录后的跳转。其他可复用的页面和组件也按这条边界组织。
+**相关项目**　[Art Supabase Pro](https://gitee.com/art-si/art-supabase-pro) · [移动工作台](https://gitee.com/art-si/supabase-mobile-workspace) · [Liquid Glass Skills](https://gitee.com/art-si/liquid-glass-skills)
 
-顶部栏、底部导航、图标和字库、指标卡、状态标签也使用主仓组件。子仓传递各自的导航入口、指标数据和业务状态。应用初始化、启动时加载数据和图片选择的公共实现位于 `packages/mobile-core/src`。
+**搜索关键词**　uni-app x 蒸汽模式 · Wot Design（项目使用 Wot UI 2，`@wot-ui/ui`）· 液态玻璃 · 微信小程序 · 鸿蒙
 
-日期选择使用 `MobileCalendarDate`，通过 `v-model` 传入本地时间戳、`v-model:visible` 控制面板。默认只选择日期；设置 `show-time` 后可在同一面板选择小时和分钟，确认时返回精确到分钟的时间戳。`trigger-id` 用于关闭后恢复焦点，`disable-future` 可限制未来日期和时间。
-
-危险操作使用 `MobileConfirmDialog`，设置卡片底部的退出入口使用 `.mobile-row--danger`，空列表和搜索无结果使用 `MobileEmptyState`。各端提供文案和操作回调；取消确认、焦点恢复、状态版式和样式由主仓维护。
-
-自定义弹层使用 `useOverlayFocus` 管理焦点范围和关闭后的归还；多字段表单可用 `revealControl` 定位首个需修正的字段。读取失败使用 `MobileLoadError` 说明问题并提供重试入口。
-
-开发、构建和类型检查会先把公共源码同步到各子仓的 `src/_mobile-core/`，再通过 `@mobile-core/` 引用。微信小程序编译器需要在应用自己的输入目录内解析组件，因此生成目录由脚本管理并受 Git 忽略。运行中的开发服务重新启动后会同步新的公共代码。
-
-单独检出的业务仓通过 `pnpm install` 下载锁定提交的 Gitee 主仓源码包。在主仓的 `modules/` 中开发时直接使用主仓源码，也可用 `MOBILE_PRO_ROOT` 指定联调目录。字体生成需要可编辑的主仓检出，使用和授权说明见 [TMS Sans SC](packages/mobile-core/assets/fonts/README.md)。
-
-Vue、Pinia、Wot UI、Uni-app 和构建检查工具的版本在主仓 `package.json` 中统一维护。业务仓的 `mobile-pro` 命令使用已锁定的源码包及其依赖。升级时先验证并发布主仓提交，再让所有业务仓锁定同一提交，刷新各自的 pnpm 锁文件。
-
-原生端共享的 Capacitor 平台、CLI 和插件版本也在主仓维护。各端通过 `includePlugins` 选择实际要同步到原生工程的插件。
-
-用 `pnpm modules:status` 查看主仓锁定的版本。
+`uni-app` `uni-app-x` `vapor-mode` `wot-design` `wot-ui` `vue3` `typescript` `pinia` `supabase` `liquid-glass` `mobile-ui` `h5` `wechat-miniprogram` `android` `ios` `harmonyos` `capacitor` `github-pages`

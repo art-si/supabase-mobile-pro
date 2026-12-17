@@ -1,92 +1,138 @@
-# supabase-mobile-pro
+# Supabase Mobile Pro
 
-The driver, shipper, and SMIS apps use the driver's design system. The main repository owns the shared theme, styles, font, components, and build tooling. Each Git submodule owns its business pages, authentication, permissions, API, routes, and release settings.
+[简体中文](README.md) · **English**　|　[Live preview](https://art-si.github.io/supabase-mobile-pro/) · [Deployments](https://github.com/art-si/supabase-mobile-pro/actions/workflows/pages.yml) · [Gitee](https://gitee.com/art-si/supabase-mobile-pro) · [GitHub](https://github.com/art-si/supabase-mobile-pro)
 
-Use Node.js 22.13 or later and the pnpm version pinned in `package.json`.
+[![uni-app](https://img.shields.io/badge/uni--app-Vue_3-27845f)](https://uniapp.dcloud.net.cn/)
+[![Vapor](https://img.shields.io/badge/uni--app_x-Vapor-5746bb)](templates/starter/mobile-x.json)
+[![Wot UI](https://img.shields.io/badge/Wot_UI-2-1668bf)](package.json)
+[![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6)](package.json)
+[![GitHub Pages](https://img.shields.io/badge/GitHub_Pages-H5-24292f?logo=github)](.github/workflows/pages.yml)
 
-```sh
-git clone --recurse-submodules https://gitee.com/art-si/supabase-mobile-pro.git
-cd supabase-mobile-pro
-pnpm modules:install
-pnpm dev:h5:driver
-```
+Build mobile business apps with **uni-app, Vue 3, TypeScript and Wot UI**. Start with a standalone project or bring a shared sign-in screen, navigation, forms and themes into existing apps. The companion workspace uses Supabase to load the applications each signed-in user can access.
 
-Use `pnpm modules:init` to check out the submodule commits recorded by the main repository. Use `pnpm modules:pull` to fast-forward the current branch of the main repository, then switch each submodule to `master` and fast-forward it to `origin/master`. Run `pnpm modules:status` to see which submodule commits differ from the recorded versions.
+The standard uni-app build targets H5 and WeChat Mini Programs. **uni-app x Vapor** builds use a separate set of commands and the HBuilderX toolchain.
 
-Each H5 development server prints local and network URLs. Vite starts from its default port and automatically tries the next port when occupied; applications do not have fixed ports. Open the printed Network URL from a device on the same LAN. Append `--port <port>` to choose a starting port, or `--strictPort` to fail if it is occupied.
+## See it in action
 
-Run `pnpm modules:list` from the root to see app aliases and registration status:
+| Appearance and themes | Date picker in dark mode | Workspace sign-in |
+| :---: | :---: | :---: |
+| [![Appearance settings with three color themes](docs/images/pages/appearance.png)](docs/images/pages/appearance.png) | [![Calendar in a bottom sheet](docs/images/pages/date-picker.png)](docs/images/pages/date-picker.png) | [![Mobile workspace sign-in screen](docs/images/pages/workspace-login.png)](docs/images/pages/workspace-login.png) |
+
+The first two screenshots show the [interactive example](examples/pages/home.vue). The third shows the [mobile workspace](https://gitee.com/art-si/supabase-mobile-workspace) before sign-in. All three were captured in a browser from H5 builds. Select an image to see it at full size.
+
+**Try it**　Choose 暗色 (dark) and 青松绿 (pine green), then reload. Your browser remembers the appearance settings. Pick a date with 选择日期 and try both options in the 恢复默认设置 (reset defaults) dialog. The public example needs no account.
+
+## Run the preview locally
+
+Use Node.js 24 and the pnpm version specified by `packageManager` in [package.json](package.json). The preview only needs the parent repository.
 
 ~~~sh
-pnpm modules:install platform
-pnpm dev:h5 platform
-pnpm dev:h5:platform
-pnpm dev:mp-weixin workspace
-pnpm modules:check tms
-pnpm build:h5 vms
-pnpm build:mp-weixin workspace
-pnpm modules:dispatch build:x:app-harmony platform
+git clone https://gitee.com/art-si/supabase-mobile-pro.git
+cd supabase-mobile-pro
+pnpm install --frozen-lockfile
+node scripts/build-pages.mjs
+pnpm exec vite preview --outDir artifacts/pages --host 127.0.0.1
 ~~~
 
-The existing shortcuts for Driver, Shipper, SMIS, Civic and Note are unchanged. The root dispatches
-to each app's own scripts and runtime; for H5, the terminal reports the actual port after checking for conflicts.
+Open the URL printed by Vite. The complete static site is in `artifacts/pages/`. Rebuilding replaces that directory. The preview uses the starter and shared controls with its own home screen, leaving each application’s release files untouched.
 
-Install, check and build commands accept multiple app aliases before options: `pnpm modules:install workspace platform tms vms`.
-Development commands accept one app at a time. Without aliases, batch commands default to registered submodules.
-Select a local-only scaffold explicitly (for example,
-`pnpm dev:h5:mdm`), or add `--include-local` to include those currently present on this computer.
-Use `--dry-run` to print the plan without running it. The app's own `build:h5` script sets its default output.
-Published Note writes to `docs/` and is excluded from implicit builds. The remote Workspace, Platform, TMS and VMS repositories
-default to `dist/build/h5/`; the current starter template uses `docs/`.
-Always use a separate output for verification, such as passing `--outDir <directory>` to a single H5 or WeChat build command. In a batch,
-use a separate path relative to each app, such as `pnpm build:h5 --outDir dist/qa-h5`. The dispatcher rejects
-shared or nested output directories before building, including ones specified by `UNI_OUTPUT_DIR`.
+## Choose a starting point
 
-Each app also supports independent use of `pnpm install --frozen-lockfile`, `pnpm dev:h5`, `pnpm dev:mp-weixin`,
-`pnpm typecheck`, `pnpm build:h5` and `pnpm build:mp-weixin`. Harmony builds are available only for apps
-that already declare that target.
+### Create a standalone app
 
-Run `pnpm modules:build` from the main repository to build all H5 sites first, then the mini programs:
+Run these commands from a published Pro commit. The CLI pins the dependency to the full commit SHA. Choose a destination directory that does not yet exist.
 
-| Build | Output in each submodule | Build it separately |
+~~~sh
+node scripts/mobile-cli.mjs init ../my-mobile-app --pro "https://gitee.com/art-si/supabase-mobile-pro/repository/archive/$(git rev-parse HEAD).tar.gz"
+cd ../my-mobile-app
+pnpm install
+pnpm dev:h5
+~~~
+
+Commit the generated `pnpm-lock.yaml` and use `pnpm install --frozen-lockfile` for subsequent installs. To distribute a local Pro archive, run `npm pack --ignore-scripts` and pass a path such as `file:../package-name.tgz` to `--pro`, relative to the new app. See the [integration and upgrade guide](docs/mobile-consumer.md) (Chinese).
+
+### Run the existing workspace
+
+From the Pro root, check out only the workspace. Each business app has its own repository and environment settings.
+
+~~~sh
+git submodule update --init -- modules/supabase-mobile-workspace
+pnpm modules:install workspace
+~~~
+
+Create `.env.development.local` in the workspace directory using its [sample configuration](https://gitee.com/art-si/supabase-mobile-workspace/blob/master/.env.example). Set `VITE_WORKSPACE_API_URL` and `VITE_WORKSPACE_API_PUBLIC_KEY`. Run `pnpm dev:h5:workspace` from the Pro root, then sign in with an account from your organization.
+
+| Run from the Pro root | What it does |
+| --- | --- |
+| `pnpm modules:list` · `pnpm modules:status` | Show aliases, registration status and checked-out revisions |
+| `pnpm modules:install workspace platform` | Install dependencies for checked-out apps in the specified order |
+| `pnpm dev:h5 platform` · `pnpm dev:mp-weixin workspace` | Start the platform H5 server or the workspace WeChat build in watch mode |
+| `pnpm modules:check workspace` | Type-check the workspace |
+| `pnpm build:h5 workspace --outDir dist/qa-h5` | Build H5 into a separate directory inside the workspace |
+| `pnpm build:mp-weixin workspace --outDir dist/qa-mp-weixin` | Build for WeChat DevTools. Supply your own AppID |
+| `pnpm test:starter` | Pack Pro, install the starter in a temporary directory and build H5 and WeChat |
+
+<details>
+<summary>Working across apps, revisions and output directories</summary>
+
+- The workspace, platform administration, transport and vehicle management apps use `workspace`, `platform`, `tms` and `vms`. The driver, shipper, safety and journal apps use `driver`, `shipper`, `smis` and `note`. Check `pnpm modules:list` for the current list. Select `note` explicitly.
+- `pnpm modules:init` checks out all recorded submodules and requires access to each repository. `pnpm modules:pull` fast-forwards the parent branch and the submodules, which may change the recorded revisions. To reproduce a pinned app, use `git submodule update --init -- <path>`.
+- Use the H5 URL printed in the terminal. Pass `--port 5180` to set the starting port and `--strictPort` to stop if it is busy. Start one app at a time. Install, check and build commands accept multiple aliases and support `--dry-run`.
+- `pnpm modules:build` builds H5 first, then WeChat. Each app’s `build:h5` controls its release directory. For verification, run platform-specific builds with non-overlapping relative output directories to protect existing `docs/` files. Validate WXSS with `node scripts/check-weixin-wxss.mjs --compiler "<path to wcsc.exe>" <WeChat output>`.
+- Some development checkouts also provide `dev:h5:workspace:local`, `dev:h5:workbench`, `modules:check-auth` and `check:cross-platform`. Use them only when listed by `pnpm run`. Apps with separate sign-in flows keep their own sessions.
+
+</details>
+
+## Build targets
+
+| Target | Build path | Requirements |
 | --- | --- | --- |
-| Static H5 site | Set by the app’s `build:h5` script | `pnpm build:h5` |
-| WeChat Mini Program | `dist/build/mp-weixin/` | `pnpm build:mp-weixin` |
+| H5 / WeChat Mini Program | uni-app + Vue 3 | Use the regular `dev:*` and `build:*` commands. Pages publishes the H5 output |
+| Web / WeChat / Android / iOS / HarmonyOS | uni-app x + Vapor | Check the app’s `mobile-x.json` and `build:x:*` scripts. Install HBuilderX with its compiler plugin and set `HBUILDERX_ROOT` |
+| Driver and shipper Android debug APKs | Capacitor 8 bundles each app’s H5 build | Install JDK 21, Android SDK Platform 36 and Build-Tools 35.0.0. Set `JAVA_HOME` and `ANDROID_HOME` |
 
-Append one or more aliases from `pnpm modules:list` to build only those apps. Each H5 build includes `index.html`, `.nojekyll`, and relative asset URLs for hosting under a GitHub Pages repository path. If the Shipper backend is not connected, set `VITE_ENABLE_DEMO=true` before building to include the demo entry point.
+The [starter configuration](templates/starter/mobile-x.json) enables `"uni-app-x": { "vapor": true }`. In an app with the corresponding target, run `pnpm build:x:web`. From the Pro root, use a command such as `pnpm modules:dispatch build:x:app-harmony platform`. Each app owns its signing, permission settings and device tests.
 
-After building a mini program, run `node scripts/check-weixin-wxss.mjs --compiler "<path to wcsc.exe>" <mini-program output>` on a machine with WeChat DevTools before testing workflows in its simulator. You can pass several output directories in one run.
+<details>
+<summary>Build an Android debug APK</summary>
 
-Use the following release steps only for submodules that dedicate `docs/` to GitHub Pages. Never use a directory containing business documentation as a build target.
+After checking out and installing the driver or shipper app, run `pnpm build:android driver` or `pnpm build:android shipper`. Run `pnpm build:android` to build both when both are installed. Debug APKs appear in `artifacts/android/driver/` and `artifacts/android/shipper/`. They use your local debug certificate and the version from each app’s `src/manifest.json`.
 
-1. Commit the rebuilt `docs/` alongside the source changes. Use `git add -A -- docs/` to include both new assets and deletions of files replaced by the new build.
-2. Push the submodules before committing and pushing the new pointers from the main repository. If the GitHub remote is named `github`, run `git push github master` in each submodule. If the main repository references Gitee submodule URLs, push those commits there as well before updating the pointers.
-3. In **Settings → Pages** of each GitHub repository, select **Deploy from a branch → `master` → `/docs`**. Future pushes to that branch publish the updated static files. See the [GitHub Pages documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+For Android Studio, run `pnpm android:sync driver` or `pnpm android:sync shipper`, then open `dist/mobile-pro-android/android` in that app. The build uses the Gradle Wrapper by default. Set `GRADLE_HOME` to use a matching local installation.
 
-## Android debug builds
+</details>
 
-The Driver and Shipper apps use Capacitor 8 to bundle their Uni-app H5 builds. Install JDK 21, Android SDK Platform 36, and Build-Tools 35.0.0, then set `JAVA_HOME` and `ANDROID_HOME`. Configure an HTTPS service endpoint with the same environment variables as the H5 app.
+## Publish H5 with GitHub Actions
 
-```sh
-pnpm modules:install
-pnpm build:android driver
-pnpm build:android shipper
-```
+[Mobile H5 Pages](.github/workflows/pages.yml) runs on pushes to `master` on GitHub and supports manual runs. The [preview URL](https://art-si.github.io/supabase-mobile-pro/) becomes available after the first successful deployment. For a fork, use the URL from its deployment.
 
-Run `pnpm build:android` to build both apps. Debug APKs are written to `artifacts/android/<app>/` with the local Gradle debug certificate. Run `pnpm android:sync <app>` to generate the Android Studio project at `dist/mobile-pro-android/android` inside the app's Git submodule. Common native resources are maintained in `scripts/android/`.
+1. Sync `master` to GitHub and enable Actions for the repository.
+2. Under **Settings → Pages → Build and deployment → Source**, select **GitHub Actions**.
+3. Open **Actions → Mobile H5 Pages → Run workflow** and choose `master`. Open the deployed URL from the `github-pages` environment. To host the same build yourself, download `supabase-mobile-pro-h5` from the run’s **Artifacts** section within 14 days.
 
-The Gradle Wrapper is used by default. If it cannot download Gradle, set `GRADLE_HOME` to a local installation of the same version (currently 8.14.3).
+| Site | Repository configuration |
+| --- | --- |
+| Interactive example (default) | No variables required. Builds the example and shared controls from this repository |
+| Workspace sign-in | Under **Settings → Secrets and variables → Actions → Variables**, set both `VITE_WORKSPACE_API_URL` (HTTPS API origin) and `VITE_WORKSPACE_API_PUBLIC_KEY` (starting with `sb_publishable_`). Run the workflow again |
 
-Edit the shared source in `packages/mobile-core/src`. Development, builds, and type checks copy it into each app's ignored `src/_mobile-core/` directory for the mini program compiler. Restart a running development server to pick up changes to the shared source. For a standalone app checkout, `pnpm install` downloads the pinned Gitee archive. A checkout under the main repository's `modules/` directory uses the local shared sources. Set `MOBILE_PRO_ROOT` to use a local platform checkout for joint development.
+Workspace mode fetches only the pinned workspace submodule. A missing value, an insecure API URL or a server key stops the build. For password recovery or third-party sign-in, configure `VITE_WORKSPACE_H5_AUTH_REDIRECT_URL` and `VITE_WORKSPACE_H5_OAUTH_REDIRECT_URL` as needed. Use same-origin URLs that include the repository path and register the callbacks with your authentication service.
 
-Use `MobileThemeCards` for reusable skin previews. Pass the selected value and options containing `id`, `name`, `description`, and `preview` colors (`background`, `surface`, `ink`, `accent`). It emits `update:modelValue`; each app owns its palettes, light or dark appearance, and persistence.
+**Public configuration**　Visitors can read client-side `VITE_*` values. Use only publishable settings. Keep database passwords, server credentials and personal access tokens out of the build. Pages serves the static frontend. The workspace requires a reachable backend, valid accounts and access rules. Business apps retain their own deployments.
 
-Use `MobileCalendarDate` with a local timestamp in `v-model` and control its panel with `v-model:visible`. It selects a date by default; `show-time` adds hour and minute selection in the same panel and returns a timestamp at minute precision. Use `trigger-id` to restore focus and `disable-future` to disallow future dates and times.
+## Code and design resources
 
-Pro owns the shared Vue, Pinia, Wot UI, Uni-app, build, and type-check tool versions. Each app's `mobile-pro` command uses the pinned archive and its installed dependencies. To upgrade, publish a tested Pro commit, then pin that same commit in each consumer and refresh their pnpm lockfiles.
+| Location | What you’ll find |
+| --- | --- |
+| [packages/mobile-core/src](packages/mobile-core/src) | Sign-in, navigation, fields, search, date pickers, dialogs, loading and error states, typography, safe areas and back behavior |
+| [templates/starter](templates/starter) · [examples/pages](examples/pages) | Standalone starter and the public preview screen |
+| [scripts](scripts) · [modules](modules) | The `mobile-pro` CLI, app commands and independent repositories. Each app owns its brand, data, routes and authorization |
+| [Mobile Liquid Glass](.agents/skills/mobile-liquid-glass/SKILL.md) · [Appearance](docs/apple-mobile-appearance.md) | Guidelines for navigation, overlays, light and dark themes, and readability |
+| [Component review](docs/mobile-component-audit.md) · [Tree selection](docs/mobile-tree.md) · [Font licensing](packages/mobile-core/assets/fonts/README.md) | Component boundaries, interactions and typeface documentation |
 
-Pro also owns the shared Capacitor platform, CLI, and plugin versions. Each native app selects the plugins it syncs through Capacitor's `includePlugins` setting.
+Import shared code from `@mobile-core/`. Development, type-checking and builds generate `src/_mobile-core/` in each app. Edit the original source in Pro. Run `pnpm exec mobile-pro design` inside an app to locate the design guidance shipped with its pinned dependency. If install scripts are disabled, run `pnpm exec mobile-pro design --link`.
 
-Use `MobileConfirmDialog` for destructive confirmations, `.mobile-row--danger` for the centered sign-out row, and `MobileEmptyState` for empty lists and search results. Apps supply the text and action callbacks; the shared components own presentation and keyboard behavior.
+**Related projects**　[Art Supabase Pro](https://gitee.com/art-si/art-supabase-pro) · [Mobile workspace](https://gitee.com/art-si/supabase-mobile-workspace) · [Liquid Glass Skills](https://gitee.com/art-si/liquid-glass-skills)
 
-Use `useOverlayFocus` for focus handling in custom overlays, `revealControl` to direct people to the first field that needs correction, and `MobileLoadError` to present load failures and retry actions consistently.
+**Search terms**　uni-app x Vapor (蒸汽模式) · Wot Design (Wot UI 2, `@wot-ui/ui`) · Liquid Glass · WeChat Mini Program · HarmonyOS
+
+`uni-app` `uni-app-x` `vapor-mode` `wot-design` `wot-ui` `vue3` `typescript` `pinia` `supabase` `liquid-glass` `mobile-ui` `h5` `wechat-miniprogram` `android` `ios` `harmonyos` `capacitor` `github-pages`
