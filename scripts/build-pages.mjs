@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
   renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync
 } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..')
 const artifacts = join(root, 'artifacts')
@@ -47,6 +48,27 @@ const dist = join(temp, 'site')
 const env = { ...process.env, MOBILE_PRO_ROOT: root, UNI_PLATFORM: 'h5' }
 for (const name of Object.keys(env)) {
   if (name.startsWith('VITE_') || name.startsWith('UNI_INPUT_')) delete env[name]
+}
+
+// Native packages embed the typeface. Pages can reuse a single cacheable file across apps.
+const digest = data => createHash('sha256').update(data).digest('hex').slice(0, 16)
+const uiFont = readFileSync(join(root, 'packages/mobile-core/assets/fonts/tms-sans-sc.woff2'))
+const fontPath = join(dist, 'assets', 'tms-sans-sc-' + digest(uiFont) + '.woff2')
+function sharePagesFont(target, published) {
+  const entry = join(target, 'index.html')
+  const html = readFileSync(entry, 'utf8')
+  const href = relative(join(published, 'assets'), fontPath).split(sep).join('/')
+  const embedded = 'data:font/woff2;base64,' + uiFont.toString('base64')
+  for (const [, name] of html.matchAll(/href="\.\/assets\/(index-[\w-]+\.css)"/g)) {
+    const path = join(target, 'assets', name)
+    const css = readFileSync(path, 'utf8')
+    if (!css.includes(embedded)) continue
+    if (!existsSync(fontPath)) writeFileSync(fontPath, uiFont)
+    const styles = css.replaceAll(embedded, href)
+    // Keep Vite's URL. Lazy chunks also refer to it in their preload lists.
+    writeFileSync(path, styles)
+    console.log('First stylesheet:', target.split(sep).at(-1), css.length, '->', styles.length)
+  }
 }
 
 function verifyEntry(dist) {
@@ -117,6 +139,8 @@ function build(name, source, target, values = {}) {
     console.log('Building ' + name)
     run('typecheck', '--noEmit', '--pretty', 'false')
     run('uni', 'build', '-p', 'h5', '--outDir', target)
+    // The query bundle is copied one directory below the site root for every legacy route.
+    sharePagesFont(target, name === 'query' ? join(dist, 'mdm') : target)
     verifyEntry(target)
   } finally {
     for (const path of links) unlinkSync(path)
@@ -144,8 +168,8 @@ try {
 
     // The workbench sends authorized, projected rows to these frames, never an access token.
     const query = join(temp, 'query-client')
-    build('query', moduleRoot('fms'), query, { VITE_WORKSPACE_PAGES_APPS: bundle.VITE_WORKSPACE_PAGES_APPS })
-    execFileSync(process.execPath, ['scripts/pages-client/stage.cjs', query, dist],
+    build('query', moduleRoot('fms'), query)
+    execFileSync(process.execPath, ['scripts/pages-client/stage.cjs', query, dist, ...management],
       { cwd: workspaceRoot, env, stdio: 'inherit' })
 
     // A direct visit uses the app's own sign-in. Only the workbench can launch an authorized frame.

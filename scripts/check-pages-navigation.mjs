@@ -38,12 +38,15 @@ try {
   let passwords = 0
   let hidePlatform = false
   let waitForDirectory
+  let allowModule
+  const firstModule = new Promise(resolve => { allowModule = resolve })
   page.on('pageerror', error => errors.push(error.message))
   await page.route('**/*', async route => {
     const request = route.request()
     const url = new URL(request.url())
     if (url.href.startsWith(root)) {
       const name = url.pathname.slice(new URL(root).pathname.length)
+      if (name.includes('pages-tools-query') && name.endsWith('.js')) await firstModule
       const path = resolve(site, name + (url.pathname.endsWith('/') ? 'index.html' : ''))
       if (request.headers().authorization || url.href.includes('fixture-only-')) errors.push('Credential sent to static host')
       if (!path.startsWith(site + sep) || !existsSync(path) || !statSync(path).isFile()) {
@@ -112,6 +115,16 @@ try {
     await page.getByText(specs[app.sort].features[0].name, { exact: true }).first().waitFor()
     await button(page, '返回工作台').click()
     await tile(app).waitFor()
+  }
+  console.log('Cancel a cold launch while the master data page is downloading')
+  await openClient(platform)
+  await button(frame, mdm.name).click()
+  const startup = page.locator('.mobile-startup').filter({ hasText: mdm.name })
+  try {
+    await button(startup, '返回工作台').click()
+    await tile(mdm).waitFor()
+  } finally {
+    allowModule()
   }
   for (const app of clients) {
     console.log('Launching', app.code)
