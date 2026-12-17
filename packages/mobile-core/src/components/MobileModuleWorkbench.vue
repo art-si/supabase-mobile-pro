@@ -2,7 +2,11 @@
 import { computed, ref } from 'vue'
 import type { Lookup, ModuleFeature } from '../workspace-lookup'
 import MobileAction from './MobileAction.vue'
-import MobileAppearanceMode from './MobileAppearanceMode.vue'
+import type { DirectoryApplication } from '../application-directory'
+import { THEME_PRESETS, type ThemePresetId } from '../theme'
+import MobileApplicationChooser from './MobileApplicationChooser.vue'
+import MobileAccountOverview from './MobileAccountOverview.vue'
+import MobileAppearanceSettings from './MobileAppearanceSettings.vue'
 import MobileBottomNav from './MobileBottomNav.vue'
 import MobileDirectoryTabs from './MobileDirectoryTabs.vue'
 import MobileEmptyState from './MobileEmptyState.vue'
@@ -11,13 +15,35 @@ import MobileSearch from './MobileSearch.vue'
 import MobileTopBar from './MobileTopBar.vue'
 import MobileWorkspace from './MobileWorkspace.vue'
 
-const props = defineProps<{ spec: Lookup; canLookup: boolean; onReturn?: () => void; hostClasses?: string[] }>()
-const emit = defineEmits<{ lookup: []; openPage: [path: string] }>()
+const props = defineProps<{
+  spec: Pick<Lookup, 'code' | 'title' | 'features'>
+  canLookup: boolean
+  onReturn?: () => void
+  hostClasses: string[]
+  mark: string
+  apps?: DirectoryApplication[]
+  account?: { name: string; detail?: string; avatarUrl?: string }
+  theme: { preset: ThemePresetId; selectPreset: (preset: ThemePresetId) => boolean }
+  onAppearance?: () => void
+  onSignOut?: () => void
+}>()
+const emit = defineEmits<{ lookup: []; openPage: [path: string]; switch: [code:string]; profile: [] }>()
 const nav = [
   { key: 'directory', label: '工作台', icon: 'home' },
-  { key: 'settings', label: '设置', icon: 'settings' },
+  { key: 'mine', label: '我的', icon: 'user' },
 ]
 const tab = ref('directory')
+const chooser = ref(false)
+const appearance = ref(false)
+const currentTheme = computed(() => THEME_PRESETS.find(item => item.id === props.theme.preset) || THEME_PRESETS[0])
+function openSettings() {
+  if (props.onAppearance) props.onAppearance()
+  else appearance.value = true
+}
+function navigate(key: string) {
+  tab.value = key
+  if (key === 'mine') emit('profile')
+}
 const group = ref('全部')
 const keyword = ref('')
 const features = computed(() => props.spec.features || [])
@@ -37,12 +63,14 @@ function reset() { keyword.value = ''; group.value = '全部' }
 </script>
 
 <template>
-  <MobileWorkspace :container-class="['mobile-page', 'mobile-workbench-directory', ...(hostClasses || ['appearance-host', 'appearance-indigo'])]"
-    scroll-body-id="module-home-body" reserve-bottom-nav protect-weixin-capsule>
+  <MobileWorkspace :container-class="['mobile-page', tab === 'directory' ? 'mobile-workbench-directory' : 'mobile-business-account', appearance ? 'mobile-business-account--detail' : '', ...hostClasses]"
+    :scroll-body-id="appearance ? 'module-appearance-body' : tab === 'mine' ? 'module-account-body' : 'module-home-body'" :reserve-bottom-nav="!appearance" protect-weixin-capsule>
     <template #header>
       <view class="module-frame">
-        <MobileTopBar :title="tab === 'directory' ? spec.title : '设置'" capsule="always" :show-back="!!onReturn"
-          back-label="返回工作台" :back-action="onReturn" />
+        <MobileTopBar v-if="appearance" title="外观设置" capsule="always" show-back :back-action="() => appearance = false" />
+        <MobileTopBar v-else :title="tab === 'directory' ? spec.title : '我的'" capsule="always"
+          :mark-src="tab === 'directory' ? mark : undefined" :show-menu="!!apps?.length || !!onReturn"
+          menu-icon="work" menu-label="切换业务平台" @menu="chooser = true" />
       </view>
     </template>
     <view v-if="tab === 'directory'" class="module-frame module-content">
@@ -62,12 +90,22 @@ function reset() { keyword.value = ''; group.value = '全部' }
           <text v-if="availability(item)" class="module-status">{{ availability(item) }}</text>
         </MobileAction>
       </view>
-      <MobileEmptyState v-else id="module-features" icon="search" title="没找到匹配的功能" action-label="查看全部功能" @action="reset" />
+      <MobileEmptyState v-else-if="features.length" id="module-features" icon="search" title="没找到匹配的功能" action-label="查看全部功能" @action="reset" />
+      <MobileEmptyState v-else icon="lock" title="暂无可访问的功能" />
+    </view>
+    <view v-else-if="appearance" class="module-frame mobile-content">
+      <MobileAppearanceSettings show-mode :show-hint="false" :model-value="theme.preset" :persist-preset="theme.selectPreset" />
     </view>
     <view v-else class="module-frame module-content">
-      <view class="mobile-group module-appearance"><MobileAppearanceMode /></view>
+      <MobileAccountOverview :name="account?.name || spec.title" :detail="account?.detail" :avatar-url="account?.avatarUrl"
+        initials :theme-name="currentTheme.name" :theme-color="currentTheme.color" :can-sign-out="!!onSignOut"
+        appearance-label="外观设置" @appearance="openSettings" @sign-out="onSignOut?.()" />
     </view>
-    <template #overlay><MobileBottomNav :active="tab" :items="nav" liquid in-place @navigate="tab = $event" /></template>
+    <template #overlay>
+      <MobileBottomNav v-if="!appearance" :active="tab" :items="nav" liquid in-place @navigate="navigate" />
+      <MobileApplicationChooser v-model="chooser" :apps="apps || []" :active="spec.code"
+        :on-return="onReturn" @switch="emit('switch', $event)" />
+    </template>
   </MobileWorkspace>
 </template>
 
@@ -75,5 +113,4 @@ function reset() { keyword.value = ''; group.value = '全部' }
 .module-frame { box-sizing: border-box; width: 100%; max-width: var(--mobile-workspace-max-width, 560px); margin: 0 auto; }
 .module-content { padding: 8px var(--mobile-workspace-inset, 16px) calc(var(--mobile-nav-height, 74px) + 24px); }
 .module-status { display: block; margin-top: 3px; color: var(--mobile-workspace-muted); font-size: var(--mobile-type-caption, 12px); line-height: 1.4; text-align: center; }
-.module-appearance { padding: var(--mobile-space-4, 16px); }
 </style>

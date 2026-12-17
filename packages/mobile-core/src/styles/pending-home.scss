@@ -18,4 +18,5 @@
 @include workbench.apply('.appearance-host', 'appearance', true);
 @include workbench.interactions('.appearance-host');
 @include controls.apply('.appearance-host');
+@include controls.account();
 @include directory.apply();

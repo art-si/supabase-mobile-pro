@@ -1,6 +1,6 @@
 export type DeleteReference={name:string;summary:string;status:string;url?:string}
 type Query=(path:string,body:Record<string,unknown>)=>Promise<unknown>
-export type DeleteResource='menu'|'attachment'|'dictionary'|'dict_type'|'sys_param'|'sys_notification_rule'|'notes'|'ai_prompt_template'
+export type DeleteResource='menu'|'attachment'|'dictionary'|'dict_type'|'sys_param'|'sys_notification_rule'|'notes'|'ai_prompt_template'|`mdm_${string}`
 const uuid=/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 export async function readDeleteReferences(request:Query,resource:DeleteResource,ids:string[],link:(table:string,id:string)=>string|undefined) {
   if(!ids.length||ids.some(id=>!uuid.test(id))||new Set(ids).size!==ids.length)throw Error('请重新选择记录')

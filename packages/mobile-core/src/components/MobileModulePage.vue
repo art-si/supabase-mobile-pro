@@ -13,7 +13,10 @@ import type { Lookup } from '../workspace-lookup'
 import { openModulePage, returnToModule } from '../module-route'
 import MobileModuleWorkbench from './MobileModuleWorkbench.vue'
 import MobileLookupHome from './MobileLookupHome.vue'
+import { brandAsset } from '../static-asset'
+import { createThemeStore } from '../theme'
 const props = defineProps<{ spec: Lookup; view: string }>()
+const theme = createThemeStore('module-' + props.spec.code + '-theme')()
 const home = '/pages/home/index'
 let connected = false
 let leave: (() => void) | undefined
@@ -37,5 +40,6 @@ if (hasWorkspaceLaunch() && window.parent !== window) {
   <MobileLookupHome v-if="view === 'list' && reader" :spec="spec" :reader="reader"
     :back-label="'返回' + spec.title" :on-return="() => returnToModule(home)" />
   <MobileModuleWorkbench v-else :spec="spec" :can-lookup="connected" :on-return="leave"
+    :theme="theme" :mark="brandAsset('app-mark.png')" :host-classes="['appearance-host', 'appearance-' + theme.preset]"
     @lookup="openModulePage(home + '?view=list')" @open-page="openModulePage" />
 </template>
