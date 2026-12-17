@@ -1,5 +1,12 @@
 @mixin month-grid {
+  /* #ifndef APP && VUE3-VAPOR */
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
+  /* #endif */
+  /* #ifdef APP && VUE3-VAPOR */
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  /* #endif */
   text-align: center;
 }

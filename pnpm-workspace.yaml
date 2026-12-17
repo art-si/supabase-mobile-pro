@@ -5,3 +5,6 @@ allowBuilds:
   core-js: false
   core-js-pure: false
   esbuild: true
+minimumReleaseAgeExclude:
+  - '@vue/language-core@3.4.2'
+  - vue-tsc@3.4.2

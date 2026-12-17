@@ -5,6 +5,12 @@ import MobileCheckbox from './MobileCheckbox.vue'
 import MobileConfirmDialog from './MobileConfirmDialog.vue'
 import MobileIcon from './MobileIcon.vue'
 import { THEME_PRESETS } from '../theme'
+// #ifdef APP && VUE3-VAPOR
+import { useAppearancePreference } from '../appearance-preference'
+// #endif
+// #ifdef H5
+import { useEditingViewport } from '../visible-viewport'
+// #endif
 import { nativeFieldOf, useNativeFieldAttributes } from '../form-focus'
 import { useSystemInsets } from '../system-insets'
 import { wechatPhoneCode, type WechatPhoneEvent } from '../wechat-phone-login'
@@ -114,13 +120,53 @@ const primaryButtonStyle = computed(() => {
   // #endif
   return {}
 })
+// #ifdef H5
+const keyboardGap = ref(0)
+function revealLoginField() {
+  if (!focusField.value) return
+  const input = nativeFieldOf(focusField.value === 'account' ? accountControl.value : passwordControl.value)
+  if (!input || input !== document.activeElement) return
+  const viewport = window.visualViewport
+  if (viewport && viewport.scale !== 1) return
+  const top = viewport?.offsetTop || 0
+  const height = viewport?.height ?? window.innerHeight
+  const control = input.closest<HTMLElement>('.login-form__control') ?? input
+  const form = input.closest<HTMLElement>('.login-form')
+  // WebViews that overlay the IME still centre relative to the full page.
+  // Bring both inputs and submit into view if they fit, otherwise just the active control.
+  const target = form && form.offsetHeight + 24 <= height && (keyboardGap.value || height < 480) ? form : control
+  const rect = target.getBoundingClientRect()
+  if (rect.top < top + 8 || rect.bottom > top + height - 12) {
+    target.style.scrollMarginTop = (top + 12) + 'px'
+    target.scrollIntoView({ block: 'start', inline: 'nearest' })
+    target.style.removeProperty('scroll-margin-top')
+  }
+}
+useEditingViewport(() => !!focusField.value, height => {
+  const visual = window.visualViewport
+  keyboardGap.value = height && visual ? Math.max(0, window.innerHeight - visual.height - visual.offsetTop) : 0
+  if (height) void nextTick(revealLoginField)
+})
+watch(focusField, field => { if (field) void nextTick(revealLoginField) })
+// #endif
+// #ifdef APP && VUE3-VAPOR
+const authAppearance = isWorkbench.value ? useAppearancePreference() : undefined
+// #endif
 const themeVariables = computed(() => {
   // #ifdef APP && VUE3-VAPOR
+  if (authAppearance) {
+    const fallback = authAppearance.isDark.value ? '#1c1c1e' : '#eaedf1'
+    return { backgroundColor: `var(--mobile-auth-canvas, ${fallback})` }
+  }
   return {}
   // #endif
-  return Object.fromEntries(themeTokens.map(token => [
+  const styles = Object.fromEntries(themeTokens.map(token => [
     '--login-' + token, 'var(--' + props.themeScope + '-' + token + ')'
   ]))
+  // #ifdef H5
+  if (keyboardGap.value) styles.paddingBottom = keyboardGap.value + 24 + 'px'
+  // #endif
+  return styles
 })
 
 watch(account, () => { accountError.value = ''; loginError.value = '' })
@@ -311,7 +357,7 @@ function forgotPassword() {
             :placeholder-style="isWorkbench ? 'color: var(--mobile-workspace-muted)' : 'color: var(--login-muted)'"
             autocomplete="username"
             type="text"
-            confirm-type="next"
+            :cursor-spacing="16" confirm-type="next"
             :maxlength="-1"
             :disabled="loading"
             @focus="focusField = 'account'"
@@ -362,7 +408,7 @@ function forgotPassword() {
             autocomplete="current-password"
             type="text"
             :password="!passwordVisible"
-            confirm-type="done"
+            :cursor-spacing="16" confirm-type="done"
             :maxlength="-1"
             :disabled="loading"
             @focus="focusField = 'password'"
@@ -411,14 +457,13 @@ function forgotPassword() {
 
       <text v-if="notice && !loginError" class="login-form__notice">{{ notice }}</text>
       <view class="login-form__button" :class="{ 'login-form__button--plain': isPlain, 'login-wb-button': isWorkbench }">
-        <!-- #ifndef APP && VUE3-VAPOR -->
-        <MobileAction v-if="isWorkbench" class="login-form__workbench-submit" tone="primary" block
+        <MobileAction v-if="isWorkbench" class="login-form__workbench-submit" variant="auth" tone="primary" block
+          :style="primaryButtonStyle"
           :disabled="loading || phoneLoading" :aria-busy="loading" @click="submit">
           <text class="login-form__workbench-submit-label">{{ loading ? '登录中…' : '登录' }}</text>
         </MobileAction>
-        <!-- #endif -->
         <!-- #ifdef APP && VUE3-VAPOR -->
-        <MobileAction
+        <MobileAction v-if="!isWorkbench"
           class="login-form__native-submit"
           :class="{ 'login-form__native-submit--plain': isPlain }"
           :style="primaryButtonStyle"
@@ -733,7 +778,7 @@ function forgotPassword() {
 .login-form__hint {
   margin-top: 8rpx;
   color: var(--login-text-secondary);
-  font-size: max(21rpx, 13px, .8125rem);
+  font-size: var(--mobile-type-label, 13px);
 }
 
 .login-form__secure {
@@ -746,6 +791,10 @@ function forgotPassword() {
 }
 
 .login-form__field {
+  /* #ifdef H5 */
+  // Keep the square uni-input surface within the rounded field.
+  overflow: hidden;
+  /* #endif */
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -806,14 +855,14 @@ function forgotPassword() {
 
 .login-form__error {
   display: block;
-  margin-top: 8rpx;
+  margin-top: var(--mobile-space-1, 4px);
   color: var(--login-red-strong);
-  font-size: max(22rpx, 12px);
+  font-size: var(--mobile-type-caption, 12px);
   line-height: 1.4;
 }
 
 .login-form__error--server {
-  margin-top: 18rpx;
+  margin-top: var(--mobile-space-2, 8px);
 }
 
 .login-form__options {
@@ -838,9 +887,9 @@ function forgotPassword() {
 
 .login-form__remember-label {
   color: var(--login-text-strong);
-  font-size: max(14px, .875rem);
+  font-size: var(--mobile-type-name, 14px);
 }
-.login-form__link-label { font-size: max(14px, .875rem); }
+.login-form__link-label { font-size: var(--mobile-type-name, 14px); }
 .login-form__remember-label, .login-form__recover-label { white-space: nowrap; }
 
 .login-form__button {
@@ -903,7 +952,7 @@ function forgotPassword() {
 
 .login-page__phone-error {
   color: var(--login-red-strong);
-  font-size: .8125rem;
+  font-size: var(--mobile-type-label, 13px);
   line-height: 1.45;
   text-align: center;
   overflow-wrap: anywhere;
@@ -913,7 +962,7 @@ function forgotPassword() {
   margin-top: auto;
   padding-top: 30rpx;
   color: var(--login-text-secondary);
-  font-size: max(20rpx, 13px, .8125rem);
+  font-size: var(--mobile-type-label, 13px);
   line-height: 1.6;
   text-align: center;
 }
@@ -1101,7 +1150,8 @@ function forgotPassword() {
   box-shadow: none;
 }
 .login-form__submit-label { color: #ffffff; font-size: 15px; font-weight: 700; }
-.login-form__error { margin-top: 8rpx; color: #c52228; font-size: 12px; line-height: 1.4; }
+.login-form__error { margin-top: var(--mobile-space-1, 4px); color: var(--mobile-field-error, #c52228); font-size: var(--mobile-type-caption, 12px); line-height: 1.4; }
+.login-form__error--server { margin-top: var(--mobile-space-2, 8px); }
 .login-form__notice { color: var(--login-text-secondary, #566174); font-size: 13px; }
 .login-form__demo {
   margin-top: 20rpx;
@@ -1156,7 +1206,7 @@ function forgotPassword() {
 .login-page__agreement--plain { padding-top: 24px; }
 /* #ifndef APP */
 .login-page--plain {
-  --login-control-height: max(50px, calc(1rem + 20px));
+  --login-control-height: max(50px, calc(var(--mobile-type-input, 16px) + 20px));
   padding: calc(28px + var(--mobile-safe-top, 0px)) max(24px, var(--mobile-safe-right, 0px)) calc(20px + var(--mobile-safe-bottom, 0px)) max(24px, var(--mobile-safe-left, 0px));
   background: var(--login-bg);
 }
@@ -1210,10 +1260,6 @@ function forgotPassword() {
 /* #endif */
 
 /* #ifdef APP && VUE3-VAPOR */
-.login-page--workbench { padding-left:24px; padding-right:24px; }
-.login-wb-hero, .login-wb-form { align-self:center; width:100%; max-width:356px; }
-.login-wb-name, .login-wb-badge { margin-left:8px; }
-.login-wb-affordance { width:44px; height:44px; }
-.login-form__native-submit { min-height:50px; }
+.login-form__native-submit { min-height: auth.$submit-height; }
 /* #endif */
 </style>

@@ -1,3 +1,13 @@
+// Logical pixels also work in native declarations that cannot resolve a calc()
+// containing a theme variable. Keep these in step with the named CSS tokens.
+$touch-min: 44px;
+$control-inset: 4px;
+$rail-width: 288px;
+$rail-height: 60px;
+$rail-bottom: 8px;
+$navigation-height: $rail-height + $control-inset + $rail-bottom;
+$pill: 999px;
+
 // Shared 4px spacing grid. A preset may expose legacy names while using the same scale.
 @mixin tokens($prefix: 'mobile-space') {
   @for $step from 1 through 6 {

@@ -5,6 +5,8 @@ description: Review mobile touch feedback, keyboard, viewport, scrolling and saf
 
 # Mobile Native — Pro adaptation
 
+For editable controls and keyboard-sensitive layouts also apply the [cross-platform keyboard checks](../mobile-keyboard/SKILL.md).
+
 Read the host's `AGENTS.md`, the shared `mobile-platform` skill and [Emil Kowalski's rules](UPSTREAM.md). Use the relevant symptom sections as an acceptance pass after implementation. The original is pinned in Pro's `skills-lock.json`; Pro owns this adaptation.
 
 ## Platform mapping

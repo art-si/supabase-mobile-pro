@@ -34,7 +34,13 @@ function select(id: string) {
 </template>
 
 <style scoped lang="scss">
-.theme-picker { display: flex; flex-direction: column; min-width: 0; gap: 8px; }
+.theme-picker { display: flex; flex-direction: column; min-width: 0; }
+/* #ifdef APP && VUE3-VAPOR */
+.theme-picker__label { margin-bottom: var(--mobile-space-2, 8px); }
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
+.theme-picker { gap: var(--mobile-space-2, 8px); }
+/* #endif */
 .theme-picker__label {
   --mobile-inline-pair-gap: 8px;
   display: flex;

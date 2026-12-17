@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en" data-scene="0">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Liquid Glass · 液态玻璃</title>
+  <link rel="stylesheet" href="lab.css">
+  <script defer src="lab.js"></script>
+</head>
+<body>
+  <svg class="landscape" aria-hidden="true" viewBox="0 0 1440 800" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="sky" x2="0" y2="1">
+        <stop stop-color="var(--zenith)"/>
+        <stop offset=".64" stop-color="var(--horizon)"/>
+      </linearGradient>
+      <linearGradient id="sea" x2="0" y2="1">
+        <stop stop-color="var(--glint)"/>
+        <stop offset=".48" stop-color="var(--water)"/>
+        <stop offset="1" stop-color="var(--deep)"/>
+      </linearGradient>
+      <radialGradient id="halo">
+        <stop stop-color="var(--sun)" stop-opacity=".82"/>
+        <stop offset="1" stop-color="var(--sun)" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="mist" x2="0" y2="1">
+        <stop stop-color="var(--horizon)" stop-opacity="0"/>
+        <stop offset="1" stop-color="var(--horizon)" stop-opacity=".6"/>
+      </linearGradient>
+      <path id="ridge" d="M-20 329L70 312 183 344 235 334 315 360 385 327 456 357 487 351 549 391 602 405 700 370 773 397 829 416 905 384 922 391 963 366 1049 343 1111 308 1215 361 1293 295 1342 321 1460 263V517H-20Z"/>
+      <path id="shore" d="M-30 370Q95 389 164 437T382 494L433 516 565 540 455 542 310 537 269 544 91 543-30 550Z"/>
+      <path id="pine" d="M0 0L-2-7-5-5-3-11-6-10-2-17-4-16 0-29 4-16 2-17 6-9 3-11 6-5 2-7 1 0Z"/>
+      <path id="bird" d="M0 0Q8-1 14 5Q22-4 31-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <symbol id="settings" viewBox="0 0 24 24">
+        <path d="M3 7h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/>
+      </symbol>
+      <symbol id="sunrise" viewBox="0 0 24 24">
+        <path d="M2 17h20M5 21h14M6 17a6 6 0 0 1 12 0M12 2v5M4 7l2 2M20 7l-2 2"/>
+      </symbol>
+      <symbol id="noon" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/>
+      </symbol>
+      <symbol id="moon" viewBox="0 0 24 24">
+        <path d="M21 13.6A9 9 0 0 1 10.4 3 9 9 0 1 0 21 13.6Z"/>
+      </symbol>
+    </defs>
+    <rect width="1440" height="800" fill="url(#sky)"/>
+    <g id="orb">
+      <circle cx="848" cy="305" r="310" fill="url(#halo)"/>
+      <circle cx="848" cy="305" r="58" fill="var(--sun)"/>
+    </g>
+    <g fill="var(--hill)">
+      <use href="#ridge" opacity=".32"/>
+      <use href="#ridge" transform="translate(1440 64) scale(-1 1)" opacity=".45"/>
+    </g>
+    <path fill="url(#mist)" d="M0 330h1440v187H0z"/>
+    <path fill="var(--hill)" opacity=".76" d="M0 347Q114 401 286 408C409 413 524 490 743 501L773 517H0ZM1440 344L1316 377 1225 391Q1160 443 1063 450L958 484 858 498 821 517H1440Z"/>
+    <rect y="446" width="1440" height="71" fill="url(#mist)"/>
+    <path fill="url(#sea)" d="M0 515H1440V800H0z"/>
+    <g fill="var(--hill)" opacity=".26">
+      <use href="#shore" transform="translate(0 860) scale(1 -.58)"/>
+      <use href="#shore" transform="translate(1450 832) scale(-1.1 -.55)"/>
+    </g>
+    <g id="ripples"></g>
+    <g fill="var(--coast)">
+      <use href="#shore" transform="translate(0 27)"/>
+      <use href="#shore" transform="translate(1450 0) scale(-1.1 1)"/>
+      <path d="M399 561Q460 548 571 561L580 564H397ZM813 539Q918 523 1006 536L1010 540H807Z"/>
+      <g id="pines"></g>
+      <g transform="translate(683 527)">
+        <path d="M-28 22h59l-7 6h-43Z"/>
+        <path d="M3-40V18H-24Z" fill="var(--sun)"/>
+        <path d="M6-25V18h16Z" fill="var(--glint)"/>
+        <path d="M-19 33h45l-9 2h-32Zm9 7H9v1h-19Z" opacity=".5"/>
+      </g>
+    </g>
+    <g opacity=".74">
+      <use href="#bird" transform="translate(598 301) scale(.78)"/>
+      <use href="#bird" transform="translate(634 288) scale(.5)"/>
+      <use href="#bird" transform="translate(624 319) scale(.55)"/>
+    </g>
+  </svg>
+  <main>
+    <header>
+      <h1>Liquid Glass</h1>
+      <div class="actions">
+        <button type="button" class="glass" id="language" lang="zh-CN"><span>中文</span></button>
+        <button type="button" class="glass" id="open" aria-label="Display settings" aria-haspopup="dialog">
+          <svg aria-hidden="true"><use href="#settings"/></svg>
+        </button>
+      </div>
+    </header>
+    <div class="picker glass" role="radiogroup" aria-label="Time of day">
+      <div class="lens" aria-hidden="true"></div>
+      <label><input type="radio" name="time" value="0" checked><span><svg aria-hidden="true"><use href="#sunrise"/></svg><b data-zh="清晨">Dawn</b></span></label>
+      <label><input type="radio" name="time" value="1"><span><svg aria-hidden="true"><use href="#noon"/></svg><b data-zh="正午">Noon</b></span></label>
+      <label><input type="radio" name="time" value="2"><span><svg aria-hidden="true"><use href="#moon"/></svg><b data-zh="暮色">Dusk</b></span></label>
+    </div>
+  </main>
+  <dialog aria-labelledby="panel-title">
+    <form method="dialog">
+      <h2 id="panel-title" data-zh="显示设置">Display settings</h2>
+      <label><span data-zh="降低透明度">Reduce transparency</span><input id="opaque" type="checkbox"></label>
+      <label><span data-zh="减少动态效果">Reduce motion</span><input id="still" type="checkbox"></label>
+      <button data-zh="完成">Done</button>
+    </form>
+  </dialog>
+</body>
+</html>

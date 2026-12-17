@@ -73,7 +73,7 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
       v-for="(option, index) in options"
       :key="option.value"
       class="mobile-action mobile-segmented__option"
-      :class="{ 'mobile-segmented__option--selected': option.value === modelValue }"
+      :class="{ 'mobile-segmented__option--selected': option.value === modelValue, 'mobile-segmented__option--single-row': singleRow }"
       role="button"
       :aria-pressed="option.value === modelValue"
       :disabled="disabled"
@@ -109,11 +109,14 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
 <style scoped lang="scss">
 .mobile-segmented {
   display: flex;
+  flex-direction: row;
   flex-wrap: wrap;
+  /* #ifndef APP && VUE3-VAPOR */
   gap: 4px;
+  /* #endif */
   min-width: 0;
   padding: 4px;
-  border-radius: 14px;
+  border-radius: var(--mobile-segmented-radius, 14px);
   font-size: var(--mobile-type-name, max(22rpx, 12px, .875rem));
   background: var(--mobile-segmented-background, var(--tms-surface-muted, var(--smis-surface-muted)));
 }
@@ -124,15 +127,15 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
   align-items: center;
   justify-content: center;
   /* #ifndef APP */
-  flex: 1 1 max(48px, 3.55em);
+  flex: 1 1 var(--mobile-segmented-option-basis, max(48px, 3.55em));
   /* #endif */
   /* #ifdef APP */
-  flex: 1 1 50px;
+  flex: 1 1 var(--mobile-segmented-option-basis, 50px);
   /* #endif */
   min-width: 0;
   min-height: 44px;
   padding: 4px;
-  border-radius: 10px;
+  border-radius: var(--mobile-segmented-radius, 10px);
   color: var(--mobile-segmented-ink, var(--mobile-workspace-muted, var(--tms-text-secondary, var(--smis-text-secondary))));
   font-size: var(--mobile-type-name, max(22rpx, 12px, .875rem));
   font-weight: 620;
@@ -177,15 +180,20 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
   box-sizing: border-box;
   padding: 0 4px;
   margin: 2px;
-  border-radius: 10px;
+  border-radius: var(--mobile-segmented-radius, 10px);
 }
-.mobile-segmented__option--selected {
-  background-color: var(--mobile-segmented-selection, #ffffff);
+  .mobile-segmented__option--selected.mobile-action {
+    background-color: var(--mobile-directory-active-fill, var(--mobile-segmented-selection, #ffffff));
   box-shadow: 0 1px 3px rgba(21, 32, 51, 0.12);
 }
 .mobile-segmented__label { font-size: var(--mobile-type-name, 14px); font-weight: 600; color: var(--mobile-workspace-muted, #566174); }
 .mobile-segmented__label--selected { font-weight: 700; color: var(--mobile-workspace-accent, #0f6b5b); }
 /* #endif */
-.mobile-segmented.mobile-segmented--single-row { flex-wrap: nowrap; }
+.mobile-segmented--single-row { flex-wrap: nowrap; }
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-segmented__option--single-row { flex: 1 1 48px; min-width: 48px; }
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
 .mobile-segmented--single-row .mobile-segmented__option { flex-basis: 0px; min-width: 48px; }
+/* #endif */
 </style>

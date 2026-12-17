@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -39,9 +39,11 @@ before(() => {
   git('init', '-q')
   mkdirSync(join(root, 'scripts'))
   copyFileSync(resolve(import.meta.dirname, '../modules.mjs'), join(root, 'scripts', 'modules.mjs'))
+  copyFileSync(resolve(import.meta.dirname, '../dev-h5-workspace-local.mjs'), join(root, 'scripts', 'dev-h5-workspace-local.mjs'))
   const shared = { 'dev:h5': 'starter h5', typecheck: 'checker', 'build:h5': 'builder', 'build:mp-weixin': 'mobile-pro uni build -p mp-weixin' }
   fixture('driver', { scripts: { ...shared, 'dev:h5': 'mobile-pro uni -p h5 --host 0.0.0.0' } })
   fixture('note', { scripts: { ...shared, 'dev:h5': 'uni -p h5 --host' } })
+  fixture('fishing', { scripts: { ...shared, 'dev:h5': 'mobile-pro uni -p h5 --host 0.0.0.0' } })
   fixture('workspace', { scripts: {
     ...shared, 'dev:h5': 'mobile-pro uni -p h5 --host', 'dev:mp-weixin': 'explicit weixin preview'
   } })
@@ -59,6 +61,7 @@ after(() => {
 test('lists registered and trusted local-only apps without treating a stale declaration as a gitlink', () => {
   const list = execute('list')
   assert.match(list, /driver\s+已登记/)
+  assert.match(list, /fishing\s+已登记/)
   assert.match(list, /workspace\s+已登记/)
   assert.match(list, /mdm\s+仅本机/)
   assert.doesNotMatch(list, /pmis\s/)
@@ -66,10 +69,10 @@ test('lists registered and trusted local-only apps without treating a stale decl
 
 test('batch install freezes lockfiles and includes local-only apps only when requested', () => {
   const defaults = execute('install', '--dry-run')
-  assert.equal(defaults.match(/pnpm install --frozen-lockfile/g).length, 3)
+  assert.equal(defaults.match(/pnpm install --frozen-lockfile/g).length, 4)
   assert.doesNotMatch(defaults, /仅本机/)
   const full = execute('install', '--include-local', '--dry-run')
-  assert.equal(full.match(/pnpm install --frozen-lockfile/g).length, 5)
+  assert.equal(full.match(/pnpm install --frozen-lockfile/g).length, 6)
   assert.match(full, /supabase-mobile-mdm \| 仅本机/)
 })
 
@@ -85,8 +88,9 @@ test('explicit dev commands pass port flags and preserve version-compatible WeCh
 test('implicit build excludes Note and orders all H5 jobs before WeChat', () => {
   const logged = execute('build', '--dry-run')
   assert.doesNotMatch(logged, /supabase-mobile-note/)
-  assert.equal(logged.match(/pnpm run build:h5/g).length, 2)
-  assert.equal(logged.match(/pnpm run build:mp-weixin/g).length, 2)
+  assert.match(logged, /supabase-mobile-fishing.*pnpm run build:h5/)
+  assert.equal(logged.match(/pnpm run build:h5/g).length, 3)
+  assert.equal(logged.match(/pnpm run build:mp-weixin/g).length, 3)
   assert.ok(logged.lastIndexOf('build:h5') < logged.indexOf('build:mp-weixin'))
   assert.doesNotMatch(execute('build:h5', 'note', '--dry-run'), /dist[\\/]build[\\/]h5/)
   assert.match(execute('build:h5', 'workspace', '--outDir=QA H5', '--dry-run'), /workspace[\\/]QA H5/)
@@ -106,7 +110,7 @@ test('runs each child in its own directory; only Note uses its standalone runtim
   writeFileSync(fake, 'console.log(JSON.stringify({cwd:process.cwd(), argv:process.argv.slice(2), pro:process.env.MOBILE_PRO_ROOT, out:process.env.UNI_OUTPUT_DIR}))')
   const env = { ...process.env, npm_execpath: fake, npm_config_user_agent: 'pnpm/test' }
   delete env.UNI_OUTPUT_DIR
-  for (const alias of ['workspace', 'note']) {
+  for (const alias of ['workspace', 'note', 'fishing']) {
     const result = invoke(process.execPath, ['scripts/modules.mjs', 'build:h5', alias, '--outDir', 'QA'], root, env)
     assert.equal(result.status, 0, result.stderr)
     const observed = JSON.parse(result.stdout.trim().split(/\r?\n/).at(-1))
@@ -119,6 +123,16 @@ test('runs each child in its own directory; only Note uses its standalone runtim
   assert.equal(defaultNote.status, 0, defaultNote.stderr)
   const observed = JSON.parse(defaultNote.stdout.trim().split(/\r?\n/).at(-1))
   assert.equal(observed.out, undefined)
+})
+
+test('a standalone pnpm executable receives the subcommand directly', () => {
+  const app = join(root, 'modules', 'supabase-mobile-fishing')
+  // Use Node as a real executable accepting "run typecheck" on every platform.
+  writeFileSync(join(app, 'run'), 'console.log("native command: " + process.argv[2])')
+  const env = { ...process.env, npm_execpath: process.execPath, npm_config_user_agent: 'pnpm/test' }
+  const result = invoke(process.execPath, ['scripts/modules.mjs', 'typecheck', 'fishing'], root, env)
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /native command: typecheck/)
 })
 
 test('batch rejects a shared output before spawning any child', () => {
@@ -184,16 +198,37 @@ test('invalid or repeated aliases and ambiguous install package arguments fail b
 
 test('an explicit H5 host replaces the built-in LAN flag for standard Pro and Note recipes', () => {
   const loopback = execute('dev:h5', 'workspace', '--host', '127.0.0.1', '--port', '53427', '--strictPort', '--dry-run')
-  assert.match(loopback, /pnpm exec mobile-pro uni -p h5 --port 53427 --strictPort --host 127\.0\.0\.1/)
+  assert.match(loopback, /mobile-cli\.mjs uni -p h5 --port 53427 --strictPort --host 127\.0\.0\.1/)
   assert.equal(loopback.match(/--host/g).length, 1)
-  assert.match(execute('dev:h5', 'workspace', '--dry-run'), /pnpm run dev:h5\s*$/)
-  assert.match(execute('dev:h5', 'driver', '--host=::1', '--dry-run'), /pnpm exec mobile-pro uni -p h5 --host=::1/)
+  assert.match(execute('dev:h5', 'workspace', '--dry-run'), /mobile-cli\.mjs uni -p h5 --host\s*$/)
+  assert.match(execute('dev:h5', 'driver', '--host=::1', '--dry-run'), /mobile-cli\.mjs uni -p h5 --host=::1/)
   assert.match(execute('dev:h5', 'note', '--host=localhost', '--dry-run'), /pnpm exec uni -p h5 --host=localhost/)
 })
 
 test('repeated user H5 host flags keep the last selection without a duplicate', () => {
   const plan = execute('dev:h5', 'workspace', '--', '--host=0.0.0.0', '--host', '127.0.0.1', '--dry-run')
-  assert.match(plan, /pnpm exec mobile-pro uni -p h5 --host 127\.0\.0\.1\s*$/)
+  assert.match(plan, /mobile-cli\.mjs uni -p h5 --host 127\.0\.0\.1\s*$/)
   assert.equal(plan.match(/--host/g).length, 1)
   assert.doesNotMatch(plan, /--host=0\.0\.0\.0/)
+})
+
+test('workspace restarts from npm without nested batch shims and keeps local preview opt-in', () => {
+  const scripts = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).scripts
+  const cwd = join(root, 'modules/supabase-mobile-workspace')
+  const cli = join(cwd, 'node_modules/supabase-mobile-pro/scripts/mobile-cli.mjs')
+  mkdirSync(dirname(cli), { recursive: true })
+  writeFileSync(cli, 'console.log(JSON.stringify({ cwd:process.cwd(), argv:process.argv.slice(2), pro:process.env.MOBILE_PRO_ROOT, local:process.env.MOBILE_WORKSPACE_LOCAL_SOURCE_PREVIEW }))')
+  const env = { ...process.env, npm_execpath: 'unused-npm-cli.js', npm_config_user_agent: 'npm/test' }
+  delete env.MOBILE_WORKSPACE_LOCAL_SOURCE_PREVIEW
+  for (const suffix of ['', ':local', '']) {
+    const [command, ...args] = scripts['dev:h5:workspace' + suffix].split(' ')
+    assert.equal(command, 'node')
+    const result = invoke(process.execPath, [...args, '--port', '5188'], root, env)
+    assert.equal(result.status, 0, result.stderr)
+    const actual = JSON.parse(result.stdout.trim().split(/\r?\n/).at(-1))
+    assert.equal(actual.cwd, cwd)
+    assert.equal(actual.pro, root)
+    assert.equal(actual.local, suffix ? '1' : undefined)
+    assert.deepEqual(actual.argv, ['uni', '-p', 'h5', '--host', '--port', '5188'])
+  }
 })

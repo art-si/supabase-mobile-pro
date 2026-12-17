@@ -13,6 +13,7 @@ import MobileSheetFrame from './MobileSheetFrame.vue'
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 import { useOverlayFocus } from '../overlay-focus'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
+import { keyboardFrame } from '../keyboard-layout'
 import { useVisibleViewport } from '../visible-viewport'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
@@ -31,6 +32,7 @@ const props = withDefaults(defineProps<{
   compactTitle?: boolean
   material?: 'solid' | 'glass'
   glassControls?: boolean
+  hideToolbar?: boolean
   zIndex?: number
   bodyHeight?: number
   bodyId?: string
@@ -44,7 +46,8 @@ const emit = defineEmits<{ 'after-enter': []; 'after-leave': []; refresh: []; 'r
 const slots = useSlots()
 // Probe slot presence in JS; expose only a boolean to the native render condition.
 function hasHeading() { return Boolean(slots.heading) }
-function hasToolbar() { return Boolean(slots.toolbar) }
+// A stable named slot keeps Vapor from dropping content on the first open.
+function hasToolbar() { return !props.hideToolbar && Boolean(slots.toolbar) }
 function hasFooter() { return Boolean(slots.footer) }
 const panel = ref<HTMLElement | { $el?: unknown }>()
 const systemInsets = inject(systemInsetsKey, useSystemInsets, true)
@@ -70,8 +73,7 @@ const bounds = computed(() => {
     // #ifdef MP-WEIXIN
     current = resizedWindowHeight.value ?? current
     // #endif
-    const height = Math.max(0, Math.min(current, nativeHeight - props.keyboardHeight))
-    return { height, bottom: current - height }
+    return keyboardFrame(nativeHeight, current, props.keyboardHeight)
   }
   // #endif
   return visualBounds.value
@@ -106,6 +108,7 @@ watch(visible, (open, _, onCleanup) => {
 
 const inheritedTheme = ref('')
 // #ifdef H5
+const themeOrigin=ref<HTMLElement | { $el?: unknown }>()
 // Body portals no longer inherit the opener's page-level theme. Copy only the
 // presentation roles used by the sheet; never change the global document theme.
 const portalThemeRoles = [
@@ -119,16 +122,19 @@ const portalThemeRoles = [
   '--mobile-pill-radius', '--mobile-hairline', '--mobile-workspace-card-radius', '--mobile-workspace-action-height',
   '--mobile-space-5', '--mobile-space-6', '--mobile-space-7', '--mobile-space-8', '--mobile-type-name', '--mobile-type-caption',
   '--mobile-sheet-close-fill', '--mobile-sheet-close-radius',
+  '--mobile-sheet-close-shadow', '--mobile-sheet-close-pressed',
+  '--tms-text', '--tms-red-strong', '--mobile-workspace-danger', '--mobile-type-input',
   '--tms-primary', '--tms-primary-strong', '--tms-primary-soft', '--tms-surface',
   '--tms-surface-soft', '--tms-line-subtle', '--tms-text-strong', '--tms-muted',
   '--smis-primary', '--smis-primary-strong', '--smis-primary-soft', '--smis-surface',
   '--smis-surface-soft', '--smis-line-subtle', '--smis-text-strong', '--smis-muted'
 ] as const
-watch([visible, () => props.triggerId, () => props.rootPortal], ([open, trigger, portal], _, onCleanup) => {
-  if (!open || !trigger || !portal || typeof document === 'undefined') return
+watch([visible, () => props.triggerId, () => props.rootPortal, themeOrigin], ([open, trigger, portal, origin], _, onCleanup) => {
+  if (!open || !portal || typeof document === 'undefined') return
   const sync = () => {
-    const source = document.getElementById(trigger)
-    if (!source) { inheritedTheme.value = ''; return }
+    const scope = origin instanceof HTMLElement ? origin : origin?.$el
+    const source = (trigger && document.getElementById(trigger)) || scope
+    if (!(source instanceof HTMLElement)) { inheritedTheme.value = ''; return }
     const style = getComputedStyle(source)
     const roles = portalThemeRoles.flatMap(role => {
       const value = style.getPropertyValue(role).trim()
@@ -207,6 +213,9 @@ function close() {
 </script>
 
 <template>
+  <!-- #ifdef H5 -->
+  <view v-if="rootPortal" ref="themeOrigin" aria-hidden="true" style="display:none" />
+  <!-- #endif -->
   <!-- #ifdef APP && VUE3-VAPOR -->
   <Teleport v-if="nativePresented" :to="nativeOverlayHost?.selector || ''" :disabled="!nativeOverlayHost">
   <view class="mobile-native-sheet" :style="{ zIndex: nativeZIndex }">
@@ -215,7 +224,7 @@ function close() {
     <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
-      <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls, 'mobile-sheet__header--compact': compactTitle }">
+      <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls && (!fullscreen || hasToolbar()), 'mobile-sheet__header--compact': compactTitle }">
         <view v-if="hasHeading()" class="mobile-sheet__heading"><slot name="heading" /></view>
         <text v-else class="mobile-sheet__title" :class="{ 'mobile-sheet__title--compact': compactTitle }" role="heading" aria-level="2">{{ title }}</text>
         <!-- #ifdef APP && VUE3-VAPOR -->
@@ -261,7 +270,7 @@ function close() {
     <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle, 'mobile-sheet--keyboard': keyboardHeight }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
-      <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading() }">
+      <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls && (!fullscreen || hasToolbar()) }">
         <view v-if="hasHeading()" class="mobile-sheet__heading"><slot name="heading" /></view>
         <text v-else class="mobile-sheet__title" role="heading" aria-level="2">{{ title }}</text>
         <!-- #ifdef APP && VUE3-VAPOR -->
@@ -353,7 +362,9 @@ function close() {
   display: flex;
   flex-direction: row;
   align-items: center;
+  /* #ifndef APP && VUE3-VAPOR */
   gap: 12px;
+  /* #endif */
   padding-top: 8px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--mobile-sheet-line);
@@ -366,7 +377,9 @@ function close() {
   font-size: var(--mobile-type-title, 1.25rem);
   font-weight: 650;
   line-height: 1.3;
+  /* #ifndef APP && VUE3-VAPOR */
   overflow-wrap: anywhere;
+  /* #endif */
 }
 
 /* #ifndef APP && VUE3-VAPOR */
@@ -388,9 +401,18 @@ function close() {
   border-radius: var(--mobile-sheet-close-radius, var(--mobile-glass-radius, 14px));
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted)));
   background: var(--mobile-sheet-close-fill, var(--mobile-workspace-search-surface, var(--tms-surface-soft, var(--smis-surface-soft, #f2f3f6))));
+  /* #ifdef H5 */
+  box-shadow: var(--mobile-sheet-close-shadow, none);
+  &:active:not(.mobile-action--disabled, .mobile-action--busy) {
+    box-shadow: var(--mobile-sheet-close-pressed, var(--mobile-sheet-close-shadow, none));
+  }
+  /* #endif */
 }
 
-.mobile-sheet__body { flex: 0 1 auto; min-height: 0; overscroll-behavior: contain; }
+.mobile-sheet__body { flex: 0 1 auto; min-height: 0; }
+/* #ifndef APP && VUE3-VAPOR */
+.mobile-sheet__body { overscroll-behavior: contain; }
+/* #endif */
 /* #ifdef H5 */
 // Bound Uni's percentage-height scroll wrapper to the flex item's available space.
 .mobile-sheet__body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
@@ -433,15 +455,21 @@ function close() {
   min-height: var(--mobile-sheet-close-size, 44px);
   background-color: var(--mobile-sheet-close-fill, var(--mobile-workspace-search-surface, var(--tms-surface-soft, #f2f3f6)));
 }
+/* #ifdef APP-HARMONY */
+.mobile-sheet__close--controls.mobile-action {
+  border-radius: 22px;
+  background-color: var(--mobile-workspace-canvas, #f2f2f7);
+  box-shadow: 0 2px 6px rgba(28,28,30,.10);
+}
+/* #endif */
 /* #endif */
 
 /* Keep scrolling content opaque; only style the pinned controls. */
 /* #ifndef APP && VUE3-VAPOR */
 .mobile-sheet--glass-controls {
-  .mobile-sheet__header {
-    padding-bottom: 0;
-    border-bottom: 0;
-  }
+  .mobile-sheet__header { border-bottom: 0; }
+  // Only collapse the gap when a toolbar continues the header.
+  .mobile-sheet__header--controls { padding-bottom: 0; }
   .mobile-sheet__header, .mobile-sheet__toolbar, .mobile-sheet__footer {
     padding-left: max(var(--mobile-space-4, 16px), var(--mobile-safe-left, 0px));
     padding-right: max(var(--mobile-space-4, 16px), var(--mobile-safe-right, 0px));

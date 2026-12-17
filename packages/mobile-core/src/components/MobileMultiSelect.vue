@@ -1,0 +1,34 @@
+<script setup lang="ts">
+import { computed,ref,watch } from 'vue'
+import MobileAction from './MobileAction.vue'
+import MobileBottomSheet from './MobileBottomSheet.vue'
+import MobilePickerTrigger from './MobilePickerTrigger.vue'
+import MobileSearch from './MobileSearch.vue'
+import MobileTree from './MobileTree.vue'
+import MobileEmptyState from './MobileEmptyState.vue'
+
+const props=defineProps<{options:readonly {id:string;name:string}[];label:string;field:string;disabled?:boolean}>()
+const model=defineModel<string[]>({required:true})
+const opened=ref(false), query=ref(''), keyboard=ref(0)
+const nodes=computed(()=>props.options.map(item=>({id:item.id,label:item.name})))
+const caption=computed(()=>props.options.filter(o=>model.value.includes(o.id)).map(o=>o.name).join('、'))
+function toggle(id:string){
+  if(!props.disabled)model.value=model.value.includes(id)?model.value.filter(key=>key!==id):[...model.value,id]
+}
+watch(opened,open=>{if(!open){query.value='';keyboard.value=0}})
+</script>
+<template>
+  <MobilePickerTrigger :id="field" :value="caption" :label="label" :placeholder="'请选择'+label" :expanded="opened" :disabled="disabled" @click="opened=true" />
+  <MobileBottomSheet v-model="opened" :title="label" :close-label="'关闭'+label" :trigger-id="field" :keyboard-height="keyboard" root-portal tall glass-controls>
+    <template #toolbar>
+      <MobileSearch v-model="query" :name="field+'-search'" :label="'搜索'+label" :placeholder="'搜索'+label" liquid live fit-keyboard @keyboard="keyboard=$event" />
+    </template>
+    <MobileTree :nodes="nodes" :label="label" :selected-ids="model" :query="query" @select="toggle">
+      <template #empty><MobileEmptyState icon="search" title="没有匹配的选项" density="compact" /></template>
+    </MobileTree>
+    <template #footer>
+      <MobileAction variant="link" :disabled="disabled||!model.length" @click="model=[]">清空</MobileAction>
+      <MobileAction tone="primary" @click="opened=false">完成（{{ model.length }}）</MobileAction>
+    </template>
+  </MobileBottomSheet>
+</template>

@@ -1,21 +1,21 @@
 <script setup lang="ts">
 defineOptions({ options: { virtualHost:true, styleIsolation:'apply-shared' } })
-withDefaults(defineProps<{label:string; leading?:'avatar'|'icon'|'none'; status?:boolean; count?:number}>(), {
+withDefaults(defineProps<{label:string; leading?:'avatar'|'icon'|'none'|'tree'; status?:boolean; count?:number}>(), {
   leading:'icon', status:false, count:5,
 })
+const widths=[47,66,54,38,59]
 </script>
 
 <template>
   <view class="mobile-list-skeleton" role="status" :aria-label="label">
-    <view v-for="index in count" :key="index" class="mobile-list-skeleton__row" aria-hidden="true">
+    <view v-for="index in count" :key="index" class="mobile-list-skeleton__row" :class="{'mobile-list-skeleton__row--last':index===count, 'mobile-list-skeleton__row--tree':leading==='tree'}" aria-hidden="true">
       <view v-if="leading !== 'none'" class="mobile-list-skeleton__shape mobile-list-skeleton__leading"
-        :class="{ 'mobile-list-skeleton__leading--avatar':leading === 'avatar' }" />
+        :class="{ 'mobile-list-skeleton__leading--tree':leading==='tree', 'mobile-list-skeleton__leading--avatar':leading === 'avatar' }" />
       <view class="mobile-list-skeleton__copy">
-        <view class="mobile-list-skeleton__shape mobile-list-skeleton__title" />
-        <view class="mobile-list-skeleton__shape mobile-list-skeleton__summary" />
+        <view class="mobile-list-skeleton__shape mobile-list-skeleton__title" :style="{width:widths[(index-1)%5]+'%'}" />
+        <view class="mobile-list-skeleton__shape mobile-list-skeleton__summary" :style="{width:(widths[index%5]-14)+'%'}" />
       </view>
       <view v-if="status" class="mobile-list-skeleton__shape mobile-list-skeleton__status" />
-      <view class="mobile-list-skeleton__shape mobile-list-skeleton__tail" />
     </view>
   </view>
 </template>
@@ -29,11 +29,11 @@ withDefaults(defineProps<{label:string; leading?:'avatar'|'icon'|'none'; status?
 .mobile-list-skeleton__row {
   display:flex; flex-direction:row; align-items:center; box-sizing:border-box; min-width:0;
   min-height:calc(var(--mobile-touch-min,44px) + var(--mobile-space-4,16px));
-  padding:var(--mobile-space-2,8px) var(--mobile-space-3,12px);
-  border-bottom:var(--mobile-hairline,1px) solid var(--mobile-workspace-line);
+  margin:0 var(--mobile-space-3,12px); padding:var(--mobile-space-2,8px) 0;
+  border-bottom:var(--mobile-hairline,1px) solid var(--mobile-glass-line,var(--mobile-workspace-line));
 }
-.mobile-list-skeleton__row:last-child { border-bottom:0; }
-.mobile-list-skeleton__shape { flex-shrink:0; background-color:var(--mobile-workspace-line,var(--mobile-workspace-accent-surface)); border-radius:var(--mobile-pill-radius,999px); }
+.mobile-list-skeleton__row--last { border-bottom:0; }
+.mobile-list-skeleton__shape { opacity:.48; flex-shrink:0; background-color:var(--mobile-workspace-line,var(--mobile-workspace-accent-surface)); border-radius:var(--mobile-pill-radius,999px); }
 .mobile-list-skeleton__leading {
   width:var(--mobile-icon-tile-size-compact,36px); height:var(--mobile-icon-tile-size-compact,36px);
   margin-right:var(--mobile-space-3,12px); border-radius:var(--mobile-control-radius,12px);
@@ -42,8 +42,9 @@ withDefaults(defineProps<{label:string; leading?:'avatar'|'icon'|'none'; status?
   width:var(--mobile-touch-min,44px); height:var(--mobile-touch-min,44px); border-radius:999px;
 }
 .mobile-list-skeleton__copy { display:flex; flex-direction:column; flex:1; min-width:0; }
-.mobile-list-skeleton__title { width:70%; height:var(--mobile-space-3,12px); }
-.mobile-list-skeleton__summary { width:44%; height:var(--mobile-space-2,8px); margin-top:var(--mobile-space-2,8px); }
+.mobile-list-skeleton__title { height:10px; }
+.mobile-list-skeleton__summary { opacity:.32; height:7px; margin-top:var(--mobile-space-2,8px); }
 .mobile-list-skeleton__status { width:calc(var(--mobile-space-4,16px) * 2); height:var(--mobile-space-4,16px); }
-.mobile-list-skeleton__tail { width:var(--mobile-space-1,4px); height:var(--mobile-space-3,12px); margin:0 var(--mobile-space-1,4px) 0 var(--mobile-space-2,8px); }
+.mobile-list-skeleton__row--tree { height:64px; padding:0 32px 0 34px; }
+.mobile-list-skeleton__leading--tree { width:20px; height:18px; margin-right:10px; border-radius:5px; }
 </style>

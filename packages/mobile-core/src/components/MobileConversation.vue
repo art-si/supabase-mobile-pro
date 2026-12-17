@@ -13,7 +13,8 @@ import MobileIcon from './MobileIcon.vue'
 import MobileInlineLabel from './MobileInlineLabel.vue'
 import MobileTopBar from './MobileTopBar.vue'
 
-defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
+// The scoped prompt rules need to reach the MobileAction button in WeChat.
+defineOptions({ options: { virtualHost: true, styleIsolation: 'shared' } })
 // #ifdef APP-HARMONY && VUE3-VAPOR
 const nativeInsets = inject(systemInsetsKey, useSystemInsets, true)
 const nativePlaceholderStyle = computed(() => `color:${nativeInsets.value['--mobile-workspace-muted'] || '#66738a'}`)
@@ -382,8 +383,6 @@ function copy(content: string) {
   --mobile-header-align: center;
   --mobile-header-title-size: max(18px, 1.125rem);
   --mobile-header-title-spacing: -0.01em;
-  --mobile-header-accessory-background: transparent;
-  --mobile-header-accessory-border: transparent;
   flex: none;
   border-bottom: 1px solid var(--conversation-line);
 }

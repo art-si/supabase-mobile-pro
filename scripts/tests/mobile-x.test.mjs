@@ -16,11 +16,64 @@ import { test } from 'node:test'
 import { parse } from '@vue/compiler-sfc'
 import { loadConfigFromFile } from 'vite'
 import { fileURLToPath } from 'node:url'
-import { prepareXProject } from '../mobile-x-project.mjs'
+import { prepareNativeTemplate, prepareXProject } from '../mobile-x-project.mjs'
 import { createMobileViteConfig, normalizeMobileCss, prepareWebVaporRuntime } from '../mobile-runtime.mjs'
-import { readCompilerMode, verifyCompilerDiagnostics, verifyOutput } from '../mobile-x.mjs'
+import { readCompilerMode, readNativeCssDiagnostics, verifyCompilerDiagnostics, verifyOutput } from '../mobile-x.mjs'
 
 const platform = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
+
+test('native CSS diagnostics include silent selector drops and preserve source locations', () => {
+  const output = [
+    'DEPRECATION WARNING [legacy-js-api]',
+    '\u200b\uFEFF[plugin:uni:app-uvue-css] Invalid selector ".card .title".\u200b',
+    'at App.uvue:23:1',
+    '\x1b[33m[plugin:uni:app-uvue-css] WARNING: unknown property\x1b[0m',
+    'at _mobile-core/components/Field.uvue:9:3',
+    '[plugin:uni:app-uvue-css] ERROR: unsupported value'
+  ]
+  assert.deepEqual(readNativeCssDiagnostics(output.join('\r\n')), [
+    { kind: 'selector', location: 'App.uvue:23:1', message: 'Invalid selector ".card .title".' },
+    { kind: 'warning', location: '_mobile-core/components/Field.uvue:9:3', message: 'unknown property' },
+    { kind: 'error', location: 'unknown', message: 'unsupported value' }
+  ])
+})
+
+test('native declarations keep edge order, compound values, theme scope and Web behavior', async () => {
+  const require = createRequire(import.meta.url)
+  const postcss = createRequire(require.resolve('vite/package.json'))('postcss')
+  const source = [
+    '.field { padding-inline: var(--left, 8px) calc(2px + 10px); margin-block: 2px; word-break: break-word; }',
+    '.field:focus-visible { outline: solid; }',
+    '.rtl { direction: rtl; inset-inline-start: 10px; inset: 0 2px auto; }',
+    '.wot-theme-dark .wd-root-portal { color: white; }',
+    '.wd-popup :deep(.wd-popup__close) { overflow-y: auto; height: 44px; }'
+  ].join('\n')
+  const css = async native => (await postcss([normalizeMobileCss(platform, native)])
+    .process(source, { from: join(platform, '_wot/components/wd-popup/wd-popup.vue') })).css
+  assert.equal(await css(false), source)
+  const output = await css(true)
+  assert.match(output, /padding-left: var\(--left, 8px\); padding-right: calc\(2px \+ 10px\)/)
+  assert.match(output, /margin-top: 2px; margin-bottom: 2px; word-break: break-all/)
+  assert.match(output, /right: 10px; top: 0; right: 2px; bottom: auto; left: 2px/)
+  assert.match(output, /\.wot-theme-dark\.wd-root-portal/)
+  assert.match(output, /\.wd-popup__close .*height: 44px/)
+  assert.doesNotMatch(output, /:focus-visible|overflow-y|\.wd-popup\s/)
+})
+
+test('native line limits leave explicit values and unrelated text intact', () => {
+  const source = '<template><text class="mobile-native-directory-tile-label">One</text>' +
+    '<text class="mobile-icon-picker__name" :max-lines="3">Two</text><text>Three</text></template>'
+  assert.equal(prepareNativeTemplate(source, 'Labels.vue'), source.replace('<text ', '<text :max-lines="2" '))
+})
+
+test('Vapor action text follows static and bound tone props', () => {
+  const input = '<script setup lang="ts">const tone = "danger"</script><template>' +
+    '<MobileAction variant="auth" tone="primary">Submit</MobileAction>' +
+    '<MobileAction :tone="tone">Remove</MobileAction></template>'
+  const output = prepareNativeTemplate(input, 'Actions.vue')
+  assert.match(output, /mobile-action__label--primary">Submit/)
+  assert.match(output, /__mobileProActionLabelClasses\(.*\(tone\)\).*Remove/)
+})
 
 test('HBuilder native launches enable native CSS and URL compatibility', async (t) => {
   const project = mkdtempSync(join(tmpdir(), 'mobile-pro-hbuilder-'))
@@ -44,6 +97,11 @@ test('HBuilder native launches enable native CSS and URL compatibility', async (
   for (const target of ['app-harmony', 'app-android', 'app-ios', 'h5']) {
     process.env.UNI_PLATFORM = target
     const config = createMobileViteConfig(project)
+    for (const lang of ['scss', 'sass']) {
+      const options = config.css.preprocessorOptions[lang]
+      assert.ok(options.silenceDeprecations.includes('legacy-js-api'))
+      assert.equal(options.logger, undefined)
+    }
     const native = target !== 'h5'
     assert.equal(config.plugins.some((entry) => entry?.name === 'mobile-native-url-polyfill'), native)
     const result = await postcss(config.css.postcss.plugins)
@@ -184,6 +242,7 @@ test('app sources, public Pages output, and production WeChat identity are prese
     writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data))
   }
   const recipe = { platforms: ['web', 'mp-weixin', 'app-android', 'app-harmony'], harmonyLocation: true, harmonySystemText: true, harmonyServices: true,
+    nativeLinks: ['app-harmony'],
     manifest: { 'app-harmony': { distribute: { bundleName: 'io.mobilepro.test' } } } }
   write('mobile-x.json', recipe)
   write('package.json', { private: true, type: 'module' })
@@ -233,7 +292,9 @@ test('app sources, public Pages output, and production WeChat identity are prese
   assert.throws(() => prepareXProject(root, 'app-ios'), /Unsupported application target/)
   const web = prepareXProject(root, 'web')
   assert.equal(existsSync(join(web, '.vapor')), true)
-  assert.equal(JSON.parse(readFileSync(join(web, 'manifest.json'), 'utf8'))['uni-app-x'].styleIsolationVersion, '1')
+  assert.equal(JSON.parse(readFileSync(join(web, 'manifest.json'), 'utf8'))['uni-app-x'].styleIsolationVersion, '2')
+  assert.match(readFileSync(join(web, 'components/ClassConsumer.uvue'), 'utf8'), /styleIsolation: 'app'/)
+  assert.match(readFileSync(join(web, 'components/Isolated.uvue'), 'utf8'), /styleIsolation: "isolated"/)
   const dialog = readFileSync(join(web, '_mobile-core/components/MobileConfirmDialog.uvue'), 'utf8')
   assert.ok(dialog.includes("import MobileProWdPopup from '@wot-ui/ui/components/wd-popup/wd-popup.vue'"))
   assert.match(dialog, /<MobileProWdPopup\b/)
@@ -266,6 +327,14 @@ test('app sources, public Pages output, and production WeChat identity are prese
   assert.match(webLoading, /@use '\.\/index\.scss'/)
   assert.doesNotMatch(webLoading, /MobileLoadingStatus/)
   for (const staged of [native, harmony]) {
+    const iconPath = '_wot/components/wd-icon/'
+    const icons = readFileSync(join(staged, iconPath, 'glyphs.ts'), 'utf8')
+    const glyphs = JSON.parse(icons.slice(icons.indexOf(' = ') + 3))
+    assert.ok(Object.keys(glyphs).length >= 300)
+    assert.equal(glyphs.expand, '\ue809')
+    assert.deepEqual(readFileSync(join(staged, 'static/fonts/wd-icons.ttf')), readFileSync(join(staged, iconPath, 'iconfont.ttf')))
+    assert.match(readFileSync(join(staged, iconPath, 'wd-icon.vue'), 'utf8'), /<text v-else[\s\S]+{{ glyph }}/)
+    assert.match(readFileSync(join(web, iconPath, 'wd-icon.vue'), 'utf8'), /@use '\.\/index.scss'/)
     const stagedLoading = readFileSync(join(staged, wotLoading), 'utf8')
     assert.match(stagedLoading, /MobileLoadingStatus\.uvue/)
     assert.match(stagedLoading, /<MobileLoadingStatus[^>]*indicator-only/)
@@ -290,6 +359,8 @@ test('app sources, public Pages output, and production WeChat identity are prese
   }
   assert.equal(JSON.parse(readFileSync(join(harmony, 'manifest.json'), 'utf8'))['uni-app-x'].vapor, true)
   assert.equal(JSON.parse(readFileSync(join(harmony, 'manifest.json'), 'utf8'))['uni-app-x'].styleIsolationVersion, '2')
+  assert.ok(existsSync(join(harmony, 'uni_modules/mobile-pro-links/utssdk/app-harmony/index.uts')))
+  assert.ok(!existsSync(join(native, 'uni_modules/mobile-pro-links')))
   assert.match(readFileSync(join(harmony, 'uni_modules/mobile-pro-location/utssdk/app-harmony/module.json5'), 'utf8'), /ohos\.permission\.LOCATION/)
   assert.match(readFileSync(join(native, 'components/ClassConsumer.uvue'), 'utf8'), /styleIsolation: 'app'/)
   assert.match(readFileSync(join(native, 'components/Isolated.uvue'), 'utf8'), /styleIsolation: "isolated"/)
@@ -309,4 +380,40 @@ test('app sources, public Pages output, and production WeChat identity are prese
   assert.throws(() => prepareXProject(root, 'app-android'), /require Vapor/)
   assert.equal(readFileSync(join(root, 'docs/index.html'), 'utf8'), 'public entry')
   assert.match(readFileSync(join(root, 'src/pages/login.vue'), 'utf8'), /@mobile-core\//)
+})
+
+test('Vapor projects static scoped child styles onto their actual nodes only', () => {
+  const template = '<template><view class="facts"><view><text class="label">A</text></view></view><text class="label">B</text></template>'
+  const style = '.facts > view { flex:1 }\n.facts > view text { color:red }\n.active .label { color:blue }'
+  const output = prepareNativeTemplate(template + '<style scoped>' + style + '</style>', 'Facts.vue')
+  const result = parse(output, { filename: 'Facts.vue' })
+  assert.deepEqual(result.errors, [])
+  assert.match(result.descriptor.template.content, /<view class="mobile-local-([a-f0-9]+)-0"><text class="label mobile-local-\1-1">A/)
+  assert.ok(output.includes('<text class="label">B</text>'))
+  assert.match(result.descriptor.styles[0].content, /\.mobile-local-[a-f0-9]+-1 \{ color:red \}/)
+  const browserOnly = template + '<style scoped>/* #ifndef APP && VUE3-VAPOR */\n' + style + '\n/* #endif */</style>'
+  assert.equal(prepareNativeTemplate(browserOnly, 'Facts.vue'), browserOnly)
+  assert.ok(output.includes('.active .label { color:blue }'))
+  const unscoped = template + '<style>' + style + '</style>'
+  assert.equal(prepareNativeTemplate(unscoped, 'Facts.vue'), unscoped)
+})
+
+test('Vapor normalizes implicit grid and physical borders without guessing explicit column sizes', async () => {
+  const require = createRequire(import.meta.url)
+  const postcss = createRequire(require.resolve('vite/package.json'))('postcss')
+  const css = 'page { min-height:100% } .card { display:grid; place-items:center; border-block:1px solid var(--line) } .cols { display:grid; grid-template-columns:1fr 1fr } .stack { display:grid; gap:4px 8px; row-gap:6px }'
+  const render = native => postcss([normalizeMobileCss(platform, native)]).process(css, { from: join(platform, 'Test.uvue') })
+  assert.equal((await render(false)).css, css)
+  const result = (await render(true)).root.nodes.map(rule => Object.fromEntries(rule.nodes.map(n => [n.prop, n.value])))
+  assert.deepEqual(result[0], { flex:'1' })
+  assert.equal(result[1].display, 'flex')
+  assert.equal(result[1]['flex-direction'], 'column')
+  assert.equal(result[1]['align-items'], 'center')
+  assert.equal(result[1]['justify-content'], 'center')
+  assert.equal(result[1]['border-top'], result[1]['border-bottom'])
+  assert.equal(result[1]['border-bottom'], '1px solid var(--line)')
+  assert.equal(result[2].display, 'grid')
+  assert.equal(result[3]['align-items'], 'stretch')
+  assert.equal(result[3].gap, '4px 8px')
+  assert.equal(result[3]['row-gap'], '6px')
 })

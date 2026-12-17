@@ -84,6 +84,11 @@
   /* #ifdef H5 */
   html, body { font-family: var(--#{$prefix}-font-family); }
   html { scrollbar-gutter: stable; }
+  html.mobile-workspace-embedded { scrollbar-gutter: auto; }
+  // Small H5 windows scroll inside the workspace. Do not reserve a second desktop scrollbar.
+  @media (max-width: 759px) {
+    html { scrollbar-gutter: auto; }
+  }
   // Sheets and dialogs keep their own scrolling, including inside root portals.
   .mobile-sheet__body .uni-scroll-view, .wd-popup, .mobile-confirm {
     scrollbar-width: none;
@@ -187,14 +192,16 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10rpx;
+    gap: var(--mobile-action-icon-gap, 10rpx);
   }
 
+  /* #ifndef APP */
   .#{$prefix}-secondary-action::after,
   .#{$prefix}-danger-action::after {
     border: 0 !important;
   }
 
+  /* #endif */
   .#{$prefix}-primary-action {
     color: #fff !important;
     border: 0 !important;
@@ -257,6 +264,7 @@
   }
   /* #endif */
 
+  /* #ifndef APP */
   .#{$prefix}-primary-action .wd-button__content,
   .#{$prefix}-secondary-action .wd-button__content,
   .#{$prefix}-danger-action .wd-button__content {
@@ -275,6 +283,7 @@
     line-height: 1.2;
   }
 
+  /* #endif */
   .required-mark {
     margin-left: 6rpx;
     color: #ef4d57 !important;
@@ -314,6 +323,7 @@
       box-shadow 160ms ease;
   }
 
+  /* #ifndef APP */
   .wd-cell.#{$prefix}-date-trigger:focus-within,
   .wd-cell.#{$prefix}-select-trigger:focus-within,
   .wd-input.#{$prefix}-form-input:focus-within,
@@ -356,6 +366,7 @@
     white-space: nowrap;
   }
 
+  /* #endif */
   .wd-cell.#{$prefix}-select-trigger--small {
     height: var(--#{$prefix}-control-height);
     min-height: var(--#{$prefix}-control-height);
@@ -363,6 +374,7 @@
     padding: 0 16rpx;
   }
 
+  /* #ifndef APP */
   .wd-cell.#{$prefix}-select-trigger--small .wd-cell__value {
     font-size: max(24rpx, 12px);
   }
@@ -374,6 +386,7 @@
     text-align: left;
   }
 
+  /* #endif */
   .wd-textarea.#{$prefix}-form-textarea {
     width: 100%;
     min-height: 150rpx;
@@ -384,6 +397,7 @@
     background: #fff;
   }
 
+  /* #ifndef APP */
   .wd-textarea.#{$prefix}-form-textarea .wd-textarea__inner {
     min-height: 82rpx;
     background: #fff;
@@ -391,6 +405,7 @@
     font-size: max(25rpx, 12px);
   }
 
+  /* #endif */
   .wd-input.#{$prefix}-form-input {
     width: 100%;
     height: var(--#{$prefix}-control-height);
@@ -404,11 +419,13 @@
     align-items: center;
   }
 
+  /* #ifndef APP */
   .wd-input.#{$prefix}-form-input .wd-input__inner {
     color: var(--#{$prefix}-text);
     font-size: max(26rpx, 12px);
   }
 
+  /* #endif */
   .wd-input.#{$prefix}-form-input--small {
     --wot-input-padding: 0 16rpx;
     --wot-input-bg: #f6f8fb;
@@ -420,6 +437,7 @@
     border-radius: 16rpx;
   }
 
+  /* #ifndef APP */
   .wd-input.#{$prefix}-form-input--small .wd-input__inner {
     font-size: max(24rpx, 12px);
   }
@@ -432,6 +450,7 @@
     }
   }
 
+  /* #endif */
   /* #ifdef H5 */
   uni-text[user-select=""],
   uni-text[user-select="true"] {

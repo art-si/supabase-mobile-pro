@@ -116,7 +116,7 @@ function clear() {
       <template #toolbar>
         <MobileSearch v-model="keyword" :name="field + '-search'" :label="'搜索' + label"
           :placeholder="searchPlaceholder" :maxlength="64" :disabled="blocked" :loading="phase === 'searching'"
-          :action-label="find ? '搜索' : ''" live liquid fit-keyboard :debounce="320"
+          live liquid fit-keyboard :debounce="320"
           @keyboard="keyboard = $event" @search="search" />
       </template>
       <view class="person-picker__body">

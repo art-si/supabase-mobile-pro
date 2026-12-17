@@ -9,11 +9,11 @@ function collectClasses(value: unknown, classes: Set<string>) {
 }
 
 // Native text nodes own their color. Keep the label in step with Vue's bound classes.
-export function nativeActionLabelClasses(classValue: unknown, variant?: unknown, disabled?: unknown): string[] {
+export function nativeActionLabelClasses(classValue: unknown, variant?: unknown, disabled?: unknown, explicitTone?: unknown): string[] {
   const classes = new Set<string>()
   collectClasses(classValue, classes)
   const names = [...classes]
-  const tone = ['danger', 'secondary', 'primary'].find(kind =>
+  const tone = explicitTone === 'primary' || explicitTone === 'danger' ? explicitTone : ['danger', 'secondary', 'primary'].find(kind =>
     names.some(name => name === kind || name.endsWith('-' + kind + '-action')))
   const label = tone || (classes.has('text-action') ? 'text' : variant === 'link' ? 'link' : '')
   return [

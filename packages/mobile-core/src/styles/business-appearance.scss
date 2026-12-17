@@ -63,7 +63,8 @@
   @each $key in line, line-subtle, line-soft { --#{$prefix}-#{$key}: #{map.get($base, line)}; }
   --#{$prefix}-surface-soft: #{color.mix($ink, $surface, 6%)};
   --#{$prefix}-surface-muted: #{color.mix($ink, $surface, 4%)};
-  $info-step: if($base == workbench.$dark, 4, 7);
+  $info-step: 7;
+  @if $base == workbench.$dark { $info-step: 4; }
   $info: list.nth(map.get(map.get(presets.$palettes, 'ocean'), shades), $info-step);
   --#{$prefix}-info: #{$info};
   --#{$prefix}-info-soft: #{color.mix($info, $surface, 12%)};
@@ -83,7 +84,8 @@
   --mobile-header-accessory-background: #{$surface};
   --mobile-header-accessory-border: #{map.get($base, line)};
   @each $name, $value in presets.$palettes {
-    $step: if($base == workbench.$dark, 4, 6);
+    $step: 6;
+    @if $base == workbench.$dark { $step: 4; }
     --mobile-theme-#{$name}-accent: #{list.nth(map.get($value, shades), $step)};
   }
 }
@@ -165,12 +167,16 @@
   }
   /* #endif */
   @each $name, $preset in presets.$palettes {
+    /* #ifndef APP && VUE3-VAPOR */
     .wot-theme-#{$prefix}-#{$name} .mobile-workspace.mobile-appearance-dark,
+    /* #endif */
     .#{$prefix}-theme-#{$name}.mobile-workspace.mobile-appearance-dark {
       @include shades($prefix, $preset);
     }
   }
+  /* #ifndef APP && VUE3-VAPOR */
   .mobile-workspace.mobile-appearance-dark .#{$prefix}-primary-action { background-color: var(--mobile-business-button) !important; }
   .mobile-workspace.mobile-appearance-dark .#{$prefix}-danger-action { background-color: var(--#{$prefix}-red-soft) !important; }
+  /* #endif */
   @if $workbench-root != null { @include workbench-style($prefix, $workbench-root); }
 }

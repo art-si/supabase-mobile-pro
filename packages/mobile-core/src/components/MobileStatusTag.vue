@@ -92,11 +92,11 @@ defineProps<{ label: string; tone: MobileStatusTone; hideDot?: boolean }>()
 .status-tag--gray { background-color: var(--mobile-status-neutral-background, #f2f2f4); }
 
 @each $tone, $foreground in (
-  blue: var(--mobile-status-accent-color, #315ea8),
-  green: var(--mobile-status-success-color, #087451),
-  orange: var(--mobile-status-warning-color, #8a4b06),
-  red: var(--tms-red-strong, #c52228),
-  gray: var(--mobile-workspace-muted, #566174)
+  'blue': var(--mobile-status-accent-color, #315ea8),
+  'green': var(--mobile-status-success-color, #087451),
+  'orange': var(--mobile-status-warning-color, #8a4b06),
+  'red': var(--tms-red-strong, #c52228),
+  'gray': var(--mobile-workspace-muted, #566174)
 ) {
   .status-tag__label--#{$tone} { color: $foreground; }
   .status-tag__dot--#{$tone} { background-color: $foreground; }

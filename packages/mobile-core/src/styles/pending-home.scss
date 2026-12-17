@@ -1,0 +1,21 @@
+@use './global.scss' as platform;
+@use './workspace.scss' as workspace;
+@use './grouped-list.scss' as grouped;
+@use './typography.scss' as typography;
+@use './workbench.scss' as workbench;
+@use './workbench-controls.scss' as controls;
+@use './workbench-directory.scss' as directory;
+
+/* #ifdef MP-WEIXIN */
+@include platform.apply('tms', $embed-body-font: false);
+/* #endif */
+/* #ifndef MP-WEIXIN */
+@include platform.apply('tms');
+/* #endif */
+@include workspace.apply();
+@include grouped.styles();
+@include typography.apply();
+@include workbench.apply('.appearance-host', 'appearance', true);
+@include workbench.interactions('.appearance-host');
+@include controls.apply('.appearance-host');
+@include directory.apply();

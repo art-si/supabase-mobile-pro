@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { MobileIconName } from '../icons'
+import MobileAction from './MobileAction.vue'
+import MobileActionPair from './MobileActionPair.vue'
 import MobileIcon from './MobileIcon.vue'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
@@ -9,8 +11,11 @@ withDefaults(defineProps<{
   description?: string
   announce?: 'status' | 'alert'
   showActions?: boolean
+  actionLabel?: string
+  alternativeLabel?: string
   density?: 'regular' | 'compact'
 }>(), { announce: 'status', showActions: false, density: 'regular' })
+defineEmits<{ action: []; alternative: [] }>()
 </script>
 
 <template>
@@ -22,7 +27,24 @@ withDefaults(defineProps<{
       <text class="mobile-empty__title" role="heading" aria-level="2">{{ title }}</text>
       <text v-if="description" class="mobile-empty__description">{{ description }}</text>
     </view>
-    <view v-if="showActions" class="mobile-empty__actions"><slot /></view>
+    <view v-if="actionLabel && alternativeLabel" class="mobile-empty__actions mobile-empty__actions--pair">
+      <MobileActionPair compact>
+        <template #leading>
+          <MobileAction tone="primary" block @click="$emit('action')">
+            <text class="mobile-empty__button-text mobile-empty__button-text--primary">{{ actionLabel }}</text>
+          </MobileAction>
+        </template>
+        <template #trailing>
+          <MobileAction class="mobile-empty__alternative" variant="link" block @click="$emit('alternative')">
+            <text class="mobile-empty__button-text">{{ alternativeLabel }}</text>
+          </MobileAction>
+        </template>
+      </MobileActionPair>
+    </view>
+    <view v-else-if="showActions || actionLabel" class="mobile-empty__actions">
+      <MobileAction v-if="actionLabel" variant="link" @click="$emit('action')">{{ actionLabel }}</MobileAction>
+      <slot v-else />
+    </view>
     <slot v-else />
   </view>
 </template>
@@ -85,6 +107,25 @@ withDefaults(defineProps<{
   margin-top: 12px;
   /* #endif */
 }
+
+.mobile-empty__actions--pair {
+  max-width: 248px;
+  align-self: center;
+  --mobile-action-primary-radius: 22px;
+}
+.mobile-empty__alternative.mobile-action {
+  min-height: var(--mobile-workspace-action-height, 44px);
+  border-radius: 22px;
+  background-color: var(--mobile-directory-subtle, var(--tms-primary-soft, #e6f2ed));
+}
+.mobile-empty__button-text {
+  color: var(--mobile-workspace-accent, var(--tms-primary-strong, #126f64));
+  font-size: var(--mobile-type-name, 14px);
+  line-height: 1.4;
+  font-weight: 600;
+  text-align: center;
+}
+.mobile-empty__button-text--primary { color: var(--mobile-workspace-on-accent, #fff); }
 
 .mobile-empty__icon {
   width: 44px;

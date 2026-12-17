@@ -1,4 +1,7 @@
 <script setup lang="ts">
+// #ifdef H5
+import { useEditingViewport } from '../visible-viewport'
+// #endif
 import { preventActionKey, activateButtonKey } from '../action-keyboard'
 // #ifdef APP && VUE3-VAPOR
 import MobileIcon from './MobileIcon.vue'
@@ -50,9 +53,16 @@ watch(
     passwordVisible.value = false;
   },
 );
-const emit = defineEmits<{ confirm: []; keyboard: [height: number] }>();
+const emit = defineEmits<{ confirm: []; keyboard: [height: number]; linechange: [rows: number] }>();
+function reportLines(event: { detail?: { lineCount?: number } }) {
+  const count = event.detail?.lineCount;
+  if (typeof count === 'number' && Number.isFinite(count) && count > 0) emit('linechange', count);
+}
 function reportKeyboard(event: { detail?: { height?: number } }) {
   const height = event.detail?.height;
+  // #ifdef H5
+  if (!props.adjustPosition) return // useEditingViewport owns the overlay measurement
+  // #endif
   if (typeof height === 'number' && Number.isFinite(height)) emit('keyboard', Math.max(0, height));
 }
 const slots = useSlots();
@@ -86,9 +96,15 @@ const hasCount = computed(
   () => props.showCount && !props.readonly && props.maxlength >= 0,
 );
 const fieldFocused = ref(false);
+// #ifdef H5
+useEditingViewport(() => fieldFocused.value && !props.adjustPosition, height => emit('keyboard', height))
+// #endif
 const reportFocus = inject(mobileFieldFocusReporter, undefined);
 function setFieldFocused(focused: boolean) {
   fieldFocused.value = focused;
+  // #ifndef H5
+  if (!focused && !props.adjustPosition) emit('keyboard', 0)
+  // #endif
   reportFocus?.(focused);
 }
 onScopeDispose(() => {
@@ -239,7 +255,7 @@ const type = computed(() => {
 <template>
   <view ref="fieldRoot" class="mobile-field" :class="{ 'mobile-field--plain': plain, 'mobile-field--grouped': !plain, 'mobile-field--no-bottom-space': noBottomSpace }">
     <!-- #ifdef APP && VUE3-VAPOR -->
-    <view v-if="showLabel" class="mobile-field__label">
+    <view v-if="showLabel" class="mobile-field__label" :class="{ 'mobile-field__label--plain': plain }">
       <text class="mobile-field__label-text">{{ label }}</text>
       <text v-if="required && showRequiredMark" class="mobile-field__required" aria-hidden="true">*</text>
     </view>
@@ -293,6 +309,7 @@ const type = computed(() => {
         :placeholder="textareaPlaceholder"
         :placeholder-class="placeholderClass"
         :placeholder-style="placeholderStyle"
+        @linechange="reportLines"
         :maxlength="maxlength"
         :disabled="disabled"
         :focus="focus"
@@ -597,12 +614,12 @@ const type = computed(() => {
   outline: none;
   box-shadow: none;
   background: transparent;
-  padding: 4px 0;
+  padding: var(--mobile-field-plain-inset, 4px) 0;
 }
 .mobile-field--plain .mobile-field__control--textarea {
   min-height: var(--mobile-field-textarea-height, 84px);
   height: var(--mobile-field-textarea-height, 84px);
-  padding-block: 0;
+  padding-block: var(--mobile-field-plain-inset, 0px);
 }
 .mobile-field__control--disabled {
   opacity: 0.6;
@@ -622,9 +639,12 @@ const type = computed(() => {
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-field { display: flex; flex-direction: column; margin-bottom: 12px; }
 .mobile-field--no-bottom-space { margin-bottom: 0; }
+/* #ifdef APP-HARMONY */
+.mobile-field--no-bottom-space { margin-bottom: var(--mobile-auth-field-gap, 0px); }
+/* #endif */
 .mobile-field--plain { margin-bottom: 0; }
 .mobile-field__label { display: flex; flex-direction: row; align-items: center; margin-bottom: 7px; }
-.mobile-field--plain .mobile-field__label { margin-bottom: 6px; }
+.mobile-field__label--plain { margin-bottom: 6px; }
 .mobile-field__label-text { color: var(--mobile-workspace-ink, #172033); font-size: var(--mobile-type-label, 14px); font-weight: 650; line-height: 1.4; }
 .mobile-field__requirement { display: none; }
 .mobile-field__control {
@@ -649,6 +669,7 @@ const type = computed(() => {
   border-color: var(--mobile-workspace-muted, #66738a);
   border-radius: var(--tms-control-radius, 12px);
 }
+.mobile-field__input-wrap--single { min-height: 42px; }
 .mobile-field__input-wrap--single,
 .mobile-field__textarea-wrap--framed {
   box-sizing: border-box;
@@ -675,8 +696,8 @@ const type = computed(() => {
 .mobile-field__control--plain.mobile-field__control--textarea {
   height: 100%;
   min-height: 0;
-  padding-top: 0;
-  padding-bottom: 0;
+  padding-top: var(--mobile-field-plain-inset, 0px);
+  padding-bottom: var(--mobile-field-plain-inset, 0px);
 }
 .mobile-field__control--readonly { height: auto; }
 /* #ifdef APP-HARMONY */
@@ -689,7 +710,7 @@ const type = computed(() => {
   line-height: 1.4;
   pointer-events: none;
 }
-.mobile-field__textarea-placeholder--plain { top: 0; left: 0; right: 0; }
+.mobile-field__textarea-placeholder--plain { top: var(--mobile-field-plain-inset, 0px); left: 0; right: 0; }
 /* #endif */
 .mobile-field__control--disabled { opacity: 0.6; }
 .mobile-field__focus-ring { border-radius: var(--mobile-field-focus-radius, 13px); }

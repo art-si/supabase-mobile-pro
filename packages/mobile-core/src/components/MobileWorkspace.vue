@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref } from 'vue'
-// #ifdef APP-HARMONY && VUE3-VAPOR
+// #ifdef APP && VUE3-VAPOR || MP-WEIXIN
 import { watch } from 'vue'
 import { onPageHide, onPageShow } from '@dcloudio/uni-app'
 // #endif
 import { nativeOverlayHostKey, nextWorkspaceOverlayId } from '../overlay-identity'
+// #ifdef APP-HARMONY && VUE3-VAPOR
+import { harmonyBackHint, resetRootBack } from '../root-back'
+onPageHide(resetRootBack)
+// #endif
 import { createNativeOverlayStack } from '../native-overlay-stack'
 import { useAppearancePreference, usesManagedWorkspaceAppearance } from '../appearance-preference'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
@@ -14,14 +18,14 @@ import MobileLoadingStatus from './MobileLoadingStatus.vue'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 // Mini Program class attributes on the component host don't reach this view.
-const props = defineProps<{ containerClass: string | string[]; scrollBodyId?: string; protectWeixinCapsule?: boolean; appearanceManaged?: boolean; nativeStyle?: Record<string, string>; refreshable?: boolean; refreshing?: boolean; refreshDisabled?: boolean }>()
-const emit = defineEmits<{ refresh: [] }>()
+const props = defineProps<{ containerClass: string | string[]; scrollBodyId?: string; protectWeixinCapsule?: boolean; appearanceManaged?: boolean; nativeStyle?: Record<string, string>; refreshable?: boolean; refreshing?: boolean; refreshDisabled?: boolean; reserveBottomNav?: boolean }>()
+const emit = defineEmits<{ refresh: []; more: [] }>()
 function requestRefresh() {
   if (!props.refreshing && !props.refreshDisabled) emit('refresh')
 }
 const appearance = (props.appearanceManaged || usesManagedWorkspaceAppearance()) ? useAppearancePreference() : undefined
 const appearanceClass = computed(() => appearance?.modeClass.value || '')
-// #ifdef APP-HARMONY && VUE3-VAPOR
+// #ifdef APP && VUE3-VAPOR || MP-WEIXIN
 if (appearance) {
   const { isDark } = appearance
   let visible = false
@@ -44,11 +48,22 @@ const systemInsets = useSystemInsets()
 // Keep the palette supplied by the consumer; Pro only passes its presentation on.
 const providedStyles = computed<Record<string, string>>(() => {
   const styles = { ...systemInsets.value, ...props.nativeStyle }
+  // #ifdef MP-WEIXIN
+  // The fixed capsule cover and the bar underneath must reserve the same space.
+  if (props.protectWeixinCapsule) styles['--mobile-protected-capsule-top'] = styles['--mobile-capsule-top']
+  // #endif
   // #ifdef APP && VUE3-VAPOR
   // The directory palette supplies its own native text colors in both modes.
   const classes = Array.isArray(props.containerClass) ? props.containerClass : props.containerClass.split(' ')
-  if (appearance?.isDark.value && !classes.includes('mobile-directory')) {
-    return { '--mobile-workspace-ink': '#f5f5f7', '--mobile-workspace-muted': '#c1c1c8', ...styles }
+  if (appearance && !classes.includes('mobile-directory')) {
+    // Explicitly reset both colors on light mode. Vapor keeps removed inline
+    // variables when a visible page is switched from dark back to light.
+    const dark = appearance.isDark.value
+    return {
+      '--mobile-workspace-ink': dark ? '#f5f5f7' : '#172033',
+      '--mobile-workspace-muted': dark ? '#c1c1c8' : '#566174',
+      ...styles
+    }
   }
   // #endif
   return styles
@@ -77,9 +92,10 @@ onBeforeUnmount(() => { overlayReady.value = false })
     <slot name="header" />
     <!-- #ifdef APP && VUE3-VAPOR -->
     <scroll-view v-if="scrollBodyId" :id="scrollBodyId" class="mobile-workspace__scroll-body" direction="vertical"
+      :class="{ 'mobile-workspace__scroll-body--above-nav': reserveBottomNav }"
       :refresher-enabled="refreshable && !refreshDisabled" :refresher-triggered="refreshing"
       :refresher-default-style="appearance?.isDark.value ? 'white' : 'black'" refresher-background="transparent"
-      @refresherrefresh="requestRefresh">
+      @refresherrefresh="requestRefresh" @scrolltolower="emit('more')">
       <slot />
     </scroll-view>
     <slot v-else />
@@ -87,7 +103,7 @@ onBeforeUnmount(() => { overlayReady.value = false })
     <!-- #ifndef APP && VUE3-VAPOR -->
     <scroll-view v-if="refreshable" :id="scrollBodyId" class="mobile-workspace__refresh-body"
       scroll-y enhanced :refresher-enabled="!refreshDisabled" :refresher-triggered="refreshing"
-      refresher-default-style="none" refresher-background="transparent" @refresherrefresh="requestRefresh">
+      refresher-default-style="none" refresher-background="transparent" @refresherrefresh="requestRefresh" @scrolltolower="emit('more')">
       <template #refresher>
         <view class="mobile-workspace__refresh-head" :aria-hidden="!refreshing || undefined">
           <MobileLoadingStatus indicator-only label="正在刷新" />
@@ -98,6 +114,11 @@ onBeforeUnmount(() => { overlayReady.value = false })
     <slot v-else />
     <!-- #endif -->
     <slot name="overlay" />
+    <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
+    <view v-if="harmonyBackHint" class="mobile-workspace__back-hint" role="status" aria-live="polite">
+      <text class="mobile-workspace__back-label">{{ harmonyBackHint }}</text>
+    </view>
+    <!-- #endif -->
   </view>
 </template>
 
@@ -166,6 +187,32 @@ onBeforeUnmount(() => { overlayReady.value = false })
   flex: 1;
   min-height: 0;
   width: 100%;
+}
+/* Keep the viewport, not just the last item, clear of the floating navigation. */
+.mobile-workspace__scroll-body--above-nav {
+  margin-bottom: calc(76px + var(--mobile-safe-bottom, 0px));
+}
+/* #endif */
+/* #ifdef APP-HARMONY && VUE3-VAPOR */
+.mobile-workspace__back-hint {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(92px + var(--mobile-safe-bottom, 0px));
+  z-index: 30;
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  pointer-events: none;
+}
+.mobile-workspace__back-label {
+  padding: 10px 18px;
+  border-radius: 20px;
+  color: #fff;
+  background-color: rgba(28, 28, 30, .88);
+  font-size: var(--mobile-type-name, 14px);
+  line-height: 20px;
+  text-align: center;
 }
 /* #endif */
 </style>

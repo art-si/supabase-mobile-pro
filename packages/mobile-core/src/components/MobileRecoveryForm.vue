@@ -60,19 +60,19 @@ function submit() {
 <template>
   <view class="mobile-recovery-form">
     <template v-if="mode === 'send'">
-      <MobileField ref="emailControl" v-model="email" :field="fieldPrefix + '-email'" label="平台邮箱"
+      <MobileField ref="emailControl" surface v-model="email" :field="fieldPrefix + '-email'" label="平台邮箱"
         placeholder="输入账号绑定的邮箱" inputmode="email" autocomplete="email" :maxlength="-1"
         :focus="invalid === 'email'" :error="invalid === 'email' ? error : ''"
         :disabled="busy || !canSend" no-bottom-space @confirm="submit" @update:model-value="fieldChanged('email', $event)" />
       <text v-if="!canSend" class="recover-notice" role="status">邮件找回暂未开放，请联系平台管理员重置密码。</text>
     </template>
     <template v-else>
-      <MobileField ref="passwordControl" v-model="password" :field="fieldPrefix + '-password'" label="新密码"
+      <MobileField ref="passwordControl" surface v-model="password" :field="fieldPrefix + '-password'" label="新密码"
         :focus="invalid === 'password'" :error="invalid === 'password' ? error : ''"
         :hint="!rulesBusy && invalid !== 'password' ? passwordHint : undefined"
         placeholder="请输入新密码" autocomplete="new-password" password allow-password-reveal :maxlength="-1"
         :disabled="busy" no-bottom-space @update:model-value="fieldChanged('password', $event)" />
-      <MobileField ref="confirmationControl" v-model="confirmation" :field="fieldPrefix + '-confirmation'" label="确认新密码"
+      <MobileField ref="confirmationControl" surface v-model="confirmation" :field="fieldPrefix + '-confirmation'" label="确认新密码"
         :focus="invalid === 'confirmation'" :error="invalid === 'confirmation' ? error : ''"
         placeholder="再次输入新密码" autocomplete="new-password" password allow-password-reveal :maxlength="-1"
         :disabled="busy" no-bottom-space @confirm="submit" @update:model-value="fieldChanged('confirmation', $event)" />
@@ -112,4 +112,8 @@ function submit() {
   background-color: var(--mobile-workspace-surface);
   border: var(--mobile-hairline) solid var(--mobile-workspace-line);
 }
+/* #ifdef APP-HARMONY */
+.recover-notice, .recover-error { margin-bottom: 12px; }
+.recover-submit.mobile-action--disabled { opacity: .6; }
+/* #endif */
 </style>

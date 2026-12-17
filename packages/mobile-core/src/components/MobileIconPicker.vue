@@ -168,9 +168,9 @@ watch(() => props.disabled, disabled => { if (disabled) open.value = false })
       <MobileEmptyState v-else icon="search" density="compact" :title="query.trim() ? '没有匹配的图标' : '暂无可选图标'" />
       <template v-if="results.length" #footer>
         <view class="mobile-icon-picker__pager">
-          <MobileAction v-if="pages > 1" variant="link" :disabled="page <= 1" @click="page--">上一页</MobileAction>
+          <MobileAction v-if="pages > 1" class="mobile-icon-picker__step" variant="link" :disabled="page <= 1" @click="page--">上一页</MobileAction>
           <text class="mobile-icon-picker__count" role="status" aria-live="polite">{{ pages > 1 ? page + ' / ' + pages + ' · ' : '' }}共 {{ results.length }} 个</text>
-          <MobileAction v-if="pages > 1" variant="link" :disabled="page >= pages" @click="page++">下一页</MobileAction>
+          <MobileAction v-if="pages > 1" class="mobile-icon-picker__step" variant="link" :disabled="page >= pages" @click="page++">下一页</MobileAction>
         </view>
       </template>
     </MobileBottomSheet>
@@ -208,7 +208,6 @@ watch(() => props.disabled, disabled => { if (disabled) open.value = false })
   overflow-wrap: anywhere;
   /* #endif */
   /* #ifdef APP && VUE3-VAPOR */
-  lines: 2;
   text-overflow: ellipsis;
   /* #endif */
 }
@@ -232,7 +231,7 @@ watch(() => props.disabled, disabled => { if (disabled) open.value = false })
 }
 .mobile-icon-picker__check { position:absolute; right:var(--mobile-space-1); bottom:var(--mobile-space-1); }
 .mobile-icon-picker__pager { justify-content: space-between; width: 100%; }
-.mobile-icon-picker__pager .mobile-action.mobile-action--disabled {
+.mobile-icon-picker__step.mobile-action--disabled {
   background-color: transparent;
   color: var(--mobile-workspace-muted);
 }

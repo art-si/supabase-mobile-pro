@@ -86,6 +86,12 @@ function nativeInsets(): Record<string, string> {
   const bottom = Math.max(0, safeAreaInsets?.bottom ?? (safeArea ? screenHeight - safeArea.bottom : 0))
   const left = Math.max(0, safeAreaInsets?.left ?? safeArea?.left ?? 0)
   const right = Math.max(0, safeAreaInsets?.right ?? (safeArea ? screenWidth - safeArea.right : 0))
+  // Equivalent to the workbench's 8svh / 4svh rhythm. The mini program
+  // capsule occupies part of the header. Only add clearance in excess of it.
+  const height = windowInfo.windowHeight || screenHeight
+  const loginTop = top + Math.min(88, Math.max(24, height * .08))
+  styles['--mobile-login-top'] = loginTop + 'px'
+  styles['--mobile-login-block-gap'] = Math.min(40, Math.max(20, height * .04)) + 'px'
   // #ifdef APP && VUE3-VAPOR
   const pageInset = Math.min(24, Math.max(16, (windowInfo.windowWidth || screenWidth) * 0.04))
   styles['--mobile-page-inset-left'] = Math.max(left, pageInset) + 'px'
@@ -122,7 +128,9 @@ function nativeInsets(): Record<string, string> {
       ? fontSize / 16
       : Number(host?.fontSizeScaleFactor)
   if (Number.isFinite(scale) && scale > 0) styles['--mobile-text-scale'] = String(scale)
-  styles['--mobile-capsule-top'] = `${getCapsuleClearance(top)}px`
+  const capsuleTop = getCapsuleClearance(top)
+  styles['--mobile-capsule-top'] = `${capsuleTop}px`
+  styles['--mobile-login-top'] = Math.max(loginTop, capsuleTop + 12) + 'px'
   // #endif
   return styles
 }

@@ -1,4 +1,49 @@
 /* Shared workbench authentication. Other Pro login presentations retain their density. */
+$submit-height: 50px;
+$field-radius: 16px;
+$form-width: 356px;
+
+// Apply on the rendered action itself. Slotted buttons and Vapor views cannot
+// depend on ancestor selectors or a page's scoped styles crossing a component.
+@mixin actions() {
+  .mobile-action--auth {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-height: $submit-height;
+    /* #ifdef APP && VUE3-VAPOR */
+    // A native primary inherits a theme min-height and can shrink to its label.
+    height: $submit-height;
+    /* #endif */
+    border-radius: $submit-height * .5;
+  }
+  // Vapor can apply the generic primary radius after the auth radius. Keep
+  // those geometry classes mutually exclusive on the native view.
+  /* #ifdef APP && VUE3-VAPOR */
+  .mobile-action--auth-filled {
+    padding: 0 12px;
+    background-color: var(--mobile-workspace-accent, #176354);
+    box-shadow: 0 4px 12px rgba(40, 46, 66, .15);
+  }
+  /* #endif */
+  /* #ifdef MP-WEIXIN */
+  .mobile-action--auth.mobile-action--primary {
+    box-shadow: inset 0 2px 2px rgba(255, 255, 255, .36), inset 0 -2px 3px rgba(40, 46, 66, .15), 0 4px 12px rgba(40, 46, 66, .15);
+  }
+  .mobile-action--auth.mobile-action--disabled { box-shadow: none; }
+  /* #endif */
+  .mobile-action--auth-secondary {
+    border: 1px solid var(--mobile-workspace-line, #d1d1d6);
+    background-color: var(--mobile-workspace-account-surface, #ffffff);
+    /* #ifdef APP && VUE3-VAPOR */
+    // Native min-height measures the content and excludes the two hairlines.
+    min-height: $submit-height - 2px;
+    /* #endif */
+  }
+}
+
 @mixin art() {
   position: absolute;
   top: 0;
@@ -25,12 +70,15 @@
     --mobile-action-link-height: var(--mobile-touch-min);
     --mobile-action-link-font-size: var(--mobile-type-label);
     --mobile-workspace-action-height: var(--mobile-auth-submit-height);
-    --mobile-action-primary-radius: var(--mobile-control-radius);
     --mobile-workbench-auth-inset: var(--mobile-space-6);
     background-color: var(--mobile-auth-canvas, var(--mobile-workspace-search-surface));
     padding: calc(28px + var(--mobile-safe-top, 0px)) var(--mobile-workbench-auth-inset)
       calc(var(--mobile-space-6) + var(--mobile-safe-bottom, 0px));
     /* #ifndef APP */
+    // Vapor Web lays out the theme wrapper as flex, so auto margins alone
+    // shrink the login stage to its contents in landscape.
+    box-sizing: border-box;
+    width: 100%;
     background-image: none;
     padding-left: max(var(--mobile-workbench-auth-inset), var(--mobile-safe-left, 0px));
     padding-right: max(var(--mobile-workbench-auth-inset), var(--mobile-safe-right, 0px));
@@ -40,7 +88,7 @@
     --mobile-touch-min: 48px;
     /* #endif */
     /* #ifdef MP-WEIXIN */
-    padding-top: calc(var(--mobile-space-3) + var(--mobile-capsule-top, 48px));
+    padding-top: var(--mobile-login-top, calc(var(--mobile-space-3) + var(--mobile-capsule-top, 48px)));
     /* #endif */
     /* #ifdef H5 */
     @media (orientation: landscape) and (max-height: 30em) {
@@ -48,7 +96,12 @@
     }
     /* #endif */
   }
-  .login-wb-backdrop { @include art(); }
+  .login-wb-backdrop {
+    @include art();
+    /* #ifdef MP-WEIXIN */
+    top: var(--mobile-capsule-top, 48px);
+    /* #endif */
+  }
   .login-wb-hero,
   .login-wb-form { max-width: var(--mobile-auth-form-width); }
   .login-wb-brand { gap: var(--mobile-space-2); }
@@ -77,6 +130,10 @@
     letter-spacing: 0;
   }
   .login-wb-form { margin-top: var(--mobile-space-6); }
+  /* #ifdef MP-WEIXIN */
+  .login-wb-title, .login-wb-form { margin-top: var(--mobile-login-block-gap, 32px); }
+  .login-wb-title { font-size: 30px; }
+  /* #endif */
   .login-wb-label {
     color: var(--mobile-workspace-muted);
     font-size: var(--mobile-type-name);
@@ -91,23 +148,23 @@
     --mobile-checkbox-min-height: var(--mobile-touch-min);
     min-height: var(--mobile-touch-min);
   }
-  .login-wb-button { margin-top: var(--mobile-space-2); }
+  .login-wb-button { margin-top: var(--mobile-space-4); }
   .login-wb-field {
     box-sizing: border-box;
     min-height: var(--mobile-auth-submit-height);
-    padding-left: var(--mobile-space-3);
-    border-radius: var(--mobile-control-radius);
+    padding-left: var(--mobile-space-4);
+    border-radius: $field-radius;
     border-width: var(--mobile-hairline);
     color: var(--mobile-workspace-muted);
     /* #ifndef APP */
     gap: var(--mobile-space-2);
     /* #endif */
   }
-  .login-wb-field-focused {
+  .login-form__field.login-wb-field-focused {
     border-color: var(--mobile-workspace-focus);
     background-color: var(--login-field-bg);
   }
-  .login-wb-field-error { border-color: var(--tms-red-strong); }
+  .login-form__field.login-wb-field-error { border-color: var(--tms-red-strong); }
   .login-wb-input {
     font-size: var(--mobile-type-input);
     color: var(--mobile-workspace-ink);
@@ -119,10 +176,6 @@
   .login-wb-recover { font-size: var(--mobile-type-name); }
   .login-wb-remember-label { color: var(--mobile-workspace-ink); }
   .login-wb-recover { color: var(--mobile-workspace-accent); }
-  .login-form__workbench-submit.mobile-action {
-    min-height: var(--mobile-auth-submit-height);
-    border-radius: var(--mobile-control-radius);
-  }
   .login-form__workbench-submit.mobile-action.mobile-action--disabled {
     background-color: var(--mobile-workspace-accent);
     opacity: 1;
@@ -136,6 +189,7 @@
   .login-wb-affordance { width: var(--mobile-touch-min); height: var(--mobile-touch-min); }
   /* #endif */
   /* #ifdef H5 */
+  .login-wb-field .login-wb-input { background-color: transparent; }
   .login-wb-field.login-form__field:focus-within {
     border-color: var(--mobile-workspace-focus);
     background-color: var(--login-field-bg);
@@ -162,27 +216,48 @@
 
 @mixin native-login() {
   .login-page--workbench {
-    padding: calc(28px + var(--mobile-safe-top, 0px)) 24px calc(20px + var(--mobile-safe-bottom, 0px));
+    padding: 0 24px;
+    padding-top: var(--mobile-login-top, 48px);
+    padding-bottom: calc(24px + var(--mobile-safe-bottom, 0px));
     background-color: var(--mobile-auth-canvas, #eaedf1);
     background-image: none;
   }
-  .login-wb-backdrop { @include art(); }
+  .login-wb-backdrop { @include art(); top: var(--mobile-auth-art-top, var(--mobile-safe-top, 0px)); }
   .login-wb-hero, .login-wb-form {
     align-self: center;
     width: 100%;
-    max-width: 356px;
+    max-width: $form-width;
   }
-  .login-wb-name { margin-left: 8px; font-size: 20px; color: var(--mobile-workspace-ink, #172033); }
-  .login-wb-badge { margin-left: 8px; color: var(--mobile-workspace-muted, #566174); }
-  .login-wb-title { margin-top: 20px; font-size: 26px; color: var(--mobile-workspace-ink, #172033); }
+  .login-wb-name { min-width: 0; margin-left: 8px; font-size: var(--mobile-type-title, 20px); line-height: 1.3; color: var(--mobile-workspace-ink, #172033); }
+  .login-wb-badge { margin-left: 8px; font-size: var(--mobile-type-label, 13px); line-height: 1.4; color: var(--mobile-workspace-muted, #566174); }
+  .login-wb-title, .login-wb-form { margin-top: var(--mobile-login-block-gap, 32px); }
+  .login-wb-button { margin-top: 16px; }
+  /* #ifdef APP-HARMONY */
+  // Reserve space in the native wrapper for the button's outer shadow.
+  .login-wb-button {
+    overflow: visible;
+    padding-bottom: var(--mobile-auth-shadow-space, 0px);
+    margin-bottom: calc(0px - var(--mobile-auth-shadow-space, 0px));
+  }
+  .login-wb-label { font-weight: var(--mobile-auth-label-weight, 600); }
+  /* #endif */
+  .login-wb-password { margin-top: 12px; }
+  .login-form__workbench-submit { height: $submit-height; min-height: $submit-height; }
+  .login-form__workbench-submit-label { font-size: var(--mobile-type-body, 16px); font-weight: 700; color: var(--mobile-workspace-on-accent, #fff); }
+  .login-wb-title { font-size: 30px; line-height: 1.25; color: var(--mobile-workspace-ink, #172033); }
   .login-wb-label { color: var(--mobile-workspace-muted, #566174); }
   .login-wb-field {
-    padding-left: 12px;
-    border-radius: 12px;
+    padding-left: 16px;
+    border-radius: $field-radius;
     background-color: var(--mobile-workspace-surface, #fff);
     border-color: var(--mobile-auth-field-line, #7b7b84);
   }
-  .login-wb-field-focused { border-color: var(--mobile-workspace-accent, #127464); }
+  .login-wb-field-focused {
+    border-color: var(--mobile-workspace-accent, #127464);
+    /* #ifdef APP-HARMONY */
+    box-shadow: 0 0 4px var(--mobile-directory-active-fill, rgba(40, 46, 66, .15));
+    /* #endif */
+  }
   .login-wb-field-error { border-color: var(--tms-red-strong, #c52228); }
   .login-wb-input { margin-left: 8px; color: var(--mobile-workspace-ink, #172033); }
   .login-wb-affordance { width: 44px; height: 44px; }

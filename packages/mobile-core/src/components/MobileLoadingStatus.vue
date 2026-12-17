@@ -1,14 +1,14 @@
 <script setup lang="ts">
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
-defineProps<{ label: string; block?: boolean; indicatorOnly?: boolean }>()
+defineProps<{ label: string; block?: boolean; indicatorOnly?: boolean; stacked?: boolean }>()
 </script>
 
 <template>
-  <view class="mobile-inline-pair mobile-loading-status" :class="{ 'mobile-loading-status--block': block }" role="status" :aria-label="indicatorOnly ? label : undefined">
+  <view class="mobile-inline-pair mobile-loading-status" :class="{ 'mobile-loading-status--block': block, 'mobile-loading-status--stacked': stacked }" role="status" :aria-label="indicatorOnly ? label : undefined">
     <slot name="indicator">
       <view class="mobile-loading-status__indicator" aria-hidden="true" />
     </slot>
-    <text v-if="!indicatorOnly" class="mobile-loading-status__label">{{ label }}</text>
+    <text v-if="!indicatorOnly" class="mobile-loading-status__label" :class="{ 'mobile-loading-status__label--stacked': stacked }">{{ label }}</text>
   </view>
 </template>
 
@@ -73,6 +73,26 @@ defineProps<{ label: string; block?: boolean; indicatorOnly?: boolean }>()
     animation: none !important;
     border-color: currentColor;
   }
+}
+/* #endif */
+/* Keep the layout on this view, inside WeChat's component boundary. */
+.mobile-loading-status.mobile-loading-status--stacked {
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 180px;
+  --mobile-loading-gap: 12px;
+}
+.mobile-loading-status__label--stacked {
+  margin-left: 0;
+  text-align: center;
+  /* #ifdef APP */
+  margin-top: 12px;
+  /* #endif */
+}
+/* #ifndef APP */
+@media (max-height: 470px) {
+  .mobile-loading-status.mobile-loading-status--stacked { min-height: 80px; }
 }
 /* #endif */
 </style>

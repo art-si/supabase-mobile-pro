@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { compileString } from 'sass'
 
@@ -14,6 +15,15 @@ function cssFor(args) {
     { loadPaths, quietDeps: true, silenceDeprecations: ['if-function'] }
   ).css
 }
+
+test('workspace detail and business pages use the shared navigation title role', () => {
+  const base = compileString("@use 'workspace'; @include workspace.apply();", { loadPaths }).css
+  const css = base + cssFor("'smis', '.page-shell'")
+  const sizes = Array.from(css.matchAll(/--mobile-header-title-size:\s*([^;]+);/g), match => match[1])
+  assert.deepEqual([...new Set(sizes)], ['var(--mobile-type-title, 20px)'])
+  assert.match(css, /--mobile-header-accessory-gap: var\(--mobile-space-1, 4px\)/)
+  assert.match(css, /--mobile-header-back-color: var\(--mobile-workspace-ink\)/)
+})
 
 test('workbench business presentation adopts shared metrics and light/dark surfaces', () => {
   const css = cssFor("'smis', '.page-shell'")
@@ -31,6 +41,33 @@ test('business consumers opt into workbench material explicitly', () => {
   assert.doesNotMatch(css, /login-page--workbench|bottom-nav__bar|prefers-reduced-motion/)
 })
 
+test('two to five nav destinations and category rails use the same symmetric slider', () => {
+  const css = cssFor("'smis', '.page-shell'")
+  assert.match(css, /\.bottom-nav__bar \{[^}]*box-shadow: inset 0 0 0 var\(--mobile-hairline/)
+  assert.match(css, /\.bottom-nav__item \{[^}]*flex: 1 1 0;/)
+  assert.match(css, /\.bottom-nav__content:not\(\.bottom-nav__content--only\)/)
+  for (const count of [2, 3, 4, 5]) {
+    assert.ok(css.includes(`:nth-child(${count}).bottom-nav__item--active`))
+  }
+  assert.match(css, /inset: var\(--mobile-space-1\) auto var\(--mobile-space-1\) var\(--mobile-space-1\)/)
+  assert.match(css, /prefers-reduced-motion: no-preference/)
+})
+
+test('workbench buttons, portal close controls and fallback selections keep their roles', () => {
+  const css = cssFor("'smis', '.page-shell'")
+  assert.ok(css.includes('--mobile-action-primary-radius: var(--mobile-control-radius)'))
+  assert.ok(css.includes('--mobile-action-link-min-width: var(--mobile-touch-min)'))
+  assert.match(css, /\.smis-primary-action:active,[^{]+\{\s*transform: none;/)
+  assert.doesNotMatch(css, /\.mobile-business-account\.mobile-page \.mobile-confirm__(title|message)\s*\{/)
+  assert.match(css, /\.mobile-segmented__option--selected,[^{}]*\{\s*outline: 2px solid currentColor;/)
+  assert.match(css, /\.tabs:has\(> \.tab\[aria-pressed=true\]\):has\(> :nth-child\(2\)\)/)
+  const sheet = readFileSync(new URL('../../packages/mobile-core/src/components/MobileBottomSheet.vue', import.meta.url), 'utf8')
+  for (const role of ['--mobile-sheet-close-shadow', '--mobile-sheet-close-pressed']) {
+    assert.ok(css.includes(role + ':'))
+    assert.ok(sheet.includes("'" + role + "'") && sheet.includes('var(' + role + ','))
+  }
+})
+
 test('driver, shipper and safety use the same workbench glass controls and login geometry', () => {
   const workspace = compileString(
     "@use 'workbench'; @include workbench.interactions();",
@@ -41,8 +78,27 @@ test('driver, shipper and safety use the same workbench glass controls and login
   for (const [prefix, root] of [['tms','.driver-page'], ['tms','.shipper-page'], ['smis','.page-shell']]) {
     const css = cssFor(`'${prefix}', '${root}'`)
     assert.equal(loginMetrics(css),loginMetrics(workspace))
-    assert.ok(css.includes(`${root}.mobile-workspace .login-form__workbench-submit.mobile-action {`))
+    assert.ok(css.includes(`${root}.mobile-workspace .login-page.login-page--workbench {`))
     assert.ok(css.includes('--mobile-glass-slide-duration: var(--'+prefix+'-apple-duration-standard)'))
     assert.match(css, /\.mobile-segmented--single-row:has[^{}]*\{[^}]*grid-template-columns|\.mobile-segmented--single-row:has[^{}]*\{[^}]*grid-auto-columns/)
   }
+})
+
+test('both workbench actions own their geometry on the rendered button or the Vapor view', () => {
+  const component = name => readFileSync(new URL('../../packages/mobile-core/src/components/' + name + '.vue', import.meta.url), 'utf8')
+  const action = component('MobileAction')
+  const submit = component('MobileLogin')
+  assert.equal(action.match(/'mobile-action--auth': variant === 'auth'/g)?.length, 2)
+  assert.match(action, /'mobile-action--primary': tone === 'primary' && variant !== 'auth'/)
+  assert.match(action, /@include auth.actions\(\)/)
+  assert.match(submit, /class="login-form__workbench-submit" variant="auth"/)
+  assert.match(submit, /v-if="!isWorkbench"\s+class="login-form__native-submit"/)
+  const css = compileString(
+    "@use 'workbench-auth' as auth; @include auth.actions(); @include auth.login(); @include auth.native-login();",
+    { loadPaths, quietDeps: true, silenceDeprecations: ['if-function'] }
+  ).css
+  assert.match(css, /\.mobile-action--auth \{[^}]*min-height: 50px;[^}]*border-radius: 25px;/)
+  assert.equal(css.match(/\.login-wb-field \{[^}]*border-radius: 16px;/g)?.length, 2)
+  assert.doesNotMatch(css, /\.mobile-action--auth-secondary \{[^}]*border-radius:/)
+  assert.match(component('MobileConfirmDialog'), /border-radius: var\(--mobile-confirm-button-radius, 22px\)/)
 })

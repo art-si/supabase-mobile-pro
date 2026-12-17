@@ -13,6 +13,7 @@ import {
 } from 'node:fs'
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createHash } from 'node:crypto'
 import { parse } from '@vue/compiler-sfc'
 import { compileString, sassNull } from 'sass'
 import { importWebWotComponents, prepareWotForX } from './mobile-x-wot.mjs'
@@ -28,6 +29,84 @@ const xName = (name) => name.replace(/\.vue$/, '.uvue')
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''))
 const writeJson = (path, value) => writeFileSync(path, JSON.stringify(value, null, 2) + '\n')
 
+// Match simple, static scoped descendants while the SFC still has its Vue
+// template. Native CSS can then address the same nodes by a single class.
+// State, slot content and list positions need explicit bindings in the app.
+function lowerStaticSelectors(descriptor, spans) {
+  const blocks = descriptor.styles.filter(s => s.scoped && !s.src)
+  if (!blocks.length || !descriptor.template?.ast) return
+  const elements = []
+  function collect(parent, node) {
+    const children = (node.children || []).filter(child => child.type === 1)
+    for (const [i, child] of children.entries()) {
+      const attr = child.props.find(prop => prop.type === 6 && prop.name === 'class')
+      const row = { child, parent, attr, i, siblings: children, previous: parent?.last, names: new Set() }
+      if (parent) parent.last = row
+      elements.push(row)
+      collect(row, child)
+    }
+  }
+  collect(undefined, descriptor.template.ast)
+  function matches(row, parts, index) {
+    if (!row) return false
+    const spec = parts[index].match(/^(\.[\w-]+|text|image|view|\*)(?::(last-child|first-child|nth-child\((\d+)\)))?$/)
+    if (!spec) return false
+    const [, token, position, nth] = spec
+    if (token.startsWith('.')) {
+      if (!row.attr?.value?.content.split(/\s+/).includes(token.slice(1))) return false
+    } else if (token !== '*' && row.child.tag !== token) return false
+    if (position) {
+      if (row.child.props.some(p => p.name === 'for')) return false
+      if (row.i !== (nth ? Number(nth) - 1 : position === 'last-child' ? row.siblings.length - 1 : 0)) return false
+    }
+    if (index === 0) return true
+    if (parts[index - 1] === '>') return matches(row.parent, parts, index - 2)
+    if (parts[index - 1] === '+') return matches(row.previous, parts, index - 2)
+    for (let parent = row.parent; parent; parent = parent.parent)
+      if (matches(parent, parts, index - 1)) return true
+    return false
+  }
+  const names = new Map()
+  // A component and its parent can both put scoped classes on the same
+  // native root. Their first projected selectors need distinct names.
+  const scope = createHash('sha256').update(descriptor.source).digest('hex').slice(0, 10)
+  for (const block of blocks) {
+    const guards = block.content.matchAll(/\/\*\s*#(ifdef|ifndef|endif)\s*([^*]*?)\s*\*\//g)
+    let guard = guards.next().value
+    const inactive = []
+    const rule = /(?:^|[},\n])([ \t]*)(\.[\w-]+(?:[ \t]*(?:[>+]|[ \t])[ \t]*(?:\.[\w-]+|text|image|view|\*)(?::(?:first-child|last-child|nth-child\(\d+\)))?)+)(?=\s*[,{}])/g
+    for (const match of block.content.matchAll(rule)) {
+      // Ignore browser-only selectors before attaching generated classes
+      // to the native branch. Keep original offsets for the source edits.
+      while (guard && guard.index < match.index) {
+        const [, flag, condition] = guard
+        if (flag === 'endif') inactive.pop()
+        else inactive.push(flag === 'ifndef'
+          ? /^(?:APP|VUE3-VAPOR|APP\s*&&\s*VUE3-VAPOR)$/.test(condition)
+          : /^(?:H5|WEB|MP|MP-WEIXIN)$/.test(condition))
+        guard = guards.next().value
+      }
+      if (inactive.includes(true)) continue
+      const selector = match[2].trim()
+      const parts = selector.replace(/([>+])/g, ' $1 ').split(/\s+/)
+      const targets = elements.filter(row => matches(row, parts, parts.length - 1))
+      if (!targets.length) continue
+      if (!names.has(selector)) names.set(selector, 'mobile-local-' + scope + '-' + names.size)
+      const name = names.get(selector)
+      for (const target of targets) target.names.add(name)
+      const start = block.loc.start.offset + match.index + match[0].indexOf(selector)
+      spans.push({ start, end: start + selector.length, replacement: '.' + name })
+    }
+  }
+  for (const { child, attr, names } of elements) {
+    if (!names.size) continue
+    const value = [...names].join(' ')
+    const start = attr?.value ? attr.value.loc.end.offset - 1 : child.loc.start.offset + child.tag.length + 1
+    spans.push({ start, end: start, replacement: attr?.value ? ' ' + value : ' class="' + value + '"' })
+  }
+}
+
+
 export function prepareNativeTemplate(source, filename) {
   if (!/<(?:MobileAction|mobile-action|text)\b|\bv-(?:if|else-if|show)\s*=|(?:\:|v-bind:)style\s*=/.test(source)) return source
   const { descriptor } = parse(source, { filename })
@@ -37,6 +116,13 @@ export function prepareNativeTemplate(source, filename) {
   while (new RegExp('\\b' + helper + '\\b').test(source)) helper += '_'
   let runtimeLabels = false
   function visit(node, wrap = false, action = false) {
+    // App clamps text with a component property. Keep the original Web and
+    // mini program line-clamp rules and respect an explicit caller limit.
+    if (node.tag === 'text' && node.props.some(p => p.name === 'class' &&
+      /(?:^|\s)(mobile-native-directory-tile-label|mobile-icon-picker__name|line-clamp-2)(?:\s|$)/.test(p.value?.content ?? '')) &&
+      !node.props.some(p => [p.name, p.arg?.content].some(name => name === 'max-lines' || name === 'maxLines'))) {
+      spans.push({ start: node.loc.start.offset + 5, clamp: true })
+    }
     for (const prop of node.props ?? []) {
       if (prop.type === 7 && prop.name === 'bind' && prop.arg?.type === 4 && prop.arg.isStatic && prop.arg.content === 'style' && prop.exp?.loc) {
         // Native Vapor normalizes an array to an object, but a standalone null,
@@ -70,16 +156,18 @@ export function prepareNativeTemplate(source, filename) {
           const className = child.props.find(prop => prop.type === 6 && prop.name === 'class')?.value?.content || ''
           const classes = className.split(/\s+/)
           const variant = child.props.find(prop => prop.type === 6 && prop.name === 'variant')?.value?.content
+          const explicitTone = child.props.find(prop => prop.type === 6 && prop.name === 'tone')?.value?.content
+          const boundTone = child.props.find(prop => prop.type === 7 && prop.name === 'bind' && prop.arg?.content === 'tone')?.exp?.content
           const boundClass = child.props.find(prop => prop.type === 7 && prop.name === 'bind' && prop.arg?.content === 'class')?.exp?.content
           const boundVariant = child.props.find(prop => prop.type === 7 && prop.name === 'bind' && prop.arg?.content === 'variant')?.exp?.content
-          const tone = ['danger', 'secondary', 'primary', 'text-action'].find(kind =>
+          const tone = explicitTone || ['danger', 'secondary', 'primary', 'text-action'].find(kind =>
             classes.some(name => name === kind || (kind !== 'text-action' && name.endsWith('-' + kind + '-action'))))
           const disabled = child.props.find(prop =>
             (prop.type === 6 && prop.name === 'disabled') ||
             (prop.type === 7 && prop.name === 'bind' && prop.arg?.content === 'disabled'))
           childAction = {
             tone: tone === 'text-action' ? 'text' : tone || (variant === 'link' ? 'link' : undefined),
-            className, boundClass, variant, boundVariant,
+            className, boundClass, variant, boundVariant, explicitTone, boundTone,
             disabled: disabled?.type === 7 ? disabled.exp?.content : disabled ? 'true' : undefined
           }
         }
@@ -88,7 +176,16 @@ export function prepareNativeTemplate(source, filename) {
     }
   }
   if (descriptor.template?.ast) visit(descriptor.template.ast)
-  for (const { start, end, action, condition, style } of spans.reverse()) {
+  lowerStaticSelectors(descriptor, spans)
+  for (const { start, end, action, condition, style, clamp, replacement } of spans.sort((a, b) => b.start - a.start)) {
+    if (replacement !== undefined) {
+      source = source.slice(0, start) + replacement + source.slice(end)
+      continue
+    }
+    if (clamp) {
+      source = source.slice(0, start) + ' :max-lines="2"' + source.slice(start)
+      continue
+    }
     const contents = source.slice(start, end)
     if (style) {
       source = source.slice(0, start) + '[(' + contents + '\n)]' + source.slice(end)
@@ -100,11 +197,12 @@ export function prepareNativeTemplate(source, filename) {
     }
     let opening = '<text>'
     if (action) {
-      if (action.boundClass || action.boundVariant) {
+      if (action.boundClass || action.boundVariant || action.boundTone) {
         runtimeLabels = true
         const classes = '[' + JSON.stringify(action.className) + ', (' + (action.boundClass || 'undefined') + ')]'
         const variant = action.boundVariant ? '(' + action.boundVariant + ')' : JSON.stringify(action.variant || 'plain')
-        const expression = `${helper}(${classes}, ${variant}, (${action.disabled || 'false'}))`
+        const tone = action.boundTone ? '(' + action.boundTone + ')' : JSON.stringify(action.explicitTone)
+        const expression = `${helper}(${classes}, ${variant}, (${action.disabled || 'false'})${tone ? ', ' + tone : ''})`
         opening = '<text class="mobile-action__label" :class="' + attribute(expression) + '">'
       } else {
         const modifier = action.tone ? ' mobile-action__label--' + action.tone : ''
@@ -151,8 +249,9 @@ function makeManifest(source, recipe, platform) {
     locale: source.locale,
     fallbackLocale: source.fallbackLocale,
     ...recipe.manifest,
-    // These apps author global theme and layout rules in App.vue. H5 v2 scopes them to App alone.
-    'uni-app-x': { styleIsolationVersion: platform === 'web' ? '1' : '2', ...recipe.manifest?.['uni-app-x'], vapor: true },
+    // The generated X project uses isolation 2. Classic CLI builds do not
+    // read this manifest. Components opt in to App classes below.
+    'uni-app-x': { ...recipe.manifest?.['uni-app-x'], styleIsolationVersion: '2', vapor: true },
     web: { ...source.h5, ...recipe.manifest?.web },
     'mp-weixin': { ...source['mp-weixin'], ...recipe.manifest?.['mp-weixin'] },
     uniStatistics: recipe.manifest?.uniStatistics ?? source.uniStatistics
@@ -243,7 +342,7 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
           /\bdefineOptions\(\{\s*(?=options:)/,
           "defineOptions({ styleIsolation: '" + (page ? 'app' : 'app-and-page') + "', "
         )
-      } else if (platform.startsWith('app-') && file.endsWith('.vue') && file !== join(src, 'App.vue')
+      } else if (platform !== 'mp-weixin' && file.endsWith('.vue') && file !== join(src, 'App.vue')
         && !childrenOf(join(src, 'pages'), file) && !/\bstyleIsolation\s*:/.test(source)) {
         // Classic apps use their App stylesheet in authored components. In Vapor 2.0 a component
         // defaults to isolated, so a shared class on one of its descendants would otherwise be lost.
@@ -306,7 +405,8 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
       force: false
     })
   }
-  if (platform.startsWith('app-') && recipe.nativeLinks) {
+  const links = recipe.nativeLinks
+  if (platform.startsWith('app-') && (links === true || (Array.isArray(links) && links.includes(platform)))) {
     const plugin = 'mobile-pro-links'
     cpSync(join(sharedRoot, '../uni_modules', plugin), join(project, 'uni_modules', plugin), {
       recursive: true,

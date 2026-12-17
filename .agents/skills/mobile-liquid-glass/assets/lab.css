@@ -1,0 +1,225 @@
+:root {
+  font: 100%/1.4 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color-scheme: light;
+  --zenith: #819ec9;
+  --horizon: #ffd6b7;
+  --sun: #fff7d5;
+  --glint: #ffdcbd;
+  --hill: #685f83;
+  --coast: #393753;
+  --water: #92798c;
+  --deep: #343b63;
+  --ink: #17233b;
+  --fill: #f5f5f9;
+  --tint: rgb(255 255 255 / 59%);
+  --sheen: rgb(255 255 255 / 36%);
+  --rim: rgb(255 255 255 / 76%);
+  --active: #fff;
+  --focus: #1639a1;
+  --index: 0;
+  --press: 90ms;
+  --settle: 240ms;
+}
+:root[data-scene="1"] {
+  --zenith: #80c1eb;
+  --horizon: #e0f8f6;
+  --sun: #fffef1;
+  --glint: #b0e5df;
+  --hill: #247e8f;
+  --coast: #104759;
+  --water: #329baf;
+  --deep: #084464;
+  --index: 1;
+}
+:root[data-scene="2"] {
+  color-scheme: dark;
+  --zenith: #1b2250;
+  --horizon: #db9bb1;
+  --sun: #ffe7ca;
+  --glint: #c682a4;
+  --hill: #383964;
+  --coast: #161938;
+  --water: #524475;
+  --deep: #111833;
+  --ink: #f5f6ff;
+  --fill: #222942;
+  --tint: rgb(23 29 58 / 71%);
+  --sheen: rgb(255 255 255 / 11%);
+  --rim: rgb(255 255 255 / 34%);
+  --active: #484e71;
+  --focus: #fee7a3;
+  --index: 2;
+}
+* { box-sizing: border-box; }
+body, h1, h2 { margin: 0; }
+body { background: var(--deep); color: var(--ink); }
+.landscape { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+[data-scene="1"] #orb { transform: translate(-18px, -100px); }
+[data-scene="2"] #orb { transform: translate(-48px, 56px); }
+main {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 1rem;
+  padding: max(env(safe-area-inset-top), 5svh) max(env(safe-area-inset-right), 5vw)
+    max(env(safe-area-inset-bottom), 7svh) max(env(safe-area-inset-left), 5vw);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2rem;
+}
+header, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .625rem; }
+header { justify-content: space-between; }
+h1 { font-size: clamp(1.24rem, 3.3vw, 2.8rem); letter-spacing: -.045em; font-weight: 650; }
+button, input { margin: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+button, label { min-height: 44px; touch-action: manipulation; }
+button {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-weight: 650;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+}
+.actions button { width: max(3rem, 44px); aspect-ratio: 1; font-size: .9rem; }
+main svg {
+  width: 1.375rem;
+  height: 1.375rem;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.glass {
+  background: var(--fill);
+  border: 1px solid var(--rim);
+  box-shadow: inset 0 1px 1px var(--rim), inset 0 -1px 3px #1328431a,
+    0 2px 3px #13284312, 0 10px 28px #14234026;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background: linear-gradient(155deg, var(--sheen), transparent 34% 74%, var(--sheen)), var(--tint);
+    -webkit-backdrop-filter: blur(18px) saturate(145%);
+    backdrop-filter: blur(18px) saturate(145%);
+  }
+}
+.picker {
+  align-self: center;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  position: relative;
+  isolation: isolate;
+  width: min(100%, 26rem);
+  padding: 6px;
+  border-radius: 999px;
+}
+.picker label {
+  display: grid;
+  position: relative;
+  cursor: pointer;
+  border-radius: 999px;
+  min-width: 0;
+}
+.picker input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  z-index: 1;
+}
+.picker span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-height: max(3.25rem, 44px);
+  padding: .42rem .24rem;
+  border-radius: inherit;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.picker b { font-weight: 650; }
+.picker :checked + span svg { stroke-width: 2.5; }
+.lens {
+  position: absolute;
+  inset: 6px auto 6px 6px;
+  z-index: -1;
+  width: calc((100% - 12px) / 3);
+  background: var(--active);
+  border-radius: 999px;
+  border: 1px solid var(--rim);
+  box-shadow: 0 2px 8px #15254b33, inset 0 1px 1px var(--rim), inset 0 -2px 4px #14295710;
+  transform: translateX(calc(var(--index) * 100%));
+}
+[dir="rtl"] .lens { left: auto; right: 6px; transform: translateX(calc(var(--index) * -100%)); }
+button:focus-visible, .picker :focus-visible + span, dialog input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+.actions button:active, .picker label:active span { box-shadow: inset 0 0 0 2px currentColor; }
+dialog {
+  width: min(22rem, 92vw);
+  max-height: 90vh;
+  background: var(--fill);
+  color: var(--ink);
+  padding: 1.25rem;
+  border: 1px solid var(--rim);
+  border-radius: 1.75rem;
+}
+dialog::backdrop { background: rgb(8 14 32 / 40%); }
+h2 { font-size: 1.25rem; margin-bottom: .75rem; }
+dialog label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  cursor: pointer;
+  padding: .5rem 0;
+}
+dialog input { width: 1.3rem; height: 1.3rem; accent-color: var(--focus); flex-shrink: 0; }
+dialog button { background: var(--ink); color: var(--fill); width: 100%; margin-top: 1rem; }
+@media (max-width: 31rem) {
+  .picker span { flex-direction: column; font-size: .9rem; gap: .1rem; }
+  .picker { max-width: 20rem; }
+}
+@media (max-width: 16rem) {
+  .picker { grid-template-columns: 1fr; border-radius: 1.5rem; }
+  .lens { display: none; }
+  .picker :checked + span { background: var(--active); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-still]) .lens { transition: transform var(--settle) cubic-bezier(.22,.85,.26,1); }
+  html:not([data-still]) .actions button > *,
+  html:not([data-still]) .picker svg { transition: transform var(--press) ease-out; }
+  html:not([data-still]) .actions button:active > *,
+  html:not([data-still]) .picker label:active svg { transform: scale(.92); }
+}
+[data-opaque] .lens { border-color: currentColor; box-shadow: none; }
+[data-opaque] .glass {
+  background: var(--fill);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: currentColor;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .glass {
+    background: var(--fill);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: currentColor;
+  }
+  .lens { border-color: currentColor; box-shadow: none; }
+}
+@media (forced-colors: active) {
+  .landscape { display: none; }
+  .picker :checked + span::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border: 2px solid Highlight;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  .picker :focus-visible + span, button:focus-visible { outline: 3px dashed ButtonText; outline-offset: 1px; }
+}

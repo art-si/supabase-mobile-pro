@@ -1,43 +1,31 @@
 ---
 name: mobile-liquid-glass
-description: 移动端默认视觉规范。设计、实现或审查 Uni-app、Vapor、H5、微信小程序及原生移动界面时使用，覆盖液态玻璃、登录与授权、导航、搜索、分段选择、弹出菜单、明暗主题和无障碍回退。
+description: Design, implement or audit Liquid Glass navigation, controls and motion for mobile apps, responsive web, H5, mini programs and native UI. 用于移动端液态玻璃设计、实现与审查，处理导航、登录、搜索、分段选择、底部面板、动效、明暗主题与无障碍回退。
 ---
 
-# 移动端液态玻璃
+# Mobile Liquid Glass · 移动端液态玻璃
 
-先读宿主的 AGENTS.md 和 [mobile-platform](../mobile-platform/SKILL.md)。沿用宿主的品牌、路由、账号策略与授权边界。依据 [Apple 移动视觉](../../references/apple-mobile-visual.md) 和 [对齐规则](../../references/mobile-alignment.md) 处理层次、字号和触控。视觉设计与验收同时使用 Apple Design 和 Impeccable。
+Work in the user's language. Follow the host's design system and platform constraints. This skill can run offline.
+使用用户的语言。沿用项目的组件、品牌、字号、动效变量和平台约束。可离线使用。
 
-## 先划分内容和操作
+## Workflow
 
-先确定页面的主任务、首要操作和滚动范围。把材质用在覆盖内容的导航与短操作层，给内容保留稳定的实色背景。大面积铺玻璃、玻璃嵌套、装饰光斑、文字发光和持续动画都会降低可读性。
+1. **Identify the task.** Distinguish a critique, a design proposal and an implementation. For review only, report findings without editing. Identify the main action, scroll owner, safe areas and supported targets. Preserve behavior, permissions and disclosures.
+2. **Choose the surface.** Keep reading, forms and rows stable. Give the floating control layer one shared surface. Identify what passes behind it. On flat backgrounds a fine rim and solid fill may suffice. Protect the label before tuning translucency.
+3. **Define the interaction.** Keep targets still. Move the selection, never the hit area. Account for cancellation, focus, keyboard input, slow responses and rapid reversal. Make the solid, static state usable first.
+4. **Verify on the requested targets.** Exercise the real action with varied backgrounds and accessibility settings. Compare equivalent headings at the same viewport and text scale. Report measured results, test conditions, remaining risks and untested platforms. A screenshot alone cannot prove motion or touch behavior.
 
-| 界面 | 处理 |
-| --- | --- |
-| 底部导航 | 复用 MobileBottomNav。悬浮胶囊保留安全区，选中底色跟随当前页，图标、标签和点击区固定。让最后一行能滚到导航上方。 |
-| 顶部操作 | 复用 MobileTopBar 的返回和菜单按钮。标题保持清晰，操作图标放在圆形高光表面，补全可访问名称、按下和焦点状态。 |
-| 搜索 | 复用 MobileSearch。轻度模糊和细边缘，保留清除、键盘、禁用和聚焦轮廓。 |
-| 分类 | 使用 workbench-directory 的 tabs、tab、tab-inner 和 aria-pressed。单行同宽按钮共享一个滑块。过多或换行时让每个按钮显示自己的选中底色。 |
-| 操作菜单 | 用 MobileBottomSheet 包裹短操作组，内容根使用 mobile-action-menu。复用关闭、焦点恢复、遮罩、滚动锁和安全区。危险操作保留独立确认。 |
-| 业务内容 | 应用图标、卡片、列表、表单、详情和长面板保持实色。避免给每个网格项重复计算背景模糊。 |
+## 工作方式
 
-## 登录
+1. **判断任务。** 只做评审时按影响列问题与修复建议。设计或实现时先找主操作、滚动容器、安全区和目标端，保留业务、权限与必要告知。
+2. **分配材质。** 让正文、列表、表单保持稳定。悬浮操作组共用一层材质，确认滚动时背后经过什么。纯色背景可只用细亮边和实色。先保文字清晰。
+3. **定义交互。** 先做可用的实色静态版本。移动选中底色，固定触控区。处理取消、焦点、键盘、慢响应和快速反向切换。
+4. **按端验证。** 实际操作并切换背景及辅助功能。同宽同字号比较同级标题。交代实测结果、环境、风险和未测平台。静态截图无法证明动效与触控体验。
 
-使用 MobileLogin 的 workbench 展示方式，保留宿主品牌标识、标题及原有认证配置。顶部插画避开文字，长品牌名可换行。账号和密码栏用实色，显示标签、焦点、清除或显隐、校验和服务器错误。主按钮使用品牌强调色和轻量边缘高光。已启用的第三方登录入口用圆形控件配可读名称。保持记住账号、找回、注册、授权回调及忙碌状态。窄屏或键盘出现时优先让焦点和提交操作可滚动到达。
+## Choose a reference · 按需阅读
 
-## 实施
-
-在 Pro 的 packages/mobile-core/src/styles 维护共用规则。先查宿主 App.vue 是否已经调用 workbench.apply 和 workbench.interactions。后者传入实际根选择器，统一启用 workbench-material 和 workbench-motion。目录复用 workbench-directory.apply。不要复制到宿主、编辑生成目录或按品牌硬编码颜色。
-
-- H5 以支持检测启用背景模糊、饱和度、边缘高光和内阴影。暗色减弱高光。无支持时保留实色和选中状态。仅在支持相应选择器时启用滑块。
-- 按 [流畅交互](../../references/apple-fluid-interactions.md) 处理反馈。复用平台时长与缓动，移动指示器，保持点击区静止，快速反向切换能立即响应。
-- 降低透明度、增强对比度和强制颜色下恢复清晰边界、实色和焦点；减少动态效果时直接切换。避免单靠颜色表达状态。
-- 微信与原生端优先使用各自的布局、弹层和安全区能力，保留相同的内容层次与选中语义。H5 滤镜、伪元素和 DOM 操作留在 H5 编译分支。
-- 鸿蒙以同一可用宽高的 H5 画面为基准。Vapor 给控件和选中态直接绑定类，避免依赖后代选择器。目录使用 MobileSearch 和 MobileBottomNav 的 liquid 属性与共享色板。原生模糊只用受支持的 blur，保留独立底色、亮边、投影及静态选中态。状态栏和手势区单独计入，短屏优先收紧格间距，禁止压缩触控区和截断大字。
-
-## 验收
-
-胶囊控件单独放大核对。H5 正常和降低透明度各切换一次首、中、末项，检查真实按钮与滑块两种选中背景的圆角半径都至少为高度的一半。鸿蒙用原图分别量外框、选中底色、图标和文字组合的上下边界，排除投影后对齐中心，不能只量底栏到屏幕的距离。
-
-涉及鸿蒙时，编译 app-harmony 并在模拟器或设备运行。核对测试包身份，记录实际窗口尺寸、安全区和模拟服务。同宽并排检查搜索、分类、底栏、弹层、最后一行及亮暗切换，保留平台必需的隐私入口。分别记录已验证的静态外观、动效、系统无障碍与真机能力。编译成功不能替代截图验收。
-
-按 [break-ui](../break-ui/SKILL.md) 与 [mobile-native](../mobile-native/SKILL.md) 检查 320、375、440 CSS px、横屏、深浅色、长文本和大字。检查登录错误、空结果、切换分类、弹层关闭、键盘焦点、快速连点、底部最后一项以及触控热区。H5 操作目标至少 44 × 44 CSS px。用隔离数据测试，保留截图与关键尺寸。逐个运行受影响宿主的类型检查、独立目录 H5 与微信构建。明确列出模拟环境和仍需真机验证的行为。
+- [Surfaces & layout · 材质与布局](references/materials.md) — decide where to use glass, size controls and handle platform fallbacks. 选择材质、字号、触控和平台回退。
+- [Interaction · 动效与操作](references/motion.md) — implement navigation, selection, press, sheets and loading. 处理切换、按下、弹层与等待。
+- [Review matrix · 验收清单](references/review.md) — reproduce visual and behavioral failures with evidence. 复现问题，记录证据。
+- [Interactive example · 交互示例](assets/lab.html) — open locally or adapt this dependency-free HTML/CSS/JS example. 可离线打开或按需改写。
+- [Sources & decisions · 来源与取舍](references/sources.md) — consult only for rationale and attribution. 需要追溯设计依据时查阅。

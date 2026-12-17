@@ -4,7 +4,7 @@ import { computed, getCurrentInstance, nextTick, ref, watch } from 'vue'
 import { useSystemInsets } from '../system-insets'
 // #endif
 
-const props = defineProps<{ single?: boolean }>()
+const props = defineProps<{ single?: boolean; compact?: boolean }>()
 
 // #ifdef APP && VUE3-VAPOR
 const insets = useSystemInsets()
@@ -12,7 +12,7 @@ const scope = getCurrentInstance()?.proxy
 const width = ref(0)
 const stacked = computed(() => {
   const fontSize = Number.parseFloat(insets.value['--mobile-type-input'] || '16')
-  return props.single || width.value < fontSize * 17 + 8
+  return props.single || width.value < fontSize * (props.compact ? 12 : 17) + 8
 })
 
 watch(insets, async (_, __, onCleanup) => {
@@ -41,7 +41,7 @@ defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } }
   </view>
   <!-- #endif -->
   <!-- #ifndef APP && VUE3-VAPOR -->
-  <view class="mobile-action-group">
+  <view class="mobile-action-group" :class="{ 'mobile-action-group--compact': compact }">
     <slot name="leading" />
     <slot v-if="!single" name="trailing" />
   </view>
@@ -49,6 +49,13 @@ defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } }
 </template>
 
 <style scoped>
+/* #ifndef APP && VUE3-VAPOR */
+.mobile-action-group--compact {
+  /* Uni sizes rem from screen width, so measure the label role instead. */
+  --mobile-action-group-min-width: calc(var(--mobile-type-name, 14px) * 6.85);
+  width: 100%;
+}
+/* #endif */
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-action-pair { width: 100%; flex-direction: row; }
 .mobile-action-pair--stacked { flex-direction: column; }

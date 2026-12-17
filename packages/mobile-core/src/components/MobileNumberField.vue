@@ -99,6 +99,7 @@ function confirm() {
   height:max(var(--tms-control-height,var(--smis-control-height,44px)),calc(1.4 * var(--mobile-type-input,16px) + 12px));
   /* #endif */
 }
+.mobile-number__button.mobile-action--disabled { opacity:1; background:transparent; box-shadow:none; }
 .mobile-number__divider { width:var(--mobile-hairline,1px); height:var(--mobile-space-5,20px); background-color:var(--mobile-workspace-line,#d1d1d6); }
 .mobile-number__bar, .mobile-number__cross {
   width:var(--mobile-space-4,16px); height:2px; border-radius:1px;

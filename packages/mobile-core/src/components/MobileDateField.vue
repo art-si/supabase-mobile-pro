@@ -162,6 +162,10 @@ onScopeDispose(() => { if (focused.value) reportFocus?.(false) })
 .mobile-date__frame--focus { border-width:2px; border-color:var(--tms-primary,var(--mobile-workspace-accent)); }
 .mobile-date__frame--error { border-color:var(--mobile-field-error,var(--tms-red-strong)); }
 /* #ifdef H5 */
+.mobile-date__input, .mobile-date__input :deep(.uni-input-input) {
+  background-color:transparent;
+  color:var(--tms-text,var(--mobile-workspace-ink));
+}
 .mobile-date__action:focus-visible { outline-offset:-3px; }
 /* #endif */
 </style>

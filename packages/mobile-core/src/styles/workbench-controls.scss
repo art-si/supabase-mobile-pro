@@ -20,6 +20,7 @@
   }
   /* #endif */
 
+  /* #ifndef APP */
   #{$root}#{$shell} .mobile-workbench-entry--unavailable .mobile-workbench-entry__icon {
     color: var(--mobile-workbench-disabled-ink);
     background-color: var(--mobile-workbench-disabled-surface);
@@ -41,6 +42,11 @@
     outline: 2px solid var(--mobile-workspace-focus);
     outline-offset: -2px;
   }
+  /* #endif */
+  /* #ifdef APP */
+  .mobile-settings-danger-row.mobile-group { border-color: transparent; background-color: transparent; }
+  .mobile-row.mobile-row--danger { min-height: var(--mobile-touch-min, 44px); border-radius: var(--mobile-control-radius, 16px); }
+  /* #endif */
 }
 
 // Keep the driver-style hierarchy, using the host theme's account surface roles.
@@ -48,17 +54,37 @@
 // Consumers own their routes, personal-data exposure and editing rules.
 @mixin account($root: '.mobile-business-account') {
   #{$root}.mobile-page {
-    --mobile-workspace-canvas: var(--mobile-workspace-account-canvas, var(--mobile-business-account-canvas, var(--tms-surface-muted)));
-    --mobile-workspace-surface: var(--mobile-workspace-account-surface, var(--mobile-business-account-surface, var(--tms-surface-raised)));
-    --mobile-workspace-line: var(--mobile-workspace-account-line, var(--mobile-business-account-line, var(--tms-line-subtle)));
+    // Consumer aliases such as --tms-surface-muted may point back to these
+    // tokens. Even an unused var() fallback participates in CSS cycles.
+    --mobile-workspace-canvas: var(--mobile-workspace-account-canvas, var(--mobile-business-account-canvas, #f2f2f7));
+    --mobile-workspace-surface: var(--mobile-workspace-account-surface, var(--mobile-business-account-surface, #fff));
+    --mobile-workspace-line: var(--mobile-workspace-account-line, var(--mobile-business-account-line, #d1d1d6));
     --mobile-header-background: var(--mobile-workspace-canvas);
     --mobile-workspace-action-height: var(--mobile-touch-min, 44px);
     --mobile-business-account-stack: var(--mobile-space-4);
     --mobile-business-account-row: calc(var(--mobile-space-8) + var(--mobile-space-4));
     --mobile-business-account-avatar-row: calc(var(--mobile-space-8) + var(--mobile-space-6));
     --mobile-business-account-avatar-radius: var(--mobile-space-4);
+    /* #ifdef APP && VUE3-VAPOR */
+    // Resolve native metrics here. Chained web custom properties on the
+    // dynamic account root may resolve to empty lengths and black borders.
+    --mobile-business-account-stack: 16px;
+    --mobile-business-account-avatar-radius: 16px;
+    --mobile-business-account-row: 48px;
+    --mobile-business-account-avatar-row: 56px;
+    --mobile-workspace-line: rgba(60, 60, 67, .14);
+    --mobile-workspace-surface: #fff;
+    --mobile-workspace-canvas: #f2f2f7;
+    background-color: var(--mobile-workspace-canvas);
+    &.mobile-appearance-dark {
+      --mobile-workspace-line: rgba(235, 235, 245, .18);
+      --mobile-workspace-surface: #1c1c1e;
+      --mobile-workspace-canvas: #101012;
+    }
+    /* #endif */
   }
 
+  /* #ifndef APP */
   #{$root}.mobile-page #{$root}__summary .mobile-account-identity.mobile-row {
     padding-top: var(--mobile-space-2);
     padding-bottom: var(--mobile-space-2);
@@ -72,7 +98,8 @@
   }
   #{$root}.mobile-page #{$root}__row.mobile-row {
     min-height: var(--mobile-business-account-row);
-    padding-block: var(--mobile-space-2);
+    padding-top: var(--mobile-space-2);
+    padding-bottom: var(--mobile-space-2);
   }
   #{$root}.mobile-page .mobile-row--prose {
     flex-direction: column;
@@ -94,21 +121,20 @@
   }
   #{$root}.mobile-page #{$root}__portrait.mobile-row {
     min-height: var(--mobile-business-account-avatar-row);
-    padding-block: var(--mobile-space-2);
+    padding-top: var(--mobile-space-2);
+    padding-bottom: var(--mobile-space-2);
   }
-  #{$root}.mobile-page#{$root}--detail {
-    --mobile-header-title-size: var(--mobile-type-title);
-    --mobile-header-accessory-background: transparent;
-    --mobile-header-accessory-border: transparent;
-    --mobile-header-accessory-color: var(--mobile-workspace-ink);
-    --mobile-header-accessory-gap: var(--mobile-space-1);
+  /* #endif */
+  /* #ifdef APP */
+  #{$root}__summary { --mobile-identity-inset: var(--mobile-space-2, 8px); }
+  #{$root}__row.mobile-row, #{$root}__portrait.mobile-row {
+    min-height: var(--mobile-business-account-row, 48px);
+    padding-top: var(--mobile-space-2, 8px);
+    padding-bottom: var(--mobile-space-2, 8px);
   }
-  #{$root}.mobile-page .mobile-confirm__title {
-    font-size: var(--mobile-type-heading);
-  }
-  #{$root}.mobile-page .mobile-confirm__message {
-    font-size: var(--mobile-type-action);
-  }
+  #{$root}__portrait.mobile-row { min-height: var(--mobile-business-account-avatar-row, 56px); }
+  .mobile-row.mobile-row--prose { flex-direction: column; align-items: stretch; gap: var(--mobile-space-1, 4px); }
+  /* #endif */
   /* #ifdef H5 */
   @media (prefers-color-scheme: dark) {
     #{$root}.mobile-page {

@@ -53,18 +53,18 @@ const emit = defineEmits<{ retry: []; profile: []; appearance: []; 'login-method
       <view class="mobile-group">
         <MobileAction class="mobile-row mobile-business-account__row"
           @click="emit('appearance')">
-          <view class="mobile-row__icon" aria-hidden="true"><MobileIcon name="settings" size="17px" /></view>
+          <view class="mobile-row__icon" aria-hidden="true"><MobileIcon name="settings" size="17px" tone="accent" /></view>
           <view class="mobile-row__body"><text class="mobile-row__label">{{ appearanceLabel || "主题配色" }}</text></view>
           <view class="mobile-account-overview__theme mobile-row__trailing">
             <view class="mobile-account-overview__swatch" :style="{ backgroundColor: themeColor }" aria-hidden="true" />
             <text class="mobile-row__detail">{{ themeName }}</text>
           </view>
-          <MobileIcon class="mobile-row__chevron" name="chevron" size="14px" aria-hidden="true" />
+          <MobileIcon class="mobile-row__chevron" name="chevron" size="14px" tone="muted" aria-hidden="true" />
         </MobileAction>
         <MobileAction v-if="canManageLogins" class="mobile-row mobile-business-account__row" @click="emit('login-methods')">
-          <view class="mobile-row__icon" aria-hidden="true"><MobileIcon name="shield" size="17px" /></view>
+          <view class="mobile-row__icon" aria-hidden="true"><MobileIcon name="shield" size="17px" tone="accent" /></view>
           <view class="mobile-row__body"><text class="mobile-row__label">登录方式</text></view>
-          <MobileIcon class="mobile-row__chevron" name="chevron" size="14px" aria-hidden="true" />
+          <MobileIcon class="mobile-row__chevron" name="chevron" size="14px" tone="muted" aria-hidden="true" />
         </MobileAction>
         <slot name="settings" />
       </view>
@@ -95,8 +95,6 @@ const emit = defineEmits<{ retry: []; profile: []; appearance: []; 'login-method
 .mobile-account-overview__logout { margin-top:var(--mobile-space-4); }
 .mobile-account-overview__theme { display:flex; flex-direction:row; align-items:center; justify-content:flex-end; min-width:0; }
 .mobile-account-overview__swatch { width:var(--mobile-space-2); height:var(--mobile-space-2); flex:none; border-radius:var(--mobile-pill-radius, 999px); margin-right:var(--mobile-space-2); }
-.mobile-account-overview__identity .mobile-account-card { width:100%; box-sizing:border-box; }
-.mobile-account-overview__identity .mobile-account-identity__copy { flex:1; }
 /* #ifdef H5 */
 .mobile-account-overview__identity .mobile-account-identity__name,
 .mobile-account-overview__identity .mobile-account-identity__detail {

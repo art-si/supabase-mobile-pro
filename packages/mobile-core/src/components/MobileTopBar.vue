@@ -14,6 +14,7 @@ defineOptions({ options: { styleIsolation: 'apply-shared' } })
 const props = withDefaults(
   defineProps<{
     title: string
+    markSrc?: string
     eyebrow?: string
     subtitle?: string
     showBack?: boolean
@@ -21,11 +22,14 @@ const props = withDefaults(
     menuIcon?: string
     menuLabel?: string
     backFallback?: string
+    backLabel?: string
+    backAction?: () => void
     confirmBack?: () => Promise<boolean>
     capsule?: 'with-meta' | 'always' | 'none'
   }>(),
   {
     showBack: false,
+    backLabel: '返回上一页',
     showMenu: false,
     menuIcon: 'menu',
     menuLabel: '打开更多操作',
@@ -38,6 +42,7 @@ const systemInsets = inject(systemInsetsKey, useSystemInsets, true)
 
 async function back() {
   if (props.confirmBack && !(await props.confirmBack())) return
+  if (props.backAction) return props.backAction()
   if (getCurrentPages().length > 1) {
     uni.navigateBack()
     return
@@ -56,7 +61,7 @@ function menu() {
     :style="systemInsets"
     :class="{
       'top-bar--with-meta': capsule === 'with-meta' && (eyebrow || subtitle),
-      'top-bar--reserve-capsule': capsule === 'always'
+      'top-bar--reserve-capsule': capsule === 'always' || (capsule === 'with-meta' && !eyebrow && !subtitle && !!systemInsets['--mobile-protected-capsule-top'])
     }"
   >
     <view class="top-bar__glow" aria-hidden="true" />
@@ -64,20 +69,20 @@ function menu() {
     <MobileAction
       v-if="showBack"
       class="mobile-action mobile-action--icon top-bar__icon top-bar__icon--leading"
-      aria-label="返回上一页"
+      :aria-label="backLabel"
       hover-class="top-bar__icon--pressed"
       role="button"
       tabindex="0"
       @click="back"
     >
-      <MobileIcon name="back" size="var(--mobile-header-icon-size, 38rpx)" tone="accent" />
+      <MobileIcon name="back" size="var(--mobile-header-icon-size, 20px)" color="var(--mobile-header-back-color, var(--mobile-header-accessory-color, #fff))" />
     </MobileAction>
     <!-- #endif -->
     <!-- #ifndef APP && VUE3-VAPOR -->
     <button
       v-if="showBack"
       class="mobile-action mobile-action--icon top-bar__icon top-bar__icon--leading"
-      aria-label="返回上一页"
+      :aria-label="backLabel"
       hover-class="top-bar__icon--pressed"
       role="button"
       tabindex="0"
@@ -85,14 +90,18 @@ function menu() {
       @keydown="preventActionKey"
       @keyup="activateButtonKey"
     >
-      <MobileIcon name="back" size="var(--mobile-header-icon-size, 38rpx)" tone="accent" />
+      <MobileIcon name="back" size="var(--mobile-header-icon-size, 20px)" color="var(--mobile-header-back-color, var(--mobile-header-accessory-color, #fff))" />
     </button>
     <!-- #endif -->
     <view v-else class="top-bar__spacer" />
     <view class="top-bar__copy">
       <text v-if="eyebrow" class="top-bar__eyebrow">{{ eyebrow }}</text>
       <slot name="title">
-        <text class="top-bar__title" role="heading" aria-level="1">{{ title }}</text>
+        <view v-if="markSrc" class="top-bar__brand">
+          <image :src="markSrc" class="top-bar__brand-mark" mode="aspectFit" alt="" aria-hidden="true" />
+          <text class="top-bar__title" role="heading" aria-level="1">{{ title }}</text>
+        </view>
+        <text v-else class="top-bar__title" role="heading" aria-level="1">{{ title }}</text>
       </slot>
       <text v-if="subtitle" class="top-bar__subtitle">{{ subtitle }}</text>
     </view>
@@ -129,10 +138,16 @@ function menu() {
 </template>
 
 <style scoped lang="scss">
+.top-bar__brand {
+  display:flex; flex-direction:row; align-items:center; min-width:0;
+  /* #ifndef APP && VUE3-VAPOR */
+  max-width:100%;
+  /* #endif */
+}
+.top-bar__brand-mark { flex-shrink:0; width:var(--mobile-space-6, 24px); height:var(--mobile-space-6, 24px); margin-right:var(--mobile-space-2, 8px); border-radius:var(--mobile-space-1, 4px); }
 /* #ifndef APP && VUE3-VAPOR */
 .top-bar {
   --top-bar-ease: var(--tms-apple-ease, var(--smis-apple-ease));
-  --top-bar-fast-duration: var(--tms-apple-duration-fast, var(--smis-apple-duration-fast));
   --top-bar-standard-duration: var(--tms-apple-duration-standard, var(--smis-apple-duration-standard));
   position: relative;
   min-height: var(--mobile-header-min-height, 176rpx);
@@ -227,7 +242,7 @@ function menu() {
   text-overflow: ellipsis;
   white-space: var(--mobile-header-title-wrap, nowrap);
   overflow-wrap: anywhere;
-  font-size: var(--mobile-header-title-size, var(--mobile-type-title, 34rpx));
+  font-size: var(--mobile-header-title-size, var(--mobile-type-title, 20px));
   letter-spacing: var(--mobile-header-title-spacing, normal);
   font-weight: 700;
   line-height: 1.25;
@@ -269,7 +284,6 @@ function menu() {
   border: 1rpx solid var(--mobile-header-accessory-border, rgba(255, 255, 255, 0.18));
   border-radius: 50%;
   transition:
-    transform var(--top-bar-fast-duration) var(--top-bar-ease),
     background-color var(--top-bar-standard-duration) var(--top-bar-ease),
     border-color var(--top-bar-standard-duration) var(--top-bar-ease);
 }
@@ -279,10 +293,6 @@ function menu() {
 
 .top-bar__icon--pressed {
   background: var(--mobile-header-pressed-background, rgba(255, 255, 255, 0.22));
-}
-
-.top-bar__icon:active {
-  transform: scale(0.95);
 }
 
 .top-bar__icon:focus-visible {
@@ -311,13 +321,16 @@ function menu() {
   padding-left: var(--mobile-header-padding-left, 16px);
 }
 .top-bar__copy { flex: 1; min-width: 0; min-height: var(--mobile-header-content-height, 48px); justify-content: center; }
-.top-bar__title { font-size: var(--mobile-header-title-size, var(--mobile-type-title, 28px)); font-weight: 700; color: var(--mobile-workspace-ink, #172033); }
+.top-bar__title { flex-shrink: 1; min-width: 0; font-size: var(--mobile-header-title-size, var(--mobile-type-title, 20px)); font-weight: 700; color: var(--mobile-workspace-ink, #172033); }
 .top-bar__eyebrow, .top-bar__subtitle { font-size: var(--mobile-type-caption, 14px); color: var(--mobile-workspace-muted, #566174); }
 .top-bar__icon {
   width: var(--mobile-header-accessory-size, 44px);
   height: var(--mobile-header-accessory-size, 44px);
   border-radius: 999px;
   border: 1px solid var(--mobile-header-accessory-border, transparent);
+  /* #ifdef APP-HARMONY */
+  border-color: var(--mobile-workspace-line, #d1d1d6);
+  /* #endif */
   align-items: center;
   justify-content: center;
   background-color: var(--mobile-header-accessory-background, var(--mobile-workspace-surface, #fff));
@@ -326,5 +339,10 @@ function menu() {
 .top-bar__icon--leading { margin-right: var(--mobile-header-accessory-gap, 8px); }
 .top-bar__icon--trailing { margin-left: var(--mobile-header-accessory-gap, 8px); }
 .top-bar__icon--pressed { background-color: var(--mobile-header-pressed-background, var(--mobile-workspace-surface, #fff)); }
+/* #endif */
+/* #ifdef MP-WEIXIN || APP */
+.top-bar__icon {
+  box-shadow: var(--mobile-header-accessory-shadow, 0 0 0 transparent);
+}
 /* #endif */
 </style>

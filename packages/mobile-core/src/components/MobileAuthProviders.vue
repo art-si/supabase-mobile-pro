@@ -23,7 +23,7 @@ const emit = defineEmits<{ select: [key: string] }>()
       <MobileAction v-for="item in items" :key="item.key" class="mobile-auth-providers__choice" wrap
         :aria-label="'使用' + item.label + '登录'" :disabled="disabled || item.disabled || Boolean(busyKey)" :aria-busy="busyKey === item.key"
         @click="emit('select', item.key)">
-        <view class="provider-icon" :class="{ 'provider-icon--disabled': disabled || item.disabled || busyKey }" aria-hidden="true">
+        <view class="provider-icon mobile-auth-providers__icon" :class="{ 'provider-icon--disabled': disabled || item.disabled || busyKey }" aria-hidden="true">
           <!-- #ifdef H5 -->
           <view v-if="item.iconSrc" class="provider-glyph provider-glyph--mask" :style="{ maskImage: 'url(' + item.iconSrc + ')' }" />
           <!-- #endif -->
@@ -73,6 +73,27 @@ const emit = defineEmits<{ select: [key: string] }>()
   background-color: var(--mobile-auth-provider-idle, var(--mobile-workspace-account-surface)); border-color: var(--mobile-workspace-line);
 }
 .provider-label--disabled { color: var(--mobile-workspace-muted); }
+/* #ifdef APP-HARMONY */
+/* Vapor isolates the view from the workbench's descendant selectors. */
+.providers-heading { width: 100%; align-self: stretch; }
+.providers-line {
+  flex-grow: 1;
+  height: 1px;
+  background-color: var(--mobile-workspace-line, #d1d1d6);
+}
+.provider-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  border-width: 1px;
+  border-style: solid;
+  border-color: var(--mobile-workspace-line, #d1d1d6);
+  background-color: var(--mobile-workspace-surface, #ffffff);
+}
+.provider-icon--disabled {
+  background-color: var(--mobile-auth-provider-idle, #f5f5fa);
+}
+/* #endif */
 .mobile-auth-providers__hint {
   display: block; margin-top: var(--mobile-space-1); font-size: var(--mobile-type-caption); text-align: center;
   line-height: 1.45; color: var(--mobile-workspace-muted);

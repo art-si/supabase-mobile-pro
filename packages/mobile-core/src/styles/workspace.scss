@@ -1,3 +1,5 @@
+@use './spacing';
+
 @mixin limit-bottom-sheet($preferred-height: 100vh) {
   /* #ifdef MP-WEIXIN */
   max-height: min(
@@ -30,6 +32,8 @@
   .mobile-stack-item--tight { margin-top: var(--mobile-stack-gap-tight, 8px); }
   /* #endif */
   .#{$page-class} {
+    // Navigation titles follow the same text role on every renderer, including detail pages.
+    --mobile-header-title-size: var(--mobile-type-title, 20px);
     /* #ifndef APP */
     --mobile-workspace-inset: clamp(14px, 4vw, 24px);
     --mobile-workspace-max-width: 560px;
@@ -58,7 +62,6 @@
     --mobile-header-align: flex-start;
     --mobile-header-decoration: none;
     --mobile-header-placeholder: 0px;
-    --mobile-header-title-size: clamp(26px, 7vw, 34px);
     --mobile-header-title-spacing: -0.025em;
     --mobile-header-title-wrap: normal;
     --mobile-header-meta-color: var(--mobile-workspace-muted);
@@ -103,7 +106,7 @@
     align-content: start;
     /* #endif */
     min-width: 0;
-    gap: 16px;
+    gap: var(--mobile-space-4, 16px);
     padding: 16px max(var(--mobile-workspace-inset), var(--mobile-safe-right))
       calc(24px + var(--mobile-safe-bottom))
       max(var(--mobile-workspace-inset), var(--mobile-safe-left));
@@ -123,7 +126,7 @@
     /* #ifndef APP */
     display: grid;
     /* #endif */
-    gap: 6px;
+    gap: var(--mobile-dock-gap, 6px);
     width: 100%;
     max-width: var(--mobile-workspace-max-width, 560px);
     /* #ifdef H5 */
@@ -189,20 +192,22 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     /* #endif */
-    gap: 8px;
+    gap: var(--mobile-space-2, 8px);
   }
 
   .mobile-action.mobile-dock__action {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: var(--mobile-space-2, 8px);
   }
 
+  /* #ifndef APP */
   @media (prefers-reduced-transparency: reduce) {
     .mobile-dock { background: var(--mobile-workspace-surface); backdrop-filter: none; }
   }
 
+  /* #endif */
   .#{$class-prefix}-copy {
     color: var(--mobile-workspace-muted);
     font-size: max(24rpx, 13px);
@@ -210,18 +215,24 @@
     overflow-wrap: anywhere;
   }
 
+  /* #ifndef APP */
   .#{$page-class} .section-title {
     color: var(--mobile-workspace-ink);
     font-size: max(28rpx, 16px);
-    /* #ifndef APP */
     letter-spacing: -0.01em;
-    /* #endif */
-    /* #ifdef APP */
-    letter-spacing: -0.16px;
-    /* #endif */
     line-height: 1.35;
     overflow-wrap: anywhere;
   }
+  /* #endif */
+  /* #ifdef APP */
+  .section-title {
+    color: var(--mobile-workspace-ink);
+    font-size: var(--mobile-type-body, 16px);
+    letter-spacing: -0.16px;
+    line-height: 1.35;
+    word-break: break-all;
+  }
+  /* #endif */
 
   .#{$class-prefix}-card {
     box-sizing: border-box;
@@ -237,7 +248,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--mobile-space-3, 12px);
     min-width: 0;
   }
 
@@ -246,7 +257,7 @@
     display: grid;
     /* #endif */
     min-width: 0;
-    gap: 12px;
+    gap: var(--mobile-space-3, 12px);
   }
 
   .#{$class-prefix}-inline,
@@ -257,7 +268,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: var(--mobile-inline-pair-gap, 6px);
     color: var(--mobile-workspace-accent);
     font-size: max(25rpx, 13px);
     font-weight: 650;
@@ -326,9 +337,8 @@
     --mobile-workspace-card-radius: 20px;
     --mobile-workspace-card-padding: 16px;
     --mobile-workspace-action-height: 44px;
-    --mobile-header-title-size: 30px;
     --mobile-header-accessory-size: 44px;
-    --mobile-nav-height: 66px;
+    --mobile-nav-height: calc(#{spacing.$navigation-height} + var(--mobile-safe-bottom, 0px));
     --mobile-metric-height: 76px;
     width: 100%;
     min-height: var(--mobile-window-height, 0px);
@@ -337,9 +347,9 @@
   .#{$class-prefix}-content {
     display: flex;
     flex-direction: column;
-    padding: 16px 16px 28px;
+    padding: 16px 16px calc(24px + var(--mobile-safe-bottom, 0px));
   }
-  .#{$class-prefix}-content--tabbed { padding-bottom: 84px; }
+  .#{$class-prefix}-content--tabbed { padding-bottom: calc(var(--mobile-nav-height) + 12px); }
   .#{$class-prefix}-stack { display: flex; flex-direction: column; }
   .#{$class-prefix}-card {
     padding: var(--mobile-workspace-card-padding, 16px);
@@ -351,9 +361,18 @@
   }
   .#{$class-prefix}-copy { font-size: 13px; color: var(--mobile-workspace-muted, #566174); }
   .#{$class-prefix}-inline { display: flex; flex-direction: row; }
-  .mobile-content-with-dock { padding-bottom: 112px; }
-  .mobile-dock { display: flex; flex-direction: column; left: 0; right: 0; bottom: 0; padding: 8px 16px; }
-  .mobile-dock__actions { display: flex; flex-direction: row; flex-wrap: wrap; }
-  .mobile-dock__actions .mobile-dock__action { flex: 1 1 120px; }
+  .mobile-dock { display: flex; flex-direction: column; left: 0; right: 0; padding: 10px 16px calc(10px + var(--mobile-safe-bottom, 0px)); }
+  .mobile-dock--tabbed { padding-bottom: 10px; }
+  // The basis is a height in a column. Only the horizontal group needs a wrap width.
+  .mobile-dock__actions {
+    --mobile-dock-action-basis: 120px;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .mobile-dock__action {
+    flex: 1 1 var(--mobile-dock-action-basis, 44px);
+    min-height: var(--mobile-workspace-action-height, 44px);
+  }
   /* #endif */
 }

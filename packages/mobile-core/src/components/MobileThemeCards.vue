@@ -32,7 +32,9 @@ const layout = computed(() => {
     - Number.parseFloat(insets.value['--mobile-page-inset-right'] || '16'))
   const minimum = 92 * scale.value // Matches the H5 5.75rem minimum.
   const columns = Math.max(1, Math.min(props.options.length, Math.floor((available + gutter.value) / (minimum + gutter.value))))
-  const width = Math.floor((available - (columns - 1) * gutter.value) / columns * 10) / 10
+  // Leave room for per-card rounding when Harmony remeasures after a theme change.
+  const usable = available - (columns - 1) * gutter.value
+  const width = columns === 1 ? available : Math.floor((usable - 1) / columns)
   return { columns, width: Math.max(0, width) }
 })
 function measure() {
@@ -86,7 +88,7 @@ function select(id: string) {
           <view class="theme-preview__action" :style="{ backgroundColor: option.preview.accent }" />
         </view>
         <text class="theme-picker__name">{{ option.name }}</text>
-        <view class="theme-picker__state">
+        <view class="theme-picker__state" :class="{ 'theme-picker__state--selected': option.id === modelValue }">
           <view v-if="option.id === modelValue" class="theme-picker__check" aria-hidden="true">
             <MobileIcon name="check" :size="14" tone="accent" />
           </view>
@@ -125,7 +127,7 @@ function select(id: string) {
         <view class="theme-preview__action" />
       </view>
       <text class="theme-picker__name">{{ option.name }}</text>
-      <view class="theme-picker__state">
+      <view class="theme-picker__state" :class="{ 'theme-picker__state--selected': option.id === modelValue }">
         <view v-if="option.id === modelValue" class="theme-picker__check" aria-hidden="true">
           <MobileIcon name="check" :size="14" tone="accent" />
         </view>
@@ -147,7 +149,9 @@ function select(id: string) {
   flex-direction: row;
   flex-wrap: wrap;
   /* #endif */
+  /* #ifndef APP */
   gap: var(--mobile-theme-gap, 8px);
+  /* #endif */
   min-width: 0;
 }
 
@@ -158,7 +162,9 @@ function select(id: string) {
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  /* #ifndef APP */
   gap: 8px;
+  /* #endif */
   min-width: 0;
   min-height: 44px;
   padding: var(--mobile-theme-card-padding, 8px);
@@ -183,7 +189,9 @@ function select(id: string) {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  /* #ifndef APP */
   gap: 4px;
+  /* #endif */
   height: 56px;
   padding: 6px 8px;
   border-radius: 9px;
@@ -199,7 +207,9 @@ function select(id: string) {
 .theme-preview__content {
   display: flex;
   flex-direction: column;
+  /* #ifndef APP */
   gap: 3px;
+  /* #endif */
   padding: 4px 8px;
   border-radius: 5px;
   background: var(--theme-preview-surface);
@@ -232,7 +242,9 @@ function select(id: string) {
 .theme-picker__state {
   display: flex;
   align-items: center;
+  /* #ifndef APP */
   gap: 4px;
+  /* #endif */
   /* #ifndef APP */
   min-height: 1.5em;
   /* #endif */
@@ -245,7 +257,7 @@ function select(id: string) {
   overflow-wrap: anywhere;
 }
 
-.theme-picker__choice--selected .theme-picker__state {
+.theme-picker__state--selected {
   color: var(--mobile-workspace-accent, var(--tms-primary-strong, var(--smis-primary-strong, #0f766e)));
 }
 
@@ -268,7 +280,7 @@ function select(id: string) {
   height: 14px;
 }
 /* #ifdef APP && VUE3-VAPOR */
-// Native flex gap is not available. Keep the same gutters and text scale as
+// The measured native grid sets its own gutters. Match the text scale of
 // Web/Mini Program with explicit spacing on the actual controls.
 .theme-picker__options {
   margin-top: var(--mobile-theme-section-gap, 0px);

@@ -1,0 +1,4 @@
+interface:
+  display_name: "uni-app x 多端兼容性验收"
+  short_description: "对照 H5 实测微信、Android 与鸿蒙的布局、视图绑定、权限和交互"
+  default_prompt: "使用 $uni-app-x-compatibility 检查跨端布局、渲染、业务分支与授权状态，并分别记录平台运行证据。"

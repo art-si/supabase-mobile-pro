@@ -8,5 +8,10 @@ export function useNativeIconFont() {
       source: "url('/static/fonts/mobile-pro-icons.ttf')",
       global: true
     })
+    uni.loadFontFace({
+      family: 'wd-icons',
+      source: "url('/static/fonts/wd-icons.ttf')",
+      global: true
+    })
   })
 }

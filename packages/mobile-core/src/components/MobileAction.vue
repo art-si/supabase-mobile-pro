@@ -6,7 +6,7 @@ defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } }
 
 const props = withDefaults(defineProps<{
   disabled?: boolean
-  variant?: 'plain' | 'link' | 'icon' | 'card' | 'row'
+  variant?: 'plain' | 'link' | 'icon' | 'card' | 'row' | 'auth'
   tone?: 'danger' | 'primary'
   leadingIcon?: string
   iconSize?: number | string
@@ -34,7 +34,7 @@ function activate() {
   <!-- #ifdef APP && VUE3-VAPOR -->
   <view
     class="mobile-action"
-    :class="{ 'mobile-action--link': variant === 'link', 'mobile-action--danger': tone === 'danger', 'mobile-action--primary': tone === 'primary', 'mobile-action--icon': variant === 'icon', 'mobile-action--card': variant === 'card', 'mobile-action--row': variant === 'row', 'mobile-action--block': block, 'mobile-action--nowrap': wrap === false, 'mobile-action--disabled': disabled, 'mobile-action--icon-label': leadingIcon && label }"
+    :class="{ 'mobile-action--auth': variant === 'auth', 'mobile-action--auth-secondary': variant === 'auth' && tone !== 'primary', 'mobile-action--link': variant === 'link', 'mobile-action--danger': tone === 'danger', 'mobile-action--primary': tone === 'primary' && variant !== 'auth', 'mobile-action--auth-filled': tone === 'primary' && variant === 'auth', 'mobile-action--icon': variant === 'icon', 'mobile-action--card': variant === 'card', 'mobile-action--row': variant === 'row', 'mobile-action--block': block, 'mobile-action--nowrap': wrap === false, 'mobile-action--disabled': disabled, 'mobile-action--busy': loading || ariaBusy, 'mobile-action--icon-label': leadingIcon && label }"
     role="button"
     :tabindex="disabled ? -1 : 0"
     :aria-disabled="!!disabled || !!loading"
@@ -59,7 +59,7 @@ function activate() {
   <!-- #ifndef APP && VUE3-VAPOR -->
   <button
     class="mobile-action"
-    :class="{ 'mobile-action--link': variant === 'link', 'mobile-action--danger': tone === 'danger', 'mobile-action--primary': tone === 'primary', 'mobile-action--icon': variant === 'icon', 'mobile-action--card': variant === 'card', 'mobile-action--row': variant === 'row', 'mobile-action--block': block, 'mobile-action--nowrap': wrap === false, 'mobile-action--disabled': disabled, 'mobile-action--icon-label': leadingIcon && label }"
+    :class="{ 'mobile-action--auth': variant === 'auth', 'mobile-action--auth-secondary': variant === 'auth' && tone !== 'primary', 'mobile-action--link': variant === 'link', 'mobile-action--danger': tone === 'danger', 'mobile-action--primary': tone === 'primary', 'mobile-action--icon': variant === 'icon', 'mobile-action--card': variant === 'card', 'mobile-action--row': variant === 'row', 'mobile-action--block': block, 'mobile-action--nowrap': wrap === false, 'mobile-action--disabled': disabled, 'mobile-action--busy': loading || ariaBusy, 'mobile-action--icon-label': leadingIcon && label }"
     role="button"
     :tabindex="disabled ? -1 : 0"
     :disabled="disabled || undefined"
@@ -84,7 +84,9 @@ function activate() {
   <!-- #endif -->
 </template>
 
-<style scoped>
+<style scoped lang="scss">
+@use '../styles/workbench-auth.scss' as auth;
+
 .mobile-action--icon-label { min-width: 44px; min-height: 44px; }
 .mobile-action__icon-label {
   display: flex;
@@ -105,15 +107,42 @@ function activate() {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  min-height: var(--mobile-workspace-action-height, 44px);
   margin: 0;
   padding: 0 var(--mobile-space-3, 12px);
   font-size: var(--mobile-type-body, 16px);
   font-weight: 700;
+  /* #ifdef APP && VUE3-VAPOR */
+  // Keep a touch target when Vapor cannot resolve chained theme variables.
+  min-height: 44px;
+  border-radius: 10px;
+  background-color: var(--mobile-workspace-accent, #0f6b5b);
+  /* #endif */
+  /* #ifndef APP && VUE3-VAPOR */
+  min-height: var(--mobile-workspace-action-height, 44px);
   border-radius: var(--mobile-action-primary-radius, 10px);
   background-color: var(--mobile-action-primary-fill, var(--mobile-workspace-accent, #0f6b5b));
+  /* #endif */
   color: var(--mobile-action-primary-ink, var(--mobile-workspace-on-accent, #fff));
 }
+/* #ifdef MP-WEIXIN */
+/* WeChat paints a grey box over disabled buttons. Keep native disabled
+   semantics and the same surface and contrast while a request is pending. */
+.mobile-action.mobile-action--disabled {
+  background-color: transparent;
+  opacity: .64;
+}
+.mobile-action.mobile-action--disabled.mobile-action--primary {
+  background-color: var(--mobile-workspace-surface, #fff);
+  color: var(--mobile-workspace-muted, #505057);
+  opacity: .55;
+}
+.mobile-action.mobile-action--busy.mobile-action--disabled.mobile-action--primary {
+  background-color: var(--mobile-action-primary-fill, var(--mobile-workspace-accent, #0f6b5b));
+  color: var(--mobile-action-primary-ink, var(--mobile-workspace-on-accent, #fff));
+  opacity: 1;
+}
+.mobile-action.mobile-action--disabled.mobile-action--busy { opacity: 1; }
+/* #endif */
 .mobile-action--danger {
   --mobile-action-link-color: var(--mobile-action-danger, var(--tms-red-strong, #b42331));
   color: var(--mobile-action-danger, var(--tms-red-strong, #b42331));
@@ -126,7 +155,7 @@ function activate() {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-start;
-  gap: 4px var(--mobile-action-card-gap, 12px);
+  gap: var(--mobile-space-1, 4px) var(--mobile-action-card-gap, 12px);
   box-sizing: border-box;
   width: 100%;
   padding: var(--mobile-action-card-inset, 16px);
@@ -147,4 +176,5 @@ function activate() {
 }
 .mobile-action--nowrap { flex-wrap: nowrap; }
 .mobile-action--block { width: 100%; min-width: 0; }
+@include auth.actions();
 </style>

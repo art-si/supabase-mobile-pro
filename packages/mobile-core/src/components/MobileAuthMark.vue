@@ -21,12 +21,12 @@ const remoteMark = computed(() => props.remote === failedMark.value ? '' : props
 .mobile-auth-mark {
   position: relative;
   flex-shrink: 0;
-  width: var(--mobile-icon-tile-size, 38px);
-  height: var(--mobile-icon-tile-size, 38px);
-  border-radius: var(--mobile-control-radius);
+  width: 48px;
+  height: 48px;
+  border-radius: var(--mobile-control-radius, 12px);
   overflow: hidden;
 }
-.mobile-auth-mark__image { display: block; width: 100%; height: 100%; }
+.mobile-auth-mark__image { display: block; width: 100%; height: 100%; border-radius: var(--mobile-control-radius, 12px); }
 .mobile-auth-mark__image--remote { position: absolute; top: 0; left: 0; opacity: 0; }
 .mobile-auth-mark__image--ready { opacity: 1; }
 </style>

@@ -1,5 +1,6 @@
 import { computed, getCurrentInstance, inject, onBeforeUnmount, ref, watch, type InjectionKey, type Ref } from 'vue'
 import { createNativeOverlayStack, type NativeOverlayStack } from './native-overlay-stack'
+import { resetRootBack } from './root-back'
 
 export const sheetVisibilityKey: InjectionKey<Readonly<Ref<boolean>>> =
   Symbol('mobile-sheet-visibility')
@@ -33,7 +34,10 @@ export function useNativeOverlayPresentation(open: () => boolean, minimum = () =
   const zIndex = ref(minimum())
   const presented = computed(() => open() && (!host || host.ready.value))
   watch(presented, visible => {
-    if (visible) zIndex.value = stack.activate(key, minimum())
+    if (visible) {
+      resetRootBack()
+      zIndex.value = stack.activate(key, minimum())
+    }
     else stack.deactivate(key)
   }, { immediate: true, flush: 'sync' })
   onBeforeUnmount(() => stack.deactivate(key))

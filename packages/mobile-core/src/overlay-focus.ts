@@ -1,5 +1,8 @@
 import { nextTick, onBeforeUnmount, watch, type Ref } from 'vue'
 import { elementOf, tabStops, type ElementTarget } from './form-focus'
+// #ifdef MP-WEIXIN
+import { useWeixinBackLayer } from './root-back'
+// #endif
 
 type Options = {
   panel: () => ElementTarget
@@ -16,6 +19,9 @@ const topLayer = () => layers[layers.length - 1]
 
 /** Apply one keyboard scope to each Wot overlay, including overlays opened inside a sheet. */
 export function useOverlayFocus(visible: Readonly<Ref<boolean>>, options: Options) {
+  // #ifdef MP-WEIXIN
+  useWeixinBackLayer(() => visible.value, options.cancel)
+  // #endif
   // #ifdef H5
   let trigger: HTMLElement | null = null
   let openedIn: Layer | undefined

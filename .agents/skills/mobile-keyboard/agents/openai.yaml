@@ -1,0 +1,4 @@
+interface:
+  display_name: "移动端键盘与可视区域适配"
+  short_description: "检查 H5、Android、微信小程序和鸿蒙的软键盘、候选列表及安全区"
+  default_prompt: "使用 $mobile-keyboard 修复输入响应、表单和弹层的跨端键盘适配，并记录验收证据。"

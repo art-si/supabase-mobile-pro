@@ -7,10 +7,6 @@
 [submodule "modules/supabase-mobile-smis"]
 	path = modules/supabase-mobile-smis
 	url = https://gitee.com/wangyanghub/supabase-mobile-smis.git
-[submodule "modules/art-supabase-civic-guide"]
-	path = modules/art-supabase-civic-guide
-	url = https://gitee.com/art-si/supabase-mobile-civic-guide.git
-	branch = master
 [submodule "modules/supabase-mobile-note"]
 	path = modules/supabase-mobile-note
 	url = https://gitee.com/art-si/supabase-mobile-note.git
@@ -58,4 +54,8 @@
 [submodule "modules/supabase-mobile-wms"]
 	path = modules/supabase-mobile-wms
 	url = https://gitee.com/art-si/supabase-mobile-wms.git
+	branch = master
+[submodule "modules/supabase-mobile-fishing"]
+	path = modules/supabase-mobile-fishing
+	url = https://gitee.com/art-si/supabase-mobile-fishing.git
 	branch = master

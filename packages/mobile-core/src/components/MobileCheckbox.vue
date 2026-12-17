@@ -140,4 +140,7 @@ function toggle() {
   background-color: var(--mobile-workspace-accent, #4f46e5);
 }
 /* #endif */
+/* #ifdef MP-WEIXIN */
+.mobile-checkbox.mobile-action[disabled] { background-color: transparent; }
+/* #endif */
 </style>

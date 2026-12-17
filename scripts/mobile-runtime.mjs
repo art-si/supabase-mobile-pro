@@ -3,6 +3,9 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { createRequire } from 'node:module'
 import { installedMobileProRoot } from './consumer.mjs'
 import { mobileDevPortPlugin } from './mobile-dev-port.mjs'
+import { normalizeScopedWxss, prepareWeixinView } from './mobile-weixin-view.mjs'
+import { weixinPageBack } from './mobile-page-back.mjs'
+import { workspaceLocalPreview } from './workspace-local-preview.mjs'
 
 const sourceDirectory = resolve(import.meta.dirname, '../packages/mobile-core/src')
 const fontLicense = resolve(sourceDirectory, '../assets/fonts/NotoSansSC-OFL.txt')
@@ -76,6 +79,37 @@ export function prepareMobileCore(applicationRoot) {
   return directory
 }
 
+// Uni resolves components inside the app's source tree. Keep that generated
+// copy current for each running H5 consumer, including renames and removals.
+export function mobileCoreDevSync(applicationRoot) {
+  return {
+    name: 'mobile-pro-core-sync',
+    apply: 'serve',
+    configureServer(server) {
+      const { watcher } = server
+      let pending
+      const sync = (event, file) => {
+        if (!['add', 'change', 'unlink', 'unlinkDir'].includes(event)) return
+        if (!resolve(file).startsWith(sourceDirectory + sep)) return
+        clearTimeout(pending)
+        pending = setTimeout(() => {
+          try {
+            prepareMobileCore(applicationRoot)
+          } catch (error) {
+            server.config.logger.error('[mobile-pro] ' + error.message)
+          }
+        }, 100)
+      }
+      watcher.add(sourceDirectory)
+      watcher.on('all', sync)
+      server.httpServer?.once('close', () => {
+        clearTimeout(pending)
+        watcher.off('all', sync)
+      })
+    }
+  }
+}
+
 function createUniPlugins(applicationRoot, uniPlugin) {
   if (uniPlugin) return (uniPlugin.default ?? uniPlugin)()
   const platformRoot = installedMobileProRoot(applicationRoot)
@@ -98,12 +132,22 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
   const h5 = process.env.UNI_PLATFORM === 'h5'
   const appPlatform = process.env.UNI_APP_PLATFORM || process.env.UNI_PLATFORM?.replace(/^app-/, '')
   const nativeX = xProject && ['android', 'ios', 'harmony'].includes(appPlatform)
+  // Both Uni CLI and HBuilderX pin Vite 5.2.8, which only calls Sass.render.
+  // Switch to api: 'modern' when both compilers support Vite >= 5.4.
+  const sassOptions = {
+    quietDeps: true,
+    silenceDeprecations: ['import', 'global-builtin', 'legacy-js-api']
+  }
+  let parseView
   const alias = { '@mobile-core': mobileCore }
   if (xProject) {
     // HBuilderX and the legacy CLI provide different uni plugins and Vue runtimes.
     const compiler = createRequire(join(process.env.UNI_CLI_CONTEXT, 'package.json'))
     uniPlugin = compiler('@dcloudio/vite-plugin-uni')
     alias['@wot-ui/ui'] = join(xProject, '_wot')
+    // HBuilderX preserves the staged node_modules junction. Resolve the real
+    // Pinia package so its private dependencies stay visible to the bundler.
+    alias.pinia = dirname(createRequire(import.meta.url).resolve('pinia/package.json'))
   } else if (!uniPlugin) {
     const require = createRequire(resolve(installedMobileProRoot(applicationRoot), 'package.json'))
     // Uni preserves symlink paths. Resolve Pinia at its package root so its own dependencies remain reachable.
@@ -116,15 +160,28 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
     css: {
       ...(xProject ? { postcss: { plugins: [normalizeMobileCss(xProject, nativeX)] } } : {}),
       preprocessorOptions: {
-        scss: {
-          quietDeps: true,
-          silenceDeprecations: ['import', 'global-builtin']
-        }
+        scss: { ...sassOptions },
+        sass: { ...sassOptions }
       }
     },
     build: xProject ? {} : { rolldownOptions: { checks: { pluginTimings: false } } },
     plugins: [
       h5 && mobileDevPortPlugin(),
+      h5 && !xProject && {
+        name: 'mobile-boot-logo-source',
+        apply: 'build',
+        // Uni copies src/static to the output. Vite resolves inline CSS against
+        // index.html at the app root before that copy exists.
+        transformIndexHtml: {
+          order: 'pre',
+          handler(html) {
+            return html.replace(/(--boot-logo:\s*url\(['"]?)\.\/(static\/(?:brand\/)?[\w.-]+)(?=['"]?\))/g,
+              (_, prefix, asset) => prefix + './src/' + asset)
+          }
+        }
+      },
+      h5 && !xProject && mobileCoreDevSync(applicationRoot),
+      h5 && !xProject && workspaceLocalPreview(applicationRoot),
       nativeX && {
         name: 'mobile-native-url-polyfill',
         enforce: 'pre',
@@ -148,7 +205,42 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
           return outputFiles[0].text
         }
       },
+      process.env.UNI_PLATFORM === 'mp-weixin' && weixinPageBack(xProject || join(applicationRoot, 'src')),
+      process.env.UNI_PLATFORM === 'mp-weixin' && {
+        name: 'mobile-weixin-view',
+        enforce: 'pre',
+        transform(source, id) {
+          // Load Vue's parser from the active Uni toolchain. Pro's own Vue
+          // version may differ from the legacy CLI or HBuilderX compiler.
+          if (!/\.u?vue$/.test(id)) return
+          if (!parseView) {
+            const base = xProject ? process.env.UNI_CLI_CONTEXT : installedMobileProRoot(applicationRoot)
+            const toolchain = createRequire(join(base, 'package.json'))
+            const compiler = createRequire(toolchain.resolve('@dcloudio/vite-plugin-uni'))
+            parseView = compiler('@vue/compiler-sfc').parse
+          }
+          return prepareWeixinView(source, id, parseView)
+        }
+      },
       createUniPlugins(applicationRoot, uniPlugin),
+      process.env.UNI_PLATFORM === 'mp-weixin' && {
+        name: 'mobile-weixin-scoped-styles',
+        enforce: 'post',
+        generateBundle(_, bundle) {
+          let parse
+          for (const asset of Object.values(bundle)) {
+            if (asset.type !== 'asset' || !asset.fileName.endsWith('.wxss')) continue
+            const source = typeof asset.source === 'string' ? asset.source : Buffer.from(asset.source).toString()
+            if (!source.includes('*.data-v-')) continue
+            if (!parse) {
+              const base = xProject ? process.env.UNI_CLI_CONTEXT : installedMobileProRoot(applicationRoot)
+              const toolchain = createRequire(join(base, 'package.json'))
+              parse = createRequire(toolchain.resolve('vite/package.json'))('postcss').parse
+            }
+            asset.source = normalizeScopedWxss(source, parse)
+          }
+        }
+      },
       xProject && h5 && {
         name: 'mobile-x-web-target',
         enforce: 'post',
@@ -236,10 +328,118 @@ function nativeLogicalSize(value) {
   return Math.max(...parts.map(([, number, unit]) => Number(number) * units[unit])) + 'px'
 }
 
+// Native Vapor accepts physical edges. Preserve CSS order and specificity,
+// including shorthand values containing spaces inside var() or calc().
+function expandNativeEdges(rule, list) {
+  const rtl = rule.nodes.some(node => node.prop === 'direction' && node.value === 'rtl')
+  const inline = rtl ? ['right', 'left'] : ['left', 'right']
+  for (const node of [...rule.nodes]) {
+    if (node.type !== 'decl') continue
+    const border = /^border-(inline|block)(?:-(start|end))?(-(?:color|width|style))?$/.exec(node.prop)
+    if (border) {
+      const sides = border[1] === 'inline' ? inline : ['top', 'bottom']
+      const edges = border[2] ? [sides[border[2] === 'start' ? 0 : 1]] : sides
+      const values = border[3] ? list.space(node.value) : [node.value]
+      edges.forEach((side, i) => node.cloneBefore({
+        prop: 'border-' + side + (border[3] || ''), value: values[i] ?? values[0]
+      }))
+      node.remove()
+      continue
+    }
+    const match = /^(margin|padding|inset)-(inline|block)(?:-(start|end))?$/.exec(node.prop)
+    if (!match && node.prop !== 'inset') continue
+    const values = list.space(node.value)
+    const sides = match ? (match[2] === 'inline' ? inline : ['top', 'bottom']) : ['top', 'right', 'bottom', 'left']
+    const edges = match?.[3] ? [sides[match[3] === 'start' ? 0 : 1]] : sides
+    if (!values.length || values.length > edges.length) continue
+    const prefix = match && match[1] !== 'inset' ? match[1] + '-' : ''
+    edges.forEach((side, index) => node.cloneBefore({
+      prop: prefix + side,
+      value: nativeLogicalSize(values[index] ?? values[index % 2] ?? values[0])
+    }))
+    node.remove()
+  }
+}
+
+function prepareNativeStyles(root, list, path) {
+  root.walkAtRules('media', rule => {
+    if (/^\(hover:\s*hover\)$/.test(rule.params)) rule.remove()
+  })
+  root.walkRules(rule => {
+    // Browser interaction rules have no native node. Vapor feedback is
+    // provided by hover-class and the control's explicit focus state.
+    const selectors = rule.selectors.filter(s => !/:(?:focus-visible|focus-within|active|hover)\b/.test(s))
+      // Wot binds themeClass directly to the portal root on App.
+      .map(s => s.replace(/^(\.wot-theme-(?:dark|light))\s+\.wd-root-portal$/, '$1.wd-root-portal'))
+    if (!selectors.length) return rule.remove()
+    if (selectors.some((s, i) => s !== rule.selectors[i]) || selectors.length !== rule.selectors.length)
+      rule.selectors = [...new Set(selectors)]
+    expandNativeEdges(rule, list)
+    // A single implicit grid track stacks children. Multi-column layouts
+    // must declare their native axis and cell sizes with native-layout.
+    const grid = rule.nodes.find(n => n.prop === 'display' && n.value === 'grid')
+    if (!grid || !rule.nodes.some(n => n.prop === 'grid-template-columns')) {
+      if (grid) {
+        grid.value = 'flex'
+        // An implicit grid stretches each cell, even inside a centered action.
+        if (!rule.nodes.some(n => ['align-items', 'justify-items', 'place-items'].includes(n.prop)))
+          grid.cloneAfter({ prop: 'align-items', value: 'stretch' })
+        if (!rule.nodes.some(n => n.prop === 'flex-direction'))
+          grid.cloneAfter({ prop: 'flex-direction', value: 'column' })
+      }
+      for (const decl of rule.nodes) {
+        if (['place-items', 'place-content'].includes(decl.prop) && decl.value === 'center') {
+          decl.prop = 'align-items'
+          decl.cloneAfter({ prop: 'justify-content', value: 'center' })
+        }
+        if (decl.prop === 'justify-items') decl.prop = 'align-items'
+      }
+    } else if (rule.nodes.some(n => n.prop === 'flex-direction')) {
+      grid.value = 'flex'
+    }
+    if (rule.nodes.some(n => n.prop === 'display' && n.value === 'flex'))
+      rule.walkDecls('grid-template-columns', decl => decl.remove())
+    if (rule.selector === 'page')
+      rule.walkDecls('min-height', decl => {
+        if (decl.value === '100%') decl.replaceWith({ prop: 'flex', value: '1' })
+      })
+    if (path.startsWith('_wot/components/wd-popup/')) {
+      // Wot emits :deep() before Vue's scoped-style rewrite. Its close icon
+      // receives this unique class on its own native text node.
+      if (/\.wd-popup__close\b/.test(rule.selector)) rule.selector = '.wd-popup__close'
+      // The native sheet scroll-view owns scrolling, not the popup surface.
+      rule.walkDecls('overflow-y', decl => { if (decl.value === 'auto') decl.remove() })
+    }
+  })
+  root.walkDecls(decl => {
+    if (path.startsWith('_wot/components/wd-button/')) {
+      if (/^margin-(left|right)$/.test(decl.prop) && decl.value === 'initial') decl.value = '0px'
+      if (decl.prop === 'border-radius' && decl.value === 'inherit') decl.value = 'var(--wot-button-radius-main, 4px)'
+    }
+    if (decl.prop === 'grid-column' && /^1\s*\/\s*-1$/.test(decl.value)) {
+      decl.prop = 'width'
+      decl.value = '100%'
+    }
+    if (decl.prop === 'justify-self' && /^(start|end|center)$/.test(decl.value))
+      decl.prop = 'align-self'
+    if (decl.prop === 'overflow-x' && decl.value === 'hidden' && decl.parent.selector === 'page') return decl.remove()
+    if (decl.prop === 'text-decoration' && decl.value === 'none') decl.prop = 'text-decoration-line'
+    if (decl.prop === 'word-break' && decl.value === 'break-word') decl.value = 'break-all'
+    if (decl.prop === 'overflow-wrap' && /^(anywhere|break-word)$/.test(decl.value)) {
+      if (decl.parent.nodes.some(other => other.prop === 'word-break')) return decl.remove()
+      decl.prop = 'word-break'
+      decl.value = 'break-all'
+    }
+    // Browser-only text rasterization, balancing and pointer hints.
+    if (/^(?:-webkit-(?:tap-highlight-color|font-smoothing)|-moz-osx-font-smoothing|touch-action|font-optical-sizing|font-synthesis|font-variant-numeric|text-wrap|text-rendering|cursor|vertical-align)$/.test(decl.prop))
+      decl.remove()
+  })
+}
+
 export function normalizeMobileCss(project, native) {
   return {
     postcssPlugin: 'mobile-pro-platform-css',
-    Once(root) {
+    Once(root, { list }) {
       const file = root.source?.input?.file
       if (!file) return
       // The new Web wrapper centers its placeholder; the legacy component sheet
@@ -254,6 +454,7 @@ export function normalizeMobileCss(project, native) {
       const path = relative(project, file)
       if (path.startsWith('..' + sep) || path.split(sep).includes('node_modules')) return
       if (native) {
+        prepareNativeStyles(root, list, path.replaceAll('\\', '/'))
         // Vapor has no inherited font shorthand. This value makes its parser drop the whole sheet.
         root.walkDecls('font', declaration => {
           if (declaration.value === 'inherit') declaration.remove()
@@ -293,7 +494,7 @@ export function normalizeMobileCss(project, native) {
             if (node.prop === 'text-align' && ['start', 'end'].includes(node.value)) {
               node.value = (node.value === 'start') === explicitRTL ? 'right' : 'left'
             }
-            if (['align-items', 'align-self', 'justify-content'].includes(node.prop) && ['start', 'end'].includes(node.value)) {
+            if (['align-items', 'align-content', 'align-self', 'justify-content'].includes(node.prop) && ['start', 'end'].includes(node.value)) {
               node.value = 'flex-' + node.value
             }
           }

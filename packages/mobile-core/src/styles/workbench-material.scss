@@ -1,8 +1,27 @@
+@use './spacing';
+
+// Place the fallback on the actual control. Parent selectors do not cross
+// a WeChat component boundary or match native Vapor descendants.
+@mixin floating-surface($shadow, $surface) {
+  background-color: $surface;
+  border-color: var(--mobile-workspace-line, #d5d9e0);
+  box-shadow: $shadow;
+  /* #ifdef APP && VUE3-VAPOR */
+  // A translucent native layer exposes its own shadow through the fill.
+  // Use the theme's solid surface to match the composited browser color.
+  background-color: var(--mobile-workspace-surface, #{$surface});
+  border-top-color: var(--mobile-directory-highlight, #fff);
+  /* #ifdef APP-HARMONY */
+  border-top-color: var(--mobile-workspace-line, #d1d1d6);
+  /* #endif */
+  /* #endif */
+}
+
 /* H5 workbench material. Keep forms, records, and long sheets solid. */
 @mixin apply($root, $shell: '.mobile-page') {
   /* #ifdef H5 */
   #{$root}#{$shell} {
-    --mobile-nav-height: calc(max(72px, calc(var(--mobile-type-nav) + 52px)) + var(--mobile-safe-bottom, 0px));
+    --mobile-nav-height: calc(max(#{spacing.$navigation-height}, calc(var(--mobile-type-nav) + 52px)) + var(--mobile-safe-bottom, 0px));
     --mobile-glass-rail: rgb(255 255 255 / 90%);
     --mobile-glass-dialog: rgb(255 255 255 / 96%);
     --mobile-glass-line: rgb(60 60 67 / 17%);
@@ -25,7 +44,7 @@
   #{$root}#{$shell} .bottom-nav__bar {
     pointer-events: auto;
     box-sizing: border-box;
-    width: min(100%, 288px);
+    width: min(100%, spacing.$rail-width);
     margin-inline: auto;
     padding: var(--mobile-space-1);
     background-color: var(--mobile-workspace-surface);
@@ -33,6 +52,9 @@
     border-radius: calc(var(--mobile-control-radius) + var(--mobile-space-4));
   }
   #{$root}#{$shell} .bottom-nav__item {
+    // Match slider columns even when narrow-screen buttons default to content width.
+    flex: 1 1 0;
+    min-width: var(--mobile-touch-min, 44px);
     border-radius: calc(var(--mobile-control-radius) + var(--mobile-space-3));
   }
   #{$root}#{$shell} .bottom-nav__item--active {
@@ -40,8 +62,10 @@
   }
   #{$root}#{$shell} .bottom-nav__content {
     justify-content: center;
-    padding-top: 0;
+    padding: 0;
     gap: 0;
+    // Compensate for the label baseline without moving standalone icons.
+    &:not(.bottom-nav__content--only) { padding-bottom: 2px; }
   }
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     #{$root}#{$shell} .bottom-nav__bar {
@@ -68,13 +92,46 @@
       backdrop-filter: none;
     }
   }
-  @media (forced-colors: active) {
-    #{$root}#{$shell} .bottom-nav__item--active {
-      outline: var(--mobile-hairline) solid Highlight;
-      outline-offset: -1px;
+  @media (prefers-contrast: more), (forced-colors: active) {
+    #{$root}#{$shell} {
+      .bottom-nav__item--active, .tab-inner--selected,
+      .mobile-segmented__option--selected, .mobile-appearance-mode__item--selected {
+        outline: 2px solid currentColor;
+        outline-offset: -4px;
+        @media (forced-colors: active) { outline-color: Highlight; }
+        &:focus-visible { outline-offset: -2px; outline-style: dashed; }
+      }
     }
   }
   /* #endif */
+}
+
+@mixin menu-controls() {
+  .mobile-action-menu {
+    display: flex;
+    flex-direction: column;
+    padding: var(--mobile-space-2) var(--mobile-space-4) var(--mobile-space-4);
+  }
+  .mobile-action-menu__row.mobile-action {
+    width: 100%;
+    min-height: var(--mobile-auth-submit-height);
+    margin: 0;
+    padding: var(--mobile-space-3);
+    /* #ifdef APP-HARMONY */
+    box-sizing: border-box;
+    padding: 0 12px;
+    /* #endif */
+    justify-content: flex-start;
+    border-radius: var(--mobile-control-radius);
+    color: var(--mobile-workspace-ink);
+    font-size: var(--mobile-type-action);
+    --mobile-inline-pair-gap: var(--mobile-space-3);
+  }
+  .mobile-auth-providers__icon {
+    width: var(--mobile-touch-min);
+    height: var(--mobile-touch-min);
+    border-radius: 50%;
+  }
 }
 
 // The sheet keeps its focus, keyboard and safe-area handling. Only short
@@ -83,39 +140,28 @@
   #{$root}#{$shell} {
     --mobile-sheet-close-fill: var(--mobile-workspace-canvas);
     --mobile-sheet-close-radius: 22px;
-    .mobile-action-menu {
-      display: flex;
-      flex-direction: column;
-      padding: var(--mobile-space-2) var(--mobile-space-4) var(--mobile-space-4);
-    }
-    .mobile-action-menu__row.mobile-action {
-      width: 100%;
-      min-height: var(--mobile-auth-submit-height);
-      margin: 0;
-      padding: var(--mobile-space-3);
-      justify-content: flex-start;
-      border-radius: var(--mobile-control-radius);
-      color: var(--mobile-workspace-ink);
-      font-size: var(--mobile-type-action);
-      --mobile-inline-pair-gap: var(--mobile-space-3);
-    }
-    .login-form__workbench-submit.mobile-action { border-radius: 999px; }
-    .mobile-auth-providers .provider-icon {
-      width: var(--mobile-touch-min);
-      height: var(--mobile-touch-min);
-      border-radius: 50%;
-    }
+    --mobile-segmented-radius: #{spacing.$pill};
+    --mobile-segmented-selection: var(--mobile-workspace-accent-surface, var(--mobile-workspace-surface, #ffffff));
+    /* #ifndef APP */
+    @include menu-controls();
+    /* #endif */
+    /* #ifdef APP */
+    @at-root { @include menu-controls(); }
+    /* #endif */
 
     /* #ifdef H5 */
     .mobile-search, .top-bar__icon.mobile-action, .bottom-nav__bar, .bottom-nav__item,
-    .mobile-sheet__close, .mobile-appearance-mode__choices,
+    .mobile-appearance-mode__choices,
     .mobile-appearance-mode__item.mobile-action { border-radius: 999px; }
-    .mobile-confirm { border-radius: 24px; }
-    .mobile-confirm__button { border-radius: 999px; }
     .mobile-sheet-frame__surface:has(> .mobile-sheet:not(.mobile-sheet--fullscreen)) {
       border-radius: 24px 24px 0 0;
     }
-    .mobile-segmented,
+    .mobile-segmented:not(.mobile-segmented--single-row),
+    &.mobile-workbench-directory .tabs:has(> :nth-child(6)),
+    .mobile-workbench-directory .tabs:has(> :nth-child(6)) {
+      border-radius: calc(var(--mobile-control-radius) + var(--mobile-space-1));
+    }
+    .mobile-segmented--single-row,
     .mobile-segmented .mobile-segmented__option { border-radius: 999px; }
     // The H5 host button may add a default disabled fill. Quiet text actions
     // keep their surface transparent and their text readable on either theme.
@@ -131,26 +177,21 @@
       border-color: var(--mobile-workspace-line);
     }
     &.mobile-workbench-directory .tabs,
-    &.mobile-workbench-directory .tab-inner { border-radius: 24px; }
+    &.mobile-workbench-directory .tab-inner,
+    .mobile-workbench-directory .tabs, .mobile-workbench-directory .tab-inner { border-radius: 999px; }
     .mobile-sheet-frame__surface:has(.mobile-action-menu) {
       border-radius: 28px 28px 0 0;
-      .mobile-sheet__close { border-radius: 50%; }
     }
     .mobile-action-menu__row.mobile-action:active { background: var(--mobile-workspace-accent-surface); }
     .login-page.login-page--workbench {
-      --mobile-icon-tile-size: 48px;
       padding-top: calc(clamp(24px, 8svh, 88px) + var(--mobile-safe-top, 0px));
     }
     .login-wb-title {
       margin-top: clamp(20px, 4svh, 40px);
-      font-size: max(var(--mobile-auth-title-size), 1.875rem);
+      // Uni derives rem from viewport width, including on landscape phones.
+      font-size: max(var(--mobile-auth-title-size, 26px), 30px);
     }
     .login-wb-form { margin-top: clamp(20px, 4svh, 40px); }
-    .login-wb-field {
-      padding-left: var(--mobile-space-4);
-      border-radius: calc(var(--mobile-control-radius) + var(--mobile-space-1));
-    }
-    .login-wb-button { margin-top: var(--mobile-space-4); }
     .login-wb-backdrop {
       width: min(46vw, 244px);
       height: auto;
@@ -177,7 +218,12 @@
           --glass-shade: rgb(0 0 0 / 36%);
         }
 
-        .top-bar__icon.mobile-action, .bottom-nav__bar, .mobile-search, .mobile-sheet__close,
+        // A sheet can be mounted under body. Pass its close control the same
+        // edge through theme roles without stacking a filter on the header.
+        --mobile-sheet-close-fill: var(--glass-fill);
+        --mobile-sheet-close-shadow: var(--glass-edge), var(--glass-lift);
+        --mobile-sheet-close-pressed: inset 0 2px 5px var(--glass-shade), inset 0 -1px 2px var(--glass-light);
+        .top-bar__icon.mobile-action, .bottom-nav__bar, .mobile-search,
         .mobile-auth-providers .provider-icon:not(.provider-icon--disabled) {
           border: 1px solid transparent;
           background:
@@ -185,11 +231,13 @@
             var(--glass-rim) border-box;
           box-shadow: var(--glass-edge), var(--glass-lift);
         }
-        .top-bar__icon.mobile-action, .bottom-nav__bar, .mobile-sheet__close {
+        .top-bar__icon.mobile-action, .bottom-nav__bar {
           -webkit-backdrop-filter: blur(14px) saturate(160%);
           backdrop-filter: blur(14px) saturate(160%);
         }
-        .top-bar__icon.mobile-action:active { box-shadow: inset 0 2px 5px var(--glass-shade); }
+        .top-bar__icon.mobile-action:active:not(.mobile-action--disabled, .mobile-action--busy, [aria-disabled="true"], [aria-busy="true"]) {
+          box-shadow: inset 0 2px 5px var(--glass-shade), inset 0 -1px 2px var(--glass-light);
+        }
         .mobile-search {
           -webkit-backdrop-filter: blur(8px) saturate(125%);
           backdrop-filter: blur(8px) saturate(125%);
@@ -212,19 +260,24 @@
         .login-page.login-page--workbench {
           background-image: radial-gradient(ellipse 90% 320px at 85% 0%, var(--mobile-directory-active-fill), transparent);
         }
-        .login-form__workbench-submit.mobile-action:not(.mobile-action--disabled) {
-          box-shadow: inset 0 2px 2px rgb(255 255 255 / 36%), inset 0 -2px 3px var(--glass-shade), 0 4px 12px var(--glass-shade);
+        :is(.login-form__workbench-submit.mobile-action, .mobile-action--primary, .mobile-confirm__submit--normal, .#{$theme-prefix}-primary-action):not(
+          .is-disabled, .wd-button--disabled, .mobile-action--disabled, .mobile-action--busy,
+          .mobile-confirm__button--disabled, [aria-disabled="true"], [aria-busy="true"], :disabled, [disabled]:not([disabled="false"])
+        ) {
+          box-shadow: inset 0 1px 2px rgb(255 255 255 / 36%), inset 0 -2px 3px var(--glass-shade), var(--glass-lift);
+          &:active { box-shadow: inset 0 2px 5px var(--glass-shade), inset 0 -1px 2px rgb(255 255 255 / 30%); }
         }
 
+        // A symmetric rim keeps both insets visible against the selected face.
         .bottom-nav__bar {
-          box-shadow: var(--glass-edge), var(--mobile-glass-shadow);
-        }
-        .bottom-nav__bar:has(> :nth-child(2):last-child):has(> .bottom-nav__item--active) {
-          --segment-count: 2;
-          .bottom-nav__item { flex-basis: 0; }
-          .bottom-nav__item--active { background-color: transparent; }
-          &:has(> .bottom-nav__item--active:last-child) { --segment-index: 1; }
-          @include slider();
+          background: var(--mobile-glass-rail);
+          border-color: var(--mobile-glass-line);
+          box-shadow: inset 0 0 0 var(--mobile-hairline, 1px) var(--glass-light), 0 3px 14px var(--mobile-directory-shadow, var(--glass-shade));
+          &:has(> .bottom-nav__item--active):has(> :nth-child(2)):not(:has(> :nth-child(6))) {
+            .bottom-nav__item--active { background-color: transparent; }
+            @include positions(5, '.bottom-nav__item--active');
+            @include slider();
+          }
         }
 
         .mobile-segmented--enabled.mobile-segmented--single-row:has(> [aria-pressed="true"]):has(> :nth-child(2)):not(:has(> :nth-child(4))) {
@@ -235,12 +288,15 @@
 
         // Equal columns only for a single row. Large catalogs keep the
         // existing wrapping layout and selected face on each real button.
-        &.mobile-workbench-directory .tabs:has(> .tab[aria-pressed="true"]):not(:has(> :nth-child(6))),
-        .mobile-appearance-mode__choices:has(> [aria-pressed="true"]) {
+        &.mobile-workbench-directory .tabs:has(> .tab[aria-pressed="true"]):has(> :nth-child(2)):not(:has(> :nth-child(6))),
+        .mobile-workbench-directory .tabs:has(> .tab[aria-pressed="true"]):has(> :nth-child(2)):not(:has(> :nth-child(6))),
+        .mobile-appearance-mode__choices:has(> [aria-pressed="true"]):has(> :nth-child(2)):not(:has(> :nth-child(6))) {
           @include segments(5);
         }
         @media (min-width: 320px) {
-          &.mobile-workbench-directory .tabs--compact:has(> :nth-child(6):last-child):has(> .tab[aria-pressed="true"]) {
+          &.mobile-workbench-directory .tabs--compact:has(> :nth-child(6):last-child):has(> .tab[aria-pressed="true"]),
+          .mobile-workbench-directory .tabs--compact:has(> :nth-child(6):last-child):has(> .tab[aria-pressed="true"]) {
+            border-radius: 999px;
             @include segments(6);
           }
         }
@@ -257,11 +313,16 @@
   background-color: var(--mobile-directory-segment-track);
   box-shadow: inset 0 1px 3px var(--glass-shade);
   .tab-inner--selected, .mobile-appearance-mode__item--selected { background-color: transparent; }
+  @include positions($limit, '[aria-pressed="true"]');
+  @include slider();
+}
+
+@mixin positions($limit, $selected) {
+  --segment-index: 0;
   @for $n from 2 through $limit {
     &:has(> :nth-child(#{$n}):last-child) { --segment-count: #{$n}; }
-    &:has(> :nth-child(#{$n})[aria-pressed="true"]) { --segment-index: #{$n - 1}; }
+    &:has(> :nth-child(#{$n})#{$selected}) { --segment-index: #{$n - 1}; }
   }
-  @include slider();
 }
 
 @mixin slider() {
@@ -276,7 +337,7 @@
     width: calc((100% - 2 * var(--mobile-space-1)) / var(--segment-count));
     border-radius: 999px;
     background: var(--mobile-directory-active-fill);
-    box-shadow: inset 0 1px 1px var(--glass-light), 0 1px 3px var(--glass-shade);
+    box-shadow: inset 0 0 0 var(--mobile-hairline, 1px) var(--glass-light), 0 0 3px var(--glass-shade);
     transform: translateX(calc(100% * var(--segment-index, 0)));
     @media (prefers-reduced-motion: no-preference) {
       transition: transform var(--mobile-glass-slide-duration) var(--mobile-glass-slide-ease);

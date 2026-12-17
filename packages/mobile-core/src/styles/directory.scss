@@ -99,7 +99,9 @@ $dark: (
     border-radius: var(--mobile-directory-panel-radius);
     background-color: var(--mobile-directory-surface);
   }
+  /* #ifndef APP */
   .mobile-directory-group .mobile-directory-row.mobile-action:last-child { border-bottom-width: 0; }
+  /* #endif */
 
   .mobile-directory-history {
     display: flex;

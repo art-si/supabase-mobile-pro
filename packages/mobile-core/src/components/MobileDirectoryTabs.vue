@@ -1,0 +1,38 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import MobileAction from './MobileAction.vue'
+
+defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
+const props = defineProps<{
+  items: readonly (string | { value: string; label: string })[]
+  selected?: string
+  label: string
+  controls?: string
+  compact?: boolean
+  inline?: boolean
+  disabled?: boolean
+  hiddenFromAssistiveTech?: boolean
+}>()
+// The caller retains its typed domain values, order and selection rules.
+defineEmits<{ select: [index: number] }>()
+const choices = computed(() => props.items.map(item =>
+  typeof item === 'string' ? { value: item, label: item } : item))
+</script>
+
+<template>
+  <view class="tabs mobile-native-directory-tabs"
+    :class="{ 'tabs--compact': compact, 'tabs--inline': inline, 'mobile-native-directory-tabs--inline': inline }"
+    role="group" :aria-label="label" :aria-hidden="hiddenFromAssistiveTech || undefined">
+    <MobileAction v-for="(item, index) in choices" :key="item.value" class="tab mobile-native-directory-tab"
+      wrap :disabled="disabled" :aria-label="item.label" :aria-pressed="selected === item.value"
+      :aria-controls="controls" @click="$emit('select', index)">
+      <view class="tab-inner mobile-native-directory-inner" :class="{
+        'tab-inner--selected': selected === item.value,
+        'mobile-native-directory-inner--selected': selected === item.value
+      }">
+        <text class="tab-label mobile-native-directory-label"
+          :class="{ 'mobile-native-directory-label--selected': selected === item.value }">{{ item.label }}</text>
+      </view>
+    </MobileAction>
+  </view>
+</template>

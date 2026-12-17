@@ -37,7 +37,7 @@ defineEmits<{ action: [] }>()
   align-items: center;
   justify-content: space-between;
   min-width: 0;
-  gap: 0 8px;
+  gap: var(--mobile-heading-line-gap, 0px) var(--mobile-space-2, 8px);
 }
 
 .mobile-section-heading__copy {
@@ -50,7 +50,9 @@ defineEmits<{ action: [] }>()
   /* #endif */
   flex: 1 1 132px;
   min-width: 0;
+  /* #ifndef APP */
   gap: 3px;
+  /* #endif */
   overflow-wrap: anywhere;
 }
 

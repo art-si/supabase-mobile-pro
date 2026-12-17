@@ -35,10 +35,15 @@ const avatarReady = computed(() => Boolean(props.avatarUrl && loadedAvatarUrl.va
 </template>
 
 <style scoped lang="scss">
-.mobile-account-identity.mobile-row {
-  gap: 12px;
-  padding-block: 16px;
-}
+/* #ifndef APP && VUE3-VAPOR */
+.mobile-account-card { width: 100%; box-sizing: border-box; }
+.mobile-account-identity.mobile-row { padding-block: 16px; }
+.mobile-account-identity__copy { flex: 1; min-width: 0; }
+/* #ifndef APP */
+.mobile-account-identity.mobile-row { gap: 12px; }
+.mobile-account-identity__copy { gap: 4px; }
+/* #endif */
+/* #endif */
 
 .mobile-account-identity__avatar {
   position: relative;
@@ -54,14 +59,14 @@ const avatarReady = computed(() => Boolean(props.avatarUrl && loadedAvatarUrl.va
 
 .mobile-account-identity__photo {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
   width: 100%;
   height: 100%;
   opacity: 0;
 }
 
 .mobile-account-identity__photo--ready { opacity: 1; }
-.mobile-account-identity__copy { gap: 4px; }
 .mobile-account-identity__name {
   color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong)));
   font-size: var(--mobile-type-title, clamp(1.125rem, 5.2vw, 1.375rem));
@@ -71,6 +76,9 @@ const avatarReady = computed(() => Boolean(props.avatarUrl && loadedAvatarUrl.va
 
 .mobile-account-identity__detail { font-size: var(--mobile-type-label, max(13px, .8125rem)); }
 /* #ifdef APP && VUE3-VAPOR */
+.mobile-account-identity.mobile-row { padding-top: var(--mobile-identity-inset, 16px); padding-bottom: var(--mobile-identity-inset, 16px); }
+.mobile-account-identity__avatar { margin-right: var(--mobile-space-3, 12px); }
+.mobile-account-identity__copy { --mobile-row-text-gap: 4px; }
 .mobile-account-identity__initial { color: var(--mobile-workspace-accent, #127464); font-size: 20px; font-weight: 700; }
 /* #endif */
 </style>

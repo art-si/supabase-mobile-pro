@@ -1,6 +1,6 @@
 @mixin apply($prefix) {
   // Browser element selectors and focus rings do not apply to the native renderer.
-  /* #ifndef APP-HARMONY */
+  /* #ifndef APP && VUE3-VAPOR */
   view,
   text,
   button,

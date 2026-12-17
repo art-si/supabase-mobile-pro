@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
+import * as keyboardLayout from '../../packages/mobile-core/src/keyboard-layout.ts'
 import * as vue from 'vue'
 
 const { preprocess } = createRequire(import.meta.url)('@dcloudio/uni-cli-shared/lib/preprocess')
@@ -29,6 +30,7 @@ test('an open WeChat sheet uses the resized viewport and avoids the keyboard onc
     '../overlay-identity': { sheetVisibilityKey: Symbol() },
     '../overlay-focus': { useOverlayFocus: () => {} },
     '../system-insets': { systemInsetsKey: Symbol(), useSystemInsets: () => vue.shallowRef({}) },
+    '../keyboard-layout': keyboardLayout,
     '../visible-viewport': { useVisibleViewport: () => vue.shallowRef() }
   }
   const exports = {}

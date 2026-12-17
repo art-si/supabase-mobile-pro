@@ -22,11 +22,11 @@
 
 // Preserve CSS Grid where supported; a native layout declares its actual main axis.
 @mixin grid-flow($native-axis: column) {
-/* #ifndef APP-HARMONY */
+  /* #ifndef APP && VUE3-VAPOR */
   display: grid;
 /* #endif */
 
-/* #ifdef APP-HARMONY */
+  /* #ifdef APP && VUE3-VAPOR */
   display: flex;
   flex-direction: $native-axis;
 /* #endif */

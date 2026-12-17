@@ -7,6 +7,7 @@
 | 短按钮、标签、行内操作 | 图标盒和可换行文字行框的垂直中心重合，同一动作栏的字高一致 | `MobileInlineLabel`；复杂插槽复用 `.mobile-inline-pair` |
 | 允许换行的提示 | 图标对准第一行，文字从同一列继续换行 | `.mobile-inline-pair.mobile-inline-pair--start`，图标外包 `.mobile-inline-pair__icon` |
 | 标题及补充说明组成的列表行 | 图标在整组文字的中心，标题和说明共用左边线 | `.mobile-row` 和 `.mobile-row__body` |
+| 同一提示中的两个短操作 | 主次明确，同高等宽并排，间隔至少 8px。窄屏或放大字体后空间不足时整组上下排列，保留 44px 触控高度 | `MobileEmptyState` 的 `action-label` 和 `alternative-label`，自定义布局复用 `MobileActionPair compact` |
 | 纯图标操作 | 图标在按钮的水平和垂直中心，点击区至少 44 × 44px | `MobileAction variant="icon"`；原生按钮配 `.mobile-action.mobile-action--icon` |
 | 非交互图标底板 | 图标在底板的水平和垂直中心，尺寸、圆角和底色由用途决定 | `.mobile-icon-box` |
 | 底部主导航 | 各项图标中心等高，标签首行对齐；短标签不随相邻入口换行移动。放大文字时也能点到第二行。 | `MobileBottomNav`；底栏与提交栏共用 `--mobile-nav-height` |

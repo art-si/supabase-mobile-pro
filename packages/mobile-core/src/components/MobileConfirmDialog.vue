@@ -51,6 +51,12 @@ const popupZIndex = computed(() => {
   // #endif
   return 70
 })
+let usePopupModal = true
+// #ifdef APP && VUE3-VAPOR
+// Keep the scrim on the same native layer as the dialog. The Wot transition
+// can otherwise size its backdrop to the centered panel instead of the screen.
+usePopupModal = false
+// #endif
 const panelSize = computed(() => {
   // #ifdef APP && VUE3-VAPOR
   const width = Number.parseFloat(insets.value['--mobile-window-width'])
@@ -95,12 +101,17 @@ function close(outcome: 'cancel' | 'confirm') {
 </script>
 
 <template>
+  <!-- #ifdef APP && VUE3-VAPOR -->
+  <view v-if="visible" class="mobile-confirm-scrim" :style="{ zIndex: popupZIndex - 1 }"
+    aria-hidden="true" @click="close('cancel')" @touchmove.stop.prevent />
+  <!-- #endif -->
   <wd-popup
     :model-value="visible"
     position="center"
     :z-index="popupZIndex"
     :duration="220"
     :lock-scroll="usePopupLock"
+    :modal="usePopupModal"
     transition="fade"
     :close-on-click-modal="!busy"
     :custom-style="popupPositionStyle('center') + 'background:transparent;overflow:visible;'"
@@ -199,6 +210,16 @@ function close(outcome: 'cancel' | 'confirm') {
 </template>
 
 <style scoped lang="scss">
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-confirm-scrim {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, .55);
+}
+/* #endif */
 $button-padding: 8px;
 $button-border: 1px;
 
@@ -218,7 +239,7 @@ $button-border: 1px;
   /* #endif */
   padding: 20px;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: var(--mobile-glass-radius, 24px);
   background: var(--mobile-workspace-surface, var(--tms-surface, var(--smis-surface)));
   box-shadow: var(--tms-shadow-floating, var(--smis-shadow-floating));
   overflow-wrap: anywhere;
@@ -269,7 +290,7 @@ $button-border: 1px;
   /* #endif */
   padding: $button-padding;
   border: $button-border solid transparent;
-  border-radius: var(--tms-control-radius, var(--smis-control-radius));
+  border-radius: var(--mobile-confirm-button-radius, 22px);
   font-size: var(--mobile-type-action, .875rem);
   font-weight: 700;
   line-height: 1.4;
@@ -301,8 +322,7 @@ $button-border: 1px;
   border-color: rgba(220, 38, 38, .18);
 }
 /* #ifdef APP && VUE3-VAPOR */
-.mobile-confirm { width: 84%; max-width: 360px; border-radius: var(--mobile-glass-radius, 12px); background-color: var(--mobile-workspace-surface, #ffffff); }
-.mobile-confirm__button.mobile-action { border-radius: var(--mobile-confirm-button-radius, var(--mobile-glass-radius, var(--tms-control-radius, 12px))); }
+.mobile-confirm { width: 84%; max-width: 360px; background-color: var(--mobile-workspace-surface, #ffffff); }
 .mobile-confirm__title--with-copy { margin-bottom: 12px; }
 .mobile-confirm__actions { margin-top: 14px; }
 .mobile-confirm__cancel.mobile-action {

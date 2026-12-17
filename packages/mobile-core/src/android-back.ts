@@ -1,4 +1,5 @@
 import { isAndroidApp } from './platform'
+import { bindWebViewBackReset, confirmRootBack, resetRootBack } from './root-back'
 
 interface AndroidBackPlugin {
   addListener(event: 'backButton', listener: () => Promise<void>): Promise<unknown>
@@ -47,7 +48,6 @@ function dismissPreview() {
 
 /** Handle the Capacitor back event on the apps' Uni-app H5 runtime. */
 export function createAndroidBackHandler(exitApp: () => Promise<void>) {
-  let lastRootBack = 0
   let handling = false
 
   return async () => {
@@ -55,23 +55,16 @@ export function createAndroidBackHandler(exitApp: () => Promise<void>) {
     handling = true
     try {
       if (await dismissPreview() || dismissDialog()) {
-        lastRootBack = 0
+        resetRootBack()
         return
       }
       if (getCurrentPages().length > 1) {
-        lastRootBack = 0
+        resetRootBack()
         // Using Uni-app's stack invokes the page's onBackPress hook before navigating.
         await new Promise<void>(resolve => uni.navigateBack({ complete: () => resolve() }))
         return
       }
-      const now = Date.now()
-      if (lastRootBack && now - lastRootBack < 2000) {
-        lastRootBack = 0
-        await exitApp()
-      } else {
-        lastRootBack = now
-        uni.showToast({ title: '再按一次退出应用', icon: 'none', duration: 1800 })
-      }
+      if (confirmRootBack()) await exitApp()
     } finally {
       handling = false
     }
@@ -81,5 +74,6 @@ export function createAndroidBackHandler(exitApp: () => Promise<void>) {
 export function registerAndroidBackHandler(app: AndroidBackPlugin) {
   if (!isAndroidApp()) return
   const back = createAndroidBackHandler(() => app.exitApp())
+  bindWebViewBackReset()
   void app.addListener('backButton', back).catch(error => console.error('Android back button:', error))
 }

@@ -30,7 +30,17 @@ try {
   const pkg = join(unpack, 'package')
   const expected = [
     '.agents/skills/mobile-platform/SKILL.md', '.agents/skills/mobile-platform/sources.json',
+    '.agents/skills/uni-app-x-compatibility/SKILL.md', '.agents/skills/uni-app-x-compatibility/agents/openai.yaml',
+    '.agents/skills/uni-app-x-compatibility/references/targets.md', '.agents/skills/uni-app-x-compatibility/references/sources.json',
+    '.agents/skills/uni-app-x-compatibility/scripts/compare-controls.mjs',
+    'scripts/mobile-weixin-view.mjs', 'scripts/mobile-page-back.mjs', 'scripts/workspace-local-preview.mjs',
+    'packages/mobile-core/src/root-back.ts', 'packages/mobile-core/src/app-back.ts',
+    '.agents/skills/mobile-keyboard/SKILL.md', '.agents/skills/mobile-keyboard/agents/openai.yaml',
     '.agents/skills/mobile-liquid-glass/SKILL.md', '.agents/skills/mobile-liquid-glass/agents/openai.yaml',
+    '.agents/skills/mobile-liquid-glass/references/materials.md', '.agents/skills/mobile-liquid-glass/references/motion.md',
+    '.agents/skills/mobile-liquid-glass/references/review.md', '.agents/skills/mobile-liquid-glass/references/sources.md',
+    '.agents/skills/mobile-liquid-glass/assets/lab.html', '.agents/skills/mobile-liquid-glass/assets/lab.css',
+    '.agents/skills/mobile-liquid-glass/assets/lab.js', '.agents/skills/mobile-platform/references/liquid-glass.md',
     '.agents/skills/apple-design/references/hig/typography.md',
     '.agents/skills/impeccable/SKILL.md', '.agents/skills/impeccable/reference/operate.md', '.agents/skills/impeccable/LICENSE',
     '.agents/skills/mobile-native/SKILL.md', '.agents/skills/mobile-native/UPSTREAM.md', '.agents/skills/mobile-native/OUTDOOR.md',

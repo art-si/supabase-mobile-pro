@@ -1,13 +1,30 @@
 // Opt in with the workbench shell. Keep the actual pointer targets stationary.
 @mixin apply($root, $shell: '.mobile-page', $theme-prefix: 'tms') {
+  /* #ifndef APP */
+  // Keep the full touch rectangle even when the legacy action is pressed.
+  #{$root}#{$shell} .#{$theme-prefix}-primary-action:active,
+  #{$root}#{$shell} .#{$theme-prefix}-secondary-action:active,
+  #{$root}#{$shell} .#{$theme-prefix}-danger-action:active {
+    transform: none;
+  }
+  /* #endif */
   /* #ifdef H5 */
   @media (prefers-reduced-motion: no-preference) {
     $fast: var(--#{$theme-prefix}-apple-duration-fast) var(--#{$theme-prefix}-apple-ease);
     $settle: var(--#{$theme-prefix}-apple-duration-standard) var(--#{$theme-prefix}-apple-ease);
 
     #{$root}#{$shell} {
+      // Keep the glass rim and the hit area still. A cancelled press reverses in place.
+      .top-bar__icon.mobile-action:not(.mobile-action--disabled, .mobile-action--busy, [aria-disabled="true"], [aria-busy="true"]) {
+        transition: box-shadow $settle, background-color $fast, border-color $fast;
+        .mobile-icon { transition: scale $settle; }
+        &:active {
+          transition-duration: var(--#{$theme-prefix}-apple-duration-fast);
+          .mobile-icon { scale: .94; transition-duration: var(--#{$theme-prefix}-apple-duration-fast); }
+        }
+      }
       // Wot listens for bubbling transitionend; never animate its child buttons.
-      .mobile-action:not(.top-bar__icon, .wd-transition *, .mobile-action--disabled,
+      .mobile-action:not(.top-bar__icon, .wd-transition *, .mobile-action--disabled, .mobile-action--busy,
         [aria-disabled="true"], [aria-busy="true"], :disabled, [disabled]:not([disabled="false"])) {
         transition: opacity $fast, background-color $fast, color $fast, border-color $fast;
 
@@ -41,13 +58,6 @@
       &.mobile-sheet-frame--raised .mobile-sheet-frame__scrim {
         transition-timing-function: cubic-bezier(.32, .72, 0, 1);
       }
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    // The global duration reset preserves Wot transitionend, but a pressed
-    // control would still jump to its transformed end state without this.
-    #{$root}#{$shell} :is(.top-bar__icon, .#{$theme-prefix}-primary-action, .#{$theme-prefix}-secondary-action, .#{$theme-prefix}-danger-action):active {
-      transform: none;
     }
   }
   /* #endif */

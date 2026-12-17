@@ -5,10 +5,10 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path
 const root = resolve(import.meta.dirname, '..')
 const modulesRoot = resolve(root, 'modules')
 const aliases = [
-  'driver', 'shipper', 'smis', 'civic', 'note', 'workspace', 'platform', 'tms', 'vms',
+  'driver', 'shipper', 'smis', 'note', 'fishing', 'workspace', 'platform', 'tms', 'vms',
   'mdm', 'fms', 'hr', 'wms', 'mes', 'scm', 'pmis'
 ]
-const moduleNames = { driver: 'supabase-mobile-tms-driver', shipper: 'supabase-mobile-tms-shipper', civic: 'art-supabase-civic-guide' }
+const moduleNames = { driver: 'supabase-mobile-tms-driver', shipper: 'supabase-mobile-tms-shipper' }
 const standalonePro = new Set(['note'])
 const batchCommands = new Set(['install', 'typecheck', 'build', 'build:h5', 'build:mp-weixin'])
 const installValueOptions = new Set(['--reporter', '--network-concurrency', '--child-concurrency', '--registry', '--store-dir', '--loglevel'])
@@ -145,28 +145,33 @@ function getInvocation(app, pkg, script, args) {
   if (script === 'install') {
     if (!existsSync(resolve(app.cwd, 'pnpm-lock.yaml')))
       throw new Error(app.name + ' 缺少 pnpm-lock.yaml，请先在该工程生成并核对锁文件。')
-    return ['install', '--frozen-lockfile', ...args]
+    return ['pnpm', 'install', '--frozen-lockfile', ...args]
   }
   const recipe = pkg.scripts?.[script]
   if (script === 'dev:h5' && typeof recipe === 'string') {
     const hostArgs = explicitH5HostArgs(args)
+    const standardUni = /^(mobile-pro uni|uni) -p h5(?: --host(?:[ =][A-Za-z0-9:.][A-Za-z0-9._:-]*)?)?$/.exec(recipe)
+    if (standardUni && !pkg.scripts['predev:h5'] && !pkg.scripts['postdev:h5']) {
+      // Nested pnpm.cmd and mobile-pro.cmd can each read a Ctrl+C confirmation
+      // from the same console. Run the app's pinned CLI without either shim.
+      if (standardUni[1] === 'mobile-pro uni' && !standalonePro.has(app.alias)) {
+        const extra = args[0] === '--' ? args.slice(1) : args
+        const cliArgs = hostArgs ? ['uni', '-p', 'h5', ...hostArgs] : [...recipe.split(' ').slice(1), ...extra]
+        return ['node', 'node_modules/supabase-mobile-pro/scripts/mobile-cli.mjs', ...cliArgs]
+      }
+      if (hostArgs) return ['pnpm', 'exec', ...standardUni[1].split(' '), '-p', 'h5', ...hostArgs]
+    }
     if (hostArgs) {
-      // Uni/Vite collects repeated host flags into an array, producing an
-      // invalid listen/URL. Run the exact standard recipe with one host flag.
-      // Keep default starts and any custom app lifecycle on their own scripts.
-      const standardUni = /^(mobile-pro uni|uni) -p h5(?: --host(?:[ =][A-Za-z0-9:.][A-Za-z0-9._:-]*)?)?$/.exec(recipe)
-      if (standardUni && !pkg.scripts['predev:h5'] && !pkg.scripts['postdev:h5'])
-        return ['exec', ...standardUni[1].split(' '), '-p', 'h5', ...hostArgs]
       if (/(^|\s)--(?:no-)?host(?:[=\s]|$)/.test(recipe))
         throw new Error(app.name + ' 的自定义 H5 脚本已经指定 --host，请在该子仓中修改启动参数。')
-      return ['run', script, ...hostArgs]
+      return ['pnpm', 'run', script, ...hostArgs]
     }
   }
-  if (typeof recipe === 'string') return ['run', script, ...args]
+  if (typeof recipe === 'string') return ['pnpm', 'run', script, ...args]
   // Keep root previews usable on published revisions that predate this script.
   // Only reuse the exact classic Uni recipe; do not substitute for Vapor or other runtimes.
   if (script === 'dev:mp-weixin' && pkg.scripts?.['build:mp-weixin'] === 'mobile-pro uni build -p mp-weixin')
-    return ['exec', 'mobile-pro', 'uni', '-p', 'mp-weixin', ...args]
+    return ['pnpm', 'exec', 'mobile-pro', 'uni', '-p', 'mp-weixin', ...args]
 }
 
 function run([command, ...args]) {
@@ -192,8 +197,6 @@ function run([command, ...args]) {
   if (command === 'install') validateInstallArguments(args)
   const outputDirectory = readOutputDirectory(args, command)
   const pnpm = process.env.npm_execpath
-  if (!dryRun && (!pnpm || !process.env.npm_config_user_agent?.startsWith('pnpm/')))
-    throw new Error('请从主仓通过 pnpm 运行此命令。')
   const selected = requested.size ? [...requested].map(alias => apps.get(alias)) : [...apps.values()].filter(app =>
     (app.registered || (includeLocal && app.present)) &&
     // Note retains its independent release process, but can be built explicitly.
@@ -204,29 +207,37 @@ function run([command, ...args]) {
   // Finish all H5 outputs before starting mini-program builds; validate the entire plan before running.
   for (const script of scripts) {
     for (const [app, pkg] of manifests) {
-      const argv = getInvocation(app, pkg, script, args)
-      if (!argv) {
+      const invocation = getInvocation(app, pkg, script, args)
+      if (!invocation) {
         if (requested.size && command !== 'build') throw new Error(app.name + ' 未配置 ' + script + '。')
         console.log('[' + app.name + '] 跳过未配置的 ' + script)
         continue
       }
+      const [runner, ...argv] = invocation
+      if (!dryRun && runner === 'pnpm' && (!pnpm || !process.env.npm_config_user_agent?.startsWith('pnpm/')))
+        throw new Error('请从主仓通过 pnpm 运行此命令。')
+      if (!dryRun && runner === 'node' && !existsSync(resolve(app.cwd, argv[0])))
+        throw new Error(app.name + ' 缺少本地 Pro 启动程序，请先运行 pnpm modules:install ' + app.alias + '。')
       const env = { ...process.env, MOBILE_PRO_ROOT: root }
       if (standalonePro.has(app.alias)) delete env.MOBILE_PRO_ROOT
       const uniBuild = script === 'build:h5' || script === 'build:mp-weixin'
       const destination = uniBuild ? (outputDirectory ?? env.UNI_OUTPUT_DIR) : undefined
       if (destination) env.UNI_OUTPUT_DIR = resolve(app.cwd, destination)
-      plan.push({ app, script, argv, env, destination })
+      plan.push({ app, script, runner, argv, env, destination })
     }
   }
   if (!plan.length) throw new Error('没有可运行的模块命令。')
   assertDistinctDestinations(plan)
-  for (const { app, argv, env, destination } of plan) {
+  for (const { app, runner, argv, env, destination } of plan) {
     const marker = app.registered ? '已登记' : '仅本机'
     const formatted = argv.map(arg => /\s/.test(arg) ? JSON.stringify(arg) : arg).join(' ')
-    console.log('[' + app.name + ' | ' + marker + '] pnpm ' + formatted +
+    console.log('[' + app.name + ' | ' + marker + '] ' + runner + ' ' + formatted +
       (destination ? ' -> ' + env.UNI_OUTPUT_DIR : ''))
     if (dryRun) continue
-    const { error, status } = spawnSync(process.execPath, [pnpm, ...argv], { cwd: app.cwd, env, stdio: 'inherit' })
+    // npm_execpath can point to either a JS launcher or a standalone pnpm binary.
+    const nativePnpm = runner === 'pnpm' && !/\.[cm]?js$/i.test(pnpm)
+    const args = runner === 'pnpm' && !nativePnpm ? [pnpm, ...argv] : argv
+    const { error, status } = spawnSync(nativePnpm ? pnpm : process.execPath, args, { cwd: app.cwd, env, stdio: 'inherit' })
     if (error) throw error
     if (status !== 0) process.exit(status ?? 1)
   }

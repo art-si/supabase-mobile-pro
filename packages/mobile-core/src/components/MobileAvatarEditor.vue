@@ -132,7 +132,7 @@ onBeforeUnmount(()=>{disposed=true;queue.clear();releaseRaw?.();clearCropFile()}
       <MobileIcon name="camera" :size="22" />
     </button>
 <!-- #endif -->
-    <view class="mobile-avatar-editor__actions">
+    <view v-if="model || (error && uploadRecovery)" class="mobile-avatar-editor__actions">
       <!-- #ifdef APP && VUE3-VAPOR -->
       <MobileAction v-if="model" variant="link" :disabled="disabled||busy" @click="reset"><text class="mobile-avatar-editor__action-label">恢复默认头像</text></MobileAction>
       <MobileAction v-if="error && uploadRecovery" variant="link" :disabled="disabled || busy" @click="recoverUpload"><text class="mobile-avatar-editor__action-label">{{ recoveryLabels[uploadRecovery] }}</text></MobileAction>
@@ -165,11 +165,10 @@ onBeforeUnmount(()=>{disposed=true;queue.clear();releaseRaw?.();clearCropFile()}
 <style scoped>
 .mobile-avatar-editor{display:flex;flex-direction:column;gap:var(--mobile-space-2,8px);min-width:0}
 .mobile-avatar-editor__row.mobile-action{display:flex;align-items:center;gap:var(--mobile-space-4,16px);width:100%;padding:var(--mobile-space-2,8px) 0;min-height:88px;border-radius:var(--mobile-control-radius,12px)}
-.mobile-avatar-editor__copy{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px;line-height:1.5}
+.mobile-avatar-editor__copy{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:var(--mobile-space-2,8px);line-height:1.5}
 .mobile-avatar-editor__title{font-weight:650;font-size: var(--mobile-type-heading, 1rem);color:var(--mobile-workspace-ink,var(--tms-text-strong,var(--smis-text-strong)))}
 .mobile-avatar-editor__hint{font-size: var(--mobile-type-label, .875rem);color:var(--mobile-workspace-muted,var(--tms-muted,var(--smis-muted)))}
-.mobile-avatar-editor__actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
-.mobile-avatar-editor__actions:empty{display:none}
+.mobile-avatar-editor__actions{display:flex;align-items:center;flex-wrap:wrap;gap:var(--mobile-space-3,12px)}
 .mobile-avatar-editor__error{font-size: var(--mobile-type-label, .875rem);line-height:1.5;color:var(--mobile-workspace-danger,var(--tms-red-strong,#b42318))}
 .mobile-avatar-editor__dialog{position:fixed;top:0;right:0;bottom:0;left:0;z-index:500;background:#000}
 /* #ifdef APP && VUE3-VAPOR */

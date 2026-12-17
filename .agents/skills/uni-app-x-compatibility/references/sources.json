@@ -1,0 +1,14 @@
+{
+  "repository": "dcloudio/hello-uni-app-x",
+  "branch": "alpha",
+  "blobs": {
+    "pages/component/button/button.test.js": "8473ac82328b1a83ce20a35341261fb098a117c7",
+    "pages/component/input/input.test.js": "f5887074e14fa7fff58340c1e484664c6e9e6a80",
+    "pages/API/get-location/get-location.test.js": "b32c69c0c4c0d1e73d63675275f0c95ca9ad6770",
+    "pages/CSS/flex/align-items.uvue": "01ca0feb7ca53387a36a428396768b29c414d202",
+    "pages/CSS/box-sizing/box-sizing.uvue": "5f73c692f15dfb54a1bebdaf787e473de0f3cd2e",
+    "pages/CSS/text/text-align.uvue": "b6e324713c7a828cfd38d44463e438aa4078bdea",
+    "pages/pages.test.js": "0a7ec246ef0cb270fc9aecde177b59d4ec1d21fe",
+    "自动化测试说明.md": "19b4b858b434dca3c1acbe94b7b423fadf9765be"
+  }
+}

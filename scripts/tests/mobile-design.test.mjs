@@ -12,6 +12,8 @@ const files = [
   'scripts/consumer.mjs',
   'scripts/mobile-design.mjs',
   '.agents/skills/mobile-platform/SKILL.md',
+  '.agents/skills/uni-app-x-compatibility/SKILL.md',
+  '.agents/skills/mobile-keyboard/SKILL.md',
   '.agents/skills/mobile-liquid-glass/SKILL.md',
   '.agents/skills/mobile-platform/sources.json'
 ]
@@ -44,6 +46,10 @@ test('design uses the CLI package, not a different workspace runtime', (t) => {
   assert.equal(realpathSync(join(app, '.agents/skills')), realpathSync(join(installed, '.agents/skills')))
   const linked = join(app, '.agents/skills')
   assert.match(readFileSync(join(linked, 'mobile-platform/SKILL.md'), 'utf8'), /\.\.\/mobile-liquid-glass\/SKILL.md/)
+  assert.match(readFileSync(join(linked, 'mobile-platform/SKILL.md'), 'utf8'), /mobile-keyboard\/SKILL.md/)
+  assert.match(readFileSync(join(linked, 'mobile-platform/SKILL.md'), 'utf8'), /uni-app-x-compatibility\/SKILL.md/)
+  assert.match(readFileSync(join(linked, 'uni-app-x-compatibility/SKILL.md'), 'utf8'), /name: uni-app-x-compatibility/)
+  assert.match(readFileSync(join(linked, 'mobile-keyboard/SKILL.md'), 'utf8'), /name: mobile-keyboard/)
   assert.match(readFileSync(join(linked, 'mobile-liquid-glass/SKILL.md'), 'utf8'), /name: mobile-liquid-glass/)
 })
 

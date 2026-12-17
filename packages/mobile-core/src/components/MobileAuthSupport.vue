@@ -55,6 +55,8 @@ const emit = defineEmits<{ back: [] }>()
   width: 100%;
   align-self: center;
   margin: 0 auto;
+  // A slotted submit button cannot rely on its page's scoped selector in WeChat.
+  --mobile-workspace-action-height: var(--mobile-auth-submit-height, 50px);
   --mobile-field-background: var(--auth-form-surface);
   --tms-surface-soft: var(--auth-form-surface);
 }
@@ -110,6 +112,17 @@ const emit = defineEmits<{ back: [] }>()
   font-weight: var(--mobile-font-bold);
   line-height: 1.25;
 }
+/* #ifdef APP-HARMONY */
+// Give the native stage its own opaque surface and field spacing. Vapor does
+// not distribute a flex gap across the slotted form's component boundaries.
+.mobile-auth-support__stage {
+  min-height: var(--mobile-window-height, 100%);
+  background-color: var(--mobile-auth-canvas, #ededf5);
+  --mobile-auth-field-gap: 12px;
+}
+.mobile-auth-support__art { top: var(--mobile-safe-top, 0px); }
+.mobile-auth-support__title { font-size: 26px; line-height: 1.25; }
+/* #endif */
 /* #ifdef H5 */
 .mobile-auth-support__content {
   padding-inline: max(var(--mobile-space-6), var(--mobile-safe-left, 0px), var(--mobile-safe-right, 0px));
@@ -120,6 +133,7 @@ const emit = defineEmits<{ back: [] }>()
 }
 /* #endif */
 /* #ifdef MP-WEIXIN */
+.mobile-auth-support__art { top: var(--mobile-capsule-top, 48px); }
 .mobile-auth-support__content { padding-top: calc(var(--mobile-space-3) + var(--mobile-capsule-top, 48px)); }
 /* #endif */
 </style>

@@ -15,6 +15,13 @@ import {
 import { activateActionKey, preventActionKey, activateButtonKey } from "../action-keyboard"
 import { useNativeFieldAttributes, type ElementTarget } from "../form-focus";
 import MobileIcon from "./MobileIcon.vue";
+// #ifdef MP-WEIXIN
+import { getCurrentInstance } from "vue"
+import { suggestionHeight } from "../keyboard-layout"
+// #endif
+// #ifdef H5
+import { fitSuggestionList, useEditingViewport } from "../visible-viewport";
+// #endif
 import MobileLoadingStatus from "./MobileLoadingStatus.vue";
 import type { MobileIconName } from "../icons";
 // #ifdef APP && VUE3-VAPOR
@@ -38,6 +45,7 @@ const props = withDefaults(
     loadingLabel?: string;
     compactAction?: boolean;
     fitKeyboard?: boolean;
+    dismissOnSubmit?: boolean;
     live?: boolean;
     debounce?: number;
     suggestions?: { id: string; label: string; description?: string; prefix?: string }[];
@@ -46,9 +54,10 @@ const props = withDefaults(
     suggestionIcon?: MobileIconName;
     floatingSuggestions?: boolean;
     compactSuggestions?: boolean;
+    suggestionRoom?: number;
     liquid?: boolean;
   }>(),
-  { maxlength: 64, loadingLabel: "正在加载" },
+  { maxlength: 64, loadingLabel: "正在加载", live: true },
 );
 const emit = defineEmits<{
   "update:modelValue": [value: string];
@@ -80,13 +89,16 @@ const nativeLayout = computed(() => {
     control,
     input: {
       ...control,
+      // A native input positions its placeholder within the explicit height.
+      // minHeight alone enlarges the frame but leaves the hint at the top.
+      height: control.minHeight,
       // #ifdef APP-HARMONY
       color: insets["--mobile-workspace-ink"] || "#172033",
       fontFamily: "sans-serif",
       fontSize: inputSize + "px",
       // #endif
     },
-    suggestions: { maxHeight: Math.min(320, height * 0.38) + "px" },
+    suggestions: { maxHeight: (props.suggestionRoom ?? Math.min(320, height * 0.38)) + "px" },
   };
   // #endif
   // #ifndef APP && VUE3-VAPOR
@@ -95,7 +107,7 @@ const nativeLayout = computed(() => {
 });
 // Live search has no redundant submit affordance. Hosts can still request an explicit action.
 const visibleAction = computed(
-  () => props.actionLabel ?? (props.live ? "" : "搜索"),
+  () => props.live ? "" : (props.actionLabel ?? "搜索"),
 );
 const active = ref(-1);
 const expanded = computed(() => open.value && !!props.suggestions?.length);
@@ -127,23 +139,23 @@ function cancelSearch() {
   clearTimeout(timer);
   timer = undefined;
 }
-function searchNow(value: string, force = false) {
+function searchNow(value: string) {
   cancelSearch();
   if (!props.live || props.disabled || composing) return;
   const keyword = value.trim();
-  if (!force && lastSearch === keyword) return;
+  if (lastSearch === keyword) return;
   lastSearch = keyword;
   emit("search", keyword);
 }
-function schedule(value: string) {
+function schedule(value: string, previous?: string) {
   cancelSearch();
   // A value can return to the same normalized keyword after an intervening edit.
   // Hosts may already have invalidated the previous request; search it again.
-  lastSearch = undefined;
+  if (previous !== undefined && value.trim() !== previous.trim()) lastSearch = undefined;
   active.value = -1;
   open.value = true;
   if (!props.live || props.disabled || composing) return;
-  if (!value.trim()) searchNow(value);
+  if (!value.trim() || props.debounce === 0) searchNow(value);
   else timer = setTimeout(() => searchNow(value), props.debounce ?? 350);
 }
 watch(() => props.modelValue, schedule);
@@ -170,6 +182,9 @@ function select(id: string) {
   cancelSearch();
   open.value = false;
   active.value = -1;
+  // #ifdef H5
+  if (props.fitKeyboard) editable.value?.blur();
+  // #endif
   emit("select", id);
 }
 
@@ -189,8 +204,19 @@ async function clear() {
 
 function submit(value = text.value) {
   if (props.disabled || composing) return;
-  if (value !== text.value) text.value = value;
-  searchNow(value, true);
+  if (value !== text.value) {
+    text.value = value;
+    // Let v-model and its watcher catch up before flushing the pending query.
+    void nextTick(() => { if (text.value === value) searchNow(value); });
+  } else searchNow(value);
+  if (props.dismissOnSubmit) {
+    // #ifdef H5
+    editable.value?.blur()
+    // #endif
+    // #ifndef H5
+    uni.hideKeyboard()
+    // #endif
+  }
   emit("submit");
 }
 
@@ -209,7 +235,45 @@ function confirm(event: { detail: { value: string } }) {
   // #endif
 }
 
+// #ifdef MP-WEIXIN
+const searchOwner = getCurrentInstance()?.proxy
+const measuredRoom = ref<number>()
+watchPostEffect(cleanup => {
+  const room = props.suggestionRoom
+  measuredRoom.value = undefined
+  if (!room || !props.fitKeyboard || !props.compactSuggestions || !expanded.value ||
+      !props.suggestions?.length || !searchOwner) return
+  let stale = false
+  cleanup(() => { stale = true })
+  // Read rendered rows, including wrapped addresses. Their relative positions
+  // are independent of the sheet animation and current scroll offset.
+  void nextTick(() => {
+    if (stale) return
+    uni.createSelectorQuery().in(searchOwner).selectAll('.mobile-search__suggestion').boundingClientRect(rows => {
+      if (stale || !Array.isArray(rows) || !rows[0]?.height) return
+      const start = Number(rows[0].top)
+      const ends = rows.slice(0, 6).map(row => Number(row.bottom) - start + 2)
+      if (ends.every(Number.isFinite)) measuredRoom.value = suggestionHeight(room, ends)
+    }).exec()
+  })
+})
+// #endif
+const suggestionStyle = computed(() => {
+  let room = props.suggestionRoom
+  // #ifdef MP-WEIXIN
+  if (room && measuredRoom.value) room = Math.min(room, measuredRoom.value)
+  // #endif
+  return room ? { maxHeight: room + 'px' } : undefined
+})
+
 // #ifdef H5
+const editing = ref(false)
+useEditingViewport(() => editing.value && !!props.fitKeyboard, height => emit('keyboard', height))
+watchPostEffect(cleanup => {
+  if (!expanded.value || !props.fitKeyboard || !props.compactSuggestions || !props.suggestions?.length) return
+  const list = document.getElementById(listId.value)
+  if (list) cleanup(fitSuggestionList(list))
+})
 watchPostEffect((cleanup) => {
   const input = editable.value;
   if (!input) return;
@@ -218,7 +282,7 @@ watchPostEffect((cleanup) => {
     composing || event.isComposing || event.keyCode === 229;
   const onDown = (event: Event) => {
     if (!(event instanceof KeyboardEvent) || isComposing(event)) return;
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && props.suggestions) {
       cancelSearch();
       open.value = false;
       active.value = -1;
@@ -262,6 +326,7 @@ watchPostEffect((cleanup) => {
     else submit(input.value);
   };
   const onBlur = () => {
+    editing.value = false;
     started = false;
   };
   const onCompositionStart = () => {
@@ -275,6 +340,7 @@ watchPostEffect((cleanup) => {
     schedule(input.value);
   };
   const onFocus = () => {
+    editing.value = true;
     open.value = true;
   };
   input.addEventListener("keydown", onDown, true);
@@ -295,9 +361,11 @@ watchPostEffect((cleanup) => {
 // #endif
 
 function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
+  // #ifndef H5
   const detail = event?.detail;
   if (props.fitKeyboard)
-    emit("keyboard", typeof detail === "object" ? (detail.height ?? 0) : 0);
+    emit("keyboard", typeof detail === "object" ? Math.max(0, detail?.height || 0) : 0);
+  // #endif
 }
 </script>
 
@@ -427,6 +495,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
       v-if="expanded"
       :id="listId"
       class="mobile-search__suggestions"
+      :style="suggestionStyle"
       role="listbox"
       :aria-label="`${label}建议`"
     >
@@ -523,6 +592,8 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
 </template>
 
 <style scoped lang="scss">
+@use '../styles/spacing';
+@use '../styles/workbench-material' as material;
 .mobile-search-group {
   min-width: 0;
   position: relative;
@@ -551,7 +622,8 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   );
 }
 .mobile-search-group--compact-suggestions .mobile-search__suggestions {
-  max-height: min(38dvh, 320px);
+  box-sizing: border-box;
+  max-height: var(--mobile-search-suggestions-height, min(38dvh, 320px));
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -700,6 +772,10 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
       var(--tms-line-subtle, var(--smis-line-subtle))
     );
   border-radius: 14px;
+  /* #ifdef H5 */
+  // Clip the input and autofill paint to this surface. Suggestions are siblings.
+  overflow: hidden;
+  /* #endif */
 }
 
 .mobile-search--with-action {
@@ -744,6 +820,8 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   color: var(--mobile-search-ink);
   font-size: var(--mobile-type-input, 16px);
   /* #ifdef H5 */
+  // The H5 uni-input host has its own opaque, square background.
+  background-color: transparent;
   font-size: var(--mobile-type-input, max(16px, 1rem));
   /* #endif */
 }
@@ -834,18 +912,15 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   flex: 0 0 56px;
   /* #endif */
 }
-/* #ifdef APP && VUE3-VAPOR */
-.mobile-search { min-height: 44px; }
-.mobile-search--liquid { border-radius: 24px; }
-/* #ifdef APP-HARMONY */
 .mobile-search--liquid {
-  background-color: var(--mobile-directory-glass, var(--mobile-workspace-surface));
-  border-top-color: var(--mobile-directory-highlight, #fff);
-  background-image: linear-gradient(to bottom right, rgba(255,255,255,.025), rgba(40,46,66,.035));
-  backdrop-filter: blur(8px);
-  box-shadow: 0 2px 6px rgba(0,0,0,.07);
+  min-height: spacing.$touch-min;
+  border-radius: spacing.$pill;
+  /* #ifdef MP-WEIXIN || APP */
+  @include material.floating-surface(0 2px 6px rgba(0,0,0,.07), var(--mobile-directory-glass, var(--mobile-workspace-surface, #fff)));
+  /* #endif */
 }
-/* #endif */
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-search { min-height: spacing.$touch-min; }
 .mobile-search__entry { flex-direction: row; min-height: 44px; }
 .mobile-search__field { min-height: 44px; padding-left: 8px; padding-right: 8px; }
 .mobile-search__icon { margin-left: 12px; }

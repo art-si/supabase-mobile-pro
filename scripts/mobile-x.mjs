@@ -77,6 +77,24 @@ export function verifyOutput(platform, directory, nativePlugins = []) {
   }
 }
 
+// HBuilderX can exit successfully after dropping a selector. These messages
+// don't carry a WARNING prefix, and some releases decorate lines with a BOM.
+export function readNativeCssDiagnostics(log) {
+  const lines = log.replace(/\u001b\[[0-9;]*m/g, '').replace(/[\uFEFF\u200B]/g, '').split(/\r?\n/)
+  const diagnostics = []
+  for (const [index, line] of lines.entries()) {
+    const match = line.match(/\[plugin:uni:app-uvue-css\]\s*(?:(WARNING|ERROR)[:：]\s*|(Invalid selector\b))(.*)/i)
+    if (!match) continue
+    const location = /^\s*at\s+(.+?:\d+(?::\d+)?)\s*$/.exec(lines[index + 1] || '')
+    diagnostics.push({
+      kind: match[1]?.toLowerCase() ?? 'selector',
+      message: ((match[2] ?? '') + match[3]).trim(),
+      location: location?.[1] ?? 'unknown'
+    })
+  }
+  return diagnostics
+}
+
 export function verifyCompilerDiagnostics(log) {
   const plain = log.replace(/\u001b\[[0-9;]*m/g, '').replace(/\uFEFF/g, '')
   const failure = /\[plugin:[^\]]+\]\s+(?:ERROR\s*:|\[parse-css-font\]\s+Missing required font-size)|条件编译失败\s*[:：]|conditional compilation failed\s*:/i
@@ -197,6 +215,7 @@ export async function runMobileX(applicationRoot, args) {
     directory: out,
     compiler: engine,
     views,
+    ...(platform.startsWith('app-') ? { cssDiagnostics: readNativeCssDiagnostics(compilerLog) } : {}),
     ...(nativeManifest ? { compilerRuleVersion: nativeManifest.compilerRuleVersion, nativePlugins } : {}),
     log,
     testMiniProgram,
@@ -205,5 +224,5 @@ export async function runMobileX(applicationRoot, args) {
   const name = platform + (testMiniProgram ? '-fixture' : '') + '-last-build.json'
   verifyCompilerDiagnostics(compilerLog)
   writeFileSync(join(dirname(project), name), JSON.stringify(report, null, 2) + '\n')
-  console.log(JSON.stringify(report))
+  console.log(JSON.stringify({ ...report, cssDiagnostics: report.cssDiagnostics?.length }))
 }

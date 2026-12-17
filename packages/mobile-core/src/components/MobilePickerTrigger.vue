@@ -39,15 +39,15 @@ function activate() {
 <template>
   <!-- #ifdef APP -->
   <view class="mobile-picker-trigger"
-    :class="{ 'mobile-picker-trigger--compact': compact, 'mobile-picker-trigger--invalid': isInvalid, 'mobile-picker-trigger--icon-only': iconOnly, 'mobile-picker-trigger--trailing-action': trailingAction, 'mobile-picker-trigger--temporal': indicator }"
+    :class="{ 'mobile-picker-trigger--disabled': disabled, 'mobile-picker-trigger--compact': compact, 'mobile-picker-trigger--invalid': isInvalid, 'mobile-picker-trigger--icon-only': iconOnly, 'mobile-picker-trigger--trailing-action': trailingAction, 'mobile-picker-trigger--temporal': indicator }"
     role="button" :tabindex="disabled ? -1 : 0" :aria-disabled="disabled || undefined" :aria-label="label"
     :aria-description="valueDescription" aria-haspopup="dialog" :aria-expanded="expanded" :aria-invalid="isInvalid"
-    :aria-describedby="describedBy" hover-class="mobile-action--pressed" @click="activate"
+    :aria-describedby="describedBy" :hover-class="disabled ? 'none' : 'mobile-action--pressed'" @click="activate"
     @keydown="preventActionKey" @keyup="activateActionKey($event, activate)">
     <text v-if="!iconOnly" class="mobile-picker-trigger__value"
-      :class="{ 'mobile-picker-trigger__value--hint': !value && !compact, 'mobile-picker-trigger__value--compact': compact }">{{ value || placeholder }}</text>
+      :class="{ 'mobile-picker-trigger__value--hint': (!value && !compact) || disabled, 'mobile-picker-trigger__value--compact': compact && !disabled, 'mobile-picker-trigger__value--reserved': indicator && trailingAction }">{{ value || placeholder }}</text>
     <view v-if="indicator || !trailingAction" class="mobile-picker-trigger__caret" :class="{ 'mobile-picker-trigger__indicator': indicator }" aria-hidden="true">
-      <MobileIcon :name="indicator || 'chevron'" :size="indicator ? '18px' : '12px'" :tone="indicator || compact ? 'accent' : 'muted'" />
+      <MobileIcon :name="indicator || 'chevron'" :size="indicator ? '18px' : '12px'" :tone="!disabled && (indicator || compact) ? 'accent' : 'muted'" />
     </view>
     <text v-if="describedBy && valueDescription" :id="valueId" class="mobile-picker-trigger__description">{{ valueDescription }}</text>
   </view>
@@ -56,6 +56,7 @@ function activate() {
   <button
     class="mobile-action mobile-picker-trigger"
     :class="{
+      'mobile-picker-trigger--disabled': disabled,
       'mobile-picker-trigger--placeholder': !value && !compact,
       'mobile-picker-trigger--invalid': isInvalid,
       'mobile-picker-trigger--compact': compact,
@@ -73,7 +74,7 @@ function activate() {
     :aria-expanded="expanded"
     :aria-invalid="isInvalid"
     :aria-describedby="describedBy"
-    hover-class="mobile-action--pressed"
+    :hover-class="disabled ? 'none' : 'mobile-action--pressed'"
     @click="activate"
     @keydown="preventActionKey"
     @keyup="activateActionKey($event, activate)"
@@ -132,6 +133,7 @@ function activate() {
 .mobile-picker-trigger--invalid { border-color: var(--mobile-field-error, #c52228); }
 .mobile-picker-trigger__value { flex-shrink: 1; color: var(--mobile-workspace-ink, #172033); font-size: var(--mobile-type-body, 16px); line-height: 1.45; }
 .mobile-picker-trigger__value--hint { color: var(--mobile-workspace-muted, #566174); }
+.mobile-picker-trigger__value--reserved { margin-right: var(--mobile-touch-min, 44px); }
 .mobile-picker-trigger__value--compact { color: var(--mobile-workspace-accent, #0f766e); font-size: var(--mobile-type-label, 13px); font-weight: 650; }
 .mobile-picker-trigger__caret { flex-shrink: 0; margin-left: 8px; transform: rotate(90deg); }
 .mobile-picker-trigger__description { position: absolute; width: 1px; height: 1px; opacity: 0; }
@@ -141,6 +143,21 @@ function activate() {
   padding-right: var(--mobile-touch-min, 44px);
 }
 .mobile-picker-trigger__indicator { transform: none; color: var(--mobile-workspace-accent); }
+/* #ifndef APP */
 .mobile-picker-trigger--temporal.mobile-picker-trigger--trailing-action .mobile-picker-trigger__value { margin-right: var(--mobile-touch-min, 44px); }
+/* #endif */
 .mobile-picker-trigger--temporal.mobile-picker-trigger--trailing-action { padding-right: var(--mobile-space-3, 12px); }
+// Native H5/Uni button defaults can otherwise paint a disabled picker pale gray in dark mode.
+.mobile-picker-trigger.mobile-picker-trigger--disabled {
+  opacity: 1;
+  color: var(--mobile-workspace-muted, var(--tms-muted, #66738a));
+  background: var(--mobile-field-disabled-background, var(--mobile-workspace-canvas, var(--mobile-field-background, #f2f3f6)));
+  border-color: var(--mobile-field-line, var(--mobile-workspace-line, transparent));
+  box-shadow: none;
+}
+.mobile-picker-trigger--disabled.mobile-picker-trigger--icon-only { background: transparent; border-color: transparent; }
+/* #ifndef APP */
+.mobile-picker-trigger--disabled .mobile-picker-trigger__value,
+.mobile-picker-trigger--disabled .mobile-picker-trigger__indicator { color: var(--mobile-workspace-muted, var(--tms-muted, #66738a)); }
+/* #endif */
 </style>

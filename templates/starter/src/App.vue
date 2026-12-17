@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useAppBack } from '@mobile-core/app-back'
+useAppBack()
+
 import { onShow } from '@dcloudio/uni-app'
 import { enableManagedWorkspaceAppearance, refreshAppearance } from '@mobile-core/appearance-preference'
 

@@ -4,4 +4,5 @@ declare module '@/uni_modules/mobile-pro-links' {
   export function openHarmonyDialScreen(number: string): Promise<boolean>
   /** Opens the policy linked to the app by AppGallery Connect on app-harmony. */
   export function openHarmonyHostedPrivacyPolicy(): Promise<boolean>
+  export function createHarmonyPKCE(): string[]
 }

@@ -151,6 +151,23 @@ function runtimePropNames(root, ts) {
   }
 }
 
+// Vapor has no ::before. Derive the text and font from the same pinned Wot
+// package, so updates never leave hand-maintained codepoints out of sync.
+function stageIconFont(root, project, destination) {
+  const source = join(root, 'components/wd-icon')
+  const sheet = readFileSync(join(source, 'iconfont.scss'), 'utf8')
+  const glyphs = {}
+  for (const [, name, code] of sheet.matchAll(/\.wd-icon-([\w-]+)::?before\s*\{\s*content:\s*["']\\([\da-fA-F]+)["']/g)) {
+    glyphs[name] = String.fromCodePoint(parseInt(code, 16))
+  }
+  if (!Object.keys(glyphs).length || Object.keys(glyphs).length !== (sheet.match(/\.wd-icon-[\w-]+::?before\s*\{/g) ?? []).length)
+    throw Error('Cannot map the installed Wot icon font to native text. Check wd-icon/iconfont.scss.')
+  writeFileSync(join(destination, 'components/wd-icon/glyphs.ts'),
+    'export const glyphs: Record<string, string> = ' + JSON.stringify(glyphs) + '\n')
+  copyFileSync(join(source, 'iconfont.ttf'), join(project, 'static/fonts/wd-icons.ttf'))
+  copyFileSync(join(root, 'LICENSE'), join(project, 'static/fonts/Wot-LICENSE.txt'))
+}
+
 export function prepareWotForX(project, applicationRoot, platform, nativeTemplate) {
   const native = platform?.startsWith('app-')
   if (native && typeof nativeTemplate !== 'function')
@@ -172,10 +189,10 @@ export function prepareWotForX(project, applicationRoot, platform, nativeTemplat
       else if (entry.isFile() && entry.name.endsWith('.vue')) {
         // Wot's web spinner animations use masks and structural selectors that
         // Vapor rejects. Native shows Pro's circular indicator for every type.
-        const nativeLoading = native && dirname(file) === join(root, 'components', 'wd-loading') &&
-          entry.name === 'wd-loading.vue'
-        let source = nativeLoading
-          ? readFileSync(new URL('../packages/mobile-core/native/wd-loading.vue', import.meta.url), 'utf8')
+        const replacement = native && ['wd-loading', 'wd-icon'].find(name =>
+          file === join(root, 'components', name, name + '.vue'))
+        let source = replacement
+          ? readFileSync(new URL('../packages/mobile-core/native/' + replacement + '.vue', import.meta.url), 'utf8')
           : adaptComponent(readFileSync(file, 'utf8'), file, compiler, propsAt)
         if (platform === 'web') source = importWebWotComponents(source, file, compiler.parse)
         // Dependency templates also contain truthy strings, slot functions and optional props.
@@ -189,6 +206,7 @@ export function prepareWotForX(project, applicationRoot, platform, nativeTemplat
 
   for (const name of ['common', 'components', 'composables', 'locale', 'styles'])
     copyDirectory(join(root, name), join(destination, name))
+  if (native) stageIconFont(root, project, destination)
   for (const name of ['LICENSE', 'package.json', 'index.ts'])
     copyFileSync(join(root, name), join(destination, name))
   const pages = join(project, 'pages.json')

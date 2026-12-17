@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import MobileIcon from './MobileIcon.vue'
+import MobileAssistantMark from './MobileAssistantMark.vue'
+import { resetRootBack } from '../root-back'
 // #ifdef APP && VUE3-VAPOR
 import MobileAction from './MobileAction.vue'
 // #endif
@@ -30,13 +32,15 @@ interface NavItem {
   icon: string
   url?: string
   action?: boolean
+  iconOnly?: boolean
   prominent?: boolean
 }
 
-const props = defineProps<{ active: string; items: readonly NavItem[]; inPlace?: boolean; liquid?: boolean }>()
+const props = defineProps<{ active: string; items: readonly NavItem[]; inPlace?: boolean; liquid?: boolean; assistantColor?: string }>()
 const emit = defineEmits<{ action: [key: string]; navigate: [key: string] }>()
 
 function go(item: NavItem) {
+  resetRootBack()
   if (item.key === props.active) return
   if (item.action) emit('action', item.key)
   else if (props.inPlace) emit('navigate', item.key)
@@ -66,14 +70,15 @@ function go(item: NavItem) {
         hover-class="bottom-nav__item--pressed"
         @click="go(item)"
       >
-        <view class="bottom-nav__content" :class="{ 'bottom-nav__content--liquid': liquid }">
-          <view class="mobile-icon-box bottom-nav__icon-box" :class="{ 'bottom-nav__icon-box--action': item.action }" aria-hidden="true">
+        <view class="bottom-nav__content" :class="{ 'bottom-nav__content--liquid': liquid, 'bottom-nav__content--only': item.iconOnly }">
+          <view class="mobile-icon-box bottom-nav__icon-box" :class="{ 'bottom-nav__icon-box--action': item.action && !item.iconOnly, 'bottom-nav__icon-box--only': item.iconOnly }" aria-hidden="true">
             <slot name="icon" :item="item" :active="item.key === props.active">
-              <MobileIcon :name="item.icon" :size="20"
+              <MobileAssistantMark v-if="item.icon === 'assistant'" :color="assistantColor" />
+              <MobileIcon v-else :name="item.icon" :size="20"
                 :tone="item.action ? 'on-accent' : item.key === props.active ? 'accent' : 'muted'" />
             </slot>
           </view>
-          <text class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active, 'bottom-nav__label--liquid': liquid }">{{ item.label }}</text>
+          <text v-if="!item.iconOnly" class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active, 'bottom-nav__label--liquid': liquid }">{{ item.label }}</text>
         </view>
       </MobileAction>
       <!-- #endif -->
@@ -97,14 +102,15 @@ function go(item: NavItem) {
         @keydown="preventActionKey"
         @keyup="activateButtonKey"
       >
-        <view class="bottom-nav__content">
-          <view class="mobile-icon-box bottom-nav__icon-box" :class="{ 'bottom-nav__icon-box--action': item.action }" aria-hidden="true">
+        <view class="bottom-nav__content" :class="{ 'bottom-nav__content--only': item.iconOnly }">
+          <view class="mobile-icon-box bottom-nav__icon-box" :class="{ 'bottom-nav__icon-box--action': item.action && !item.iconOnly, 'bottom-nav__icon-box--only': item.iconOnly }" aria-hidden="true">
             <slot name="icon" :item="item" :active="item.key === props.active">
-              <MobileIcon :name="item.icon" :size="20"
+              <MobileAssistantMark v-if="item.icon === 'assistant'" :color="assistantColor" />
+              <MobileIcon v-else :name="item.icon" :size="20"
                 :tone="item.action ? 'on-accent' : item.key === props.active ? 'accent' : 'muted'" />
             </slot>
           </view>
-          <text class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active }">{{ item.label }}</text>
+          <text v-if="!item.iconOnly" class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active }">{{ item.label }}</text>
         </view>
       </button>
       <!-- #endif -->
@@ -113,6 +119,9 @@ function go(item: NavItem) {
 </template>
 
 <style scoped lang="scss">
+@use '../styles/spacing';
+@use '../styles/workbench-material' as material;
+
 /* #ifndef APP */
 .bottom-nav {
   --bottom-nav-accent: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary)));
@@ -216,7 +225,7 @@ function go(item: NavItem) {
   box-shadow: inset 0 0 0 1px var(--bottom-nav-line);
 }
 
-.bottom-nav__item--action .bottom-nav__icon-box {
+.bottom-nav__item--action .bottom-nav__icon-box--action {
   color: var(--mobile-workspace-on-accent, #fff);
   background: var(--bottom-nav-accent);
 }
@@ -232,6 +241,37 @@ function go(item: NavItem) {
   }
 }
 
+/* #endif */
+
+/* #ifdef MP-WEIXIN || APP */
+.bottom-nav__bar--liquid {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: spacing.$rail-width;
+  align-items: center;
+  border: 1px solid var(--mobile-workspace-line, #d5d9e0);
+  border-radius: spacing.$pill;
+  @include material.floating-surface(0 2px 6px rgba(0,0,0,.07), var(--mobile-workspace-surface, #fff));
+}
+/* #endif */
+/* #ifdef MP-WEIXIN */
+.bottom-nav.bottom-nav--liquid {
+  height: calc(#{spacing.$navigation-height} + var(--mobile-safe-bottom, 0px));
+  padding: 4px 8px calc(8px + var(--mobile-safe-bottom, 0px));
+  background: transparent;
+  border: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.bottom-nav__bar.bottom-nav__bar--liquid {
+  margin: 0 auto;
+  padding: spacing.$control-inset;
+  pointer-events: auto;
+}
+.bottom-nav__bar--liquid .bottom-nav__item { border-radius: spacing.$pill; }
+.bottom-nav__bar--liquid .bottom-nav__item--active { background: var(--mobile-directory-active-fill, var(--mobile-workspace-accent-surface)); }
+.bottom-nav__bar--liquid .bottom-nav__content { padding: 0; justify-content: center; }
+.bottom-nav__bar--liquid .bottom-nav__label { margin-top: 0; }
 /* #endif */
 
 /* #ifdef APP && VUE3-VAPOR */
@@ -258,26 +298,18 @@ function go(item: NavItem) {
   padding-bottom: calc(8px + var(--mobile-safe-bottom, 0px));
 }
 .bottom-nav__bar--liquid {
-  width: 288px; padding: 0 4px; align-items: center;
-  border-radius: 32px; border: 1px solid var(--mobile-workspace-line, #d5d9e0);
-  background-color: var(--mobile-workspace-surface, #fff);
+  padding: 0 spacing.$control-inset;
 }
-/* #ifdef APP-HARMONY */
-.bottom-nav__bar--liquid {
-  background-color: var(--mobile-directory-glass, var(--mobile-workspace-surface));
-  border-top-color: var(--mobile-directory-highlight, #fff);
-  background-image: linear-gradient(to bottom right, rgba(255,255,255,.025), rgba(40,46,66,.035));
-  backdrop-filter: blur(14px);
-  box-shadow: 0 8px 24px var(--mobile-directory-shadow, rgba(28,28,30,.13));
-}
-/* #endif */
-.bottom-nav__item--liquid { height: calc(100% - 8px); border-radius: 28px; }
+.bottom-nav__item--liquid { height: calc(100% - 8px); border-radius: spacing.$pill; }
 // Balance the icon's top inset against the label's smaller baseline inset.
 .bottom-nav__content--liquid { padding: 0 0 2px; justify-content: center; }
 .bottom-nav__label--liquid { margin-top: 0; }
 .bottom-nav__item--liquid-active {
   box-shadow: 0 0 3px var(--mobile-directory-shadow, rgba(28,28,30,.13));
-  background-color: var(--mobile-directory-selection, var(--mobile-workspace-accent-surface, #eef5f2));
+  background-color: var(--mobile-directory-active-fill, var(--mobile-workspace-accent-surface, #eef5f2));
 }
 /* #endif */
+/* The baseline adjustment for labelled items would shift a standalone icon. */
+.bottom-nav__content--only { padding: 0; justify-content: center; }
+.bottom-nav__icon-box--only { width: 44px; height: 44px; border-radius: 22px; }
 </style>

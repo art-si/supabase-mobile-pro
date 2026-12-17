@@ -1,8 +1,23 @@
 import { call } from '@kit.TelephonyKit'
 import { Want, OpenLinkOptions } from '@kit.AbilityKit'
 import { privacyManager } from '@kit.AppGalleryKit'
+import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { util } from '@kit.ArkTS'
 import { OpenDeviceLink } from '../interface.uts'
 import { isAllowedDeviceLink } from '../link-policy.uts'
+
+function base64URL(bytes: Uint8Array): string {
+  return new util.Base64Helper().encodeToStringSync(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+// The verifier stays in the calling app's memory. Only the S256 challenge is public.
+export function createHarmonyPKCE(): string[] {
+  const verifier = base64URL(cryptoFramework.createRandom().generateRandomSync(32).data)
+  const sha = cryptoFramework.createMd('SHA256')
+  const input: cryptoFramework.DataBlob = { data: util.TextEncoder.create().encodeInto(verifier) }
+  sha.updateSync(input)
+  return [verifier, base64URL(sha.digestSync().data)]
+}
 
 export const openDeviceLink: OpenDeviceLink = async (url) => {
   const target = url.trim()

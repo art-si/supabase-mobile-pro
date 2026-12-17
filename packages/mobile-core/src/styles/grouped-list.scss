@@ -5,7 +5,7 @@
     align-items: center;
     justify-content: space-between;
     min-width: 0;
-    gap: 6px 8px;
+    gap: var(--mobile-identity-line-gap, 6px) var(--mobile-space-2, 8px);
   }
 
   .mobile-card-identity__main {
@@ -45,7 +45,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    gap: 8px;
+    gap: var(--mobile-space-2, 8px);
   }
 
   .mobile-group-title {
@@ -68,7 +68,9 @@
     min-height: max(48px, var(--mobile-workspace-action-height, 48px));
     box-sizing: border-box;
     align-items: center;
+    /* #ifndef APP */
     gap: 12px;
+    /* #endif */
     margin: 0;
     padding: 10px var(--mobile-row-inset, 16px);
     border: 0;
@@ -80,6 +82,7 @@
     text-align: start;
   }
 
+  /* #ifndef APP */
   .mobile-row::after {
     border: 0;
   }
@@ -92,7 +95,6 @@
     pointer-events: none;
   }
 
-  /* #ifndef APP */
   .mobile-row:not(.mobile-row--static):not(:disabled):active {
     background: var(--mobile-workspace-canvas, var(--tms-surface-soft, var(--smis-surface-soft)));
   }
@@ -122,15 +124,19 @@
     /* #endif */
     flex: 1;
     min-width: 0;
-    gap: 3px;
+    gap: var(--mobile-row-text-gap, 3px);
     overflow-wrap: anywhere;
     text-align: start;
   }
 
   .mobile-row__label {
-    color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong)));
+    // Vapor text defaults to flex-shrink: 0. A long direct child must
+    // shrink before word wrapping can take effect.
+    flex-shrink: 1;
+    min-width: 0;
+    color: var(--mobile-row-label-color, var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong, #172033))));
     font-size: 15px;
-    font-weight: 650;
+    font-weight: var(--mobile-row-label-weight, 650);
     line-height: 1.35;
     overflow-wrap: anywhere;
   }
@@ -140,9 +146,7 @@
     text-align: center;
   }
 
-  .mobile-row--danger .mobile-row__label {
-    color: var(--tms-red-strong, var(--smis-red-strong));
-  }
+  .mobile-row--danger { --mobile-row-label-color: var(--tms-red-strong, var(--smis-red-strong, #b42318)); }
 
   .mobile-row__detail {
     color: var(--mobile-workspace-muted, var(--tms-text-secondary, var(--smis-text-secondary)));
@@ -166,23 +170,21 @@
     height: 32px;
     flex: 0 0 32px;
     border-radius: 10px;
-    color: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary)));
-    background: var(--tms-primary-soft, var(--smis-primary-soft));
+    color: var(--mobile-row-icon-color, var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary))));
+    background: var(--mobile-row-icon-fill, var(--tms-primary-soft, var(--smis-primary-soft)));
   }
 
   .mobile-group--reference {
+    --mobile-row-label-color: var(--mobile-workspace-muted, #566174);
+    --mobile-row-label-weight: 600;
+    --mobile-row-icon-color: var(--mobile-workspace-muted, #566174);
+    --mobile-row-icon-fill: var(--mobile-workspace-surface, #ffffff);
     background: var(--mobile-workspace-canvas, var(--tms-surface-soft, var(--smis-surface-soft)));
   }
 
-  .mobile-group--reference .mobile-row__label,
   .mobile-group-title--reference {
     color: var(--mobile-workspace-muted, var(--tms-text-secondary, var(--smis-text-secondary)));
     font-weight: 600;
-  }
-
-  .mobile-group--reference .mobile-row__icon {
-    color: var(--mobile-workspace-muted, var(--tms-text-secondary, var(--smis-text-secondary)));
-    background: var(--mobile-workspace-surface, var(--tms-surface, var(--smis-surface)));
   }
 
   .mobile-row__trailing {
@@ -216,7 +218,7 @@
     max-width: 42%;
     /* #endif */
     /* #ifdef APP */
-    flex: 0 1 36%;
+    flex: 0 1 var(--mobile-amount-basis, 36%);
     /* #endif */
   }
 
@@ -227,18 +229,19 @@
 
   .mobile-row.mobile-row--stack-amount {
     flex-wrap: wrap;
+    /* #ifndef APP */
     gap: 4px 12px;
+    /* #endif */
+    /* #ifdef APP */
+    row-gap: var(--mobile-space-1, 4px);
+    /* #endif */
   }
 
+  /* #ifndef APP */
   .mobile-row--stack-amount .mobile-row__body { flex-basis: 11rem; }
   .mobile-row--stack-amount .mobile-row__trailing.mobile-amount {
     flex-shrink: 0;
-    /* #ifndef APP */
     max-width: 100%;
-    /* #endif */
-    /* #ifdef APP */
-    flex: 0 1 auto;
-    /* #endif */
     text-align: start;
   }
   .mobile-row--stack-amount .mobile-row__chevron { margin-inline-start: auto; }
@@ -252,13 +255,23 @@
 
     .mobile-row--stack-amount .mobile-row__body { grid-column: 1 / -1; }
   }
+  /* #endif */
 
   /* #ifdef APP && VUE3-VAPOR */
   .mobile-group-section { display: flex; flex-direction: column; margin-bottom: 16px; }
   .mobile-group { border-radius: 16px; background-color: var(--mobile-workspace-surface, #fff); }
   .mobile-row { display: flex; flex-direction: row; align-items: center; min-height: 48px; padding: 10px 16px; }
-  .mobile-row__body { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-  .mobile-row__label { font-size: 16px; color: var(--mobile-workspace-ink, #172033); }
-  .mobile-row__detail { font-size: 13px; color: var(--mobile-workspace-muted, #566174); }
+  .mobile-row--stack-amount {
+    --mobile-row-body-basis: 176px;
+    --mobile-amount-basis: auto;
+    --mobile-row-chevron-start: auto;
+  }
+  .mobile-row__body { display: flex; flex-direction: column; flex: 1; flex-basis: var(--mobile-row-body-basis, 0px); min-width: 0; }
+  // Reserve one gutter per accessory, even when the body wraps.
+  .mobile-row__icon { margin-right: var(--mobile-space-3, 12px); }
+  .mobile-row__trailing { margin-left: var(--mobile-space-3, 12px); }
+  .mobile-row__chevron { margin-left: var(--mobile-row-chevron-start, var(--mobile-space-3, 12px)); }
+  .mobile-row__label { font-size: var(--mobile-type-action, 15px); }
+  .mobile-row__detail { font-size: var(--mobile-type-label, 13px); color: var(--mobile-workspace-muted, #566174); }
   /* #endif */
 }
