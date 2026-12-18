@@ -121,6 +121,14 @@ test('Pages binds the frame to the bundled app, exact directory, and top-level w
   assert.equal(sso.fromWorkspace(window.location.origin),false)
 })
 
+test('packaged frames always open the child HTML document, not the host SPA fallback', () => {
+  const window = { location:new URL('https://workspace.artsi.invalid/'), addEventListener(){}, removeEventListener(){} }
+  window.parent=window.top=window
+  const {sso}=load(window,{DEV:false,VITE_WORKSPACE_PACKAGE_TARGET:'android',VITE_MOBILE_WORKSPACE_URL:window.location.href,VITE_WORKSPACE_PAGES_APPS:'mdm'})
+  assert.equal(sso.bundledAppUrl('mdm'),'https://workspace.artsi.invalid/apps/mdm/index.html')
+  assert.equal(sso.bundledAppUrl('platform'),'')
+})
+
 test('a hidden, invalid or maintained workspace profile cannot grant launch access', () => {
   const {directory}=load({location:new URL('https://workspace.artsi.invalid/')},{DEV:false})
   const launch={mode:'online',status:'active',login:'shared',link:'',storeUrl:'',fallback:'online'}

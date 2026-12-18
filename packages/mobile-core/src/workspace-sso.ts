@@ -18,11 +18,12 @@ export function bundledAppUrl(app: string) {
   const apps = String(import.meta.env.VITE_WORKSPACE_PAGES_APPS || '').split(',')
   if (!root || root.protocol !== 'https:' || !root.pathname.endsWith('/') || root.search || root.hash ||
       !applicationCode(app) || !apps.includes(app)) return ''
-  return new URL('apps/' + app + '/', root).href
+  // Capacitor routes extensionless paths to the shell, even inside an app iframe.
+  return new URL('apps/' + app + (packageTarget() ? '/index.html' : '/'), root).href
 }
 
 function atPage(current: Location, expected: string) {
-  return current.origin + current.pathname === expected || current.origin + current.pathname === expected + 'index.html'
+  return current.origin + current.pathname === expected || (expected.endsWith('/') && current.origin + current.pathname === expected + 'index.html')
 }
 
 function bundledParent(app: string) {
