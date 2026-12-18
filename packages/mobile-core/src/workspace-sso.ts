@@ -1,4 +1,5 @@
 /** Browser-only handoff between individually deployed first-party mobile apps. */
+import { packageOrigin, packageTarget } from './workspace-delivery'
 import { applicationCode } from './application-directory'
 import { isLocalWorkspacePreview, localWorkspaceClient } from './workspace-preview'
 
@@ -33,8 +34,22 @@ function bundledParent(app: string) {
   } catch { return false }
 }
 
+// A packaged shell can also host the pinned online edition. No origin is ever taken from a URL parameter.
+function shellParent() {
+  return typeof window !== 'undefined' && window.parent !== window && !!import.meta.env.VITE_WORKSPACE_PAGES_APPS &&
+    new URLSearchParams(window.location.search).get('workspaceShell') === '1'
+}
+function frameOrigin(configured: string) {
+  return shellParent() ? packageOrigin : configured
+}
+function launchHost(configured:string, app:string) {
+  if (!shellParent()) return trustedUrl(configured)
+  const pinned = bundledAppUrl(app)
+  return pinned && atPage(window.location, pinned) ? trustedUrl(packageOrigin) : null
+}
+
 export function fromWorkspace(origin: string) {
-  return typeof window !== 'undefined' && window.parent !== window && !!origin && connectedHost === origin
+  return typeof window !== 'undefined' && window.parent !== window && !!origin && connectedHost === frameOrigin(origin)
 }
 
 export function isPreviewWorkspaceOrigin(url: URL) {
@@ -90,6 +105,7 @@ export function openWorkspaceApp({
   // Only a non-secret marker travels in the frame URL. The private channel
   // below is bound to this WindowProxy, origin, application and Auth project.
   target.searchParams.set(marker, '1')
+  if (packageTarget() && !bundled && window.location.origin === packageOrigin) target.searchParams.set('workspaceShell', '1')
   const origin = target.origin
   let pending = false
   let closed = false
@@ -154,14 +170,14 @@ export function workspaceReturnLocation(workspaceOrigin: string, returnUrl?: str
 }
 
 export function returnToWorkspaceFrame(workspaceOrigin: string): boolean {
-  const host = trustedUrl(workspaceOrigin)
+  const host = trustedUrl(frameOrigin(workspaceOrigin))
   if (!host || host.href !== host.origin + '/' || window.parent === window) return false
   window.parent.postMessage({ protocol, type: 'return' }, host.origin)
   return true
 }
 
 export function switchWorkspaceFrame(workspaceOrigin: string, app: string): boolean {
-  const host = trustedUrl(workspaceOrigin)
+  const host = trustedUrl(frameOrigin(workspaceOrigin))
   if (!host || host.href !== host.origin + '/' || window.parent === window || !applicationCode(app)) return false
   window.parent.postMessage({ protocol, app, type: 'switch' }, host.origin)
   return true
@@ -171,7 +187,7 @@ export function requestWorkspaceAccess({ app, api, workspaceOrigin, receiveLease
   app: WorkspaceApp; api: string; workspaceOrigin?: string; receiveLease?: (lease: string) => void
 }): Promise<string | null> {
   if (!hasWorkspaceLaunch()) return Promise.resolve(null)
-  const host = trustedUrl(workspaceOrigin ?? '')
+  const host = launchHost(workspaceOrigin ?? '', app)
   const project = sameApi(api)
   const parent = window.parent !== window ? window.parent : window.opener
   if (host?.origin === window.location.origin && !bundledParent(app)) return Promise.resolve(null)
@@ -260,7 +276,7 @@ function offerRenewal(
 export async function resumeWorkspaceAccess({ app, api, workspaceOrigin, lease }: {
   app: WorkspaceApp; api: string; workspaceOrigin: string; lease: string
 }): Promise<string | null> {
-  const host = trustedUrl(workspaceOrigin)
+  const host = launchHost(workspaceOrigin, app)
   const project = sameApi(api)
   if (host?.origin === window.location.origin && !bundledParent(app)) return null
   if (!applicationCode(app) || !host || host.href !== host.origin + '/' || !project || !/^[a-f0-9]{64}$/.test(lease)) {

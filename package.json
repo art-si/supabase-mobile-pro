@@ -68,6 +68,7 @@
     "dev:mp-weixin": "pnpm run modules:dispatch dev:mp-weixin",
     "build:h5": "pnpm run modules:dispatch build:h5",
     "build:mp-weixin": "pnpm run modules:dispatch build:mp-weixin",
+    "build:workspace": "node scripts/build-pages.mjs --package",
     "android:sync": "node scripts/android.mjs sync",
     "build:android": "node scripts/android.mjs build",
     "font:css": "node scripts/build-ui-font-css.mjs",

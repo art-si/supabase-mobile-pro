@@ -9,11 +9,11 @@ const origin = 'http://platform.workspace.localhost:5176'
 const read = file => readFileSync(new URL('../../packages/mobile-core/src/' + file, import.meta.url), 'utf8')
 function load(window, env) {
   const modules = {}
-  for (const file of ['workspace-preview', 'application-directory', 'workspace-sso']) {
+  for (const file of ['workspace-preview', 'workspace-delivery', 'application-directory', 'workspace-sso']) {
     const source = read(file+'.ts').replaceAll('import.meta.env', 'env')
     const output = ts.transpileModule(source, { compilerOptions: { module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ESNext } })
     const exports = modules['./'+file] = {}
-    runInNewContext(output.outputText, { env, window, URL, exports, require: path => modules[path] })
+    runInNewContext(output.outputText, { env, window, URL, URLSearchParams, exports, require: path => modules[path] })
   }
   return { directory: modules['./application-directory'], sso: modules['./workspace-sso'] }
 }
@@ -119,6 +119,19 @@ test('Pages binds the frame to the bundled app, exact directory, and top-level w
   window.location = new URL('/other/',base)
   assert.equal(open(app),null)
   assert.equal(sso.fromWorkspace(window.location.origin),false)
+})
+
+test('a hidden, invalid or maintained workspace profile cannot grant launch access', () => {
+  const {directory}=load({location:new URL('https://workspace.artsi.invalid/')},{DEV:false})
+  const launch={mode:'online',status:'active',login:'shared',link:'',storeUrl:'',fallback:'online'}
+  const row=mdm=>directory.parseApplicationDirectory([{code:'mdm',baseUrl:'https://example.org/',available:true,visible:true,workspace:{mdm}}])[0]
+  assert.equal(row(launch).available,true)
+  assert.equal(row(null).visible,false)
+  assert.equal(row({...launch,status:'disabled'}).visible,false)
+  assert.equal(row({...launch,status:'maintenance'}).available,false)
+  assert.equal(row({...launch,mode:'standalone',login:'separate',link:'javascript://open'}).available,false)
+  assert.equal(row({...launch,mode:'standalone',login:'separate',link:'example://open'}).available,true)
+  assert.equal(row({...launch,mode:'standalone',link:'example://open'}).available,false)
 })
 
 for (const app of ['tms-driver', 'fishing']) test(app + ' preview matches its own build and returns to the hub without becoming an SSO target', () => {

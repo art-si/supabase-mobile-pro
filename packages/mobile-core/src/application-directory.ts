@@ -1,3 +1,4 @@
+import { launchMap, packageTarget, type WorkspaceLaunch } from './workspace-delivery'
 import { isLocalWorkspacePreview } from './workspace-preview'
 
 /** Runtime application directory shared by the workbench and the platform switcher. */
@@ -15,11 +16,21 @@ export interface DirectoryApplication {
   url: string
   appId: string
   trustedOrigin: string
+  workspace?: Record<string, WorkspaceLaunch | null>
   sort: number
 }
 
 export function directoryRequest(): Record<string, string> {
-  let client = 'h5'
+  let client = packageTarget() || 'h5'
+  // #ifdef APP-HARMONY
+  client = 'harmony'
+  // #endif
+  // #ifdef APP-ANDROID
+  client = 'android'
+  // #endif
+  // #ifdef APP-IOS
+  client = 'ios'
+  // #endif
   // #ifdef MP-WEIXIN
   client = 'weixin'
   // #endif
@@ -58,7 +69,9 @@ export function parseApplicationDirectory(payload: unknown): DirectoryApplicatio
     const code = text(row.code)
     if (!applicationCode(code) || seen.has(code)) continue
     seen.add(code)
-    const available = row.available === true
+    const workspace = launchMap(row.workspace)
+    const profile = workspace?.[code]
+    const available = row.available === true && (profile === undefined || profile?.status === 'active')
     const raw = text(row.baseUrl)
     const validPage = !raw || /^\/?[a-z0-9_-][^:\s\\]*$/i.test(raw)
     const appId =
@@ -81,7 +94,8 @@ export function parseApplicationDirectory(payload: unknown): DirectoryApplicatio
       icon: /^[a-z0-9-]+:[a-z0-9-]+$/.test(text(row.icon)) ? text(row.icon) : '',
       iconUrl: validUrl(text(row.iconUrl), false) ? text(row.iconUrl) : '',
       themeColor: /^#[a-f0-9]{6}$/i.test(text(row.themeColor)) ? text(row.themeColor) : '',
-      visible: row.visible === true,
+      ...(workspace ? { workspace } : {}),
+      visible: row.visible === true && profile !== null && profile?.status !== 'disabled',
       available,
       url,
       appId,

@@ -7,6 +7,12 @@ import { baseNativePlugins } from './native-plugins.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const applications = {
+  workspace: {
+    module: 'supabase-mobile-workspace',
+    appId: 'com.artsi.workspace.debug',
+    appName: '移动端工作台',
+    workspace: true
+  },
   driver: {
     module: 'supabase-mobile-tms-driver',
     appId: 'com.artsi.tms.driver.debug',
@@ -75,9 +81,29 @@ function configureProject(platform, app, version) {
     <queries>
         <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
     </queries>` : ''
-  writeFileSync(manifestPath, manifest.replace('    <!-- App permissions -->', permissions))
+  writeFileSync(manifestPath, manifest.replace('    <!-- App permissions -->', permissions)
+    .replaceAll('@drawable/tms_launcher',app.workspace?'@drawable/workspace_launcher':'@drawable/tms_launcher'))
   copyFileSync(join(shared, 'file_paths.xml'), join(resources, 'xml', 'file_paths.xml'))
-  copyFileSync(join(shared, 'tms_launcher.xml'), join(resources, 'drawable', 'tms_launcher.xml'))
+  if (app.workspace) {
+    const java = join(main,'java',...app.appId.split('.'))
+    copyFileSync(join(root,'modules',app.module,'src/static/brand/workspace-app.png'),join(resources,'drawable','workspace_launcher.png'))
+    copyFileSync(join(shared,'WorkspaceLinks.java'),join(java,'WorkspaceLinks.java'))
+    const activity=join(java,'MainActivity.java')
+    const code=readFileSync(activity,'utf8')
+    if (!code.includes('registerPlugin(WorkspaceLinks.class)')) {
+      const init='super.onCreate(savedInstanceState);'
+      if (code.includes(init)) writeFileSync(activity,code.replace(init,'registerPlugin(WorkspaceLinks.class);\n        '+init))
+      else if (/extends BridgeActivity\s*\{\s*\}/.test(code)) {
+        writeFileSync(activity,code.replace(/extends BridgeActivity\s*\{\s*\}/,`extends BridgeActivity {
+    @Override
+    public void onCreate(android.os.Bundle state) {
+        registerPlugin(WorkspaceLinks.class);
+        super.onCreate(state);
+    }
+}`))
+      } else throw Error('无法自动注册应用链接，请检查 Android 主页面。')
+    }
+  } else copyFileSync(join(shared, 'tms_launcher.xml'), join(resources, 'drawable', 'tms_launcher.xml'))
   copyFileSync(join(shared, 'styles.xml'), join(resources, 'values', 'styles.xml'))
 
   const gradlePath = join(nativeApp, 'build.gradle')
@@ -115,9 +141,15 @@ function prepare(name, pnpm) {
   const packagePath = join(application, 'package.json')
   if (!existsSync(packagePath)) throw new Error(`${app.module} 尚未初始化，请先运行 pnpm modules:init。`)
 
-  const project = join(application, 'dist', 'mobile-pro-android')
+  const project = app.workspace ? join(root,'artifacts','workspace-capacitor') : join(application, 'dist', 'mobile-pro-android')
   const platform = join(project, 'android')
-  const webDir = 'web'
+  const webDir = app.workspace ? '../workspace-android' : 'web'
+  if (app.workspace) {
+    const directory = join(project,webDir)
+    if (!existsSync(join(directory,'workspace-package.json')) || readJson(join(directory,'workspace-package.json')).target!=='android') {
+      throw new Error('请先执行 pnpm build:workspace android workspace-plan.json')
+    }
+  }
   const version = appVersion(application)
   const includePlugins = app.locationAndCamera
     ? [...baseNativePlugins, '@capacitor/geolocation']
@@ -139,10 +171,10 @@ function prepare(name, pnpm) {
     appName: app.appName,
     webDir,
     includePlugins,
-    server: { androidScheme: 'https' },
+    server: { androidScheme: 'https', ...(app.workspace ? { hostname:'workspace.artsi.invalid' } : {}) },
     plugins: { SystemBars: { insetsHandling: 'css', initialViewportFitValueHint: 'cover' } }
   })
-  run(process.execPath, [pnpm, 'run', 'build:h5'], application, {
+  if (!app.workspace) run(process.execPath, [pnpm, 'run', 'build:h5'], application, {
     ...process.env,
     MOBILE_PRO_ROOT: root,
     UNI_OUTPUT_DIR: join(project, webDir)
@@ -159,12 +191,12 @@ function prepare(name, pnpm) {
 
 function main() {
   if (!['sync', 'build'].includes(operation) || extra.length || (requested && !Object.hasOwn(applications, requested))) {
-    throw new Error('请运行 pnpm android:sync 或 pnpm build:android，可选应用为 driver 或 shipper。')
+    throw new Error('请运行 pnpm android:sync 或 pnpm build:android，可选应用为 workspace、driver 或 shipper。')
   }
   const pnpm = process.env.npm_execpath
   if (!pnpm) throw new Error('请从主仓通过 pnpm 运行此命令。')
   const env = operation === 'build' ? buildEnvironment() : undefined
-  for (const name of requested ? [requested] : Object.keys(applications)) {
+  for (const name of requested ? [requested] : ['driver','shipper']) {
     const { platform, version } = prepare(name, pnpm)
     console.log(`[${name}] Android 工程：${platform}`)
     if (!env) continue
@@ -172,7 +204,7 @@ function main() {
     buildDebug(platform, env)
     const outputDirectory = join(root, 'artifacts', 'android', name)
     mkdirSync(outputDirectory, { recursive: true })
-    const apk = join(outputDirectory, `tms-${name}-${version.name}-debug.apk`)
+    const apk = join(outputDirectory, `${name==='workspace'?'':'tms-'}${name}-${version.name}-debug.apk`)
     copyFileSync(join(platform, 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk'), apk)
     console.log(`[${name}] 调试 APK：${apk}`)
   }

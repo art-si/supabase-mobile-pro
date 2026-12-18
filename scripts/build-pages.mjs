@@ -5,13 +5,16 @@ import {
   renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync
 } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
+import { packageInput, packageQueries } from './workspace-package.mjs'
 import { clients, management, workspaceClientEnv } from './workspace-clients.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const artifacts = join(root, 'artifacts')
-const output = join(artifacts, 'pages')
-const api = process.env.VITE_WORKSPACE_API_URL?.trim()
-const key = process.env.VITE_WORKSPACE_API_PUBLIC_KEY?.trim()
+const pack = packageInput(process.argv.slice(2), join(root, 'modules/supabase-mobile-workspace/.env.production.local'))
+const included = pack?.clients ?? clients
+const output = join(artifacts, pack ? 'workspace-' + pack.target : 'pages')
+const api = (pack?.api ?? process.env.VITE_WORKSPACE_API_URL)?.trim()
+const key = (pack?.key ?? process.env.VITE_WORKSPACE_API_PUBLIC_KEY)?.trim()
 const redirects = ['VITE_WORKSPACE_H5_AUTH_REDIRECT_URL', 'VITE_WORKSPACE_H5_OAUTH_REDIRECT_URL']
 const workspace = Boolean(api || key || redirects.some(name => process.env[name]))
 if (workspace) {
@@ -30,14 +33,14 @@ if (workspace) {
 
 const moduleRoot = name => join(root, 'modules/supabase-mobile-' + name)
 const workspaceRoot = moduleRoot('workspace')
-const needed = workspace ? ['workspace', 'fms', ...clients] : []
+const needed = pack ? ['workspace', ...included] : workspace ? ['workspace', 'fms', ...clients] : []
 for (const name of needed) {
   if (!existsSync(join(moduleRoot(name), 'src/manifest.json'))) {
     throw new Error('Initialize the Pages submodules before building: ' + needed.join(', '))
   }
 }
 if (existsSync(output) && (lstatSync(output).isSymbolicLink() || !existsSync(join(output, '.nojekyll')))) {
-  throw new Error('Refusing to replace an unknown directory at artifacts/pages.')
+  throw new Error('Refusing to replace an unknown directory at ' + output)
 }
 
 mkdirSync(artifacts, { recursive: true })
@@ -108,6 +111,10 @@ function build(name, source, target, values = {}) {
   }
   if (name === 'preview') cpSync(join(root, 'examples/pages/home.vue'), join(app, 'src/pages/home/index.vue'))
   if (name === 'query') prepareQueryClient(app)
+  if (pack && name === 'workspace') {
+    const path = join(app, 'src/workspace-directory-queries.json')
+    writeFileSync(path, JSON.stringify(packageQueries(JSON.parse(readFileSync(path, 'utf8')), pack.queries)))
+  }
   if (name === 'query' || name === 'preview') {
     const original = name === 'query' ? '财务管理' : '移动端起步模板'
     const title = name === 'query' ? '移动工作台' : 'Supabase Mobile Pro'
@@ -148,12 +155,17 @@ function build(name, source, target, values = {}) {
 
 try {
   if (workspace) {
-    const home = new URL(process.env.PAGES_BASE_URL || 'https://art-si.github.io/supabase-mobile-pro/')
+    const online = process.env.PAGES_BASE_URL || 'https://art-si.github.io/supabase-mobile-pro/'
+    const home = new URL(pack ? 'https://workspace.artsi.invalid/' : online)
+    if (pack && (!/^https:\/\/[a-zA-Z0-9.-]+\/(?:[a-zA-Z0-9_-]+\/)*$/.test(online) || !URL.canParse(online))) {
+      throw new Error('请检查在线工作台的 HTTPS 地址。')
+    }
     if (home.protocol !== 'https:' || home.username || home.password || home.search || home.hash || !home.pathname.endsWith('/')) {
       throw new Error('PAGES_BASE_URL must be the HTTPS workspace directory including the trailing slash.')
     }
     const bundle = {
-      VITE_WORKSPACE_PAGES_APPS: clients.join(','),
+      VITE_WORKSPACE_PAGES_APPS: included.join(','),
+      ...(pack ? { VITE_WORKSPACE_PACKAGE_TARGET: pack.target, VITE_WORKSPACE_ONLINE_HOME: online } : {}),
       VITE_MOBILE_WORKSPACE_URL: home.href,
       VITE_MOBILE_WORKSPACE_ORIGIN: home.origin,
       VITE_MOBILE_WORKSPACE_RETURN_URL: home.href
@@ -163,16 +175,20 @@ try {
       if (process.env[name]) values[name] = process.env[name]
     }
     build('workspace', workspaceRoot, dist, values)
-    build('preview', join(root, 'templates/starter'), join(dist, 'demo'))
+    if (!pack) {
+      build('preview', join(root, 'templates/starter'), join(dist, 'demo'))
 
-    // The workbench sends authorized, projected rows to these frames, never an access token.
-    const query = join(temp, 'query-client')
-    build('query', moduleRoot('fms'), query)
-    execFileSync(process.execPath, ['scripts/pages-client/stage.cjs', query, dist, ...management.filter(code => code !== 'mdm')],
-      { cwd: workspaceRoot, env, stdio: 'inherit' })
+      // The workbench sends projected rows to these frames, never an access token.
+      const query = join(temp, 'query-client')
+      build('query', moduleRoot('fms'), query)
+      execFileSync(process.execPath, ['scripts/pages-client/stage.cjs', query, dist, ...management.filter(code => code !== 'mdm')],
+        { cwd: workspaceRoot, env, stdio: 'inherit' })
+    } else {
+      writeFileSync(join(dist, 'workspace-package.json'), JSON.stringify({ version:1, target:pack.target, clients:included, queries:pack.queries }))
+    }
 
     // A direct visit uses the app's own sign-in. Only the workbench can launch an authorized frame.
-    for (const name of clients) {
+    for (const name of included) {
       const config = workspaceClientEnv(name, api, key)
       build(name, moduleRoot(name), join(dist, 'apps', name), { ...bundle, ...config })
     }
@@ -192,7 +208,7 @@ try {
     if (existsSync(previous)) renameSync(previous, output)
     throw error
   }
-  console.log('Ready to publish: artifacts/pages/')
+  console.log('Ready to publish:', output)
 } finally {
   rmSync(temp, { recursive: true, force: true, maxRetries: 3 })
 }
