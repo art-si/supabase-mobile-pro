@@ -82,11 +82,18 @@ function configureProject(platform, app, version) {
         <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
     </queries>` : ''
   writeFileSync(manifestPath, manifest.replace('    <!-- App permissions -->', permissions)
+    .replace('    <!-- Workspace sign-in -->', app.workspace ? `    <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.artsi.mobileworkspace" android:host="auth" android:path="/callback" />
+            </intent-filter>` : '')
     .replaceAll('@drawable/tms_launcher',app.workspace?'@drawable/workspace_launcher':'@drawable/tms_launcher'))
   copyFileSync(join(shared, 'file_paths.xml'), join(resources, 'xml', 'file_paths.xml'))
   if (app.workspace) {
     const java = join(main,'java',...app.appId.split('.'))
     copyFileSync(join(root,'modules',app.module,'src/static/brand/workspace-app.png'),join(resources,'drawable','workspace_launcher.png'))
+    copyFileSync(join(shared, 'workspace_splash.xml'), join(resources, 'drawable', 'workspace_splash.xml'))
     copyFileSync(join(shared,'WorkspaceLinks.java'),join(java,'WorkspaceLinks.java'))
     const activity=join(java,'MainActivity.java')
     const code=readFileSync(activity,'utf8')
@@ -106,7 +113,7 @@ function configureProject(platform, app, version) {
   } else copyFileSync(join(shared, 'tms_launcher.xml'), join(resources, 'drawable', 'tms_launcher.xml'))
   const theme = readFileSync(join(shared, 'styles.xml'), 'utf8')
   writeFileSync(join(resources, 'values', 'styles.xml'), app.workspace
-    ? theme.replaceAll('@drawable/tms_launcher', '@drawable/workspace_launcher')
+    ? theme.replaceAll('@drawable/tms_launcher', '@drawable/workspace_splash')
     : theme)
 
   const gradlePath = join(nativeApp, 'build.gradle')
@@ -188,7 +195,8 @@ function prepare(name, pnpm) {
     webDir,
     includePlugins,
     server: { androidScheme: 'https', ...(app.workspace ? { hostname:'workspace.artsi.invalid' } : {}) },
-    plugins: { SystemBars: { insetsHandling: 'css', initialViewportFitValueHint: 'cover' } }
+    // The workspace hosts cross-origin apps. Only its outer WebView owns the system bars.
+    plugins: { SystemBars: app.workspace ? { insetsHandling: 'native' } : { insetsHandling: 'css', initialViewportFitValueHint: 'cover' } }
   })
   if (!app.workspace) run(process.execPath, [pnpm, 'run', 'build:h5'], application, {
     ...process.env,

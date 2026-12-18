@@ -43,7 +43,8 @@ jobs:
           VITE_WORKSPACE_API_URL: ${{ vars.VITE_WORKSPACE_API_URL }}
           VITE_WORKSPACE_API_PUBLIC_KEY: ${{ vars.VITE_WORKSPACE_API_PUBLIC_KEY }}
           VITE_WORKSPACE_H5_AUTH_REDIRECT_URL: ${{ vars.VITE_WORKSPACE_H5_AUTH_REDIRECT_URL }}
-          VITE_WORKSPACE_H5_OAUTH_REDIRECT_URL: ${{ vars.VITE_WORKSPACE_H5_OAUTH_REDIRECT_URL }}
+          VITE_WORKSPACE_H5_OAUTH_REDIRECT_URL: ${{ vars.VITE_WORKSPACE_H5_OAUTH_REDIRECT_URL || (vars.VITE_WORKSPACE_API_URL && env.PAGES_BASE_URL) || '' }}
+          VITE_PLATFORM_H5_OAUTH_REDIRECT_URL: ${{ vars.VITE_PLATFORM_H5_OAUTH_REDIRECT_URL || format('{0}apps/platform/', env.PAGES_BASE_URL) }}
         run: node scripts/build-pages.mjs
       - name: Verify workspace app navigation in Chrome
         if: vars.VITE_WORKSPACE_API_URL != '' && vars.VITE_WORKSPACE_API_PUBLIC_KEY != ''

@@ -1,5 +1,5 @@
 /* Shared workbench authentication. Other Pro login presentations retain their density. */
-$submit-height: 50px;
+$submit-height: 48px;
 $field-radius: 16px;
 $form-width: 356px;
 
@@ -132,7 +132,7 @@ $form-width: 356px;
   .login-wb-form { margin-top: var(--mobile-space-6); }
   /* #ifdef MP-WEIXIN */
   .login-wb-title, .login-wb-form { margin-top: var(--mobile-login-block-gap, 32px); }
-  .login-wb-title { font-size: 30px; }
+  .login-wb-title { font-size: var(--mobile-auth-title-size, 26px); }
   /* #endif */
   .login-wb-label {
     color: var(--mobile-workspace-muted);
@@ -244,7 +244,7 @@ $form-width: 356px;
   .login-wb-password { margin-top: 12px; }
   .login-form__workbench-submit { height: $submit-height; min-height: $submit-height; }
   .login-form__workbench-submit-label { font-size: var(--mobile-type-body, 16px); font-weight: 700; color: var(--mobile-workspace-on-accent, #fff); }
-  .login-wb-title { font-size: 30px; line-height: 1.25; color: var(--mobile-workspace-ink, #172033); }
+  .login-wb-title { font-size: var(--mobile-auth-title-size, 26px); line-height: 1.25; color: var(--mobile-workspace-ink, #172033); }
   .login-wb-label { color: var(--mobile-workspace-muted, #566174); }
   .login-wb-field {
     padding-left: 16px;

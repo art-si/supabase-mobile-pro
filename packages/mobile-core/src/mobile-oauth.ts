@@ -209,6 +209,15 @@ async function verifyAuthorization(target: OAuthBrowser, authorize: URL, channel
   }
 }
 
+/** Both the browser redirect and the Android browser handoff use S256. */
+export async function createBrowserPKCE(browser: Window): Promise<[string, string]> {
+  const base64Url = (bytes: Uint8Array) =>
+    btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  const verifier = base64Url(browser.crypto.getRandomValues(new Uint8Array(32)))
+  const digest = await browser.crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
+  return [verifier, base64Url(new Uint8Array(digest))]
+}
+
 export function createMobileOAuth(config: LoginConfig) {
   const unavailable = new Set((config.unavailable || '').split(',').map(value => value.trim()).filter(Boolean))
   const storageKey = config.app + '-mobile:oauth-pkce:v1'
@@ -243,10 +252,6 @@ export function createMobileOAuth(config: LoginConfig) {
     return getBrowser() !== null
   }
 
-  function base64Url(bytes: Uint8Array) {
-    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-  }
-
   async function begin(channel: MobileOAuthChannel, active: () => boolean, link?: { session: AccountSession; userId: string }): Promise<void> {
     const target = getBrowser()
     if (!target) throw new Error('当前环境未配置第三方登录回调')
@@ -254,8 +259,7 @@ export function createMobileOAuth(config: LoginConfig) {
       throw new Error('当前第三方登录渠道未启用')
     }
     const { browser, callback, endpoint } = target
-    const verifier = base64Url(browser.crypto.getRandomValues(new Uint8Array(32)))
-    const challenge = base64Url(new Uint8Array(await browser.crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
+    const [verifier, challenge] = await createBrowserPKCE(browser)
     const authorize = new URL(link ? '/auth/v1/user/identities/authorize' : '/auth/v1/authorize', endpoint)
     authorize.searchParams.set('provider', channel.provider)
     authorize.searchParams.set('redirect_to', callback.href)

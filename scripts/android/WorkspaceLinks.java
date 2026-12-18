@@ -12,6 +12,68 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 @CapacitorPlugin(name = "WorkspaceLinks")
 public final class WorkspaceLinks extends Plugin {
+    private static final String CALLBACK = "com.artsi.mobileworkspace://auth/callback";
+    private PluginCall pendingLogin;
+    private boolean leftForLogin;
+
+    // The verifier stays in the workspace. Only the PKCE challenge leaves for the browser.
+    @PluginMethod
+    public void authorize(PluginCall call) {
+        String url = call.getString("url", "");
+        if (!url.matches("https://[a-z0-9.-]+/auth/v1/authorize\\?provider=custom%3A(wechat|wecom|feishu)"
+                + "&redirect_to=" + Uri.encode(CALLBACK)
+                + "&code_challenge_method=s256&code_challenge=[A-Za-z0-9_-]{43}")) {
+            call.reject("Invalid sign-in URL");
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            if (pendingLogin != null) {
+                call.reject("Sign-in already in progress");
+                return;
+            }
+            pendingLogin = call;
+            leftForLogin = false;
+            try {
+                Intent browser = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                browser.addCategory(Intent.CATEGORY_BROWSABLE);
+                getActivity().startActivity(browser);
+            } catch (ActivityNotFoundException | SecurityException unavailable) {
+                pendingLogin = null;
+                call.reject("Browser unavailable");
+            }
+        });
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        if (pendingLogin == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
+        String uri = intent.getDataString();
+        if (uri == null || !(uri.startsWith(CALLBACK + "?") || uri.startsWith(CALLBACK + "#"))) return;
+        // Do not forward denial details, fragments or unexpected tokens into the WebView.
+        String query = uri.substring(CALLBACK.length());
+        completeLogin(query.matches("\\?code=[a-zA-Z0-9_-]{16,256}") ? uri : "");
+    }
+
+    @Override
+    protected void handleOnPause() {
+        leftForLogin = pendingLogin != null;
+    }
+
+    @Override
+    protected void handleOnResume() {
+        // A user who presses Back in the browser returns without a callback intent.
+        if (leftForLogin && pendingLogin != null) completeLogin("");
+    }
+
+    private void completeLogin(String callback) {
+        PluginCall call = pendingLogin;
+        pendingLogin = null;
+        leftForLogin = false;
+        JSObject result = new JSObject();
+        result.put("callback", callback);
+        call.resolve(result);
+    }
+
     @PluginMethod
     public void open(PluginCall call) {
         String url = call.getString("url", "");

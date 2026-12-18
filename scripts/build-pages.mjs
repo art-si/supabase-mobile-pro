@@ -112,6 +112,13 @@ function build(name, source, target, values = {}) {
   if (name === 'preview') cpSync(join(root, 'examples/pages/home.vue'), join(app, 'src/pages/home/index.vue'))
   if (name === 'query') prepareQueryClient(app)
   if (pack && name === 'workspace') {
+    if (pack.target === 'android') {
+      // A child iframe cannot read the host's display cutout or system bar insets.
+      // Let Capacitor size the WebView for both the workbench and every embedded app.
+      const entry = join(app, 'index.html')
+      const html = readFileSync(entry, 'utf8')
+      writeFileSync(entry, html.replace('viewport-fit=cover', 'viewport-fit=auto'))
+    }
     const path = join(app, 'src/workspace-directory-queries.json')
     writeFileSync(path, JSON.stringify(packageQueries(JSON.parse(readFileSync(path, 'utf8')), pack.queries)))
   }
@@ -147,6 +154,10 @@ function build(name, source, target, values = {}) {
     run('uni', 'build', '-p', 'h5', '--outDir', target)
     // The query bundle is copied one directory below the site root for every legacy route.
     sharePagesFont(target, name === 'query' ? join(dist, 'mdm') : target)
+    if (name === 'workspace' && pack?.target === 'android' &&
+        /viewport-fit\s*=\s*cover/i.test(readFileSync(join(target, 'index.html'), 'utf8'))) {
+      throw new Error('Android 工作台的系统栏必须由原生窗口避让。')
+    }
     verifyEntry(target)
   } finally {
     for (const path of links) unlinkSync(path)
@@ -190,6 +201,9 @@ try {
     // A direct visit uses the app's own sign-in. Only the workbench can launch an authorized frame.
     for (const name of included) {
       const config = workspaceClientEnv(name, api, key)
+      if (!pack && name === 'platform' && process.env.VITE_PLATFORM_H5_OAUTH_REDIRECT_URL) {
+        config.VITE_PLATFORM_H5_OAUTH_REDIRECT_URL = process.env.VITE_PLATFORM_H5_OAUTH_REDIRECT_URL
+      }
       build(name, moduleRoot(name), join(dist, 'apps', name), { ...bundle, ...config })
     }
   } else {

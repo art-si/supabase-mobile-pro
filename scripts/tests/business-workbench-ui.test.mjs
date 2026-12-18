@@ -123,7 +123,7 @@ test('both workbench actions own their geometry on the rendered button or the Va
     "@use 'workbench-auth' as auth; @include auth.actions(); @include auth.login(); @include auth.native-login();",
     { loadPaths, quietDeps: true, silenceDeprecations: ['if-function'] }
   ).css
-  assert.match(css, /\.mobile-action--auth \{[^}]*min-height: 50px;[^}]*border-radius: 25px;/)
+  assert.match(css, /\.mobile-action--auth \{[^}]*min-height: 48px;[^}]*border-radius: 24px;/)
   assert.equal(css.match(/\.login-wb-field \{[^}]*border-radius: 16px;/g)?.length, 2)
   assert.doesNotMatch(css, /\.mobile-action--auth-secondary \{[^}]*border-radius:/)
   assert.match(component('MobileConfirmDialog'), /border-radius: var\(--mobile-confirm-button-radius, 22px\)/)

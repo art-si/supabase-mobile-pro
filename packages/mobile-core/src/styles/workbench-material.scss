@@ -187,11 +187,10 @@
       padding-top: calc(clamp(24px, 8svh, 88px) + var(--mobile-safe-top, 0px));
     }
     .login-wb-title {
-      margin-top: clamp(20px, 4svh, 40px);
-      // Uni derives rem from viewport width, including on landscape phones.
-      font-size: max(var(--mobile-auth-title-size, 26px), 30px);
+      margin-top: clamp(20px, 3.5svh, 32px);
+      font-size: var(--mobile-auth-title-size, 26px);
     }
-    .login-wb-form { margin-top: clamp(20px, 4svh, 40px); }
+    .login-wb-form { margin-top: clamp(20px, 3.5svh, 32px); }
     .login-wb-backdrop {
       width: min(46vw, 244px);
       height: auto;
