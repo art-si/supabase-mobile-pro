@@ -224,7 +224,7 @@ function close() {
     <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
-      <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls && (!fullscreen || hasToolbar()), 'mobile-sheet__header--compact': compactTitle }">
+      <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls && hasToolbar(), 'mobile-sheet__header--compact': compactTitle }">
         <view v-if="hasHeading()" class="mobile-sheet__heading"><slot name="heading" /></view>
         <text v-else class="mobile-sheet__title" :class="{ 'mobile-sheet__title--compact': compactTitle }" role="heading" aria-level="2">{{ title }}</text>
         <!-- #ifdef APP && VUE3-VAPOR -->
@@ -270,7 +270,7 @@ function close() {
     <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle, 'mobile-sheet--keyboard': keyboardHeight }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
-      <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls && (!fullscreen || hasToolbar()) }">
+      <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls && hasToolbar() }">
         <view v-if="hasHeading()" class="mobile-sheet__heading"><slot name="heading" /></view>
         <text v-else class="mobile-sheet__title" role="heading" aria-level="2">{{ title }}</text>
         <!-- #ifdef APP && VUE3-VAPOR -->

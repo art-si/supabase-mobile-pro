@@ -22,6 +22,8 @@ const props = defineProps<{
   hostClasses: string[]
   mark: string
   apps?: DirectoryApplication[]
+  loadApps?: () => Promise<DirectoryApplication[]>
+  localCodes?: string[]
   account?: { name: string; detail?: string; avatarUrl?: string }
   theme: { preset: ThemePresetId; selectPreset: (preset: ThemePresetId) => boolean }
   onAppearance?: () => void
@@ -35,6 +37,10 @@ const nav = [
 const tab = ref('directory')
 const chooser = ref(false)
 const appearance = ref(false)
+function switchApp(code: string) {
+  chooser.value = false
+  emit('switch', code)
+}
 const currentTheme = computed(() => THEME_PRESETS.find(item => item.id === props.theme.preset) || THEME_PRESETS[0])
 function openSettings() {
   if (props.onAppearance) props.onAppearance()
@@ -69,7 +75,7 @@ function reset() { keyword.value = ''; group.value = '全部' }
       <view class="module-frame">
         <MobileTopBar v-if="appearance" title="外观设置" capsule="always" show-back :back-action="() => appearance = false" />
         <MobileTopBar v-else :title="tab === 'directory' ? spec.title : '我的'" capsule="always"
-          :mark-src="tab === 'directory' ? mark : undefined" :show-menu="!!apps?.length || !!onReturn"
+          :mark-src="tab === 'directory' ? mark : undefined" :show-menu="tab === 'directory'"
           menu-icon="work" menu-label="切换业务平台" @menu="chooser = true" />
       </view>
     </template>
@@ -77,7 +83,7 @@ function reset() { keyword.value = ''; group.value = '全部' }
       <view class="search-section">
         <MobileSearch v-model="keyword" liquid live name="module-features" label="搜索应用功能" placeholder="搜索应用功能" />
       </view>
-      <MobileDirectoryTabs :items="groups" :selected="group" label="功能分类" controls="module-features"
+      <MobileDirectoryTabs v-if="groups.length > 1" :items="groups" :selected="group" label="功能分类" controls="module-features"
         @select="group = groups[$event]" />
       <view v-if="visible.length" id="module-features" class="tiles mobile-native-directory-grid" role="region" :aria-label="spec.title + '功能'">
         <MobileAction v-for="item in visible" :key="item.name" class="tile mobile-native-directory-tile" wrap
@@ -103,14 +109,19 @@ function reset() { keyword.value = ''; group.value = '全部' }
     </view>
     <template #overlay>
       <MobileBottomNav v-if="!appearance" :active="tab" :items="nav" liquid in-place @navigate="navigate" />
-      <MobileApplicationChooser v-model="chooser" :apps="apps || []" :active="spec.code"
-        :on-return="onReturn" @switch="emit('switch', $event)" />
+      <MobileApplicationChooser v-model="chooser" :apps="apps" :active="spec.code" :load-apps="loadApps"
+        :local-codes="localCodes" :on-return="onReturn" @switch="switchApp" />
     </template>
   </MobileWorkspace>
 </template>
 
 <style scoped lang="scss">
 .module-frame { box-sizing: border-box; width: 100%; max-width: var(--mobile-workspace-max-width, 560px); margin: 0 auto; }
-.module-content { padding: 8px var(--mobile-workspace-inset, 16px) calc(var(--mobile-nav-height, 74px) + 24px); }
+.module-content { padding: 0 var(--mobile-workspace-inset, 16px) calc(var(--mobile-nav-height, 74px) + var(--mobile-space-5, 20px)); }
+.tile-label { padding: 0 var(--mobile-space-1, 4px); }
+/* #ifdef H5 */
+.module-content { padding-inline: max(var(--mobile-workspace-inset), var(--mobile-safe-left), var(--mobile-safe-right)); }
+.tile-label { text-wrap: balance; }
+/* #endif */
 .module-status { display: block; margin-top: 3px; color: var(--mobile-workspace-muted); font-size: var(--mobile-type-caption, 12px); line-height: 1.4; text-align: center; }
 </style>

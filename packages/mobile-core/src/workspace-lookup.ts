@@ -1,4 +1,4 @@
-import { directoryRequest, parseApplicationDirectory } from './application-directory'
+import { directoryRequest, parseApplicationDirectory, type DirectoryApplication } from './application-directory'
 import { isLocalWorkspacePreview, requestWorkspaceAccess, returnToWorkspaceFrame } from './workspace-sso'
 import { createWorkspaceQueryClient } from './workspace-query-client'
 
@@ -24,6 +24,7 @@ export const batchSize = 20
 export type LookupSource = {
   read: (offset: number, term: string) => Promise<{ rows: Record<string, unknown>[]; more: boolean }>
   connect?: () => Promise<string | null>
+  applications?: () => Promise<DirectoryApplication[]>
   leave: () => void
   dispose: () => void
 }
@@ -50,7 +51,8 @@ export function createLookup(spec: Lookup): LookupSource {
     pending?.abort()
     access = ''
   }
-  async function read(offset: number, term: string) {
+  type Call = (path: string, data?: object) => Promise<unknown>
+  async function authorized<T>(use: (list: DirectoryApplication[], call: Call) => Promise<T>) {
     if (!/^https:\/\/[a-z0-9.-]+$/.test(api) || !/^sb_publishable_[a-z0-9_-]+$/i.test(key) || !origin) {
       throw new Error('移动服务尚未配置，请联系管理员。')
     }
@@ -87,6 +89,16 @@ export function createLookup(spec: Lookup): LookupSource {
       const item = list.find(row => row.code === spec.code)
       if (!item?.visible || !item.available || item.trustedOrigin !== location.origin ||
           new URL(item.url).pathname !== location.pathname) throw new Error('移动入口已变更，请返回工作台刷新。')
+      const result = await use(list, call)
+      check()
+      return result
+    } catch (err) {
+      if (id === generation && err instanceof Error && /过期|权限|变更|账号暂时/.test(err.message)) access = ''
+      throw err
+    } finally { window.clearTimeout(timer) }
+  }
+  function read(offset: number, term: string) {
+    return authorized(async (_, call) => {
       if (await call('/rest/v1/rpc/current_has_permission', { p_permission: spec.permission }) !== true) {
         throw new Error('当前账号没有查看权限。')
       }
@@ -100,15 +112,11 @@ export function createLookup(spec: Lookup): LookupSource {
       if (query) params.set(spec.fields[0].key, 'ilike.*' + query + '*')
       if (spec.filter) params.set(spec.filter.key, 'eq.' + spec.filter.value)
       const data = await call('/rest/v1/' + spec.table + '?' + params.toString())
-      check()
       if (!Array.isArray(data) || data.some(item => !item?.id || typeof item.status !== 'string')) {
         throw new Error('未能核对业务数据，请刷新。')
       }
       return { rows: data.slice(0, batchSize) as Record<string, unknown>[], more: data.length > batchSize }
-    } catch (err) {
-      if (id === generation && err instanceof Error && /过期|权限|变更|账号暂时/.test(err.message)) access = ''
-      throw err
-    } finally { window.clearTimeout(timer) }
+    })
   }
-  return { read, connect, dispose, leave: leaveLookup }
+  return { read, connect, applications: () => authorized(async list => list), dispose, leave: leaveLookup }
 }
