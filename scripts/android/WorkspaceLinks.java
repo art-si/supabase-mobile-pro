@@ -22,11 +22,17 @@ public final class WorkspaceLinks extends Plugin {
                 + "(wechat|wecom|feishu)/authorize\\?[A-Za-z0-9_.~%+=&-]+")) return false;
         Uri uri = Uri.parse(url);
         for (String name : uri.getQueryParameterNames()) {
-            if (!name.matches("state|client_id|redirect_uri|response_type|scope|nonce|code_challenge|code_challenge_method")
+            if (!name.matches("state|client_id|redirect_uri|redirect_to|response_type|scope|nonce"
+                    + "|mode|agent_id|code_challenge|code_challenge_method")
                     || uri.getQueryParameters(name).size() != 1) return false;
         }
         String state = uri.getQueryParameter("state");
-        return state != null && !state.trim().isEmpty();
+        String target = uri.getQueryParameter("redirect_to");
+        String redirect = uri.getQueryParameter("redirect_uri");
+        String expected = "https://" + uri.getHost() + "/auth/v1/callback";
+        return state != null && !state.trim().isEmpty()
+                && (target == null || CALLBACK.equals(target))
+                && (redirect == null || expected.equals(redirect));
     }
 
     // The verifier stays in the workspace. Only the PKCE challenge leaves for the browser.
