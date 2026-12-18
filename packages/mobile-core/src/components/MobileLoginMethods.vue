@@ -53,8 +53,9 @@ async function update(row?: OAuthLoginRow) {
       await props.methods.unlink(row, () => active)
       if (active) uni.showToast({ title: row.channel.label + '已解绑', icon: 'none' })
     } else {
-      await props.methods.link(row, () => active)
-      return
+      const result = await props.methods.link(row, () => active)
+      if (result !== 'linked') return
+      if (active) uni.showToast({ title: row.channel.label + '已绑定', icon: 'none' })
     }
   } catch (reason) {
     if (active) uni.showToast({ title: message(reason), icon: 'none' })

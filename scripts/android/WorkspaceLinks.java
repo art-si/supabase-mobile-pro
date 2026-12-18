@@ -16,13 +16,26 @@ public final class WorkspaceLinks extends Plugin {
     private PluginCall pendingLogin;
     private boolean leftForLogin;
 
+    // The authenticated request stays in the app. Only the provider's public redirect may open.
+    private static boolean isLinkRedirect(String url) {
+        if (url.length() > 8192 || !url.matches("https://[a-z0-9.-]+/functions/v1/oauth-provider-bridge/"
+                + "(wechat|wecom|feishu)/authorize\\?[A-Za-z0-9_.~%+=&-]+")) return false;
+        Uri uri = Uri.parse(url);
+        for (String name : uri.getQueryParameterNames()) {
+            if (!name.matches("state|client_id|redirect_uri|response_type|scope|nonce|code_challenge|code_challenge_method")
+                    || uri.getQueryParameters(name).size() != 1) return false;
+        }
+        String state = uri.getQueryParameter("state");
+        return state != null && !state.trim().isEmpty();
+    }
+
     // The verifier stays in the workspace. Only the PKCE challenge leaves for the browser.
     @PluginMethod
     public void authorize(PluginCall call) {
         String url = call.getString("url", "");
         if (!url.matches("https://[a-z0-9.-]+/auth/v1/authorize\\?provider=custom%3A(wechat|wecom|feishu)"
                 + "&redirect_to=" + Uri.encode(CALLBACK)
-                + "&code_challenge_method=s256&code_challenge=[A-Za-z0-9_-]{43}")) {
+                + "&code_challenge_method=s256&code_challenge=[A-Za-z0-9_-]{43}") && !isLinkRedirect(url)) {
             call.reject("Invalid sign-in URL");
             return;
         }

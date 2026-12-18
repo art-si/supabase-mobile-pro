@@ -106,7 +106,7 @@ export type OAuthLoginRow = {
 }
 export type OAuthLoginMethods = {
   read(): Promise<OAuthLoginRow[]>
-  link(row: OAuthLoginRow, active: () => boolean): Promise<void>
+  link(row: OAuthLoginRow, active: () => boolean): Promise<void | 'linked'>
   unlink(row: OAuthLoginRow, active: () => boolean): Promise<void>
 }
 type AccountSession = {
@@ -123,6 +123,11 @@ type LoginConfig = {
   unavailable?: string
   dev: boolean
   returnRefreshToken?: boolean
+  linkBrowser?: {
+    callback: string
+    available(channel: MobileOAuthChannel): boolean
+    open(url: string): Promise<string>
+  }
 }
 type OAuthSession = { accessToken: string; refreshToken?: string; linkedLabel?: string }
 type Account = { userId: string; identities: OAuthIdentity[]; hasPasswordFallback: boolean }
@@ -223,13 +228,17 @@ export function createMobileOAuth(config: LoginConfig) {
   const storageKey = config.app + '-mobile:oauth-pkce:v1'
   const available = (channel: ProviderRef) => !unavailable.has(channel.provider)
 
-  function getBrowser(): OAuthBrowser | null {
+  function getBrowser(handoff?: LoginConfig['linkBrowser']): OAuthBrowser | null {
     const browser = h5Window()
     if (!browser?.crypto?.subtle || !browser.isSecureContext) return null
     const endpoint = String(config.endpoint || '').trim().replace(/\/$/, '')
     const key = String(config.publicKey || '').trim()
     if (!/^https:\/\/[a-z0-9.-]+(?::[0-9]+)?$/i.test(endpoint) || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) return null
 
+    if (handoff) {
+      if (!/^[a-z][a-z0-9.+-]{1,80}:\/\/auth\/callback$/.test(handoff.callback)) return null
+      return { browser, callback: new URL(handoff.callback), endpoint, key }
+    }
     const configured = String(config.redirect || '').trim()
     // Do not let URL normalization turn credentials, dot segments or query/hash into another app's callback.
     if (!configured || /[?#\\]/.test(configured)) return null
@@ -252,8 +261,11 @@ export function createMobileOAuth(config: LoginConfig) {
     return getBrowser() !== null
   }
 
-  async function begin(channel: MobileOAuthChannel, active: () => boolean, link?: { session: AccountSession; userId: string }): Promise<void> {
-    const target = getBrowser()
+  async function begin(channel: MobileOAuthChannel, active: () => boolean, link?: {
+    session: AccountSession; userId: string; policy: () => Promise<MobileOAuthChannel[]>
+  }): Promise<void> {
+    const handoff = link && config.linkBrowser
+    const target = getBrowser(handoff)
     if (!target) throw new Error('当前环境未配置第三方登录回调')
     if (!available(channel) || channel.enabled !== true || !safeChannelKey.test(channel.key) || !validProvider(channel.provider)) {
       throw new Error('当前第三方登录渠道未启用')
@@ -287,6 +299,25 @@ export function createMobileOAuth(config: LoginConfig) {
       await verifyAuthorization(target, authorize, channel)
     }
     if (!active()) throw new Error('授权已取消')
+
+    if (link && handoff) {
+      const started = Date.now()
+      const result = await handoff.open(destination)
+      const age = Date.now() - started
+      const code = result.startsWith(callback.href + '?code=') ? result.slice(callback.href.length + 6) : ''
+      if (!active() || age < 0 || age > 300000 || !/^[a-zA-Z0-9_-]{16,256}$/.test(code)) {
+        throw new Error(channel.label + '授权未完成，请重试')
+      }
+      const enabled = (await link.policy()).some(item => item.enabled && item.allowLinking &&
+        item.key === channel.key && item.provider === channel.provider && handoff.available(item))
+      if (!enabled || !active()) throw new Error(changed)
+      await exchange(target, code, verifier, channel, link.userId, link.session)
+      const verified = await readAccount(target, link.session)
+      if (verified.userId !== link.userId || !verified.identities.some(item => item.provider === channel.provider)) {
+        throw new Error('未能确认绑定结果，请刷新后再试')
+      }
+      return
+    }
 
     const pending: PendingAttempt = {
       key: channel.key, provider: channel.provider,
@@ -378,8 +409,15 @@ export function createMobileOAuth(config: LoginConfig) {
       throw new Error('此方式当前未开放，请使用平台账号登录')
     }
 
+    return exchange(target, code, verifier, currentChannel, pending.linkUserId)
+  }
+
+  async function exchange(target: OAuthBrowser, code: string, verifier: string, currentChannel: MobileOAuthChannel,
+    linkUserId?: string, original?: AccountSession): Promise<OAuthSession> {
+    const { browser } = target
     const controller = new AbortController()
     const timer = browser.setTimeout(() => controller.abort(), 12000)
+    let temporary = ''
     try {
       const response = await browser.fetch(target.endpoint + '/auth/v1/token?grant_type=pkce', {
         method: 'POST',
@@ -398,25 +436,31 @@ export function createMobileOAuth(config: LoginConfig) {
       const refresh = session?.refresh_token
       const result: OAuthSession = { accessToken: token }
       if (config.returnRefreshToken && typeof refresh === 'string' && /^[!-~]{1,8192}$/.test(refresh)) result.refreshToken = refresh
-      if (pending.linkUserId) {
-        const verified = await readAccount(target, { token, current: () => true, expired: () => {} })
-        if (verified.userId !== pending.linkUserId || !verified.identities.some(item => item.provider === provider)) {
+      if (linkUserId) {
+        if (original && original.token !== token) temporary = token
+        const verified = await readAccount(target, { token, current: original?.current ?? (() => true), expired: () => {} })
+        if (verified.userId !== linkUserId || !verified.identities.some(item => item.provider === currentChannel.provider)) {
           throw new Error('未能验证当前账号的绑定结果')
         }
         result.linkedLabel = currentChannel.label
       }
       return result
     } catch {
-      throw new Error('无法验证第三方授权，请重新登录')
+      throw new Error(original ? '无法确认绑定结果，请刷新后重试' : '无法验证第三方授权，请重新登录')
     } finally {
       browser.clearTimeout(timer)
+      // A native handoff must never replace the active account or its password sign-in proof.
+      if (temporary) {
+        const session = { token: temporary, current: () => true, expired: () => {} }
+        await accountRequest(target, session, target.endpoint + '/auth/v1/logout?scope=local', 'POST').catch(() => undefined)
+      }
     }
   }
 
   function loginMethods(current: () => AccountSession, policy: () => Promise<MobileOAuthChannel[]>): OAuthLoginMethods {
     let owner = ''
     async function snapshot(active = () => true) {
-      const target = getBrowser()
+      const target = getBrowser(config.linkBrowser)
       if (!target) throw new Error('请在支持授权的浏览器中操作')
       const auth = current()
       const session = { ...auth, current: () => active() && auth.current() }
@@ -429,7 +473,8 @@ export function createMobileOAuth(config: LoginConfig) {
         if (linked.length) return linked.map(identity => ({
           channel, identity, disabled: !account.hasPasswordFallback || linked.length !== 1,
         }))
-        return channel.allowLinking && channel.provider.startsWith('custom:') ? [{ channel, identity: undefined, disabled: !available(channel) }] : []
+        const disabled = !available(channel) || config.linkBrowser?.available(channel) === false
+        return channel.allowLinking && channel.provider.startsWith('custom:') ? [{ channel, identity: undefined, disabled }] : []
       })
       return { account, rows, target, session }
     }
@@ -446,7 +491,8 @@ export function createMobileOAuth(config: LoginConfig) {
       async link(row, active) {
         const { session, checked, account } = await action(row, active)
         if (checked.identity || !checked.channel.allowLinking) throw new Error(changed)
-        await begin(checked.channel, session.current, { session, userId: account.userId })
+        await begin(checked.channel, session.current, { session, userId: account.userId, policy })
+        if (config.linkBrowser) return 'linked'
       },
       async unlink(row, active) {
         const { session, checked, target, account } = await action(row, active)
@@ -462,6 +508,7 @@ export function createMobileOAuth(config: LoginConfig) {
     }
   }
   return {
+    supportsLoginMethods: () => getBrowser(config.linkBrowser) !== null,
     supportsMobileOAuth, startMobileOAuth: (channel: MobileOAuthChannel, active = () => true) => begin(channel, active),
     hasMobileOAuthCallback, prepareMobileOAuthCallback, consumeMobileOAuthCallback, loginMethods,
     oauthProviderAvailable: available,
