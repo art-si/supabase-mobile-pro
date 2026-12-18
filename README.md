@@ -131,7 +131,7 @@ pnpm modules:install workspace
 
 1. 在「客户端入口」配置生产 H5 地址并允许显示和打开。切换到「工作台」，选择内置、在线或独立打开，按需设置支持平台、租户或角色、登录方式和维护状态。独立 App 需要已注册的应用链接，未安装时可选择在线版或应用市场。浏览器打开 HTTPS 应用链接时，未安装的落地页由该链接所属网站提供。
 2. Web 点击「导出打包清单」，或在手机端复制已保存的打包清单，保存为 `workspace-plan.json`。清单只包含版本和各系统的内置应用标识，不包含网址、账号或访问凭证。主仓构建时需要已选子仓、依赖以及工作台的生产公开配置。
-3. 在主仓执行以下命令。第一步按平台生成应用资源，第二步生成 Android 调试包。可将第一步的 `android` 换成 `ios` 或 `harmony` 导出对应 WebView 资源，宿主需使用匹配的安全来源、链接处理和签名配置。
+3. 在主仓执行以下命令。第一步按平台生成应用资源，第二步用 JDK 21、Android SDK 36 和 Build-Tools 35.0.0 生成调试 APK。首次构建会在 `artifacts/workspace-android-host` 安装锁定的 Capacitor 8 依赖。可将第一步的 `android` 换成 `ios` 或 `harmony` 导出对应 WebView 资源，宿主需使用匹配的安全来源、链接处理和签名配置。
 
 ```sh
 pnpm build:workspace android workspace-plan.json

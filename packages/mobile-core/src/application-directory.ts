@@ -1,4 +1,4 @@
-import { launchMap, packageTarget, type WorkspaceLaunch } from './workspace-delivery'
+import { directoryPlatform, launchMap, type WorkspaceLaunch } from './workspace-delivery'
 import { isLocalWorkspacePreview } from './workspace-preview'
 
 /** Runtime application directory shared by the workbench and the platform switcher. */
@@ -21,7 +21,7 @@ export interface DirectoryApplication {
 }
 
 export function directoryRequest(): Record<string, string> {
-  let client = packageTarget() || 'h5'
+  let client = directoryPlatform()
   // #ifdef APP-HARMONY
   client = 'harmony'
   // #endif

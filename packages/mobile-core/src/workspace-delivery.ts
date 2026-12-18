@@ -17,6 +17,17 @@ export function packageTarget(): string {
   return ''
 }
 
+// A hosted client inherits the verified shell's audience, while its assets
+// remain online. A standalone page must never infer a platform from its URL.
+let shellPlatform = ''
+export function bindDirectoryPlatform(origin: string, platform: unknown) {
+  shellPlatform = origin === packageOrigin &&
+    (platform === 'android' || platform === 'ios' || platform === 'harmony') ? platform : ''
+}
+export function directoryPlatform() {
+  return packageTarget() || shellPlatform || 'h5'
+}
+
 export function validStoreLink(value:string) {
   return value.length <= 1024 && /^https:\/\/[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?:\/[a-zA-Z0-9/_~.?=&%+-]*)?$/.test(value)
 }

@@ -131,7 +131,7 @@ Use **Platform Management → Applications → Configure entry → Workspace** o
 
 1. Enable the production H5 endpoint and make it visible. Choose a bundled client, online service or standalone app. Configure login, maintenance and the fallback for a missing app. Standalone links must be registered by the target app. Browsers use the HTTPS link’s own landing page if the app is missing.
 2. Export the package plan on desktop or copy the saved plan on mobile. Save it as `workspace-plan.json`. The plan contains only a version and client IDs per target. Initialize the selected submodules, install dependencies and configure the public production workspace settings.
-3. Build from the Pro root. The first command generates WebView assets. The second builds an Android debug APK. Use `ios` or `harmony` in the first command to generate assets for a matching host with the correct secure origin, link handling and signing.
+3. Build from the Pro root. The first command generates WebView assets. The second builds a debug APK with JDK 21, Android SDK 36 and Build-Tools 35.0.0. It installs the pinned Capacitor 8 dependencies in `artifacts/workspace-android-host` on first use. Use `ios` or `harmony` in the first command to generate assets for a matching host with the correct secure origin, link handling and signing.
 
 ```sh
 pnpm build:workspace android workspace-plan.json

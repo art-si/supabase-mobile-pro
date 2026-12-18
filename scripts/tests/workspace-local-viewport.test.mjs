@@ -11,9 +11,13 @@ function load(window, env) {
   const modules = {}
   for (const file of ['workspace-preview', 'workspace-delivery', 'application-directory', 'workspace-sso']) {
     const source = read(file+'.ts').replaceAll('import.meta.env', 'env')
+      .replace(/\/\/ #ifdef (?:APP-\w+|MP-WEIXIN)[\s\S]*?\/\/ #endif/g, '')
     const output = ts.transpileModule(source, { compilerOptions: { module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ESNext } })
     const exports = modules['./'+file] = {}
-    runInNewContext(output.outputText, { env, window, URL, URLSearchParams, exports, require: path => modules[path] })
+    runInNewContext(output.outputText, {
+      env, window, URL, URLSearchParams, exports, require: path => modules[path],
+      crypto, MessageChannel, clearTimeout, setTimeout, document: { documentElement: { classList: { add() {} } } }
+    })
   }
   return { directory: modules['./application-directory'], sso: modules['./workspace-sso'] }
 }
@@ -140,6 +144,34 @@ test('a hidden, invalid or maintained workspace profile cannot grant launch acce
   assert.equal(row({...launch,mode:'standalone',login:'separate',link:'javascript://open'}).available,false)
   assert.equal(row({...launch,mode:'standalone',login:'separate',link:'example://open'}).available,true)
   assert.equal(row({...launch,mode:'standalone',link:'example://open'}).available,false)
+})
+
+test('a hosted client follows the verified shell directory without switching to packaged assets', async () => {
+  const base = 'https://example.org/workspace/'
+  const env = { VITE_WORKSPACE_PAGES_APPS:'mdm', VITE_MOBILE_WORKSPACE_URL:base }
+  const shellOrigin = 'https://workspace.artsi.invalid'
+  const destination = base + 'apps/mdm/'
+  const api = 'https://qa.invalid'
+  let handle
+  const shell = { location:new URL(shellOrigin), addEventListener(event, fn) { if (event === 'message') handle = fn }, removeEventListener(){} }
+  const parent = load(shell, { ...env, VITE_WORKSPACE_PACKAGE_TARGET:'android' })
+  const child = { parent:{ postMessage(data, origin, ports) {
+    assert.equal(origin, shellOrigin)
+    void handle({ source:child, origin:child.location.origin, data, ports })
+  } } }
+  const frame = { contentWindow:child, isConnected:true }
+  const stop = parent.sso.openWorkspaceApp({
+    frame, destination, app:'mdm', api, trustedOrigin:new URL(base).origin,
+    isCurrent:()=>true, readAccess:async ()=>'test-session-only'
+  })
+  child.location = new URL(frame.src + '&platform=ios')
+  const hosted = load(child, env)
+  assert.equal(hosted.directory.directoryRequest().p_client, 'h5')
+  assert.equal(await hosted.sso.requestWorkspaceAccess({ app:'mdm', api }), 'test-session-only')
+  assert.equal(hosted.directory.directoryRequest().p_client, 'android')
+  assert.equal(hosted.sso.bundledAppUrl('mdm'), destination)
+  assert.equal(load({ location:child.location }, env).directory.directoryRequest().p_client, 'h5')
+  stop()
 })
 
 for (const app of ['tms-driver', 'fishing']) test(app + ' preview matches its own build and returns to the hub without becoming an SSO target', () => {

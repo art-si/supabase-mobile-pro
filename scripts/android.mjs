@@ -138,20 +138,33 @@ function appVersion(application) {
   return { name, code }
 }
 
+// Keep the workspace WebView and native plugins on one SDK 36 toolchain.
+// Installing in the generated project also keeps Capacitor's plugin lookup local.
+function installWorkspaceHost(project, pnpm) {
+  mkdirSync(project, { recursive: true })
+  for (const file of ['package.json', 'pnpm-lock.yaml']) {
+    copyFileSync(join(import.meta.dirname, 'android', 'workspace', file), join(project, file))
+  }
+  const args = ['install', '--ignore-workspace', '--ignore-scripts', '--prefer-offline', '--frozen-lockfile']
+  if (/\.[cm]?js$/i.test(pnpm)) run(process.execPath, [pnpm, ...args], project)
+  else run(pnpm, args, project)
+}
+
 function prepare(name, pnpm) {
   const app = applications[name]
   const application = join(root, 'modules', app.module)
   const packagePath = join(application, 'package.json')
   if (!existsSync(packagePath)) throw new Error(`${app.module} 尚未初始化，请先运行 pnpm modules:init。`)
 
-  const project = app.workspace ? join(root,'artifacts','workspace-capacitor') : join(application, 'dist', 'mobile-pro-android')
+  const project = app.workspace ? join(root, 'artifacts', 'workspace-android-host') : join(application, 'dist', 'mobile-pro-android')
   const platform = join(project, 'android')
   const webDir = app.workspace ? '../workspace-android' : 'web'
   if (app.workspace) {
-    const directory = join(project,webDir)
-    if (!existsSync(join(directory,'workspace-package.json')) || readJson(join(directory,'workspace-package.json')).target!=='android') {
+    const manifest = join(project, webDir, 'workspace-package.json')
+    if (!existsSync(manifest) || readJson(manifest).target !== 'android') {
       throw new Error('请先执行 pnpm build:workspace android workspace-plan.json')
     }
+    installWorkspaceHost(project, pnpm)
   }
   const version = appVersion(application)
   const includePlugins = app.locationAndCamera
@@ -159,7 +172,7 @@ function prepare(name, pnpm) {
     : baseNativePlugins
   let cli
   try {
-    const require = createRequire(packagePath)
+    const require = createRequire(app.workspace ? join(project, 'package.json') : packagePath)
     const cliPath = require.resolve('@capacitor/cli/package.json')
     require.resolve('@capacitor/android/package.json')
     cli = join(dirname(cliPath), readJson(cliPath).bin.cap)
@@ -168,7 +181,7 @@ function prepare(name, pnpm) {
   }
 
   mkdirSync(project, { recursive: true })
-  writeJson(join(project, 'package.json'), { private: true, name: `${app.module}-android` })
+  if (!app.workspace) writeJson(join(project, 'package.json'), { private: true, name: `${app.module}-android` })
   writeJson(join(project, 'capacitor.config.json'), {
     appId: app.appId,
     appName: app.appName,

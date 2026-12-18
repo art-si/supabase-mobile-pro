@@ -1,5 +1,5 @@
 /** Browser-only handoff between individually deployed first-party mobile apps. */
-import { packageOrigin, packageTarget } from './workspace-delivery'
+import { bindDirectoryPlatform, packageOrigin, packageTarget } from './workspace-delivery'
 import { applicationCode } from './application-directory'
 import { isLocalWorkspacePreview, localWorkspaceClient } from './workspace-preview'
 
@@ -76,6 +76,10 @@ function sameApi(value: string) {
   return url && url.pathname === '/' && !url.search && !url.hash ? url.origin : ''
 }
 
+function shellPlatform() {
+  return window.location.origin === packageOrigin && packageTarget() ? { platform: packageTarget() } : {}
+}
+
 function shortToken(value: unknown): value is string {
   return typeof value === 'string' && value.length >= 12 && value.length <= 8_192 && /^[A-Za-z0-9_.-]+$/.test(value)
 }
@@ -146,7 +150,7 @@ export function openWorkspaceApp({
         cancelRenewal?.()
         cancelRenewal = offerRenewal(child, origin, app, project, lease, readAccess, current)
       }
-      port.postMessage({ protocol, nonce: data.nonce, access, ...(lease ? { lease } : {}) })
+      port.postMessage({ protocol, nonce: data.nonce, access, ...shellPlatform(), ...(lease ? { lease } : {}) })
     } catch {
       port.postMessage({ protocol, nonce: data.nonce, access: null })
     } finally {
@@ -213,6 +217,7 @@ export function requestWorkspaceAccess({ app, api, workspaceOrigin, receiveLease
       if (data?.protocol !== protocol || data?.nonce !== nonce) return
       if (shortToken(data.access)) {
         connectedHost = host.origin
+        bindDirectoryPlatform(connectedHost, data.platform)
         if (typeof data.lease === 'string' && /^[a-f0-9]{64}$/.test(data.lease)) receiveLease?.(data.lease)
       }
       finish(shortToken(data.access) ? data.access : null)
@@ -264,7 +269,7 @@ function offerRenewal(
       if (!current() || !shortToken(access)) {
         port.postMessage({ ...response, access: null })
         stop()
-      } else port.postMessage({ ...response, access })
+      } else port.postMessage({ ...response, access, ...shellPlatform() })
     } catch { port.postMessage({ ...response, retry: true }) }
     finally { pending = false; port.close() }
   }
@@ -309,7 +314,10 @@ export async function resumeWorkspaceAccess({ app, api, workspaceOrigin, lease }
       port.onmessage = answer => {
         const reply = answer.data
         if (reply?.protocol !== leaseProtocol || reply.nonce !== nonce) return
-        if (shortToken(reply.access)) connectedHost = host.origin
+        if (shortToken(reply.access)) {
+          connectedHost = host.origin
+          bindDirectoryPlatform(connectedHost, reply.platform)
+        }
         finish(shortToken(reply.access) ? reply.access : null, reply.retry === true)
       }
       try {
