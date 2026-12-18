@@ -104,7 +104,10 @@ function configureProject(platform, app, version) {
       } else throw Error('无法自动注册应用链接，请检查 Android 主页面。')
     }
   } else copyFileSync(join(shared, 'tms_launcher.xml'), join(resources, 'drawable', 'tms_launcher.xml'))
-  copyFileSync(join(shared, 'styles.xml'), join(resources, 'values', 'styles.xml'))
+  const theme = readFileSync(join(shared, 'styles.xml'), 'utf8')
+  writeFileSync(join(resources, 'values', 'styles.xml'), app.workspace
+    ? theme.replaceAll('@drawable/tms_launcher', '@drawable/workspace_launcher')
+    : theme)
 
   const gradlePath = join(nativeApp, 'build.gradle')
   const gradle = readFileSync(gradlePath, 'utf8')

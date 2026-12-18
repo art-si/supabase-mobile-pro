@@ -127,7 +127,18 @@ Run `pnpm dev:h5:workspace:local` from Pro and open the printed `http://workspac
 | Online services | Deploy the service. No separate store listing is needed for the web client | The combined H5 site includes seven full clients and six lookup modules. Verify sign-in, return navigation and access separately in native web views |
 | Separate apps | Native launches require an installed app, app links and a fallback | Apps with independent releases or device permissions |
 
-Configure destinations and visibility per environment in application management. The directory controls access and navigation. A standalone workspace build includes only the modules compiled into it. GitHub Pages publishes the H5 site. Verify native package contents and launch behavior on each target device before distribution.
+Use **Platform Management → Applications → Configure entry → Workspace** on desktop or mobile. Transport, driver and shipper have separate settings. Availability can be narrowed to specific tenants, roles and platforms, within existing grants. The two personal tools retain independent accounts.
+
+1. Enable the production H5 endpoint and make it visible. Choose a bundled client, online service or standalone app. Configure login, maintenance and the fallback for a missing app. Standalone links must be registered by the target app. Browsers use the HTTPS link’s own landing page if the app is missing.
+2. Export the package plan on desktop or copy the saved plan on mobile. Save it as `workspace-plan.json`. The plan contains only a version and client IDs per target. Initialize the selected submodules, install dependencies and configure the public production workspace settings.
+3. Build from the Pro root. The first command generates WebView assets. The second builds an Android debug APK. Use `ios` or `harmony` in the first command to generate assets for a matching host with the correct secure origin, link handling and signing.
+
+```sh
+pnpm build:workspace android workspace-plan.json
+pnpm build:android workspace
+```
+
+Inspect `artifacts/workspace-android/workspace-package.json` for bundled clients and lookup pages. Changes to bundled content require a rebuild and install. Online, standalone, audience and availability updates apply on directory reload. Old assets are removed on the next build. Set `PAGES_BASE_URL` and matching production endpoints for a different online deployment. GitHub Pages continues to publish the complete H5 site. Standalone apps receive no workspace credentials. Mini programs use the configured mini program entry.
 
 Choose **返回工作台** (Back to workspace) to return to the app list. Direct links such as the [standalone platform](https://art-si.github.io/supabase-mobile-pro/apps/platform/) keep their own sign-in flow and omit this button. The component demo remains at `demo/`.
 
