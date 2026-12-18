@@ -16,6 +16,32 @@ function cssFor(args) {
   ).css
 }
 
+test('workbench flex tiles reserve the H5 grid gutters inside their column widths', () => {
+  const css = compileString(
+    "@use 'workbench-directory' as directory; @include directory.apply();",
+    { loadPaths }
+  ).css
+  assert.match(css, /gap: var\(--mobile-space-2\) var\(--mobile-space-1\)/)
+  for (const [grid, tile] of [
+    ['.mobile-native-directory-grid', '.mobile-native-directory-tile'],
+    ['.mobile-workbench-directory .tiles', '.mobile-workbench-directory .directory-placeholder']
+  ]) {
+    const padding = selector => {
+      const block = css.split(selector + ' {').slice(1).map(part => part.split('}')[0])
+      const value = block.map(rule => rule.match(/padding: ([\d px]+);/)?.[1]).find(Boolean)
+      assert.ok(value, 'Missing flex padding for ' + selector)
+      return value.split(' ').map(size => Number.parseFloat(size))
+    }
+    const [y, x] = padding(grid)
+    const [top, side, bottom] = padding(tile)
+    assert.equal(y + top, 12 + 8)
+    assert.equal(y + bottom, 12 + 12)
+    assert.equal(top + bottom - 8 - 12, 8)
+    assert.equal(x + side, 4)
+    assert.equal(side * 2, 4)
+  }
+})
+
 test('workspace detail and business pages use the shared navigation title role', () => {
   const base = compileString("@use 'workspace'; @include workspace.apply();", { loadPaths }).css
   const css = base + cssFor("'smis', '.page-shell'")

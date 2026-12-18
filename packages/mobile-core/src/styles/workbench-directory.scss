@@ -175,6 +175,14 @@
       .tile-icon { width: var(--mobile-icon-tile-size-compact); height: var(--mobile-icon-tile-size-compact); }
     }
     /* #endif */
+    /* #ifdef MP-WEIXIN */
+    // Flex rows share H5's 8px / 4px grid gaps without changing percentage widths.
+    .tiles { padding: 8px 2px; }
+    .tile.mobile-action, .directory-placeholder { padding: 12px 2px 16px; }
+    @media (max-width: 22em) {
+      .tile.mobile-action, .directory-placeholder { padding-bottom: 12px; }
+    }
+    /* #endif */
     /* #ifdef H5 */
     .tiles {
       display: grid;
@@ -229,14 +237,14 @@
   }
   .mobile-native-directory-grid {
     display:flex; flex-direction:row; flex-wrap:wrap; align-items:stretch;
-    padding:8px 4px; margin-top:12px; border-radius:var(--mobile-workspace-card-radius,16px);
+    padding:8px 2px; margin-top:12px; border-radius:var(--mobile-workspace-card-radius,16px);
     background-color:var(--mobile-directory-panel,var(--mobile-workspace-surface,#fff));
   }
   .mobile-native-directory-tile {
     display:flex; flex-direction:column; align-items:center; justify-content:flex-start;
-    box-sizing:border-box; width:25%; min-height:64px; margin:0; padding:8px 2px 12px;
+    box-sizing:border-box; width:25%; min-height:64px; margin:0; padding:12px 2px 16px;
   }
-  .mobile-native-directory-tile--narrow { width:33.3333%; }
+  .mobile-native-directory-tile--narrow { width:33.3333%; padding-bottom:12px; }
   .mobile-workbench-entry--unavailable, .mobile-workbench-entry--unavailable.mobile-action.mobile-action--disabled {
     opacity: 1;
     --mobile-directory-label-color: var(--mobile-workbench-disabled-ink, var(--mobile-workspace-muted, #566174));
@@ -250,7 +258,7 @@
   .mobile-native-directory-tile-label {
     width:100%; text-align:center; text-overflow:ellipsis;
     color:var(--mobile-directory-label-color,var(--mobile-workspace-ink,#172033)); font-weight:650;
-    font-size:var(--mobile-type-label,13px); line-height:1.4;
+    font-size:var(--mobile-type-label,13px); line-height:1.38;
   }
   /* #endif */
 }

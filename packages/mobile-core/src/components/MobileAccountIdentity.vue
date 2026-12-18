@@ -76,7 +76,11 @@ const avatarReady = computed(() => Boolean(props.avatarUrl && loadedAvatarUrl.va
 
 .mobile-account-identity__detail { font-size: var(--mobile-type-label, max(13px, .8125rem)); }
 /* #ifdef APP && VUE3-VAPOR */
-.mobile-account-identity.mobile-row { padding-top: var(--mobile-identity-inset, 16px); padding-bottom: var(--mobile-identity-inset, 16px); }
+.mobile-account-identity {
+  padding-top: var(--mobile-account-inset, var(--mobile-identity-inset, 16px));
+  padding-bottom: var(--mobile-account-inset, var(--mobile-identity-inset, 16px));
+}
+.mobile-account-identity__name { font-size: var(--mobile-identity-name-size, var(--mobile-type-title, 20px)); }
 .mobile-account-identity__avatar { margin-right: var(--mobile-space-3, 12px); }
 .mobile-account-identity__copy { --mobile-row-text-gap: 4px; }
 .mobile-account-identity__initial { color: var(--mobile-workspace-accent, #127464); font-size: 20px; font-weight: 700; }

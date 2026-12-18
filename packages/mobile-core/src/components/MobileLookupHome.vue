@@ -136,7 +136,8 @@ onBeforeUnmount(() => { revision++; source.dispose() })
       <MobileSearch v-if="spec.code !== 'tms'" v-model="query" live liquid fit-keyboard name="document-number"
         :maxlength="64" :label="searchLabel" :placeholder="searchLabel" @search="load()" />
       <view v-if="rows.length" class="mobile-group lookup-list">
-        <MobileAction v-for="row in rows" :key="String(row.id)" class="lookup-row" block
+        <MobileAction v-for="(row, index) in rows" :key="String(row.id)" class="lookup-row" block
+          :class="{ 'lookup-separated': index > 0 }"
           :aria-label="'查看' + spec.list + '详情，' + display(row[spec.fields[0].key])" @click="showDetails(row)">
           <view class="lookup-summary">
             <text class="lookup-number">{{ display(row[spec.fields[0].key]) }}</text>
@@ -144,7 +145,7 @@ onBeforeUnmount(() => { revision++; source.dispose() })
           </view>
           <view class="lookup-accessory">
             <MobileStatusTag :label="statusLabel(row)" :tone="statusTone(row.status)" />
-            <MobileIcon name="chevron" size="14px" tone="muted" />
+            <MobileIcon class="lookup-chevron" name="chevron" size="14px" tone="muted" />
           </view>
         </MobileAction>
       </view>
@@ -164,11 +165,12 @@ onBeforeUnmount(() => { revision++; source.dispose() })
       </MobileBottomSheet>
       <MobileBottomSheet v-model="detailOpen" :title="spec.list + '详情'" close-label="关闭详情">
         <view v-if="selected" class="lookup-details">
-          <view v-for="field in spec.fields" :key="field.key" class="lookup-detail">
+          <view v-for="(field, index) in spec.fields" :key="field.key" class="lookup-detail"
+            :class="{ 'lookup-separated': index > 0 }">
             <text class="lookup-key">{{ field.label }}</text>
             <text class="lookup-value" selectable>{{ display(selected[field.key]) }}</text>
           </view>
-          <view class="lookup-detail">
+          <view class="lookup-detail lookup-separated">
             <text class="lookup-key">状态</text>
             <MobileStatusTag :label="statusLabel(selected)" :tone="statusTone(selected.status)" />
           </view>
@@ -206,14 +208,15 @@ onBeforeUnmount(() => { revision++; source.dispose() })
   background: var(--mobile-workspace-surface);
   text-align: left;
 }
-.lookup-row + .lookup-row, .lookup-detail + .lookup-detail { border-top: 1px solid var(--mobile-workspace-line); }
+.lookup-separated { border-top: 1px solid var(--mobile-workspace-line); }
 .lookup-summary { flex: 1; min-width: 0; }
 .lookup-number, .lookup-secondary { display: block; text-align: left; overflow-wrap: anywhere; }
 .lookup-number, .lookup-value { color: var(--mobile-workspace-ink); font-size: var(--mobile-type-body, 16px); line-height: 1.45; }
 .lookup-number { font-weight: 650; }
 .lookup-secondary, .lookup-key { color: var(--mobile-workspace-muted); font-size: var(--mobile-type-label, 14px); line-height: 1.45; }
 .lookup-secondary { margin-top: 4px; }
-.lookup-accessory { display: flex; flex-direction: row; align-items: center; flex-shrink: 0; gap: 6px; margin-left: 10px; }
+.lookup-accessory { display: flex; flex-direction: row; align-items: center; flex-shrink: 0; margin-left: 10px; }
+.lookup-chevron { margin-left: 6px; }
 .lookup-details { padding: 0 var(--mobile-workspace-inset, 16px) 12px; }
 .lookup-detail { display: flex; flex-direction: row; justify-content: space-between; padding: 14px 0; }
 /* #ifdef APP && VUE3-VAPOR */

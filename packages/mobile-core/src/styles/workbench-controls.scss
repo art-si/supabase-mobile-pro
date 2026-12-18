@@ -70,7 +70,10 @@
     // dynamic account root may resolve to empty lengths and black borders.
     --mobile-business-account-stack: 16px;
     --mobile-business-account-avatar-radius: 16px;
-    --mobile-business-account-row: 48px;
+    // Vapor adds the two 8px insets to the content minimum.
+    --mobile-business-account-row: 32px;
+    --mobile-account-inset: 8px;
+    --mobile-identity-name-size: 16px;
     --mobile-business-account-avatar-row: 56px;
     --mobile-workspace-line: rgba(60, 60, 67, .14);
     --mobile-workspace-surface: #fff;

@@ -51,7 +51,7 @@ function select(code?:string) {
 .application-choice--current.mobile-action,.application-choice.mobile-action:active {background:var(--mobile-workspace-accent-soft,var(--mobile-workspace-surface));color:var(--mobile-workspace-accent);}
 .application-choice__mark {width:36px;height:36px;border-radius:10px;flex:none;}
 .application-choice__default {display:flex;align-items:center;justify-content:center;background:var(--mobile-workspace-canvas);}
-.application-choice__labels {display:flex;flex:1;min-width:0;flex-direction:column;gap:2px;overflow-wrap:anywhere;}
+.application-choice__labels {display:flex;flex:1;min-width:0;flex-direction:column;overflow-wrap:anywhere;}
 .application-choice__title {font-size:var(--mobile-type-name);line-height:1.4;font-weight:var(--mobile-font-bold);}
-.application-choice__note {font-size:var(--mobile-type-caption);line-height:1.45;font-weight:400;color:var(--mobile-workspace-muted);}
+.application-choice__note {margin-top:2px;font-size:var(--mobile-type-caption);line-height:1.45;font-weight:400;color:var(--mobile-workspace-muted);}
 </style>

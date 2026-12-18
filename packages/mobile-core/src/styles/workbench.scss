@@ -73,6 +73,7 @@ $dark: (
   /* #ifdef APP && VUE3-VAPOR */
   --mobile-field-background: #{$surface};
   --mobile-field-line: #{$line};
+  --mobile-row-icon-fill: #{$soft};
   --mobile-directory-highlight: #{opaque-tint($ink, $surface, 16%)};
   --mobile-directory-glass: #{rgba($surface, .92)};
   @if $colors == $dark {

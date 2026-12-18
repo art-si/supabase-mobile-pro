@@ -62,6 +62,9 @@ const emit = defineEmits<{ retry: []; profile: []; appearance: []; 'login-method
           <MobileIcon class="mobile-row__chevron" name="chevron" size="14px" tone="muted" aria-hidden="true" />
         </MobileAction>
         <MobileAction v-if="canManageLogins" class="mobile-row mobile-business-account__row" @click="emit('login-methods')">
+          <!-- #ifdef APP && VUE3-VAPOR -->
+          <view class="mobile-row__divider" aria-hidden="true" />
+          <!-- #endif -->
           <view class="mobile-row__icon" aria-hidden="true"><MobileIcon name="shield" size="17px" tone="accent" /></view>
           <view class="mobile-row__body"><text class="mobile-row__label">登录方式</text></view>
           <MobileIcon class="mobile-row__chevron" name="chevron" size="14px" tone="muted" aria-hidden="true" />
@@ -72,7 +75,7 @@ const emit = defineEmits<{ retry: []; profile: []; appearance: []; 'login-method
 
     <view v-if="canSignOut" class="mobile-account-overview__logout mobile-group mobile-settings-danger-row">
       <MobileAction class="mobile-row mobile-row--danger" tone="danger" @click="emit('sign-out')">
-        <text class="mobile-row__label">{{ signOutLabel || "退出登录" }}</text>
+        <text class="mobile-row__label mobile-account-overview__signout-label">{{ signOutLabel || "退出登录" }}</text>
       </MobileAction>
     </view>
   </view>
@@ -93,6 +96,9 @@ const emit = defineEmits<{ retry: []; profile: []; appearance: []; 'login-method
 .mobile-account-overview__section { margin-top:var(--mobile-business-account-stack); margin-bottom:0; }
 .mobile-account-overview__error { margin-top:var(--mobile-space-3); }
 .mobile-account-overview__logout { margin-top:var(--mobile-space-4); }
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-account-overview__signout-label { color:var(--tms-red-strong, #b42318); }
+/* #endif */
 .mobile-account-overview__theme { display:flex; flex-direction:row; align-items:center; justify-content:flex-end; min-width:0; }
 .mobile-account-overview__swatch { width:var(--mobile-space-2); height:var(--mobile-space-2); flex:none; border-radius:var(--mobile-pill-radius, 999px); margin-right:var(--mobile-space-2); }
 /* #ifdef H5 */
