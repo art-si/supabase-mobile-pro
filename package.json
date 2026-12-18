@@ -19,6 +19,7 @@
     "scripts/mobile-weixin-view.mjs",
     "scripts/mobile-page-back.mjs",
     "scripts/workspace-local-preview.mjs",
+    "scripts/workspace-clients.mjs",
     "scripts/mobile-dev-port.mjs",
     "scripts/mobile-x.mjs",
     "scripts/mobile-x-project.mjs",

@@ -34,6 +34,7 @@ try {
     '.agents/skills/uni-app-x-compatibility/references/targets.md', '.agents/skills/uni-app-x-compatibility/references/sources.json',
     '.agents/skills/uni-app-x-compatibility/scripts/compare-controls.mjs',
     'scripts/mobile-weixin-view.mjs', 'scripts/mobile-page-back.mjs', 'scripts/workspace-local-preview.mjs',
+    'scripts/workspace-clients.mjs',
     'packages/mobile-core/src/root-back.ts', 'packages/mobile-core/src/app-back.ts',
     '.agents/skills/mobile-keyboard/SKILL.md', '.agents/skills/mobile-keyboard/agents/openai.yaml',
     '.agents/skills/mobile-liquid-glass/SKILL.md', '.agents/skills/mobile-liquid-glass/agents/openai.yaml',

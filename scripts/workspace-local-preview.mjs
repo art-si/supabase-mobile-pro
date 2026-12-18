@@ -5,6 +5,7 @@ import { mkdtemp, readdir, realpath, rm, stat } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
+import { workspaceClientEnv } from './workspace-clients.mjs'
 
 const mount = '/__workspace-local/'
 const localService = 'scripts/workspace-local.mjs'
@@ -42,7 +43,7 @@ async function revision(root, pro) {
 }
 
 export function workspaceLocalPreview(applicationRoot) {
-  let mdmPublicConfig = {}
+  let publicConfig = {}
   if (process.env.MOBILE_WORKSPACE_LOCAL_SOURCE_PREVIEW !== '1' ||
       basename(applicationRoot) !== 'supabase-mobile-workspace' ||
       process.env.MOBILE_WORKSPACE_MULTI_SERVERS === '1') return false
@@ -112,7 +113,7 @@ export function workspaceLocalPreview(applicationRoot) {
           '--minify', 'esbuild', '--outDir', next], {
           cwd: directory, windowsHide:true, stdio:['ignore', 'inherit', 'inherit'],
           env: { ...childEnv, UNI_CLI_CONTEXT:directory, UNI_INPUT_DIR:join(directory, 'src'), UNI_PLATFORM:'h5', MOBILE_PRO_ROOT:pro,
-            ...(app === 'mdm' ? mdmPublicConfig : {}),
+            ...workspaceClientEnv(app, publicConfig.VITE_WORKSPACE_API_URL, publicConfig.VITE_WORKSPACE_API_PUBLIC_KEY),
             VITE_MOBILE_LOCAL_WORKSPACE_BUILD:'1', VITE_MOBILE_LOCAL_WORKSPACE_APP:app, VITE_MOBILE_WORKSPACE_ORIGIN:origin }
         })
         compilers.add(child)
@@ -138,10 +139,7 @@ export function workspaceLocalPreview(applicationRoot) {
       return { define: {'import.meta.env.VITE_MOBILE_LOCAL_SOURCE_APPS':JSON.stringify([...available].join(','))} }
     },
     configureServer(server) {
-      const { VITE_WORKSPACE_API_URL, VITE_WORKSPACE_API_PUBLIC_KEY } = server.config.env || {}
-      if (VITE_WORKSPACE_API_URL && VITE_WORKSPACE_API_PUBLIC_KEY) {
-        mdmPublicConfig = { VITE_PLATFORM_API_URL: VITE_WORKSPACE_API_URL, VITE_PLATFORM_API_PUBLIC_KEY: VITE_WORKSPACE_API_PUBLIC_KEY }
-      }
+      publicConfig = server.config.env || {}
       server.httpServer?.once('close', () => {
         closed = true
         for (const child of compilers) child.kill()

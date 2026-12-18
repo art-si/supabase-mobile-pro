@@ -4,6 +4,20 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
+import { clients, workspaceClientEnv } from '../workspace-clients.mjs'
+
+test('local and Pages clients receive only their own public API settings', () => {
+  const api = 'https://workbench.example'
+  const key = 'sb_publishable_fixture'
+  assert.deepEqual(clients, ['platform','tms','vms','mdm','smis','tms-driver','tms-shipper'])
+  for (const app of clients) {
+    assert.deepEqual(workspaceClientEnv(app, api, key), ['smis','tms-driver','tms-shipper'].includes(app)
+      ? { VITE_SUPABASE_URL:api, VITE_SUPABASE_KEY:key }
+      : { VITE_PLATFORM_API_URL:api, VITE_PLATFORM_API_PUBLIC_KEY:key })
+    assert.throws(() => workspaceClientEnv(app, api, 'sb_secret_not_public'))
+  }
+  for (const app of ['fishing','note','fms','unlisted']) assert.deepEqual(workspaceClientEnv(app, api, key), {})
+})
 
 test('a local service is available only on its prepared child origin', async t => {
   const scratch = resolve(tmpdir())
@@ -23,6 +37,7 @@ test('a local service is available only on its prepared child origin', async t =
   for (const dir of [scripts, join(root, 'packages/mobile-core/src'), join(child, 'scripts'), join(child, 'src')])
     mkdirSync(dir, { recursive:true })
   copyFileSync(resolve(import.meta.dirname, '../workspace-local-preview.mjs'), plugin)
+  copyFileSync(resolve(import.meta.dirname, '../workspace-clients.mjs'), join(scripts, 'workspace-clients.mjs'))
   writeFileSync(join(scripts, 'mobile-cli.mjs'), `
     import { writeFileSync } from 'node:fs'
     writeFileSync(process.argv.at(-1) + '/index.html', 'preview')

@@ -5,6 +5,7 @@ import {
   renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync
 } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
+import { clients, management, workspaceClientEnv } from './workspace-clients.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const artifacts = join(root, 'artifacts')
@@ -29,8 +30,6 @@ if (workspace) {
 
 const moduleRoot = name => join(root, 'modules/supabase-mobile-' + name)
 const workspaceRoot = moduleRoot('workspace')
-const management = ['platform', 'tms', 'vms', 'mdm']
-const clients = [...management, 'smis', 'tms-driver', 'tms-shipper']
 const needed = workspace ? ['workspace', 'fms', ...clients] : []
 for (const name of needed) {
   if (!existsSync(join(moduleRoot(name), 'src/manifest.json'))) {
@@ -174,9 +173,7 @@ try {
 
     // A direct visit uses the app's own sign-in. Only the workbench can launch an authorized frame.
     for (const name of clients) {
-      const config = management.includes(name)
-        ? { VITE_PLATFORM_API_URL: api, VITE_PLATFORM_API_PUBLIC_KEY: key }
-        : { VITE_SUPABASE_URL: api, VITE_SUPABASE_KEY: key }
+      const config = workspaceClientEnv(name, api, key)
       build(name, moduleRoot(name), join(dist, 'apps', name), { ...bundle, ...config })
     }
   } else {

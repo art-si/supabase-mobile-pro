@@ -53,6 +53,53 @@ test('same-site preview keeps separate origins, an exact hub, and one port', () 
   assert.equal(child.workspaceReturnLocation(host.replace('localhost','localhost.example.invalid')),'')
 })
 
+test('the local workbench opens MDM only on the matching preview host and port', () => {
+  const window = { location:new URL(host), addEventListener(){}, removeEventListener(){} }
+  const mdm = new URL('/__workspace-local/mdm/', origin.replace('platform', 'mdm'))
+  const { sso } = load(window, { DEV:true })
+  const frame = {contentWindow:{}}
+  const open = (target, app='mdm') => sso.openWorkspaceApp({
+    frame, destination:target.href, app, api:'https://qa.invalid/', trustedOrigin:target.origin,
+    isCurrent:()=>true, readAccess:()=>assert.fail('Opening the frame cannot request credentials')
+  })
+  const close = open(mdm)
+  assert.equal(typeof close, 'function')
+  assert.equal(frame.src, mdm.href+'?workspaceLaunch=1')
+  close()
+  assert.equal(open(mdm, 'platform'), null)
+  assert.equal(open(new URL(origin)), null)
+  assert.equal(open(new URL(mdm.href.replace('5176','5177'))), null)
+  assert.equal(open(new URL(mdm.href.replace('localhost','localhost.example.invalid'))), null)
+  window.location = new URL(mdm)
+  const child = load(window, {DEV:false,VITE_MOBILE_LOCAL_WORKSPACE_BUILD:'1',VITE_MOBILE_LOCAL_WORKSPACE_APP:'mdm'})
+  assert.equal(child.sso.workspaceReturnLocation(host),host+'/')
+  assert.equal(child.directory.directoryRequest().p_environment,'development')
+  window.location = new URL(host.replace('workspace.localhost','localhost'))
+  assert.equal(open(mdm), null)
+})
+
+test('field sessions require a mounted client, its exact preview path and the correct workbench', () => {
+  const window = { location:new URL(host), addEventListener(){}, removeEventListener(){} }
+  const mounted = ['smis','tms-driver','tms-shipper']
+  const config = { VITE_MOBILE_LOCAL_SOURCE_APPS: [...mounted,'fishing','note'].join(',') }
+  const preview = load(window, { DEV:true, ...config }).sso
+  const plain = load(window, { DEV:true }).sso
+  const release = load(window, { DEV:false, ...config }).sso
+  for (const app of [...mounted,'fishing','note']) {
+    const url = new URL('/__workspace-local/'+app+'/',origin.replace('platform',app))
+    const open = (sso, destination=url.href) => sso.openWorkspaceApp({
+      frame:{contentWindow:{}}, destination, app, api:'https://qa.invalid/', trustedOrigin:url.origin,
+      isCurrent:()=>true, readAccess:()=>assert.fail('No token without a handshake')
+    })
+    assert.equal(open(plain),null)
+    assert.equal(open(release),null)
+    assert.equal(open(preview,url.origin+'/'),null)
+    assert.equal(open(preview,url.href+'?next=other'),null)
+    if (mounted.includes(app)) assert.equal(typeof open(preview),'function')
+    else assert.equal(open(preview),null)
+  }
+})
+
 test('Pages binds the frame to the bundled app, exact directory, and top-level workbench', () => {
   const base = 'https://example.test/mobile/'
   const env = { DEV:false, VITE_MOBILE_WORKSPACE_URL:base, VITE_WORKSPACE_PAGES_APPS:'platform,tms' }

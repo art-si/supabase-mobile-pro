@@ -1,6 +1,6 @@
 /** Browser-only handoff between individually deployed first-party mobile apps. */
 import { applicationCode } from './application-directory'
-import { isLocalWorkspacePreview, localAppHost } from './workspace-preview'
+import { isLocalWorkspacePreview, localWorkspaceClient } from './workspace-preview'
 
 export { isLocalWorkspacePreview }
 
@@ -42,12 +42,13 @@ export function isPreviewWorkspaceOrigin(url: URL) {
     url.protocol === 'http:' && url.port === window.location.port
 }
 
-function trustedUrl(value: string) {
+function trustedUrl(value: string, previewApp?: string) {
   try {
     const url = new URL(value)
     const loopback = ['localhost', '127.0.0.1'].includes(url.hostname)
-    const localPreview = import.meta.env.DEV && typeof window !== 'undefined' &&
-      window.location.hostname === 'workspace.localhost' && url.port === window.location.port && localAppHost.test(url.hostname)
+    const localPreview = import.meta.env.DEV && previewApp && typeof window !== 'undefined' &&
+      window.location.hostname === 'workspace.localhost' && url.port === window.location.port &&
+      localWorkspaceClient(previewApp, url)
     if (url.username || url.password || url.origin === 'null') return null
     return url.protocol === 'https:' || (url.protocol === 'http:' &&
       ((import.meta.env.DEV && loopback) || localPreview || isPreviewWorkspaceOrigin(url))) ? url : null
@@ -77,7 +78,7 @@ export function openWorkspaceApp({
   isCurrent: () => boolean; onReturn: () => void; onConnect?: () => void;
   onSwitch?: (code: string) => void
 }): (() => void) | null {
-  const target = trustedUrl(destination)
+  const target = trustedUrl(destination, app)
   const project = sameApi(api)
   const frameWindow = frame.contentWindow
   if (!frameWindow || !target || !project || !applicationCode(app) || target.origin !== trustedOrigin) return null
