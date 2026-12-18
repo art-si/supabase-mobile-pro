@@ -117,6 +117,18 @@ For Android Studio, run `pnpm android:sync driver` or `pnpm android:sync shipper
 
 The workflow fetches nine pinned submodules from Gitee. No GitHub mirrors are required. Sign in to the [workspace](https://art-si.github.io/supabase-mobile-pro/) once to open authorized apps. Platform, [master data](https://art-si.github.io/supabase-mobile-pro/apps/mdm/), transport, vehicle management, safety, driver and shipper run their full clients inside the workspace. Finance, HR, warehousing, manufacturing, supply chain and equipment open as workspace modules. Driver and shipper access also requires the corresponding business profile.
 
+### Shipping the workspace and individual apps
+
+Run `pnpm dev:h5:workspace:local` from Pro and open the printed `http://workspace.localhost:<port>/` URL. The seven clients build on first use. The workspace checks directory access, app identity, origin, port and API project. Notes and Fishing retain separate accounts.
+
+| Delivery | Installation | Scope |
+| --- | --- | --- |
+| Built-in pages | Install only the workspace | Home, account and bundled lookup pages. Rebuild the workspace to add native pages |
+| Online services | Deploy the service. No separate store listing is needed for the web client | The combined H5 site includes seven full clients and six lookup modules. Verify sign-in, return navigation and access separately in native web views |
+| Separate apps | Native launches require an installed app, app links and a fallback | Apps with independent releases or device permissions |
+
+Configure destinations and visibility per environment in application management. The directory controls access and navigation. A standalone workspace build includes only the modules compiled into it. GitHub Pages publishes the H5 site. Verify native package contents and launch behavior on each target device before distribution.
+
 Choose **返回工作台** (Back to workspace) to return to the app list. Direct links such as the [standalone platform](https://art-si.github.io/supabase-mobile-pro/apps/platform/) keep their own sign-in flow and omit this button. The component demo remains at `demo/`.
 
 A missing value, an insecure API URL or a server key stops the build. For password recovery or third-party sign-in, configure `VITE_WORKSPACE_H5_AUTH_REDIRECT_URL` and `VITE_WORKSPACE_H5_OAUTH_REDIRECT_URL` as needed. Use same-origin URLs that include the repository path and register the callbacks with your authentication service.
