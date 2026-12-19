@@ -71,53 +71,53 @@ function zoom() {
 
 <template>
   <Teleport v-if="presented" :to="host?.selector || ''" :disabled="!host">
-    <view class="mobile-harmony-image-viewer" :style="{ top: insets['--mobile-safe-top'] || '0px', zIndex }"
+    <view class="mobile-native-image-viewer" :style="{ top: insets['--mobile-safe-top'] || '0px', zIndex }"
       role="dialog" :aria-label="`预览${label}`" aria-modal="true">
-      <view class="mobile-harmony-image-viewer__bar">
-        <view class="mobile-harmony-image-viewer__heading">
-          <text class="mobile-harmony-image-viewer__title" role="heading">{{ label }}</text>
-          <text class="mobile-harmony-image-viewer__count" role="status">{{ index + 1 }} / {{ images.length }}</text>
+      <view class="mobile-native-image-viewer__bar">
+        <view class="mobile-native-image-viewer__heading">
+          <text class="mobile-native-image-viewer__title" role="heading">{{ label }}</text>
+          <text class="mobile-native-image-viewer__count" role="status">{{ index + 1 }} / {{ images.length }}</text>
         </view>
-        <MobileAction variant="icon" class="mobile-harmony-image-viewer__icon" aria-label="关闭预览" @click="close">
+        <MobileAction variant="icon" class="mobile-native-image-viewer__icon" aria-label="关闭预览" @click="close">
           <MobileIcon name="close" size="20px" :color="iconColor" />
         </MobileAction>
       </view>
-      <view ref="stage" class="mobile-harmony-image-viewer__stage">
-        <scroll-view v-if="zoomed" direction="all" class="mobile-harmony-image-viewer__page">
-          <image class="mobile-harmony-image-viewer__picture" :style="zoomStyle" :src="images[index]" mode="aspectFit"
+      <view ref="stage" class="mobile-native-image-viewer__stage">
+        <scroll-view v-if="zoomed" direction="all" class="mobile-native-image-viewer__page">
+          <image class="mobile-native-image-viewer__picture" :style="zoomStyle" :src="images[index]" mode="aspectFit"
             :aria-label="`第 ${index + 1} 张${label}`" />
         </scroll-view>
-        <swiper v-else class="mobile-harmony-image-viewer__page" :current="index" :circular="images.length > 1"
+        <swiper v-else class="mobile-native-image-viewer__page" :current="index" :circular="images.length > 1"
           :disable-programmatic-animation="true" @change="index = $event.detail.current">
           <swiper-item v-for="(url, page) in images" :key="page">
-            <view class="mobile-harmony-image-viewer__page">
+            <view class="mobile-native-image-viewer__page">
               <image v-if="!failed[page]" :key="attempt[page] ?? 0" :src="url" mode="aspectFit"
-                class="mobile-harmony-image-viewer__picture" :aria-label="`第 ${page + 1} 张${label}`"
+                class="mobile-native-image-viewer__picture" :aria-label="`第 ${page + 1} 张${label}`"
                 @load="loaded[page] = true" @error="failed[page] = true" />
-              <view v-if="!loaded[page] || failed[page]" class="mobile-harmony-image-viewer__feedback">
-                <text v-if="failed[page] && retrying" class="mobile-harmony-image-viewer__message" role="status">正在重新加载…</text>
-                <text v-else-if="failed[page]" class="mobile-harmony-image-viewer__message" role="alert">图片加载失败</text>
-                <text v-else class="mobile-harmony-image-viewer__message" role="status">正在载入…</text>
+              <view v-if="!loaded[page] || failed[page]" class="mobile-native-image-viewer__feedback">
+                <text v-if="failed[page] && retrying" class="mobile-native-image-viewer__message" role="status">正在重新加载…</text>
+                <text v-else-if="failed[page]" class="mobile-native-image-viewer__message" role="alert">图片加载失败</text>
+                <text v-else class="mobile-native-image-viewer__message" role="status">正在载入…</text>
                 <MobileAction v-if="failed[page]" :disabled="retrying"
-                  class="mobile-harmony-image-viewer__action mobile-harmony-image-viewer__retry"
-                  @click="retry(page)"><text class="mobile-harmony-image-viewer__action-label">重试加载</text></MobileAction>
+                  class="mobile-native-image-viewer__action mobile-native-image-viewer__retry"
+                  @click="retry(page)"><text class="mobile-native-image-viewer__action-label">重试加载</text></MobileAction>
               </view>
             </view>
           </swiper-item>
         </swiper>
       </view>
-      <view class="mobile-harmony-image-viewer__bar mobile-harmony-image-viewer__footer"
+      <view class="mobile-native-image-viewer__bar mobile-native-image-viewer__footer"
         :style="{ paddingBottom: `max(10px, ${insets['--mobile-safe-bottom'] || '0px'})` }">
         <MobileAction v-if="images.length > 1" variant="icon"
-          class="mobile-harmony-image-viewer__icon mobile-harmony-image-viewer__step-back"
+          class="mobile-native-image-viewer__icon mobile-native-image-viewer__step-back"
           aria-label="上一张" @click="step(-1)">
-          <view class="mobile-harmony-image-viewer__previous"><MobileIcon name="chevron" size="20px" :color="iconColor" /></view>
+          <view class="mobile-native-image-viewer__previous"><MobileIcon name="chevron" size="20px" :color="iconColor" /></view>
         </MobileAction>
-        <MobileAction class="mobile-harmony-image-viewer__action" :disabled="!loaded[index] || failed[index]" @click="zoom">
-          <text class="mobile-harmony-image-viewer__action-label">{{ zoomed ? '恢复原始大小' : '放大图片' }}</text>
+        <MobileAction class="mobile-native-image-viewer__action" :disabled="!loaded[index] || failed[index]" @click="zoom">
+          <text class="mobile-native-image-viewer__action-label">{{ zoomed ? '恢复原始大小' : '放大图片' }}</text>
         </MobileAction>
         <MobileAction v-if="images.length > 1" variant="icon"
-          class="mobile-harmony-image-viewer__icon mobile-harmony-image-viewer__step-forward"
+          class="mobile-native-image-viewer__icon mobile-native-image-viewer__step-forward"
           aria-label="下一张" @click="step(1)">
           <MobileIcon name="chevron" size="20px" :color="iconColor" />
         </MobileAction>
@@ -128,7 +128,7 @@ function zoom() {
 
 <style scoped lang="scss">
 @use '../styles/image-viewer' as viewer;
-.mobile-harmony-image-viewer {
+.mobile-native-image-viewer {
   position: fixed;
   right: 0;
   bottom: 0;
@@ -138,7 +138,7 @@ function zoom() {
   background-color: viewer.$surface;
   overflow: hidden;
 }
-.mobile-harmony-image-viewer__bar {
+.mobile-native-image-viewer__bar {
   display: flex;
   flex: none;
   flex-direction: row;
@@ -146,26 +146,26 @@ function zoom() {
   justify-content: space-between;
   padding: 10px 14px;
 }
-.mobile-harmony-image-viewer__heading { flex: 1; min-width: 0; margin-right: viewer.$control-gap; }
-.mobile-harmony-image-viewer__title { color: viewer.$ink; font-size: var(--mobile-type-heading, 16px); line-height: 1.35; font-weight: 600; }
-.mobile-harmony-image-viewer__count { margin-top: 2px; color: viewer.$muted; font-size: var(--mobile-type-label, 13px); }
-.mobile-harmony-image-viewer__stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background-color: viewer.$stage; }
-.mobile-harmony-image-viewer__page, .mobile-harmony-image-viewer__picture { width: 100%; height: 100%; }
-.mobile-harmony-image-viewer__footer { justify-content: center; flex-wrap: wrap; }
-.mobile-harmony-image-viewer__step-back.mobile-action { margin-right: viewer.$control-gap; }
-.mobile-harmony-image-viewer__step-forward.mobile-action { margin-left: viewer.$control-gap; }
-.mobile-harmony-image-viewer__previous { transform: rotate(180deg); }
-.mobile-harmony-image-viewer__icon.mobile-action, .mobile-harmony-image-viewer__action.mobile-action {
+.mobile-native-image-viewer__heading { flex: 1; min-width: 0; margin-right: viewer.$control-gap; }
+.mobile-native-image-viewer__title { color: viewer.$ink; font-size: var(--mobile-type-heading, 16px); line-height: 1.35; font-weight: 600; }
+.mobile-native-image-viewer__count { margin-top: 2px; color: viewer.$muted; font-size: var(--mobile-type-label, 13px); }
+.mobile-native-image-viewer__stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background-color: viewer.$stage; }
+.mobile-native-image-viewer__page, .mobile-native-image-viewer__picture { width: 100%; height: 100%; }
+.mobile-native-image-viewer__footer { justify-content: center; flex-wrap: wrap; }
+.mobile-native-image-viewer__step-back.mobile-action { margin-right: viewer.$control-gap; }
+.mobile-native-image-viewer__step-forward.mobile-action { margin-left: viewer.$control-gap; }
+.mobile-native-image-viewer__previous { transform: rotate(180deg); }
+.mobile-native-image-viewer__icon.mobile-action, .mobile-native-image-viewer__action.mobile-action {
   min-width: viewer.$control-size;
   min-height: viewer.$control-size;
   border-radius: viewer.$control-radius;
   background-color: viewer.$control;
   border-width: 0;
 }
-.mobile-harmony-image-viewer__icon.mobile-action { width: viewer.$control-size; height: viewer.$control-size; }
-.mobile-harmony-image-viewer__action.mobile-action { padding: 8px 14px; }
-.mobile-harmony-image-viewer__action-label { color: viewer.$ink; font-size: var(--mobile-type-action, 14px); }
-.mobile-harmony-image-viewer__feedback {
+.mobile-native-image-viewer__icon.mobile-action { width: viewer.$control-size; height: viewer.$control-size; }
+.mobile-native-image-viewer__action.mobile-action { padding: 8px 14px; }
+.mobile-native-image-viewer__action-label { color: viewer.$ink; font-size: var(--mobile-type-action, 14px); }
+.mobile-native-image-viewer__feedback {
   position: absolute;
   top: 0;
   right: 0;
@@ -175,6 +175,6 @@ function zoom() {
   align-items: center;
   padding: 12px;
 }
-.mobile-harmony-image-viewer__message { color: viewer.$feedback; font-size: var(--mobile-type-label, 14px); }
-.mobile-harmony-image-viewer__retry.mobile-action { margin-top: 12px; }
+.mobile-native-image-viewer__message { color: viewer.$feedback; font-size: var(--mobile-type-label, 14px); }
+.mobile-native-image-viewer__retry.mobile-action { margin-top: 12px; }
 </style>

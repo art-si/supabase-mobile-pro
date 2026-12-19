@@ -1,14 +1,17 @@
 <script setup lang="ts">
-defineProps<{ origin: string; destination: string }>()
+import { computed } from 'vue'
+
+const props = defineProps<{ origin: string; destination: string; emphasis?: 'subtitle' | 'value' }>()
+const sizeClass = computed(() => props.emphasis ? 'mobile-route__size--' + props.emphasis : '')
 </script>
 
 <template>
   <view class="mobile-route">
-    <text class="mobile-route__station">{{ origin }}</text>
+    <text class="mobile-route__station" :class="sizeClass">{{ origin }}</text>
     <view class="mobile-route__destination">
       <text class="mobile-route__description">至</text>
-      <text class="mobile-route__arrow" aria-hidden="true">→</text>
-      <text class="mobile-route__station">{{ destination }}</text>
+      <text class="mobile-route__arrow" :class="sizeClass" aria-hidden="true">→</text>
+      <text class="mobile-route__station" :class="sizeClass">{{ destination }}</text>
     </view>
   </view>
 </template>
@@ -65,7 +68,9 @@ defineProps<{ origin: string; destination: string }>()
   font-weight: 700;
   flex-shrink: 1;
 }
-.mobile-route__arrow { margin: 0 6px; color: var(--mobile-route-accent, #0f766e); font-size: 15px; }
+.mobile-route__arrow { margin: 0 8px; color: var(--mobile-route-accent, var(--mobile-workspace-accent, #0f766e)); font-size: var(--mobile-route-size, 16px); }
+.mobile-route__size--subtitle { font-size: var(--mobile-type-subtitle, 18px); }
+.mobile-route__size--value { font-size: var(--mobile-type-value, 22px); }
 .mobile-route__description { position: absolute; width: 1px; height: 1px; opacity: 0; }
 /* #endif */
 </style>

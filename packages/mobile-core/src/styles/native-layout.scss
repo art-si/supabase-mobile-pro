@@ -31,3 +31,12 @@
   flex-direction: $native-axis;
 /* #endif */
 }
+
+// Native flex containers space their visible children with explicit insets.
+// Keep the CSS gap on renderers that implement it, without double spacing.
+@mixin gap($size, $axis: null) {
+  /* #ifndef APP && VUE3-VAPOR */
+  @if $axis == column { column-gap: $size; }
+  @else { gap: $size; }
+  /* #endif */
+}

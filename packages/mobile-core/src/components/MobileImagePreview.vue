@@ -4,8 +4,8 @@ import { onHide } from '@dcloudio/uni-app'
 // #ifdef H5
 import MobileImageViewer from './MobileImageViewer.vue'
 // #endif
-// #ifdef APP-HARMONY && VUE3-VAPOR
-import MobileHarmonyImageViewer from './MobileHarmonyImageViewer.vue'
+// #ifdef APP && VUE3-VAPOR
+import MobileNativeImageViewer from './MobileNativeImageViewer.vue'
 // #endif
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
@@ -98,7 +98,7 @@ async function open(urls: readonly string[], title: string, start = 0, event?: E
       if (opening === request) preparing.value = false
     }
   }
-  // #ifdef APP-HARMONY && VUE3-VAPOR
+  // #ifdef APP && VUE3-VAPOR
   retrySource = source?.retry
   label.value = title
   images.value = [...urls]
@@ -114,7 +114,7 @@ async function open(urls: readonly string[], title: string, start = 0, event?: E
     return
   }
   // #endif
-  // #ifndef APP-HARMONY && VUE3-VAPOR
+  // #ifndef APP && VUE3-VAPOR
   systemViewerRequested = true
   uni.previewImage({ current: start, urls: [...urls], fail: () => {
     if (opening !== request) return
@@ -133,8 +133,8 @@ defineExpose({ open, close })
   <!-- #ifdef H5 -->
   <MobileImageViewer v-model="index" :images="images" :label="label" :trigger="trigger" :retrying="retrying" :refresh-image="retryImage" />
   <!-- #endif -->
-  <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
-  <MobileHarmonyImageViewer v-model="index" :images="images" :label="label" :retrying="retrying" :refresh-image="retryImage" />
+  <!-- #ifdef APP && VUE3-VAPOR -->
+  <MobileNativeImageViewer v-model="index" :images="images" :label="label" :retrying="retrying" :refresh-image="retryImage" />
   <!-- #endif -->
 </template>
 

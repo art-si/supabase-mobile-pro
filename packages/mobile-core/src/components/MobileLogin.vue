@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onMounted, ref, watch } from 'vue'
 import MobileAction from './MobileAction.vue'
 import MobileCheckbox from './MobileCheckbox.vue'
 import MobileConfirmDialog from './MobileConfirmDialog.vue'
@@ -12,7 +12,7 @@ import { useAppearancePreference } from '../appearance-preference'
 import { useEditingViewport } from '../visible-viewport'
 // #endif
 import { nativeFieldOf, useNativeFieldAttributes } from '../form-focus'
-import { useSystemInsets } from '../system-insets'
+import { systemInsetsKey, useSystemInsets } from '../system-insets'
 import { wechatPhoneCode, type WechatPhoneEvent } from '../wechat-phone-login'
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
@@ -50,7 +50,7 @@ const isWorkbench = computed(() => props.presentation === 'workbench')
 const isPlain = computed(() => props.presentation !== 'panel')
 const fieldIconSize = computed(() => isWorkbench.value ? '18px' : '34rpx')
 const emit = defineEmits<{ success: [] }>()
-const systemInsets = useSystemInsets()
+const systemInsets = inject(systemInsetsKey, useSystemInsets, true)
 
 const account = ref('')
 const password = ref('')

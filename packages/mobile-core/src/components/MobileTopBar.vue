@@ -60,8 +60,9 @@ function menu() {
     class="top-bar"
     :style="systemInsets"
     :class="{
+      'top-bar--capsule-row': capsule !== 'none' && !!systemInsets['--mobile-capsule-row-top'],
       'top-bar--with-meta': capsule === 'with-meta' && (eyebrow || subtitle),
-      'top-bar--reserve-capsule': capsule === 'always' || (capsule === 'with-meta' && !eyebrow && !subtitle && !!systemInsets['--mobile-protected-capsule-top'])
+      'top-bar--reserve-capsule': capsule === 'always' || (capsule === 'with-meta' && !eyebrow && !subtitle && !!systemInsets['--mobile-capsule-top'])
     }"
   >
     <view class="top-bar__glow" aria-hidden="true" />
@@ -75,7 +76,7 @@ function menu() {
       tabindex="0"
       @click="back"
     >
-      <MobileIcon name="back" size="var(--mobile-header-icon-size, 20px)" color="var(--mobile-header-back-color, var(--mobile-header-accessory-color, #fff))" />
+      <MobileIcon name="back" size="var(--mobile-header-icon-size, 20px)" />
     </MobileAction>
     <!-- #endif -->
     <!-- #ifndef APP && VUE3-VAPOR -->
@@ -189,6 +190,22 @@ function menu() {
 .top-bar--reserve-capsule {
   padding-top: max(var(--mobile-capsule-top, 0px), var(--mobile-header-capsule-top, max(124rpx, calc(68rpx + var(--mobile-safe-top, 0px)))));
 }
+
+// Keep a full touch target on the menu centreline. A wrapped title can grow down.
+.top-bar.top-bar--capsule-row {
+  box-sizing: border-box;
+  min-height: 0;
+  padding-top: var(--mobile-capsule-row-top);
+  padding-right: max(var(--mobile-capsule-end), var(--mobile-safe-right, 0px));
+  grid-template-rows: minmax(44px, auto);
+}
+
+// Paint the controls above both fixed capsule covers, without raising page content.
+.top-bar--capsule-row .top-bar__icon,
+.top-bar--capsule-row .top-bar__copy {
+  z-index: 21;
+}
+.top-bar--capsule-row .top-bar__copy { overflow: hidden; }
 /* #endif */
 
 .top-bar::after {
@@ -328,6 +345,7 @@ function menu() {
   height: var(--mobile-header-accessory-size, 44px);
   border-radius: 999px;
   border: 1px solid var(--mobile-header-accessory-border, transparent);
+  box-shadow: var(--mobile-header-elevation, 0 0 0 transparent);
   /* #ifdef APP-HARMONY */
   border-color: var(--mobile-workspace-line, #d1d1d6);
   /* #endif */

@@ -180,3 +180,70 @@
   /* #endif */
   @if $workbench-root != null { @include workbench-style($prefix, $workbench-root); }
 }
+
+// Opt-in for native consumers of the H5 business workbench. Match the single
+// class emitted by MobileWorkspace, including when a visible page changes mode.
+// Vapor cannot resolve chained aliases or fractional RGB channel values.
+@mixin native-workbench($prefix) {
+  /* #ifdef APP && VUE3-VAPOR */
+  @each $name, $preset in presets.$palettes {
+    @each $scheme, $base in (light: workbench.$light, dark: workbench.$dark) {
+      $dark: $scheme == dark;
+      $step: 6;
+      $amount: 9%;
+      $selection: 15%;
+      @if $dark { $step: 4; $amount: 12%; $selection: 12%; }
+      $accent: list.nth(map.get($preset, shades), $step);
+      $ink: map.get($base, ink);
+      $surface: map.get($base, surface);
+      $soft: workbench.opaque-tint($accent, $surface, $amount);
+      $active: workbench.opaque-tint($accent, $surface, $selection);
+      $track: workbench.opaque-tint($ink, $surface, 4%);
+      .mobile-workbench-#{$name}-#{$scheme} {
+        @include surfaces($prefix, $preset, $base);
+        --#{$prefix}-primary-soft: #{$soft};
+        --#{$prefix}-surface-muted: #{$track};
+        --#{$prefix}-surface-soft: #{workbench.opaque-tint($ink, $surface, 6%)};
+        --mobile-workspace-accent-surface: #{$soft};
+        --mobile-row-icon-fill: #{$soft};
+        --mobile-directory-active-fill: #{$active};
+        --mobile-directory-shadow: rgba(28, 28, 30, .07);
+        --mobile-segmented-background: #{$track};
+        --mobile-segmented-selection: #{$active};
+        --mobile-inline-label-color: #{$ink};
+        --mobile-route-ink: #{$ink};
+        --mobile-header-accessory-color: #{$accent};
+        --mobile-header-pressed-background: #{$soft};
+        --mobile-header-accessory-gap: 4px;
+        --mobile-header-content-height: 44px;
+        --mobile-header-padding-bottom: 6px;
+        --mobile-control-radius: 12px;
+        --mobile-action-primary-radius: 12px;
+        --mobile-workspace-action-height: 44px;
+        --mobile-touch-min: 44px;
+        --mobile-list-row-height: 27px;
+        --mobile-identity-inset: 8px;
+        --mobile-business-account-row: 32px;
+        --mobile-type-display: 26px;
+        --mobile-account-inset: 8px;
+        --mobile-row-text-gap: 4px;
+        --mobile-metric-grid-radius: 20px;
+        --mobile-group-radius: 20px;
+        --mobile-metric-stroke: 1px;
+        --mobile-action-text-size: 16px;
+        --mobile-field-line: #{map.get($base, line)};
+        --#{$prefix}-control-height: 44px;
+        --#{$prefix}-control-radius: 12px;
+        --mobile-identity-name-size: 18px;
+        --mobile-business-button: #{list.nth(map.get($preset, shades), 6)};
+        --mobile-header-elevation: 0 2px 6px rgba(0, 0, 0, .07);
+        --mobile-rail-elevation: 0 6px 18px rgba(28, 28, 30, .13);
+        --mobile-field-error: #{map.get($base, danger)};
+        --mobile-field-background: #{$track};
+        --mobile-workspace-on-accent: #fff;
+        background-color: #{map.get($base, canvas)};
+      }
+    }
+  }
+  /* #endif */
+}

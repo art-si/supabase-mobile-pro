@@ -299,6 +299,7 @@ function go(item: NavItem) {
 }
 .bottom-nav__bar--liquid {
   padding: 0 spacing.$control-inset;
+  box-shadow: var(--mobile-rail-elevation, 0 2px 6px rgba(0,0,0,.07));
 }
 .bottom-nav__item--liquid { height: calc(100% - 8px); border-radius: spacing.$pill; }
 // Balance the icon's top inset against the label's smaller baseline inset.

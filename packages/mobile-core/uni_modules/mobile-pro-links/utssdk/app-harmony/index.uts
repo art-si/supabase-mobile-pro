@@ -38,16 +38,43 @@ export const openDeviceLink: OpenDeviceLink = async (url) => {
   }
 }
 
-export async function openHarmonyHostedPrivacyPolicy(): Promise<boolean> {
+export function getHarmonyPrivacyStatement(): string {
   try {
     const links = privacyManager.getAppPrivacyMgmtInfo().privacyInfo
     for (const link of links) {
-      if (link.type == privacyManager.AppPrivacyLinkType.PRIVACY_STATEMENT_LINK && /^https:\/\//i.test(link.url)) {
-        return await openDeviceLink(link.url)
+      if (link.type == privacyManager.AppPrivacyLinkType.PRIVACY_STATEMENT_LINK && /^https:\/\/[^\s/]+/i.test(link.url)) {
+        return link.url
       }
     }
-  } catch (_error) { /* The policy can be unavailable before app distribution. */ }
-  return false
+  } catch (_error) { /* No hosted policy on development builds or when the store is offline. */ }
+  return ''
+}
+
+export async function openHarmonyHostedPrivacyPolicy(): Promise<boolean> {
+  const link = getHarmonyPrivacyStatement()
+  return link.length > 0 && await openDeviceLink(link)
+}
+
+// Only open a preview. The driver chooses the vehicle, route and when to start.
+export async function openHarmonyMapDestination(latitude: number, longitude: number, name: string, route: boolean): Promise<boolean> {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return false
+  try {
+    const context = UTSHarmony.getUIAbilityContext()
+    if (context == null) return false
+    // Map Kit may open AppGallery on devices without Petal Maps. Match the
+    // installed App Link only so the caller can keep its own map and copy action.
+    const coordinates = latitude.toString() + ',' + longitude.toString()
+    const label = name.trim().replace(/\(/g, '（').replace(/\)/g, '）')
+    const destination = coordinates + (label.length > 0 ? '(' + encodeURIComponent(label) + ')' : '')
+    const path = route ? 'routes/?type=drive&daddr=' + destination : 'place/?z=16&marker=' + coordinates
+    const source = encodeURIComponent(context.abilityInfo.bundleName)
+    const link = 'https://www.petalmaps.com/' + path + '&coordinateType=1&utm_source=' + source
+    const options: OpenLinkOptions = { appLinkingOnly: true }
+    await context.openLink(link, options)
+    return true
+  } catch (_error) {
+    return false
+  }
 }
 
 // Foreground, user-initiated dial screen; never place a call or request contacts access.

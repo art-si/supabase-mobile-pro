@@ -32,7 +32,7 @@ function retry() {
 
 <template>
   <view ref="section" class="mobile-appearance-settings">
-    <MobileAppearanceMode v-if="showMode" />
+    <MobileAppearanceMode v-if="showMode" class="mobile-appearance-settings__mode" />
     <MobileThemePicker :model-value="modelValue" @update:model-value="selectTheme" />
     <view v-if="pending" class="mobile-appearance-settings__feedback">
       <text role="alert">主题色已应用到当前页面，暂未保存。</text>
@@ -59,4 +59,9 @@ function retry() {
   justify-content: space-between;
   gap: var(--mobile-space-1, 4px) var(--mobile-space-2, 8px);
 }
+/* #ifdef APP && VUE3-VAPOR */
+/* Vapor omits the 8px flex gap between the mode and theme controls. */
+.mobile-appearance-settings__mode { margin-bottom: 20px; }
+.mobile-appearance-settings__hint, .mobile-appearance-settings__feedback { margin-top: 8px; }
+/* #endif */
 </style>

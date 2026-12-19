@@ -208,6 +208,9 @@ function summaryClass(item: MetricItem, index: number) {
 .metric-grid {
   display: flex;
   flex-direction: row;
+  border-width: var(--mobile-metric-stroke, 0px);
+  border-style: solid;
+  border-color: var(--mobile-workspace-line, #d1d1d6);
   background-color: var(--mobile-metric-grid-background, #ffffff);
   border-radius: var(--mobile-metric-grid-radius, 0px);
 }

@@ -114,7 +114,7 @@ function activate() {
   /* #ifdef APP && VUE3-VAPOR */
   // Keep a touch target when Vapor cannot resolve chained theme variables.
   min-height: 44px;
-  border-radius: 10px;
+  border-radius: var(--mobile-action-primary-radius, 10px);
   background-color: var(--mobile-workspace-accent, #0f6b5b);
   /* #endif */
   /* #ifndef APP && VUE3-VAPOR */

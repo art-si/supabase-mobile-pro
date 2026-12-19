@@ -34,8 +34,15 @@ const description = computed(() => `${props.steps[props.current]}，第 ${props.
       aria-hidden="true"
     >
       <view class="progress__marker">
+        <!-- #ifdef APP && VUE3-VAPOR -->
+        <!-- Native cells clip their children. Join the two halves at the cell edge. -->
+        <view v-if="index > 0" class="progress__rail progress__rail--leading" :class="{ 'progress__rail--completed': index <= current }" />
+        <!-- #endif -->
         <view v-if="index < steps.length - 1" class="progress__rail" :class="{ 'progress__rail--completed': index < current }" />
         <view class="progress__dot mobile-icon-box" :class="{ 'progress__dot--completed': index < current, 'progress__dot--current': index === current }">
+          <!-- #ifdef APP && VUE3-VAPOR -->
+          <view v-if="index >= current" class="progress__center" :class="{ 'progress__center--current': index === current }" />
+          <!-- #endif -->
           <MobileIcon v-if="index < current" name="check" size="11px" tone="on-accent" />
         </view>
       </view>
@@ -77,7 +84,7 @@ const description = computed(() => `${props.steps[props.current]}，第 ${props.
   text-align: center;
   margin-top: 4px;
   padding: 0 1px;
-  font-size: var(--mobile-type-label, 12px);
+  font-size: var(--mobile-type-caption, 12px);
 /* #endif */
 /* #ifndef APP && VUE3-VAPOR */
   padding-inline: 1px;
@@ -100,7 +107,7 @@ const description = computed(() => `${props.steps[props.current]}，第 ${props.
 /* #ifdef APP && VUE3-VAPOR */
   top: 10px;
   left: 50%;
-  width: 100%;
+  width: 50%;
 /* #endif */
 /* #ifndef APP && VUE3-VAPOR */
   inset: calc(50% - 1px) -50% auto 50%;
@@ -135,14 +142,27 @@ const description = computed(() => `${props.steps[props.current]}，第 ${props.
   box-shadow: 0 0 0 2px var(--stage-accent);
 }
 
-/* #ifdef APP-HARMONY */
+/* #ifdef APP && VUE3-VAPOR */
+/* Resolve the palette directly on the native marker. Nested section aliases
+   can otherwise leave a white check mark on a transparent background. */
+.progress__rail--leading { left: 0; }
 .progress__label { color: var(--mobile-workspace-muted, #566174); }
 .progress__label--completed, .progress__label--current { color: var(--mobile-workspace-accent, #0f766e); }
 .progress__rail, .progress__dot { background-color: var(--mobile-workspace-line, #e2e8f0); }
-.progress__dot { border-width: 0; box-shadow: none; }
+.progress__dot {
+  border: 1px solid var(--mobile-workspace-line, #d1d1d6);
+  border-radius: 10px;
+  background-color: var(--mobile-workspace-surface, #fff);
+  box-shadow: none;
+}
+.progress__center { width: 5px; height: 5px; border-radius: 3px; background-color: var(--mobile-workspace-line, #d1d1d6); }
+.progress__center--current { width: 10px; height: 10px; border-radius: 5px; background-color: var(--mobile-workspace-accent, #0f766e); }
+.progress__dot--completed { border-width: 0; }
 .progress__rail--completed, .progress__dot--completed { background-color: var(--mobile-workspace-accent, #0f766e); }
 .progress__dot--current {
-  border-width: 3px;
+  width: 20px;
+  height: 20px;
+  border-width: 2px;
   border-style: solid;
   border-color: var(--mobile-workspace-accent, #0f766e);
   background-color: var(--mobile-workspace-surface, #fff);

@@ -1,4 +1,7 @@
 import { onMounted, onUnmounted, shallowRef, type InjectionKey, type ShallowRef } from 'vue'
+// #ifdef MP-WEIXIN
+import { weixinCapsuleLayout } from './weixin-capsule'
+// #endif
 // #ifdef APP && VUE3-VAPOR
 import { getCurrentInstance } from 'vue'
 import { onReady, onResize, onShow } from '@dcloudio/uni-app'
@@ -46,18 +49,24 @@ export function getSafeTop(windowInfo = getWindowInfo()) {
   return Math.max(statusBarHeight || 0, safeAreaInsets?.top ?? safeArea?.top ?? 0)
 }
 
+// #ifdef MP-WEIXIN
+function measureCapsule(top: number, width: number) {
+  try {
+    return weixinCapsuleLayout(top, width, uni.getMenuButtonBoundingClientRect())
+  } catch {
+    // WeChat may not have positioned its menu during the initial render.
+    return weixinCapsuleLayout(top, width)
+  }
+}
+// #endif
+
 export function getCapsuleClearance(top = getSafeTop()) {
   // #ifdef MP-WEIXIN
-  try {
-    const capsule = uni.getMenuButtonBoundingClientRect()
-    if (capsule.height > 0 && capsule.bottom > top) {
-      return capsule.bottom + Math.max(4, capsule.top - top)
-    }
-  } catch {
-    // Some WeChat versions return no menu rectangle during the first render.
-  }
+  return measureCapsule(top, 0).clearance
   // #endif
+  // #ifndef MP-WEIXIN
   return top + 48
+  // #endif
 }
 
 function nativeInsets(): Record<string, string> {
@@ -128,9 +137,13 @@ function nativeInsets(): Record<string, string> {
       ? fontSize / 16
       : Number(host?.fontSizeScaleFactor)
   if (Number.isFinite(scale) && scale > 0) styles['--mobile-text-scale'] = String(scale)
-  const capsuleTop = getCapsuleClearance(top)
-  styles['--mobile-capsule-top'] = `${capsuleTop}px`
-  styles['--mobile-login-top'] = Math.max(loginTop, capsuleTop + 12) + 'px'
+  const capsule = measureCapsule(top, windowWidth || 0)
+  styles['--mobile-capsule-top'] = capsule.clearance + 'px'
+  if (capsule.rowTop != null && capsule.endInset != null) {
+    styles['--mobile-capsule-row-top'] = capsule.rowTop + 'px'
+    styles['--mobile-capsule-end'] = capsule.endInset + 'px'
+  }
+  styles['--mobile-login-top'] = Math.max(loginTop, capsule.clearance + 12) + 'px'
   // #endif
   return styles
 }

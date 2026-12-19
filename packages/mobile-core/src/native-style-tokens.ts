@@ -26,3 +26,24 @@ export function nativeInsetRowStyle(minimum: number, padding: number, borderBott
     borderBottomWidth: `${borderBottom}px`
   }
 }
+
+// Mirror the H5 workbench's viewport-relative lengths using the actual
+// content viewport. The host status and gesture bars are counted once.
+export function nativeWorkbenchMetrics(width: number, height: number, top: number, bottom: number, title?: string) {
+  const usable = Math.max(0, height - top - bottom)
+  const clamp = (min: number, value: number, max: number) => Math.max(min, Math.min(max, value))
+  const inset = clamp(14, width * .04, 24)
+  return {
+    '--mobile-header-title-size': title || (width > 0 && width <= 360 ? '18px' : '20px'),
+    '--mobile-header-padding-top': top + 20 + 'px',
+    '--mobile-header-padding-left': inset + 'px',
+    '--mobile-header-padding-right': inset + 'px',
+    '--mobile-workspace-inset': inset + 'px',
+    '--mobile-workspace-card-padding': clamp(14, width * .036, 20) + 'px',
+    '--mobile-login-top': top + clamp(24, usable * .08, 88) + 'px',
+    '--mobile-login-block-gap': clamp(20, usable * 3.5 / 100, 32) + 'px',
+    '--mobile-auth-art-top': top + 'px',
+    '--mobile-auth-art-width': Math.min(width * .46, 244) + 'px',
+    '--mobile-auth-art-height': Math.min(width * .46, 244) * 2 / 3 + 'px'
+  }
+}

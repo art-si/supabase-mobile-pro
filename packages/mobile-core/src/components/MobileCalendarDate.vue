@@ -25,8 +25,8 @@ import { CALENDAR_WEEKDAYS, monthDayNumbers } from '../month-calendar'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 
-const props = defineProps<{ title: string; triggerId?: string; disableFuture?: boolean; showTime?: boolean; min?:string; max?:string }>()
-const date = defineModel<number>({ required: true })
+const props = defineProps<{ modelValue: number; title: string; triggerId?: string; disableFuture?: boolean; showTime?: boolean; min?:string; max?:string }>()
+const emit = defineEmits<{ 'update:modelValue': [value: number] }>()
 const visible = defineModel<boolean>('visible', { required: true })
 
 type CalendarPanel = 'day' | 'month' | 'year'
@@ -57,7 +57,7 @@ watch(visible, (open) => {
   if (!open) return
   const now = new Date()
   today.value = midnight(now)
-  const initial = new Date(date.value)
+  const initial = new Date(props.modelValue)
   const saved = Number.isFinite(initial.getTime()) ? localIsoCalendarDate(initial.getTime()) : ''
   const bounds = calendarBounds(props.min, props.max, props.disableFuture, now, saved)
   boundsValid.value = bounds.min <= bounds.max
@@ -181,7 +181,8 @@ const selectedLabel = computed(() => {
 
 function confirm() {
   if (!canConfirm.value) return
-  date.value = props.showTime ? selectedDateTime.value! : selected.value
+  // 未填写的表单也会传入建议时间。直接确认默认值时仍需通知表单。
+  emit('update:modelValue', props.showTime ? selectedDateTime.value! : selected.value)
   cancel()
 }
 

@@ -2,6 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 // #ifdef APP && VUE3-VAPOR || MP-WEIXIN
 import { watch } from 'vue'
+// #ifdef APP && VUE3-VAPOR
+import { nativeWorkbenchMetrics } from '../native-style-tokens'
+// #endif
 import { onPageHide, onPageShow } from '@dcloudio/uni-app'
 // #endif
 import { nativeOverlayHostKey, nextWorkspaceOverlayId } from '../overlay-identity'
@@ -11,6 +14,7 @@ onPageHide(resetRootBack)
 // #endif
 import { createNativeOverlayStack } from '../native-overlay-stack'
 import { useAppearancePreference, usesManagedWorkspaceAppearance } from '../appearance-preference'
+import type { ThemePresetId } from '../theme'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
 // #ifndef APP && VUE3-VAPOR
 import MobileLoadingStatus from './MobileLoadingStatus.vue'
@@ -18,13 +22,22 @@ import MobileLoadingStatus from './MobileLoadingStatus.vue'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 // Mini Program class attributes on the component host don't reach this view.
-const props = defineProps<{ containerClass: string | string[]; scrollBodyId?: string; protectWeixinCapsule?: boolean; appearanceManaged?: boolean; nativeStyle?: Record<string, string>; refreshable?: boolean; refreshing?: boolean; refreshDisabled?: boolean; reserveBottomNav?: boolean }>()
+const props = defineProps<{ containerClass: string | string[]; scrollBodyId?: string; protectWeixinCapsule?: boolean; appearanceManaged?: boolean; workbenchPreset?: ThemePresetId; nativeStyle?: Record<string, string>; refreshable?: boolean; refreshing?: boolean; refreshDisabled?: boolean; reserveBottomNav?: boolean }>()
 const emit = defineEmits<{ refresh: []; more: [] }>()
 function requestRefresh() {
   if (!props.refreshing && !props.refreshDisabled) emit('refresh')
 }
 const appearance = (props.appearanceManaged || usesManagedWorkspaceAppearance()) ? useAppearancePreference() : undefined
-const appearanceClass = computed(() => appearance?.modeClass.value || '')
+const appearanceClass = computed(() => {
+  const mode = appearance?.modeClass.value || ''
+  // #ifdef APP && VUE3-VAPOR
+  if (props.workbenchPreset) {
+    const scheme = appearance?.isDark.value ? 'dark' : 'light'
+    return [mode, 'mobile-workbench-' + props.workbenchPreset + '-' + scheme]
+  }
+  // #endif
+  return mode
+})
 // #ifdef APP && VUE3-VAPOR || MP-WEIXIN
 if (appearance) {
   const { isDark } = appearance
@@ -32,7 +45,7 @@ if (appearance) {
   function syncStatusBar(dark: boolean) {
     uni.setNavigationBarColor({
       frontColor: dark ? '#ffffff' : '#000000',
-      backgroundColor: dark ? '#1c1c1e' : '#f0f1f3'
+      backgroundColor: dark ? '#1c1c1e' : props.workbenchPreset ? '#f2f2f7' : '#f0f1f3'
     })
   }
   onPageShow(() => {
@@ -53,6 +66,18 @@ const providedStyles = computed<Record<string, string>>(() => {
   if (props.protectWeixinCapsule) styles['--mobile-protected-capsule-top'] = styles['--mobile-capsule-top']
   // #endif
   // #ifdef APP && VUE3-VAPOR
+  if (props.workbenchPreset) {
+    // Do not put a var() alias in a native custom property. It prevents
+    // Vapor from using the role's value and is not a valid fallback.
+    const width = Number.parseFloat(styles['--mobile-window-width'] || '0')
+    const height = Number.parseFloat(styles['--mobile-window-height'] || '0')
+    const top = Number.parseFloat(styles['--mobile-safe-top'] || '0')
+    const bottom = Number.parseFloat(styles['--mobile-safe-bottom'] || '0')
+    return {
+      ...styles,
+      ...nativeWorkbenchMetrics(width, height, top, bottom, styles['--mobile-type-title'])
+    }
+  }
   // The directory palette supplies its own native text colors in both modes.
   const classes = Array.isArray(props.containerClass) ? props.containerClass : props.containerClass.split(' ')
   if (appearance && !classes.includes('mobile-directory')) {

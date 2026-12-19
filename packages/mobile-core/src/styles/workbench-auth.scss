@@ -222,7 +222,12 @@ $form-width: 356px;
     background-color: var(--mobile-auth-canvas, #eaedf1);
     background-image: none;
   }
-  .login-wb-backdrop { @include art(); top: var(--mobile-auth-art-top, var(--mobile-safe-top, 0px)); }
+  .login-wb-backdrop {
+    @include art();
+    top: var(--mobile-auth-art-top, var(--mobile-safe-top, 0px));
+    width: var(--mobile-auth-art-width, 204px);
+    height: var(--mobile-auth-art-height, 136px);
+  }
   .login-wb-hero, .login-wb-form {
     align-self: center;
     width: 100%;

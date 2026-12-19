@@ -87,6 +87,7 @@ defineEmits<{ action: [] }>()
   /* #endif */
 }
 /* #ifdef APP && VUE3-VAPOR */
+.mobile-section-heading { flex-direction: row; margin-bottom: 8px; }
 .mobile-section-heading__title { color: var(--mobile-workspace-ink, #172033); }
 .mobile-section-heading__description { margin-top: 3px; color: var(--mobile-workspace-muted, #566174); }
 .mobile-section-heading__action {

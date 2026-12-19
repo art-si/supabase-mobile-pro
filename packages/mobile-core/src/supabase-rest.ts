@@ -47,11 +47,20 @@ export function toSnakeKey(value: string) {
     .toLowerCase()
 }
 
+// HarmonyOS 的网络桥可返回其他运行上下文的 JSON 对象，构造函数引用不一定相等。
+function isJsonRecord(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object') return false
+  const prototype = Object.getPrototypeOf(value)
+  if (prototype === null || prototype === Object.prototype) return true
+  const name = prototype.constructor?.name
+  return name === 'UTSJSONObject' || (name === 'Object' && Object.getPrototypeOf(prototype) === null)
+}
+
 export function keysToCamel<T>(input: unknown): T {
   if (Array.isArray(input)) return input.map((item) => keysToCamel(item)) as T
-  if (!input || typeof input !== 'object' || input.constructor !== Object) return input as T
+  if (!isJsonRecord(input)) return input as T
   return Object.fromEntries(
-    Object.entries(input as Record<string, unknown>).map(([key, value]) => [
+    Object.entries(input).map(([key, value]) => [
       toCamelKey(key),
       keysToCamel(value)
     ])
@@ -60,9 +69,9 @@ export function keysToCamel<T>(input: unknown): T {
 
 export function keysToSnake<T>(input: unknown): T {
   if (Array.isArray(input)) return input.map((item) => keysToSnake(item)) as T
-  if (!input || typeof input !== 'object' || input.constructor !== Object) return input as T
+  if (!isJsonRecord(input)) return input as T
   return Object.fromEntries(
-    Object.entries(input as Record<string, unknown>).map(([key, value]) => [
+    Object.entries(input).map(([key, value]) => [
       toSnakeKey(key),
       keysToSnake(value)
     ])

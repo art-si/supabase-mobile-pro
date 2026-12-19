@@ -259,8 +259,9 @@
 
   /* #ifdef APP && VUE3-VAPOR */
   .mobile-group-section { display: flex; flex-direction: column; margin-bottom: 16px; }
-  .mobile-group { border-radius: 16px; background-color: var(--mobile-workspace-surface, #fff); }
-  .mobile-row { display: flex; flex-direction: row; align-items: center; min-height: 48px; padding: 10px 16px; }
+  .mobile-group { border-radius: var(--mobile-group-radius, 16px); background-color: var(--mobile-workspace-surface, #fff); }
+  .mobile-row { display: flex; flex-direction: row; align-items: center; min-height: var(--mobile-list-row-height, 48px); padding: 10px 16px; }
+  .mobile-row--divided { border-top: 1px solid var(--mobile-workspace-line, #d1d1d6); }
   // Native actions reset their borders. Mirror the inset web separator without changing row height.
   .mobile-row__divider {
     position: absolute;
@@ -280,7 +281,7 @@
   .mobile-row__icon { margin-right: var(--mobile-space-3, 12px); background-color: var(--mobile-row-icon-fill, transparent); }
   .mobile-row__trailing { margin-left: var(--mobile-space-3, 12px); }
   .mobile-row__chevron { margin-left: var(--mobile-row-chevron-start, var(--mobile-space-3, 12px)); }
-  .mobile-row__label { font-size: var(--mobile-type-action, 15px); }
+  .mobile-row__label { font-size: var(--mobile-type-action, 15px); color: var(--mobile-workspace-ink, #172033); }
   .mobile-row__detail { font-size: var(--mobile-type-label, 13px); color: var(--mobile-workspace-muted, #566174); }
   /* #endif */
 }

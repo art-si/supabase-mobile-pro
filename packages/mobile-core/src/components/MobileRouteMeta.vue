@@ -1,12 +1,12 @@
 <script setup lang="ts">
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
-defineProps<{ items?: readonly string[] }>()
+defineProps<{ items?: readonly string[]; emphasis?: boolean }>()
 </script>
 
 <template>
   <view class="mobile-route-meta">
     <template v-if="items">
-      <text v-for="(item, index) in items" :key="index" class="mobile-route-meta__item" translate="no">{{ item }}</text>
+      <text v-for="(item, index) in items" :key="index" class="mobile-route-meta__item" :class="{ 'mobile-route-meta__item--strong': emphasis }" translate="no">{{ item }}</text>
     </template>
     <slot v-else />
   </view>
@@ -43,6 +43,11 @@ defineProps<{ items?: readonly string[] }>()
   color: var(--mobile-workspace-muted, #566174);
   font-size: var(--mobile-type-caption, 12px);
   line-height: 1.45;
+}
+.mobile-route-meta__item--strong {
+  color: var(--mobile-workspace-ink, #172033);
+  font-size: var(--mobile-type-name, 14px);
+  font-weight: 550;
 }
 /* #endif */
 </style>

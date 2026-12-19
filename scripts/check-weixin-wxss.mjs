@@ -33,7 +33,9 @@ function check(output) {
   const pageStyles = [...new Set(routes.map(route => `${route}.wxss`))].filter(route => styles.includes(route))
   const components = styles.filter(style => style !== 'app.wxss' && !pageStyles.includes(style))
   // wcsc expects the app stylesheet before the counted page files, then component and imported styles.
-  const result = spawnSync(executable, ['-lc', '-pc', String(pageStyles.length), 'app.wxss', ...pageStyles, ...components], {
+  // wcsc resolves root-relative imports (including uni-app x's /uvue.wxss) against ./ paths.
+  const files = ['app.wxss', ...pageStyles, ...components].map(file => './' + file)
+  const result = spawnSync(executable, ['-lc', '-pc', String(pageStyles.length), ...files], {
     cwd: project,
     stdio: ['ignore', 'ignore', 'inherit'],
     windowsHide: true

@@ -349,6 +349,9 @@
     flex-direction: column;
     padding: 16px 16px calc(24px + var(--mobile-safe-bottom, 0px));
   }
+  // APP uses a fixed dock outside the scroll flow. Reserve its action row,
+  // inset and breathing room so the last control can scroll fully above it.
+  .#{$class-prefix}-content--docked { padding-bottom: calc(96px + var(--mobile-safe-bottom, 0px)); }
   .#{$class-prefix}-content--tabbed { padding-bottom: calc(var(--mobile-nav-height) + 12px); }
   .#{$class-prefix}-stack { display: flex; flex-direction: column; }
   .#{$class-prefix}-card {
