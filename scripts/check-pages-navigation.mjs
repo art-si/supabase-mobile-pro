@@ -4,7 +4,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { chromium } from 'playwright'
 
-const site = resolve(import.meta.dirname, '../artifacts/pages')
+const site = resolve(process.env.PAGES_AUDIT_SITE || resolve(import.meta.dirname, '../artifacts/pages'))
 const root = process.env.PAGES_BASE_URL || 'https://art-si.github.io/supabase-mobile-pro/'
 const directory = 'https://art-si.github.io/supabase-mobile-pro/'
 const specs = JSON.parse(readFileSync(resolve(import.meta.dirname,
@@ -18,8 +18,8 @@ apps.push({
   appType: 'hosted', baseUrl: 'https://art-si.github.io/supabase-mobile-smis/'
 })
 const embedded = {
-  platform: '切换业务平台', mdm: '切换业务平台', tms: '运输管理操作', vms: '车辆管理操作',
-  smis: '', 'tms-driver': '工作台操作', 'tms-shipper': '工作台操作'
+  platform: '切换业务平台', mdm: '切换业务平台', tms: '切换业务平台', vms: '切换业务平台',
+  smis: '切换业务平台', 'tms-driver': '工作台操作', 'tms-shipper': '工作台操作'
 }
 const user = { id: '12345678-abcd-4567-89ab-123456789abc', email: 'navigation@example.invalid' }
 const headers = {
@@ -129,11 +129,31 @@ try {
   const platform = apps.find(a => a.code === 'platform')
   const mdm = apps.find(a => a.code === 'mdm')
   const frame = page.frameLocator('iframe')
+  async function verifyChooser(scope, app, canReturn = true) {
+    const dialog = scope.getByRole('dialog', { name: '选择业务平台', exact: true })
+    await dialog.getByRole('button', { name: app.name, exact: true, pressed: true }).waitFor()
+    assert.equal(await button(dialog, '返回工作台').count(), canReturn ? 1 : 0)
+    assert.equal(await dialog.locator('.app-row').count(), apps.filter(row => row.visible).length)
+    const layout = await dialog.evaluate(el => {
+      const rect = selector => el.querySelector(selector)?.getBoundingClientRect()
+      const center = box => box.top + box.height / 2
+      const header = rect('.mobile-sheet__header')
+      const back = rect('[aria-label="返回工作台"]')
+      return {
+        offsets: ['.mobile-sheet__title', '.mobile-sheet__close'].map(selector => center(rect(selector)) - center(header)),
+        gaps: back && [back.top - header.bottom, rect('.app-row').top - back.bottom],
+        overflow: el.scrollWidth > el.clientWidth,
+      }
+    })
+    assert.ok(layout.offsets.every(offset => Math.abs(offset) <= 1), JSON.stringify(layout))
+    if (canReturn) assert.ok(layout.gaps[0] > 0 && Math.abs(layout.gaps[0] - layout.gaps[1]) <= 1, JSON.stringify(layout))
+    assert.equal(layout.overflow, false)
+  }
   async function openClient(app) {
     await tile(app).click()
     const menu = embedded[app.code]
-    if (menu) await button(frame, menu).click()
-    else await frame.getByText('现场隐患上报', { exact: true }).first().waitFor()
+    await button(frame, menu).click()
+    if (menu === '切换业务平台') await verifyChooser(frame, app)
     await button(frame, '返回工作台').last().waitFor()
     assert.equal(await frame.locator('input[type=password]').count(), 0)
     const child = page.frames().find(child => child.parentFrame() === page.mainFrame())
@@ -143,6 +163,7 @@ try {
     await page.waitForURL(url => url.hash.includes('/pages/tools/query?id=' + app.code))
     await page.getByText(specs[app.sort].features[0].name, { exact: true }).first().waitFor()
     await button(page, '切换业务平台').click()
+    await verifyChooser(page, app)
     await button(page, '返回工作台').click()
     await tile(app).waitFor()
   }
@@ -168,8 +189,17 @@ try {
       await checkModule(app)
     }
   }
-  console.log('Switch from platform to master data')
+  console.log('Reopen the chooser after reaching the last app')
+  await page.setViewportSize({ width: 320, height: 640 })
   await openClient(platform)
+  const chooser = frame.getByRole('dialog', { name: '选择业务平台' })
+  await chooser.locator('.app-row').last().scrollIntoViewIfNeeded()
+  await button(chooser, '关闭平台选择').click()
+  await chooser.waitFor({ state: 'hidden' })
+  await button(frame, embedded.platform).click()
+  await verifyChooser(frame, platform)
+  await page.setViewportSize({ width: 375, height: 812 })
+  console.log('Switch from platform to master data')
   // Hold the grant check open so a fast test server cannot hide a missing startup view.
   let allowDirectory
   waitForDirectory = new Promise(resolve => { allowDirectory = resolve })
@@ -207,6 +237,7 @@ try {
   await frame.getByText('外观设置', { exact: true }).first().click()
   await frame.getByText('跟随系统', { exact: true }).first().waitFor()
   await button(frame, '返回上一页').click()
+  await frame.getByRole('link', { name: '工作台', exact: true }).click()
   await button(frame, '切换业务平台').click()
   await button(frame, platform.name).click()
   await button(frame, embedded.platform).click()
@@ -229,6 +260,7 @@ try {
   await page.locator('input[autocomplete=current-password]').fill('fixture-only-password')
   await button(page, '登录').click()
   await button(page, embedded.platform).click()
+  await verifyChooser(page, platform, false)
   await button(page, mdm.name).waitFor()
   assert.equal(await button(page, '返回工作台').count(), 0)
   await button(page, mdm.name).click()
@@ -242,6 +274,7 @@ try {
   assert.equal(await button(page, '新增计量单位').count(), 0)
   await button(page, '返回上一页').click()
   await button(page, embedded.mdm).click()
+  await verifyChooser(page, mdm, false)
   await button(page, platform.name).waitFor()
   assert.equal(await button(page, '返回工作台').count(), 0)
   console.log('Check legacy master data bookmark')
