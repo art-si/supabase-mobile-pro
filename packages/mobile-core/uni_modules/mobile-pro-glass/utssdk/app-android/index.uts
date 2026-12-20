@@ -1,0 +1,9 @@
+import { BindGlass } from '../interface.uts'
+
+// -1 means the renderer has not mounted the two views yet.
+export const bindGlass: BindGlass = (railId, lensId, enabled) => {
+  const rail = uni.getElementById(railId)?.getAndroidView()
+  const lens = uni.getElementById(lensId)?.getAndroidView()
+  if (rail == null || lens == null) return -1
+  return GlassEffect.bind(rail, lens, enabled).toDouble()
+}

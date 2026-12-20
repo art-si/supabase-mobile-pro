@@ -54,8 +54,12 @@ const group = ref('全部')
 const keyword = ref('')
 const features = computed(() => props.spec.features || [])
 const groups = computed(() => ['全部', ...new Set(features.value.map(item => item.group))])
-const visible = computed(() => features.value.filter(item => (group.value === '全部' || group.value === item.group)
-  && (item.name + item.group).includes(keyword.value.trim())))
+const needle = computed(() => keyword.value.trim().toLowerCase())
+const matches = computed(() => needle.value
+  ? features.value.filter(item => item.name.toLowerCase().includes(needle.value) || item.group.toLowerCase().includes(needle.value))
+  : features.value)
+const visible = computed(() => group.value === '全部' ? matches.value : matches.value.filter(item => item.group === group.value))
+const canBroaden = computed(() => group.value !== '全部' && !!needle.value && matches.value.length > 0)
 function availability(item: ModuleFeature) {
   if (item.lookup) return props.canLookup ? '' : '需工作台授权'
   return item.page ? '' : '待接入'
@@ -65,7 +69,10 @@ function open(item: ModuleFeature) {
   if (item.lookup) emit('lookup')
   else if (item.page) emit('openPage', item.page)
 }
-function reset() { keyword.value = ''; group.value = '全部' }
+function resetFilters() {
+  if (!canBroaden.value) keyword.value = ''
+  group.value = '全部'
+}
 </script>
 
 <template>
@@ -85,7 +92,8 @@ function reset() { keyword.value = ''; group.value = '全部' }
       </view>
       <MobileDirectoryTabs v-if="groups.length > 1" :items="groups" :selected="group" label="功能分类" controls="module-features"
         @select="group = groups[$event]" />
-      <view v-if="visible.length" id="module-features" class="tiles mobile-native-directory-grid" role="region" :aria-label="spec.title + '功能'">
+      <view v-if="visible.length" id="module-features" class="tiles mobile-native-directory-grid"
+        :class="{ 'tiles--four': visible.length === 4 }" role="region" :aria-label="spec.title + '功能'">
         <MobileAction v-for="item in visible" :key="item.name" class="tile mobile-native-directory-tile" wrap
           :aria-label="availability(item) ? item.name + '，' + availability(item) : item.name"
           :disabled="!!availability(item)" @click="open(item)">
@@ -96,7 +104,9 @@ function reset() { keyword.value = ''; group.value = '全部' }
           <text v-if="availability(item)" class="module-status">{{ availability(item) }}</text>
         </MobileAction>
       </view>
-      <MobileEmptyState v-else-if="features.length" id="module-features" icon="search" title="没找到匹配的功能" action-label="查看全部功能" @action="reset" />
+      <MobileEmptyState v-else-if="features.length" id="module-features" icon="search"
+        :title="canBroaden ? '当前分类没有匹配的功能' : '没找到匹配的功能'"
+        :action-label="canBroaden ? '在全部分类中搜索' : '查看全部功能'" @action="resetFilters" />
       <MobileEmptyState v-else icon="lock" title="暂无可访问的功能" />
     </view>
     <view v-else-if="appearance" class="module-frame mobile-content">

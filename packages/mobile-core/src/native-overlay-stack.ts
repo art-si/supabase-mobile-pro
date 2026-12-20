@@ -11,6 +11,7 @@ export function createNativeOverlayStack() {
       return next
     },
     deactivate(key: symbol) { layers.delete(key) },
+    hasActive() { return layers.size > 0 },
     isTop(key: symbol) {
       const own = layers.get(key)
       return own !== undefined && ![...layers.values()].some(value => value > own)

@@ -18,15 +18,21 @@ function decodeHeaders(headers: string): Record<string, string> {
     [key, Array.isArray(value) ? value.join(', ') : value]))
 }
 
-export function installHarmonyServices() {
+export function installHarmonyTextScale() {
   setNativeTextStyles(windowWidth => {
     const scale = getSystemFontScale()
     if (!Number.isFinite(scale) || scale <= 0) return {}
     const narrow = windowWidth != null && windowWidth <= harmonyNarrowTextWidth
-    return Object.fromEntries(Object.entries(harmonyTypeRoles).map(([role, size]) =>
+    const styles = Object.fromEntries(Object.entries(harmonyTypeRoles).map(([role, size]) =>
       ['--mobile-type-' + role, String(Math.round(size[narrow ? 1 : 0] * scale * 100) / 100) + 'px']))
+    styles['--mobile-text-scale'] = String(scale)
+    return styles
   })
   watchSystemFontScale(refreshSystemInsets)
+}
+
+export function installHarmonyServices() {
+  installHarmonyTextScale()
   setMultipartUpload(options => {
     const id = reserveMultipartUpload()
     const listeners = new Set<(event: UniApp.OnProgressUpdateResult) => void>()

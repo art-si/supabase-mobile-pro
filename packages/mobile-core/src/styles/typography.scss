@@ -17,8 +17,23 @@ $roles: (
 );
 $narrow-width: 360px;
 
-@mixin role-sizes($column) {
-  @each $role, $sizes in $roles {
+// Keep navigation aligned with the other transport tabs. The account
+// details retain their more relaxed reading sizes.
+@mixin account-type() {
+  @include role-sizes(1, (
+    title: (18, 18, 8), subtitle: (19, 18, 8), heading: (15, 15, 8),
+    body: (16, 16, 10), name: (14, 14, 8), value: (21, 20, 9)
+  ));
+  --mobile-header-title-size: var(--mobile-type-title);
+  --mobile-identity-name-size: var(--mobile-type-subtitle);
+  /* #ifdef APP && VUE3-VAPOR */
+  --mobile-header-title-size: 18px;
+  --mobile-identity-name-size: 19px;
+  /* #endif */
+}
+
+@mixin role-sizes($column, $scale: $roles) {
+  @each $role, $sizes in $scale {
     $size: list.nth($sizes, $column);
     $growth: list.nth($sizes, 3);
     // Uni H5 also derives rem from viewport width. Font roles must not grow

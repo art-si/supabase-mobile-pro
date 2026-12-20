@@ -11,6 +11,7 @@ import { sheetVisibilityKey } from '../overlay-identity'
 import MobileIcon from './MobileIcon.vue'
 import MobileSheetFrame from './MobileSheetFrame.vue'
 import { activateActionKey, preventActionKey } from '../action-keyboard'
+import { useSheetPull } from '../sheet-pull'
 import { useOverlayFocus } from '../overlay-focus'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
 import { keyboardFrame } from '../keyboard-layout'
@@ -29,10 +30,15 @@ const props = withDefaults(defineProps<{
   triggerId?: string
   dialogId?: string
   rootPortal?: boolean
+  /** Already mounted in MobileWorkspace's overlay slot, outside the scroll tree. */
+  nativeHosted?: boolean
   compactTitle?: boolean
+  anchored?: boolean
+  resizable?: boolean
   material?: 'solid' | 'glass'
   glassControls?: boolean
   hideToolbar?: boolean
+  hideFooter?: boolean
   zIndex?: number
   bodyHeight?: number
   bodyId?: string
@@ -48,7 +54,7 @@ const slots = useSlots()
 function hasHeading() { return Boolean(slots.heading) }
 // A stable named slot keeps Vapor from dropping content on the first open.
 function hasToolbar() { return !props.hideToolbar && Boolean(slots.toolbar) }
-function hasFooter() { return Boolean(slots.footer) }
+function hasFooter() { return !props.hideFooter && Boolean(slots.footer) }
 const panel = ref<HTMLElement | { $el?: unknown }>()
 const systemInsets = inject(systemInsetsKey, useSystemInsets, true)
 const parentSheet = inject(sheetVisibilityKey, undefined)
@@ -150,6 +156,20 @@ watch([visible, () => props.triggerId, () => props.rootPortal, themeOrigin], ([o
 }, { flush:'sync' })
 // #endif
 
+const fluid = inject('mobile-fluid-motion', false)
+const pull = useSheetPull(() => fluid && visible.value && !props.busy && !props.fullscreen
+  && !props.keyboardHeight && !props.anchored, close)
+const { shade: pullShade } = pull
+// #ifdef APP && VUE3-VAPOR
+const nativeMounted = ref(false)
+const nativeRaised = ref(false)
+const nativeVisible = computed(() => fluid ? nativeMounted.value : nativePresented.value)
+// Keep a single source for the live transform and scrim opacity. Native
+// class merging must not leave a mounted sheet in its hidden pose.
+const nativeShade = computed(() => fluid
+  ? { opacity: nativeRaised.value ? 1 : 0, ...pullShade.value }
+  : {})
+// #endif
 const popupStyle = computed(() => {
   const insets = props.rootPortal ? Object.entries(systemInsets.value).map(([key, val]) => `${key}:${val};`).join('') : ''
   const fit = bounds.value
@@ -159,13 +179,14 @@ const popupStyle = computed(() => {
   const radius = props.fullscreen ? 'border-radius:0;' : 'border-top-left-radius:24px;border-top-right-radius:24px;'
   return 'width:100%;max-width:560px;overflow:hidden;' + radius
     + `padding-bottom:${bottom};background-color:var(--mobile-workspace-surface,#fff);${insets}${viewport}`
+    + (fluid ? pull.transform.value || (nativeRaised.value ? 'transform:translateY(0px);' : 'transform:translateY(100%);') : '')
   // #endif
   // Style the actual clipped frame, not a descendant inside the body portal.
   const popupRadius = props.fullscreen ? 'border-radius:0;' : 'border-radius:var(--mobile-sheet-radius,24px) var(--mobile-sheet-radius,24px) 0 0;'
   return `width:100%;max-width:var(--mobile-workspace-max-width,560px);margin-inline:auto;overflow:hidden;` + popupRadius
     + 'padding-bottom:var(--mobile-sheet-safe-bottom,var(--mobile-safe-bottom,env(safe-area-inset-bottom,0px)));'
     + 'background:var(--mobile-sheet-frame-fill,var(--mobile-workspace-surface,var(--tms-surface,var(--smis-surface,#fff))));'
-    + viewport + inheritedTheme.value
+    + viewport + inheritedTheme.value + pull.transform.value
 })
 const panelSize = computed(() => {
   // #ifdef APP && VUE3-VAPOR
@@ -184,7 +205,27 @@ const panelSize = computed(() => {
 const bodyStyle = computed(() => props.bodyHeight === undefined ? undefined : { height: `${props.bodyHeight}px` })
 // #ifdef APP && VUE3-VAPOR
 // Keep native conditional slot content in this component's own render scope.
-watch(nativePresented, async (open, previous) => {
+watch(nativePresented, async (open, previous, cleanup) => {
+  if (fluid) {
+    if (!open && !nativeMounted.value) return
+    let start: ReturnType<typeof setTimeout> | undefined
+    if (open) {
+      nativeMounted.value = true
+      start = setTimeout(() => { nativeRaised.value = true }, 32)
+    } else nativeRaised.value = false
+    const end = setTimeout(() => {
+      if (open) emit('after-enter')
+      else {
+        nativeMounted.value = false
+        emit('after-leave')
+      }
+    }, open ? 332 : 200)
+    cleanup(() => {
+      clearTimeout(start)
+      clearTimeout(end)
+    })
+    return
+  }
   if (!open && previous === undefined) return
   await nextTick()
   if (open !== nativePresented.value) return
@@ -208,7 +249,7 @@ useOverlayFocus(visible, {
 })
 
 function close() {
-  if (!props.busy) visible.value = false
+  if (visible.value && !props.busy) visible.value = false
 }
 </script>
 
@@ -217,14 +258,19 @@ function close() {
   <view v-if="rootPortal" ref="themeOrigin" aria-hidden="true" style="display:none" />
   <!-- #endif -->
   <!-- #ifdef APP && VUE3-VAPOR -->
-  <Teleport v-if="nativePresented" :to="nativeOverlayHost?.selector || ''" :disabled="!nativeOverlayHost">
-  <view class="mobile-native-sheet" :style="{ zIndex: nativeZIndex }">
-    <view class="mobile-native-sheet__scrim" aria-hidden="true" @click="close" @touchmove.stop.prevent />
-    <view class="mobile-native-sheet__surface" :style="popupStyle">
+  <!-- Keep a hosted fixed root attached when Android restores this page.
+       Only its contents need to be rebuilt for a new discussion. -->
+  <Teleport v-if="nativeHosted || nativeVisible" :to="nativeOverlayHost?.selector || ''" :disabled="nativeHosted || !nativeOverlayHost">
+  <view v-show="nativeVisible" class="mobile-native-sheet" :style="{ zIndex: nativeZIndex }">
+    <view class="mobile-native-sheet__scrim" :style="nativeShade"
+      :class="{ 'mobile-native-sheet__scrim--motion': fluid }" aria-hidden="true" @click="close" @touchmove.stop.prevent />
+    <view v-if="nativeVisible" class="mobile-native-sheet__surface" :style="popupStyle"
+      :class="{ 'mobile-native-sheet__surface--moving': fluid, 'mobile-native-sheet__surface--open': fluid && nativeRaised }">
     <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
-      <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls && hasToolbar(), 'mobile-sheet__header--compact': compactTitle }">
+      <view class="mobile-sheet__header" @touchstart="pull.start" @touchmove="pull.move"
+        @touchend="pull.end" @touchcancel="pull.cancel" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls && hasToolbar(), 'mobile-sheet__header--compact': compactTitle }">
         <view v-if="hasHeading()" class="mobile-sheet__heading"><slot name="heading" /></view>
         <text v-else class="mobile-sheet__title" :class="{ 'mobile-sheet__title--compact': compactTitle }" role="heading" aria-level="2">{{ title }}</text>
         <!-- #ifdef APP && VUE3-VAPOR -->
@@ -263,14 +309,17 @@ function close() {
     :open="visible"
     :root-portal="rootPortal" :z-index="zIndex" :lock-scroll="lockScroll"
     :dismissible="!busy"
-    :panel-style="popupStyle"
+    :panel-style="popupStyle" :pull-shade="pullShade"
+    :anchor-id="anchored ? triggerId : undefined"
+    :resizable="resizable && !fullscreen && !keyboardHeight"
     :glass="material === 'glass' && !fullscreen && !tall"
     @dismiss="close" @after-enter="emit('after-enter')" @after-leave="emit('after-leave')"
   >
     <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle, 'mobile-sheet--keyboard': keyboardHeight }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
-      <view class="mobile-sheet__header" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls && hasToolbar() }">
+      <view class="mobile-sheet__header" @touchstart="pull.start" @touchmove="pull.move"
+        @touchend="pull.end" @touchcancel="pull.cancel" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls && hasToolbar() }">
         <view v-if="hasHeading()" class="mobile-sheet__heading"><slot name="heading" /></view>
         <text v-else class="mobile-sheet__title" role="heading" aria-level="2">{{ title }}</text>
         <!-- #ifdef APP && VUE3-VAPOR -->
@@ -310,6 +359,20 @@ function close() {
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-native-sheet { display: flex; flex-direction: column; position: fixed; left: 0; top: 0; right: 0; bottom: 0; justify-content: flex-end; align-items: center; }
 .mobile-native-sheet__scrim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(0,0,0,.55); }
+.mobile-native-sheet__scrim--motion {
+  background-color: rgba(0,0,0,.32);
+  transition-property: opacity;
+  transition-duration: 200ms;
+}
+.mobile-native-sheet__surface--moving {
+  transition-property: transform;
+  transition-duration: 200ms;
+  transition-timing-function: ease-in;
+}
+.mobile-native-sheet__surface--open {
+  transition-duration: 300ms;
+  transition-timing-function: cubic-bezier(.32,.72,0,1);
+}
 .mobile-native-sheet__surface { position: relative; width: 100%; }
 /* #endif */
 

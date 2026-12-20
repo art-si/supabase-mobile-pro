@@ -15,6 +15,8 @@ const props = withDefaults(defineProps<{
   placeholder: string;
   field?: string;
   compact?: boolean;
+  anchored?: boolean;
+  pill?: boolean;
   iconOnly?: boolean;
   clearable?: boolean;
   clearLabel?: string;
@@ -119,6 +121,7 @@ function clearSelection() {
     <MobilePickerTrigger
       :id="triggerId"
       class="mobile-select__control"
+      :class="{ 'mobile-select__control--pill': pill }"
       :value="displayValue"
       :placeholder="placeholder"
       :compact="compact" :icon-only="iconOnly" :trailing-action="canClear && !inlineClear"
@@ -146,6 +149,7 @@ function clearSelection() {
       material="glass"
       :z-index="180"
       :trigger-id="triggerId"
+      :anchored="anchored && !searchEnabled && choices.length > 0 && choices.length <= 5"
       :dialog-id="dialogId"
       :body-height="optionHeight"
       :keyboard-height="keyboardHeight"
@@ -229,6 +233,15 @@ function clearSelection() {
 </template>
 
 <style scoped lang="scss">
+.mobile-select__control.mobile-select__control--pill {
+  min-height: 52px;
+  padding-left: 16px;
+  padding-right: 16px;
+  border-width: 0;
+  border-radius: 24px;
+  background-color: var(--mobile-workspace-surface, #fff);
+  font-size: var(--mobile-type-body, 16px);
+}
 .mobile-select { min-width: 0; }
 .mobile-select--clearable { position: relative; }
 .mobile-select--inline-clear { display:flex; flex-direction:row; align-items:center; gap:var(--mobile-space-1); }

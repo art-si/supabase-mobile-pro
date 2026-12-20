@@ -58,11 +58,22 @@ export function createAndroidBackHandler(exitApp: () => Promise<void>) {
         resetRootBack()
         return
       }
-      if (getCurrentPages().length > 1) {
+      const depth = getCurrentPages().length
+      if (depth > 1) {
         resetRootBack()
         // Using Uni-app's stack invokes the page's onBackPress hook before navigating.
         await new Promise<void>(resolve => uni.navigateBack({ complete: () => resolve() }))
         return
+      }
+      // A reloaded form has no page to pop. Its own Back action handles both
+      // unsaved edits and the correct fallback destination after confirmation.
+      if (depth === 1) {
+        for (const back of document.querySelectorAll<HTMLElement>('[data-mobile-guard-back="true"]')) {
+          if (!back.getClientRects().length || back.closest('[inert]')) continue
+          resetRootBack()
+          back.click()
+          return
+        }
       }
       if (confirmRootBack()) await exitApp()
     } finally {

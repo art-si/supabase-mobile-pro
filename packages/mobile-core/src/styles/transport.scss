@@ -1,0 +1,113 @@
+@use 'typography';
+
+// Opt in from the driver and shipper shells. Keep fields, buttons and hit areas
+// at their platform sizes while fitting more of the next stop on screen.
+@mixin apply($client) {
+  .#{$client}-page {
+    // The same hierarchy as Note, with the shared WeChat text-scale gains.
+    @include typography.role-sizes(1, (
+      title: (18, 18, 8),
+      subtitle: (16, 16, 8),
+      heading: (15, 15, 8),
+      body: (14, 14, 10),
+      action: (14, 14, 8),
+      value: (18, 18, 9)
+    ));
+    --mobile-action-text-size: var(--mobile-type-action, 14px);
+    --mobile-identity-name-size: var(--mobile-type-subtitle, 16px);
+    --mobile-rail-inset: 12px;
+    --mobile-rail-max-width: 480px;
+    --mobile-workspace-card-radius: 16px;
+    --mobile-workspace-card-padding: 12px;
+    --mobile-business-account-stack: 12px;
+    --mobile-group-radius: 16px;
+    --mobile-metric-grid-radius: 16px;
+    --mobile-header-title-size: var(--mobile-type-title, 18px);
+    --mobile-login-block-gap: 20px;
+    --mobile-row-text-gap: 4px;
+  }
+  /* #ifdef APP && VUE3-VAPOR */
+  .#{$client}-page {
+    --mobile-action-text-size: 14px;
+    --mobile-identity-name-size: 16px;
+    --mobile-header-title-size: 18px;
+  }
+  .#{$client}-content { padding-top: 8px; }
+  .#{$client}-content--tabbed { padding-bottom: calc(88px + var(--mobile-safe-bottom, 0px)); }
+  .#{$client}-card { border-color: transparent; }
+  /* #endif */
+  /* #ifndef APP */
+  .#{$client}-page.mobile-workspace {
+    --mobile-header-padding: calc(12px + var(--mobile-safe-top, 0px))
+      max(16px, var(--mobile-safe-right, 0px)) 4px max(16px, var(--mobile-safe-left, 0px));
+    --mobile-header-accessory-gap: 8px;
+    --mobile-workspace-inset: 16px;
+    --mobile-action-primary-radius: 12px;
+    --mobile-nav-height: calc(max(72px, 2.5rem + 32px) + var(--mobile-safe-bottom, 0px));
+    --tms-tabbar-space: calc(var(--mobile-nav-height) + 16px);
+  }
+  .#{$client}-page .login-page--workbench {
+    --mobile-auth-title-size: var(--mobile-type-title, 18px);
+    --mobile-login-block-gap: 20px;
+  }
+  .#{$client}-content {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding-top: 8px;
+  }
+  .#{$client}-page .mobile-group,
+  .#{$client}-card,
+  .#{$client}-page .page-skeleton__card {
+    border-color: transparent;
+  }
+  .#{$client}-page .page-skeleton {
+    padding-block: 4px 16px;
+  }
+  .#{$client}-page .page-skeleton__card {
+    padding: var(--mobile-workspace-card-padding);
+  }
+  .#{$client}-page .page-skeleton__card--form { margin-top: 12px; }
+  /* #endif */
+
+  /* #ifdef H5 */
+  .#{$client}-page.mobile-workspace .bottom-nav--liquid {
+    height: var(--mobile-nav-height);
+    padding-inline: max(var(--mobile-rail-inset), var(--mobile-safe-left, 0px)) max(var(--mobile-rail-inset), var(--mobile-safe-right, 0px));
+    background: linear-gradient(transparent, var(--mobile-workspace-canvas) 74%);
+  }
+  .#{$client}-page.mobile-workspace .bottom-nav__bar--liquid {
+    width: 100%;
+    max-width: var(--mobile-rail-max-width);
+    box-shadow: 0 4px 16px rgba(18, 34, 51, .12);
+  }
+  // Android WebView enlarges glyphs independently of rem. Reserve space for
+  // the scaled icon and caption in both the floating bar and page end inset.
+  @supports (width: 1ic) {
+    .#{$client}-page.mobile-workspace {
+      --mobile-nav-height: calc(max(72px, 2.5rem + 32px, 2.25ic + 26px) + var(--mobile-safe-bottom, 0px));
+    }
+    .#{$client}-page.mobile-workspace .bottom-nav__icon-box { height: max(28px, 1.375ic); }
+    .#{$client}-page.mobile-workspace .mobile-appearance-mode__label { text-wrap: balance; }
+    .#{$client}-page.mobile-workspace .mobile-search__icon { min-width: 1ic; }
+    .#{$client}-page.mobile-workspace .mobile-search__field {
+      min-height: max(var(--mobile-search-height, 44px), 1.6ic);
+    }
+    .#{$client}-page.mobile-workspace .order-status-options {
+      --mobile-segmented-option-basis: max(48px, 3.55ic);
+    }
+    .#{$client}-page.mobile-workspace .theme-picker__label {
+      --mobile-inline-pair-gap: max(8px, 0.5ic);
+    }
+    .#{$client}-page.mobile-workspace .theme-picker__options {
+      // Keep four-character names and the selection mark inside each card.
+      font-size: var(--mobile-type-name, 14px);
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, max(5.75rem, 4ic + 20px)), 1fr));
+    }
+  }
+  @media (prefers-contrast: more), (forced-colors: active) {
+    .#{$client}-page .mobile-group, .#{$client}-card {
+      border-color: var(--mobile-workspace-ink);
+    }
+  }
+  /* #endif */
+}

@@ -2,6 +2,7 @@
 @use 'sass:list';
 @use 'sass:map';
 @use 'sass:math';
+@use 'sass:meta';
 @use './presets.scss';
 @use './spacing.scss';
 @use './workbench-material.scss' as material;
@@ -25,6 +26,10 @@ $dark: (
 // custom properties. Serialize these opaque tints as 8-bit sRGB channels.
 @function opaque-tint($a, $b, $weight) {
   $tint: color.mix($a, $b, $weight);
+  // HBuilderX 5.38 ships Sass without color.channel.
+  @if not meta.function-exists('channel', $module: 'color') {
+    @return rgb(color.red($tint), color.green($tint), color.blue($tint));
+  }
   @return rgb(
     math.round(color.channel($tint, 'red', $space: rgb)),
     math.round(color.channel($tint, 'green', $space: rgb)),

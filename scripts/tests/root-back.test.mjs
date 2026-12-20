@@ -8,6 +8,51 @@ import { weixinPageBack } from '../mobile-page-back.mjs'
 
 const read = file => readFileSync(new URL('../../packages/mobile-core/src/' + file, import.meta.url), 'utf8')
 
+test('Android gives overlays and stacked pages priority, then delegates a reloaded form to its visible Back button', async () => {
+  const events = []
+  const pages = [{}]
+  const button = (label, visible = true, inert = false) => ({
+    getClientRects: () => visible ? [{}] : [],
+    closest: selector => selector === '[inert]' && inert ? {} : null,
+    click: () => events.push(label)
+  })
+  const forms = [button('hidden', false), button('inert', true, true), button('form')]
+  const overlays = [button('overlay')]
+  const imports = {
+    './platform': {},
+    './root-back': {
+      resetRootBack: () => events.push('reset'),
+      confirmRootBack: () => { events.push('root'); return false }
+    }
+  }
+  const exports = {}
+  const { outputText } = ts.transpileModule(read('android-back.ts'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  })
+  runInNewContext(outputText, {
+    require: key => imports[key], exports, getCurrentPages: () => pages,
+    document: {
+      querySelector: () => null,
+      querySelectorAll: selector => selector === '[data-mobile-guard-back="true"]' ? forms : overlays
+    },
+    getComputedStyle: () => ({ zIndex: 10 }),
+    uni: {
+      closePreviewImage: ({ fail }) => fail(),
+      navigateBack: ({ complete }) => { events.push('pop'); complete() }
+    }
+  })
+  const back = exports.createAndroidBackHandler(() => events.push('exit'))
+  await back()
+  overlays.pop()
+  pages.push({})
+  await back()
+  pages.pop()
+  await back()
+  forms.pop()
+  await back()
+  assert.deepEqual(events, ['overlay', 'reset', 'reset', 'pop', 'reset', 'form', 'root'])
+})
+
 function runtime(harmony = false) {
   const pages = [{}], notices = [], scheduled = new Map()
   let now = 0, show, hide, register, lastPageBack
@@ -28,7 +73,8 @@ function runtime(harmony = false) {
   }
   function load(file) {
     const exports = {}
-    const source = read(file).replace(/\/\/ #ifdef H5[\s\S]*?\/\/ #endif/g, '')
+    const source = read(file).replaceAll('\r\n', '\n')
+      .replace(/\/\/ #ifdef H5[\s\S]*?\/\/ #endif/g, '')
       .replace(harmony ? /\/\/ #ifndef APP-HARMONY\n[\s\S]*?\/\/ #endif/g :
         /\/\/ #ifdef APP-HARMONY\n[\s\S]*?\/\/ #endif/g, '')
     const { outputText } = ts.transpileModule(source, {

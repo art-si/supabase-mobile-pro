@@ -96,7 +96,8 @@
   width: 64px;
   height: 64px;
   margin-bottom: 16px;
-  border-radius: 16px;
+  border-radius: 12px;
+  overflow: hidden;
   background: var(--boot-ink, #264b50) var(--boot-logo, none) center / cover no-repeat;
   box-shadow: none;
 }

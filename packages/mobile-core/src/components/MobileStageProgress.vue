@@ -7,6 +7,10 @@ defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } }
 const props = defineProps<{ label: string; steps: readonly string[]; current: number }>()
 const descriptionId = `mobile-stage-progress-${getCurrentInstance()?.uid}`
 const description = computed(() => `${props.steps[props.current]}，第 ${props.current + 1} 阶段，共 ${props.steps.length} 阶段`)
+// Vapor's v-for equality selector can retain the previous active item on refresh.
+function isCurrent(index: number) {
+  return index === props.current
+}
 </script>
 
 <template>
@@ -29,7 +33,7 @@ const description = computed(() => `${props.steps[props.current]}，第 ${props.
       class="progress__step"
       :class="{
         'progress__step--completed': index < current,
-        'progress__step--current': index === current
+        'progress__step--current': isCurrent(index)
       }"
       aria-hidden="true"
     >
@@ -39,14 +43,27 @@ const description = computed(() => `${props.steps[props.current]}，第 ${props.
         <view v-if="index > 0" class="progress__rail progress__rail--leading" :class="{ 'progress__rail--completed': index <= current }" />
         <!-- #endif -->
         <view v-if="index < steps.length - 1" class="progress__rail" :class="{ 'progress__rail--completed': index < current }" />
+        <!-- #ifdef APP && VUE3-VAPOR -->
+        <!-- Keep native marker geometry fixed during an in-place status update. -->
+        <view class="progress__layers">
+          <view v-show="index > current" class="progress__dot mobile-icon-box progress__future">
+            <view class="progress__center" />
+          </view>
+          <view v-show="index < current" class="progress__dot mobile-icon-box progress__dot--completed">
+            <MobileIcon name="check" size="11px" tone="on-accent" />
+          </view>
+          <view v-show="isCurrent(index)" class="progress__dot mobile-icon-box progress__dot--current">
+            <view class="progress__center progress__center--current" />
+          </view>
+        </view>
+        <!-- #endif -->
+        <!-- #ifndef APP && VUE3-VAPOR -->
         <view class="progress__dot mobile-icon-box" :class="{ 'progress__dot--completed': index < current, 'progress__dot--current': index === current }">
-          <!-- #ifdef APP && VUE3-VAPOR -->
-          <view v-if="index >= current" class="progress__center" :class="{ 'progress__center--current': index === current }" />
-          <!-- #endif -->
           <MobileIcon v-if="index < current" name="check" size="11px" tone="on-accent" />
         </view>
+        <!-- #endif -->
       </view>
-      <text class="progress__label" :class="{ 'progress__label--completed': index < current, 'progress__label--current': index === current }">{{ step }}</text>
+      <text class="progress__label" :class="{ 'progress__label--completed': index < current, 'progress__label--current': isCurrent(index) }">{{ step }}</text>
     </view>
   </view>
 </template>
@@ -146,10 +163,12 @@ const description = computed(() => `${props.steps[props.current]}，第 ${props.
 /* Resolve the palette directly on the native marker. Nested section aliases
    can otherwise leave a white check mark on a transparent background. */
 .progress__rail--leading { left: 0; }
+.progress__layers { position: relative; width: 20px; height: 20px; }
 .progress__label { color: var(--mobile-workspace-muted, #566174); }
 .progress__label--completed, .progress__label--current { color: var(--mobile-workspace-accent, #0f766e); }
 .progress__rail, .progress__dot { background-color: var(--mobile-workspace-line, #e2e8f0); }
 .progress__dot {
+  position: absolute;
   border: 1px solid var(--mobile-workspace-line, #d1d1d6);
   border-radius: 10px;
   background-color: var(--mobile-workspace-surface, #fff);
@@ -157,9 +176,12 @@ const description = computed(() => `${props.steps[props.current]}，第 ${props.
 }
 .progress__center { width: 5px; height: 5px; border-radius: 3px; background-color: var(--mobile-workspace-line, #d1d1d6); }
 .progress__center--current { width: 10px; height: 10px; border-radius: 5px; background-color: var(--mobile-workspace-accent, #0f766e); }
-.progress__dot--completed { border-width: 0; }
+.progress__future { top: 5px; left: 5px; }
+.progress__dot--completed { top: 2px; left: 2px; border-width: 0; }
 .progress__rail--completed, .progress__dot--completed { background-color: var(--mobile-workspace-accent, #0f766e); }
 .progress__dot--current {
+  top: 0;
+  left: 0;
   width: 20px;
   height: 20px;
   border-width: 2px;

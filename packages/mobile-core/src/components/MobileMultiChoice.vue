@@ -267,11 +267,14 @@ function confirm() {
   flex-direction: column;
   min-width: 0;
 }
+/* #ifndef APP && VUE3-VAPOR */
+.mobile-multi-choice__option { gap: 16px; }
+.mobile-multi-choice__footer, .mobile-multi-choice__custom { gap: 12px; }
+/* #endif */
 .mobile-multi-choice__option {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
   min-height: 52px;
   width: 100%;
   padding: 10px 16px;
@@ -286,14 +289,12 @@ function confirm() {
 .mobile-multi-choice__footer {
   display: flex;
   flex-direction: column;
-  gap: 12px;
   padding: 12px 16px;
   min-width: 0;
 }
 .mobile-multi-choice__custom {
   display: flex;
   flex-direction: row;
-  gap: 12px;
   align-items: flex-end;
 }
 .mobile-multi-choice__input { flex: 1; min-width: 0; }
@@ -321,6 +322,7 @@ function confirm() {
 .mobile-multi-choice__confirm, .mobile-multi-choice__error { margin-top: 12px; }
 .mobile-multi-choice__name { flex: 1; font-size: var(--mobile-type-body, 16px); }
 .mobile-multi-choice__check {
+  margin-left: 16px;
   width: 22px;
   height: 22px;
   border: 1px solid var(--mobile-choice-unchecked-color, #e5e6eb);

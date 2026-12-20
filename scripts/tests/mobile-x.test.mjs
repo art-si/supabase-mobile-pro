@@ -205,6 +205,12 @@ test('a native release contains bytecode for every referenced view', (t) => {
   writeFileSync(join(dir, 'app-service.js'), 'use({bundleKey:"Login"})')
   assert.deepEqual(verifyOutput('app-harmony', dir), { target: 'bytecode', bundles: 2 })
   assert.throws(() => verifyOutput('app-harmony', dir, ['mobile-pro-links']), /mobile-pro-links.*index\.ets/)
+  const amap = join(dir, 'uni_modules/uni-map-amap/utssdk/app-harmony')
+  mkdirSync(amap, { recursive: true })
+  writeFileSync(join(amap, 'index.ets'), 'import { Bounds } from "@uni_modules/uni-map-tencent";')
+  assert.throws(() => verifyOutput('app-harmony', dir, ['uni-map-amap']), /incorrectly imports uni-map-tencent/)
+  writeFileSync(join(amap, 'index.ets'), "import { Bounds } from '../interface';")
+  assert.doesNotThrow(() => verifyOutput('app-harmony', dir, ['uni-map-amap']))
 })
 
 test('web and native builds require an explicit Vapor compiler banner', () => {
@@ -242,7 +248,7 @@ test('app sources, public Pages output, and production WeChat identity are prese
     writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data))
   }
   const recipe = { platforms: ['web', 'mp-weixin', 'app-android', 'app-harmony'], harmonyLocation: true, harmonySystemText: true, harmonyServices: true,
-    nativeLinks: ['app-harmony'],
+    nativeLinks: ['app-harmony'], nativeGlass: true,
     manifest: { 'app-harmony': { distribute: { bundleName: 'io.mobilepro.test' } } } }
   write('mobile-x.json', recipe)
   write('package.json', { private: true, type: 'module' })
@@ -300,6 +306,14 @@ test('app sources, public Pages output, and production WeChat identity are prese
   assert.match(dialog, /<MobileProWdPopup\b/)
   const native = prepareXProject(root, 'app-android')
   const harmony = prepareXProject(root, 'app-harmony')
+  const bridge = '_mobile-core/glass-bridge.ts'
+  const lens = 'uni_modules/mobile-pro-glass/utssdk/app-android/GlassEffect.java'
+  assert.ok(existsSync(join(native, lens)))
+  assert.match(readFileSync(join(native, bridge), 'utf8'), /from '@\/uni_modules\/mobile-pro-glass'/)
+  for (const target of [web, harmony]) {
+    assert.equal(existsSync(join(target, lens)), false)
+    assert.doesNotMatch(readFileSync(join(target, bridge), 'utf8'), /uni_modules\/mobile-pro-glass/)
+  }
   const previousProject = process.env.MOBILE_X_PROJECT
   try {
     for (const config of [

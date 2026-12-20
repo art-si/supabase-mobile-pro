@@ -1,13 +1,15 @@
 // Explicit developer check; never runs while rendering a login page or during install.
 // Uses only the website's public channel configuration and stops before contacting a provider.
 import { readFileSync } from 'node:fs'
+import { createHash, randomBytes } from 'node:crypto'
 import { parseEnv } from 'node:util'
 import { join } from 'node:path'
 
 const apps = ['workspace', 'platform']
 const root = join(import.meta.dirname, '..', 'modules')
 const data = {}
-if (process.argv.length > 2) throw Error('Read-only check: no arguments are supported')
+const checkReturns = process.argv[2] === '--callbacks'
+if (process.argv.length > (checkReturns ? 3 : 2)) throw Error('Usage: node scripts/check-mobile-oauth-readiness.mjs [--callbacks]')
 const providerHosts = {
   'custom:wechat': 'open.weixin.qq.com',
   'custom:dingtalk': 'login.dingtalk.com',
@@ -34,12 +36,13 @@ for (const app of apps) {
 const { endpoint, apiKey } = data.workspace
 if (endpoint !== data.platform.endpoint) throw Error('The two apps must use the same Auth project.')
 const entries = {
-  workspace: data.platform.local[scope + 'WORKSPACE_ORIGIN'],
+  workspace: data.workspace.local.VITE_WORKSPACE_H5_OAUTH_REDIRECT_URL || data.platform.local[scope + 'WORKSPACE_ORIGIN'],
   platform: data.workspace.local[scope + 'APP_PLATFORM_URL'],
 }
 for (const app of apps) {
   const entry = entries[app]
-  if (!/^http:\/\/(?:localhost|127\.0\.0\.1):[1-9][0-9]{0,4}\/?$/.test(entry || '')) {
+  const preview = app === 'workspace' && /^http:\/\/workspace\.localhost:[1-9][0-9]{0,4}\/?$/.test(entry || '')
+  if (!preview && !/^http:\/\/(?:localhost|127\.0\.0\.1):[1-9][0-9]{0,4}\/?$/.test(entry || '')) {
     throw Error(app + ': start the local workbench first. Only exact loopback H5 roots can be checked.')
   }
   entries[app] = new URL(entry).href
@@ -60,10 +63,23 @@ if (!channels.length || channels.length !== new Set(channels.map(row => row.prov
   throw Error('No unambiguous supported providers')
 }
 const unavailable = []
-for (const { provider, scopes } of channels) {
+const workspaceReturn = entries.workspace + '?mobile_auth=oauth'
+const appReturn = 'com.artsi.mobileworkspace://auth/callback'
+for (const channel of channels) {
+  await inspect(channel, workspaceReturn)
+  if (checkReturns && channel.provider !== 'custom:dingtalk' && !unavailable.includes(channel.provider)) {
+    await inspect(channel, appReturn)
+  }
+}
+
+async function inspect({ provider, scopes }, returnTo) {
   const url = new URL('/auth/v1/authorize', endpoint)
   url.searchParams.set('provider', provider)
-  url.searchParams.set('redirect_to', entries.workspace + '?mobile_auth=oauth')
+  url.searchParams.set('redirect_to', returnTo)
+  if (checkReturns) {
+    url.searchParams.set('code_challenge_method', 's256')
+    url.searchParams.set('code_challenge', createHash('sha256').update(randomBytes(32).toString('base64url')).digest('base64url'))
+  }
   if (typeof scopes === 'string' && scopes) url.searchParams.set('scopes', scopes)
   // Neither bearer token nor PKCE verifier nor third-party credentials are needed.
   const response = await ask(url)
@@ -72,7 +88,7 @@ for (const { provider, scopes } of channels) {
     if (error.error_code === 'validation_failed' && /unsupported provider|provider.*not found/i.test(error.msg || '')) {
       unavailable.push(provider)
       console.log(provider + ': provider missing from Auth')
-      continue
+      return
     }
   }
   const target = response.headers.get('location')
@@ -91,8 +107,32 @@ for (const { provider, scopes } of channels) {
     throw Error(provider + ': unexpected provider origin; verify the deployment before enabling login')
   }
   console.log(provider + ': Auth 302 → bridge 302 → ' + destination.hostname + ' (not followed)')
+  if (provider === 'custom:wechat' && destination.pathname === '/connect/oauth2/authorize') {
+    console.log('WeChat official account: open inside WeChat. This is not website QR login.')
+  }
+  if (!checkReturns) return
+
+  // Exercise only cancellation for our own fresh request. Never follow the return or log state.
+  const callback = new URL('/auth/v1/callback', endpoint)
+  const state = destination.searchParams.get('state')
+  if (!state || destination.searchParams.get('redirect_uri') !== callback.href) {
+    throw Error(provider + ': unexpected provider callback')
+  }
+  callback.search = new URLSearchParams({ state, error: 'access_denied', error_description: 'Test user cancelled' })
+  const denied = await ask(callback)
+  const location = denied.headers.get('location')
+  if (denied.status !== 302 || !location) throw Error(provider + ': missing cancellation redirect')
+  const actual = new URL(location)
+  if (actual.searchParams.get('error') !== 'access_denied') throw Error(provider + ': unexpected callback result')
+  actual.searchParams.delete('error')
+  actual.searchParams.delete('error_description')
+  actual.hash = ''
+  if (actual.href !== returnTo) throw Error(provider + ': Auth did not return to ' + returnTo)
+  console.log(provider + ': cancellation returned to ' + returnTo)
 }
-console.log('Not verified: Auth redirect allowlist, manual linking, upstream consent and account admission.')
+if (checkReturns && unavailable.length) throw Error('Some enabled providers are missing from Auth')
+if (!checkReturns) console.log('Use --callbacks to check workspace H5 and native cancellation redirects.')
+console.log('Not verified: device handoff, manual linking, upstream consent and account admission.')
 console.log('Read only. Apply these development values only after confirming the exact callbacks on an isolated Auth project:')
 for (const app of apps) {
   console.log(data[app].key + 'H5_OAUTH_REDIRECT_URL=' + entries[app])

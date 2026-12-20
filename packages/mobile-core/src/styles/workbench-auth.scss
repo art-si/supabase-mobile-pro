@@ -165,6 +165,12 @@ $form-width: 356px;
     background-color: var(--login-field-bg);
   }
   .login-form__field.login-wb-field-error { border-color: var(--tms-red-strong); }
+  .login-wb-form .login-form__error {
+    color: var(--mobile-field-error, var(--login-red-strong));
+    font-size: var(--mobile-type-label, 13px);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
   .login-wb-input {
     font-size: var(--mobile-type-input);
     color: var(--mobile-workspace-ink);
@@ -190,6 +196,15 @@ $form-width: 356px;
   /* #endif */
   /* #ifdef H5 */
   .login-wb-field .login-wb-input { background-color: transparent; }
+  .login-wb-form .login-wb-affordance {
+    color: var(--mobile-workspace-muted);
+    min-width: var(--mobile-touch-min, 44px);
+    flex-shrink: 0;
+  }
+  .login-wb-field .login-wb-affordance:focus-visible {
+    outline: 2px solid var(--mobile-workspace-focus);
+    outline-offset: -4px;
+  }
   .login-wb-field.login-form__field:focus-within {
     border-color: var(--mobile-workspace-focus);
     background-color: var(--login-field-bg);
@@ -267,5 +282,5 @@ $form-width: 356px;
   .login-wb-input { margin-left: 8px; color: var(--mobile-workspace-ink, #172033); }
   .login-wb-affordance { width: 44px; height: 44px; }
   .login-wb-remember-label { color: var(--mobile-workspace-ink, #172033); }
-  .login-wb-recover { color: var(--mobile-workspace-accent, #127464); }
+  .login-wb-recover { color: var(--mobile-auth-link, var(--mobile-workspace-accent, #127464)); }
 }

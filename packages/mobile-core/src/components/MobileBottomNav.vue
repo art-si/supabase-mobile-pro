@@ -1,23 +1,26 @@
 <script setup lang="ts">
+import { useDisplaySettings } from '../display-settings'
 import MobileIcon from './MobileIcon.vue'
 import MobileAssistantMark from './MobileAssistantMark.vue'
 import { resetRootBack } from '../root-back'
 // #ifdef APP && VUE3-VAPOR
 import MobileAction from './MobileAction.vue'
+import { usePageCovers } from '../overlay-identity'
+const covers = usePageCovers()
 // #endif
 // #ifndef APP && VUE3-VAPOR
 import { preventActionKey, activateButtonKey } from '../action-keyboard'
 // #endif
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
+import { useLiquidDock } from '../use-liquid-dock'
 // #ifdef APP && VUE3-VAPOR
-import { inject } from 'vue'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
 const nativeInsets = inject(systemInsetsKey, useSystemInsets, true)
 // #endif
 const barStyle = computed(() => {
   // #ifdef APP && VUE3-VAPOR
-  const baseHeight = Math.max(64, 2.5 * Number.parseFloat(nativeInsets.value['--mobile-type-input'] || '16') + 24)
-  return { height: `${baseHeight - (props.liquid ? 4 : 9)}px` }
+  const baseHeight = railHeight.value + 4
+  return { ...glassStyle.value, height: `${baseHeight - (floating.value ? 4 : 9)}px` }
   // #endif
   // #ifndef APP && VUE3-VAPOR
   return {}
@@ -30,6 +33,7 @@ interface NavItem {
   key: string
   label: string
   icon: string
+  iconLayers?: readonly string[]
   url?: string
   action?: boolean
   iconOnly?: boolean
@@ -37,29 +41,99 @@ interface NavItem {
 }
 
 const props = defineProps<{ active: string; items: readonly NavItem[]; inPlace?: boolean; liquid?: boolean; assistantColor?: string }>()
+const display = useDisplaySettings()
+const floating = computed(() => props.liquid && display?.settings.dock !== '固定')
+const fluid = inject('mobile-fluid-motion', false)
+const index = computed(() => props.items.findIndex(item => item.key === props.active))
+const moving = computed(() => fluid && floating.value && index.value >= 0)
+const railHeight = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  return Math.max(64, 2.5 * Number.parseFloat(nativeInsets.value['--mobile-type-input'] || '16') + 24) - 4
+  // #endif
+  // #ifndef APP && VUE3-VAPOR
+  return 60
+  // #endif
+})
+const railWidth = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  const vars = nativeInsets.value
+  const width = parseFloat(vars['--mobile-window-width'] || '0') || uni.getWindowInfo().windowWidth
+  return Math.min(width - 2 * parseFloat(vars['--mobile-rail-inset'] || '12'), parseFloat(vars['--mobile-rail-max-width'] || '480'))
+  // #endif
+  // #ifndef APP && VUE3-VAPOR
+  return 360
+  // #endif
+})
+const dock = useLiquidDock({
+  fluid,
+  covered: () => {
+    // #ifdef APP && VUE3-VAPOR
+    return covers.value > 0
+    // #endif
+    // #ifndef APP && VUE3-VAPOR
+    return false
+    // #endif
+  },
+  active: () => index.value, key: () => props.active, count: () => props.items.length,
+  enabled: () => moving.value, glass: () => display?.settings.glass !== '无',
+  width: () => railWidth.value, height: () => railHeight.value,
+  select: i => { if (props.items[i]) go(props.items[i], true) }
+})
+const { style: indicator, preview, optical } = dock
+// #ifdef APP && VUE3-VAPOR
+const glassStyle = computed(() => {
+  if (!moving.value) return {}
+  const vars = nativeInsets.value
+  const fill = vars['--mobile-workspace-surface'] || '#ffffff'
+  const level = display?.settings.glass || '标准'
+  const alpha = level === '极致' ? 'b8' : 'df'
+  return {
+    width: railWidth.value + 'px',
+    backgroundColor: level !== '无' && /^#[0-9a-f]{6}$/i.test(fill) ? fill + alpha : fill,
+    borderColor: level === '无' ? vars['--mobile-workspace-line'] : 'rgba(255,255,255,.36)'
+  }
+})
+// Vapor's backdrop pass and Android's RenderEffect cannot share a render node.
+// Keep the capture below the interactive rail so Teleport can repaint above it.
+const frostStyle = computed(() => ({
+  width: railWidth.value + 'px',
+  height: railHeight.value + 'px',
+  left: ((Number.parseFloat(nativeInsets.value['--mobile-window-width']) || uni.getWindowInfo().windowWidth) - railWidth.value) / 2 + 'px',
+  backdropFilter: display?.settings.glass === '极致' ? 'blur(22px)' : 'blur(14px)'
+}))
+// #endif
 const emit = defineEmits<{ action: [key: string]; navigate: [key: string] }>()
 
-function go(item: NavItem) {
+function go(item: NavItem, gesture = false) {
+  if (!gesture && dock.suppressClick()) return
   resetRootBack()
   if (item.key === props.active) return
   if (item.action) emit('action', item.key)
   else if (props.inPlace) emit('navigate', item.key)
-  else if (item.url) uni.reLaunch({ url: item.url })
+  else if (item.url) {
+    dock.remember(item.key)
+    uni.reLaunch({ url: item.url })
+  }
 }
 </script>
 
 <template>
-  <view class="bottom-nav" :class="{ 'bottom-nav--liquid': liquid }">
-    <view class="bottom-nav__bar" :class="{ 'bottom-nav__bar--liquid': liquid }" role="navigation" aria-label="主导航" :style="barStyle">
+  <view class="bottom-nav" :class="{ 'bottom-nav--liquid': floating, 'bottom-nav--fixed': !!display && !floating }">
+    <!-- #ifdef APP-ANDROID && VUE3-VAPOR -->
+    <view v-if="moving && optical" v-show="!covers" class="bottom-nav__frost" :style="frostStyle" aria-hidden="true" />
+    <!-- #endif -->
+    <view :id="dock.barId" class="bottom-nav__bar" :class="{ 'bottom-nav__bar--liquid': floating, 'bottom-nav__bar--spring': moving }"
+      @touchstart="dock.touchStart" @touchmove="dock.touchMove" @touchend="dock.touchEnd" @touchcancel="dock.cancel" role="navigation" aria-label="主导航" :style="barStyle">
       <!-- #ifdef APP && VUE3-VAPOR -->
+      <view v-if="moving" :id="dock.id" class="bottom-nav__indicator" :style="indicator" aria-hidden="true" />
       <MobileAction
-        v-for="item in items"
+        v-for="(item, i) in items"
         :key="item.key"
         class="mobile-action bottom-nav__item"
         :class="{
           'bottom-nav__item--active': item.key === props.active,
-          'bottom-nav__item--liquid': liquid,
-          'bottom-nav__item--liquid-active': liquid && item.key === props.active,
+          'bottom-nav__item--liquid': floating,
+          'bottom-nav__item--liquid-active': !moving && floating && item.key === props.active,
           'bottom-nav__item--action': item.action,
           'bottom-nav__item--prominent': item.prominent
         }"
@@ -70,22 +144,25 @@ function go(item: NavItem) {
         hover-class="bottom-nav__item--pressed"
         @click="go(item)"
       >
-        <view class="bottom-nav__content" :class="{ 'bottom-nav__content--liquid': liquid, 'bottom-nav__content--only': item.iconOnly }">
+        <view class="bottom-nav__content" :class="{ 'bottom-nav__content--preview': moving && preview === i, 'bottom-nav__content--liquid': floating, 'bottom-nav__content--only': item.iconOnly }">
           <view class="mobile-icon-box bottom-nav__icon-box" :class="{ 'bottom-nav__icon-box--action': item.action && !item.iconOnly, 'bottom-nav__icon-box--only': item.iconOnly }" aria-hidden="true">
-            <slot name="icon" :item="item" :active="item.key === props.active">
+            <view v-if="item.iconLayers?.length" class="bottom-nav__art">
+              <image v-for="src in item.iconLayers" :key="src" class="bottom-nav__layer" :src="src" mode="aspectFit" />
+            </view>
+            <slot v-else name="icon" :item="item" :active="item.key === props.active">
               <MobileAssistantMark v-if="item.icon === 'assistant'" :color="assistantColor" />
               <MobileIcon v-else :name="item.icon" :size="20"
                 :tone="item.action ? 'on-accent' : item.key === props.active ? 'accent' : 'muted'" />
             </slot>
           </view>
-          <text v-if="!item.iconOnly" class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active, 'bottom-nav__label--liquid': liquid }">{{ item.label }}</text>
+          <text v-if="!item.iconOnly" class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active, 'bottom-nav__label--liquid': floating }">{{ item.label }}</text>
         </view>
       </MobileAction>
       <!-- #endif -->
       <!-- #ifndef APP && VUE3-VAPOR -->
       <!-- Keep the styled control in this component's WeChat style scope. -->
       <button
-        v-for="item in items"
+        v-for="(item, i) in items"
         :key="item.key"
         class="mobile-action bottom-nav__item"
         :class="{
@@ -102,17 +179,30 @@ function go(item: NavItem) {
         @keydown="preventActionKey"
         @keyup="activateButtonKey"
       >
-        <view class="bottom-nav__content" :class="{ 'bottom-nav__content--only': item.iconOnly }">
+        <view class="bottom-nav__content" :class="{ 'bottom-nav__content--preview': moving && preview === i, 'bottom-nav__content--only': item.iconOnly }">
           <view class="mobile-icon-box bottom-nav__icon-box" :class="{ 'bottom-nav__icon-box--action': item.action && !item.iconOnly, 'bottom-nav__icon-box--only': item.iconOnly }" aria-hidden="true">
-            <slot name="icon" :item="item" :active="item.key === props.active">
+            <view v-if="item.iconLayers?.length" class="bottom-nav__art">
+              <image v-for="src in item.iconLayers" :key="src" class="bottom-nav__layer" :src="src" mode="aspectFit" />
+            </view>
+            <template v-else>
+              <!-- Render the fallback directly in WXML so the loop keeps its item scope. -->
+              <!-- #ifndef MP-WEIXIN -->
+              <slot name="icon" :item="item" :active="item.key === props.active">
+              <!-- #endif -->
               <MobileAssistantMark v-if="item.icon === 'assistant'" :color="assistantColor" />
               <MobileIcon v-else :name="item.icon" :size="20"
                 :tone="item.action ? 'on-accent' : item.key === props.active ? 'accent' : 'muted'" />
-            </slot>
+              <!-- #ifndef MP-WEIXIN -->
+              </slot>
+              <!-- #endif -->
+            </template>
           </view>
           <text v-if="!item.iconOnly" class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active }">{{ item.label }}</text>
         </view>
       </button>
+      <!-- #ifdef H5 -->
+      <view v-if="moving" :id="dock.id" class="bottom-nav__indicator" :class="{ 'bottom-nav__indicator--clear': !optical }" :style="indicator" aria-hidden="true" />
+      <!-- #endif -->
       <!-- #endif -->
     </view>
   </view>
@@ -121,6 +211,9 @@ function go(item: NavItem) {
 <style scoped lang="scss">
 @use '../styles/spacing';
 @use '../styles/workbench-material' as material;
+
+.bottom-nav__art { position: relative; width: 24px; height: 24px; }
+.bottom-nav__layer { position: absolute; top: 0; left: 0; width: 24px; height: 24px; }
 
 /* #ifndef APP */
 .bottom-nav {
@@ -247,7 +340,7 @@ function go(item: NavItem) {
 .bottom-nav__bar--liquid {
   box-sizing: border-box;
   width: 100%;
-  max-width: spacing.$rail-width;
+  max-width: var(--mobile-rail-max-width, #{spacing.$rail-width});
   align-items: center;
   border: 1px solid var(--mobile-workspace-line, #d5d9e0);
   border-radius: spacing.$pill;
@@ -257,7 +350,7 @@ function go(item: NavItem) {
 /* #ifdef MP-WEIXIN */
 .bottom-nav.bottom-nav--liquid {
   height: calc(#{spacing.$navigation-height} + var(--mobile-safe-bottom, 0px));
-  padding: 4px 8px calc(8px + var(--mobile-safe-bottom, 0px));
+  padding: 4px var(--mobile-rail-inset, 8px) calc(8px + var(--mobile-safe-bottom, 0px));
   background: transparent;
   border: 0;
   overflow: visible;
@@ -280,12 +373,22 @@ function go(item: NavItem) {
   left: 0;
   right: 0;
   bottom: 0;
+  z-index: 20;
   padding: 4px 8px;
   padding-bottom: calc(4px + var(--mobile-safe-bottom, 0px));
   background-color: var(--mobile-workspace-surface, #fff);
   border-top: 1px solid var(--mobile-workspace-line, #d5d9e0);
 }
-.bottom-nav__bar { display: flex; flex-direction: row; }
+.bottom-nav__bar { display: flex; flex-direction: row; position: relative; }
+.bottom-nav__indicator {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  border-radius: 32px;
+  background-color: var(--mobile-directory-active-fill, #e1eeec);
+  border: 1px solid rgba(255,255,255,.32);
+  pointer-events: none;
+}
 .bottom-nav__item { flex: 1; height: 100%; min-height: 44px; border-radius: 12px; align-items: center; }
 .bottom-nav__content { box-sizing: border-box; width: 100%; height: 100%; padding-top: 5px; align-items: center; justify-content: flex-start; }
 .bottom-nav__icon-box { width: 40px; height: 28px; border-radius: 14px; align-items: center; justify-content: center; }
@@ -295,6 +398,8 @@ function go(item: NavItem) {
 .bottom-nav__item--pressed { opacity: .75; }
 .bottom-nav--liquid {
   align-items: center; background-color: transparent; border-top: 0;
+  padding-left: var(--mobile-rail-inset, 8px);
+  padding-right: var(--mobile-rail-inset, 8px);
   padding-bottom: calc(8px + var(--mobile-safe-bottom, 0px));
 }
 .bottom-nav__bar--liquid {
@@ -313,4 +418,41 @@ function go(item: NavItem) {
 /* The baseline adjustment for labelled items would shift a standalone icon. */
 .bottom-nav__content--only { padding: 0; justify-content: center; }
 .bottom-nav__icon-box--only { width: 44px; height: 44px; border-radius: 22px; }
+/* #ifdef H5 */
+.bottom-nav__bar.bottom-nav__bar--spring {
+  position: relative;
+  touch-action: pan-y;
+  user-select: none;
+  overflow: visible;
+  gap: 0;
+  padding: 4px !important;
+  &::before { display: none !important; }
+  .bottom-nav__item { flex: 1 1 0; background: transparent !important; box-shadow: none !important; }
+}
+.bottom-nav__indicator {
+  position: absolute;
+  pointer-events: none;
+  z-index: 4;
+  top: 4px;
+  left: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mobile-workspace-accent, #087768) 10%, transparent);
+  box-shadow: inset 0 1px 1px #ffffffab, inset 0 -1px 2px #0f362316, 0 1px 5px #122a2817;
+  will-change: transform;
+}
+.bottom-nav__indicator--clear { box-shadow: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .bottom-nav__content--preview { transform: scale(1.06); }
+}
+/* #endif */
+/* #ifdef APP-ANDROID && VUE3-VAPOR */
+.bottom-nav__frost {
+  position: absolute;
+  top: 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.bottom-nav__content--preview { transform: scale(1.06); }
+/* #endif */
 </style>

@@ -1,4 +1,4 @@
-import { computed, nextTick, onScopeDispose, ref, watchPostEffect, type ComponentPublicInstance, type Ref } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, watch, watchPostEffect, type ComponentPublicInstance, type Ref } from 'vue'
 // #ifdef MP-WEIXIN
 import { getCapsuleClearance } from './system-insets'
 // #endif
@@ -11,6 +11,131 @@ type NativeScrollElement = {
 // #endif
 
 export type ElementTarget = HTMLElement | { $el?: unknown } | null | undefined
+export const workspaceScrollBodyKey = Symbol('workspace-scroll-body')
+
+function useFieldKeyboard(open: () => boolean, adjustPosition: boolean) {
+  const keyboardHeight = ref(0)
+  const target = ref('')
+  function fieldKeyboard(height: number, field: string) {
+    if (adjustPosition || !open()) return
+    // A late blur from the previous field must not collapse the current one.
+    if (!height && target.value !== field) return
+    keyboardHeight.value = height
+    target.value = height ? field : ''
+  }
+  watch(open, visible => {
+    if (visible) return
+    keyboardHeight.value = 0
+    target.value = ''
+  })
+  return { adjustPosition, keyboardHeight, target, fieldKeyboard }
+}
+
+/** Resize a native sheet and scroll to a labelled MobileField without panning the header. */
+export function useSheetFieldKeyboard(open: () => boolean) {
+  let pan = true
+  // #ifdef APP && VUE3-VAPOR
+  pan = false
+  // #endif
+  const { adjustPosition, keyboardHeight, target, fieldKeyboard } = useFieldKeyboard(open, pan)
+  const bodyScrollTarget = computed(() => target.value ? `${target.value}-field-label` : undefined)
+  return { adjustPosition, keyboardHeight, bodyScrollTarget, fieldKeyboard }
+}
+
+/** Pair with a keyboard-height spacer at the end of a page-scrolling form. */
+export function usePageFieldKeyboard(
+  open: () => boolean,
+  options: {
+    dockId?: string
+    scrollBodyId?: string
+    group?: { headingId?: string; startId: string; endId: string }
+  } = {}
+) {
+  let pan = true
+  // #ifdef APP-HARMONY && VUE3-VAPOR
+  pan = false
+  // #endif
+  // #ifdef H5
+  if (options.group) pan = false
+  // #endif
+  const { adjustPosition, keyboardHeight, target, fieldKeyboard } = useFieldKeyboard(open, pan)
+  const keyboardInset = computed(() => {
+    if (!keyboardHeight.value) return 0
+    // #ifdef H5
+    const viewport = window.visualViewport
+    return viewport ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0
+    // #endif
+    // #ifndef H5
+    // The form already reserves the gesture area below its last action.
+    const { safeAreaInsets, safeArea, screenHeight } = uni.getWindowInfo()
+    const bottom = safeAreaInsets?.bottom ?? (safeArea ? screenHeight - safeArea.bottom : 0)
+    return Math.max(0, keyboardHeight.value - Math.max(0, bottom))
+    // #endif
+  })
+  // #ifdef H5
+  if (options.group) {
+    const { headingId, startId, endId } = options.group
+    watch([target, keyboardHeight], ([field, height], _, onCleanup) => {
+      if (!field || !height) return
+      const frame = requestAnimationFrame(() => {
+        const viewport = window.visualViewport
+        if (viewport && viewport.scale !== 1) return
+        const top = (viewport?.offsetTop ?? 0) + 12
+        const space = (viewport?.height ?? window.innerHeight) - 24
+        const end = document.getElementById(endId)?.getBoundingClientRect()
+        const groupStart = [headingId, startId].map(id => id && document.getElementById(id))
+          .find(el => el && end && end.bottom - el.getBoundingClientRect().top <= space)
+        const start = groupStart || document.activeElement?.closest<HTMLElement>('.mobile-field')
+        if (!start) return
+        const bounds = start.getBoundingClientRect()
+        const bottom = groupStart && end ? end.bottom : bounds.bottom
+        if (bounds.top >= top && bottom <= top + space) return
+        start.style.scrollMarginTop = top + 'px'
+        start.scrollIntoView({ block: 'start', inline: 'nearest' })
+        start.style.removeProperty('scroll-margin-top')
+      })
+      onCleanup(() => cancelAnimationFrame(frame))
+    }, { flush: 'post' })
+  }
+  // #endif
+  // #ifdef APP-HARMONY && VUE3-VAPOR
+  // Window panning moves the fixed status cover too. Keep visible fields still
+  // and use the same page scroll path as validation for obscured fields.
+  watch([target, keyboardHeight], ([field, height], _, onCleanup) => {
+    if (!field || !height) return
+    const { dockId, scrollBodyId, group } = options
+    const timer = setTimeout(() => {
+      const native = uni as typeof uni & {
+        getElementById?(id: string): { getBoundingClientRect(): { top: number; bottom: number } } | null
+      }
+      const label = native.getElementById?.(field + '-field-label')?.getBoundingClientRect()
+      const input = native.getElementById?.(field)?.getBoundingClientRect()
+      const dock = dockId ? native.getElementById?.(dockId)?.getBoundingClientRect() : undefined
+      const visibleBottom = Math.min(dock?.top ?? Infinity, uni.getWindowInfo().windowHeight - height)
+      const when = () => target.value === field && open()
+      // Keep a short form and its action together. Larger forms follow the active field.
+      if (group) {
+        const end = native.getElementById?.(group.endId)?.getBoundingClientRect()
+        const top = getSafeTop() + 12
+        for (const id of [group.headingId, group.startId]) {
+          if (!id || !end) continue
+          const start = native.getElementById?.(id)?.getBoundingClientRect()
+          if (!start || end.bottom - start.top > visibleBottom - top - 12) continue
+          if (start.top < top - 1 || end.bottom > visibleBottom - 12) {
+            void revealControl(id, { focus: false, scrollBodyId, when })
+          }
+          return
+        }
+      }
+      if (label && input && label.top >= getSafeTop() + 8 &&
+          input.bottom <= visibleBottom - 16) return
+      void revealField(field, { focus: false, scrollBodyId, when })
+    }, 60)
+    onCleanup(() => clearTimeout(timer))
+  }, { flush: 'post' })
+  // #endif
+  return { adjustPosition, keyboardInset, fieldKeyboard }
+}
 
 /** Keep a page-based editor reachable when its native field disables automatic panning. */
 export function usePageKeyboardAvoidance(id: string, options: {
@@ -100,6 +225,15 @@ export function useNativeFieldAttributes(
   })
   // #endif
   return control
+}
+
+/** Use for validation on a MobileField with a visible label. Native scroll
+ * aligns the target's top edge, whereas H5 needs the focusable control. */
+export function revealField(id: string, options?: Parameters<typeof revealControl>[1]) {
+  // #ifdef APP && VUE3-VAPOR
+  id = `${id}-field-label`
+  // #endif
+  return revealControl(id, options)
 }
 
 export async function revealControl(id: string, options: { focus?: boolean; nativeScope?: ComponentPublicInstance | null; scrollBodyId?: string; when?: () => boolean } = {}) {

@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { baseNativePlugins } from './native-plugins.mjs'
+import { installWindowTheme } from './android/window-theme.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const applications = {
@@ -110,7 +111,10 @@ function configureProject(platform, app, version) {
 }`))
       } else throw Error('无法自动注册应用链接，请检查 Android 主页面。')
     }
-  } else copyFileSync(join(shared, 'tms_launcher.xml'), join(resources, 'drawable', 'tms_launcher.xml'))
+  } else {
+    copyFileSync(join(shared, 'tms_launcher.xml'), join(resources, 'drawable', 'tms_launcher.xml'))
+    installWindowTheme(main, app.appId)
+  }
   const theme = readFileSync(join(shared, 'styles.xml'), 'utf8')
   writeFileSync(join(resources, 'values', 'styles.xml'), app.workspace
     ? theme.replaceAll('@drawable/tms_launcher', '@drawable/workspace_splash')

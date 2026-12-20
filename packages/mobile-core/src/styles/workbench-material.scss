@@ -191,6 +191,30 @@
       font-size: var(--mobile-auth-title-size, 26px);
     }
     .login-wb-form { margin-top: clamp(20px, 3.5svh, 32px); }
+    // Keep the submit button in reach on short landscape phones. The brand
+    // and heading can share a line, or wrap when a longer name needs it.
+    @media (orientation: landscape) and (max-height: 480px) {
+      .login-page.login-page--workbench {
+        padding-top: calc(12px + var(--mobile-safe-top, 0px));
+      }
+      .login-wb-hero {
+        display: flex;
+        flex-flow: row wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 16px;
+      }
+      .login-wb-title { margin-top: 0; font-size: var(--mobile-type-title); }
+      .login-wb-form { margin-top: var(--mobile-space-3); }
+      .login-wb-form .login-wb-label { margin-bottom: var(--mobile-space-1); }
+      .login-wb-form .login-wb-options,
+      .login-wb-form .login-wb-button { margin-top: var(--mobile-space-1); }
+      .login-wb-backdrop { display: none; }
+    }
+    @media (orientation: landscape) and (max-height: 340px) {
+      .login-page.login-page--workbench { padding-top: calc(4px + var(--mobile-safe-top, 0px)); }
+      .login-wb-form, .login-wb-form .login-form__control.login-wb-password { margin-top: var(--mobile-space-1); }
+    }
     .login-wb-backdrop {
       width: min(46vw, 244px);
       height: auto;

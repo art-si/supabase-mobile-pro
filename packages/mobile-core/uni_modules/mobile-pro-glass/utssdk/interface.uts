@@ -1,0 +1,1 @@
+export type BindGlass = (railId: string, lensId: string, enabled: boolean) => number

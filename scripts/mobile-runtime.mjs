@@ -223,6 +223,16 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
         }
       },
       createUniPlugins(applicationRoot, uniPlugin),
+      h5 && !xProject && {
+        name: 'mobile-h5-external-chunks',
+        apply: 'build',
+        enforce: 'post',
+        outputOptions(options) {
+          const original = options.chunkFileNames
+          if (typeof original === 'function')
+            return { ...options, chunkFileNames: mobileH5ChunkNames(original) }
+        }
+      },
       process.env.UNI_PLATFORM === 'mp-weixin' && {
         name: 'mobile-weixin-scoped-styles',
         enforce: 'post',
@@ -293,6 +303,12 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
       }
     ]
   }
+}
+
+// Uni flattens paths outside src into "..-node_modules-…". The bundler treats
+// those filenames as relative and omits "./", leaving an unresolvable import.
+export function mobileH5ChunkNames(original) {
+  return chunk => original(chunk).replace(/(^|\/)\.\.-/, '$1external-..-')
 }
 
 // Reuse the running compiler's Web control rules without copying its CSS.

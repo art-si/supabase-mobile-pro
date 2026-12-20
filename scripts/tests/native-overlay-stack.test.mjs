@@ -8,6 +8,7 @@ const { createNativeOverlayStack } = await import('data:text/javascript;base64,'
 
 test('nested native layers rise above their actual parent and own Back independently', () => {
   const stack = createNativeOverlayStack()
+  assert.equal(stack.hasActive(), false)
   const comments = Symbol(), emoji = Symbol(), confirm = Symbol()
   assert.equal(stack.activate(comments, 140), 140)
   assert.equal(stack.activate(emoji, 90), 150)
@@ -17,8 +18,10 @@ test('nested native layers rise above their actual parent and own Back independe
   stack.deactivate(confirm)
   assert.equal(stack.isTop(emoji), true)
   stack.deactivate(emoji)
+  assert.equal(stack.hasActive(), true)
   assert.equal(stack.isTop(comments), true)
   stack.deactivate(comments)
+  assert.equal(stack.hasActive(), false)
   assert.equal(stack.isTop(comments), false)
   assert.equal(stack.activate(emoji, 90), 90)
 })

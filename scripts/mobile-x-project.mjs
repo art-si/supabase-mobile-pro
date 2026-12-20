@@ -379,6 +379,14 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
 
   copyTree(src)
   copyTree(sharedRoot)
+  if (platform === 'app-android' && recipe.nativeGlass === true) {
+    const plugin = 'mobile-pro-glass'
+    cpSync(join(sharedRoot, '../uni_modules', plugin), join(project, 'uni_modules', plugin), {
+      recursive: true, errorOnExist: true, force: false
+    })
+    writeFileSync(outputFor(join(sharedRoot, 'glass-bridge.ts')),
+      "export { bindGlass } from '@/uni_modules/mobile-pro-glass'\n")
+  }
   if (amapPlugin) cpSync(amapPlugin, join(project, 'uni_modules/uni-map-amap'), {
     recursive: true, force: false, errorOnExist: true
   })

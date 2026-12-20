@@ -244,8 +244,10 @@ export function createMobileOAuth(config: LoginConfig) {
     if (!configured || /[?#\\]/.test(configured)) return null
     try {
       const callback = new URL(configured)
+      const workspacePreview = config.app === 'workspace' && callback.hostname === 'workspace.localhost' &&
+        callback.port !== '' && callback.pathname === '/'
       const allowLocalDev = config.dev && callback.protocol === 'http:' &&
-        ['localhost', '127.0.0.1'].includes(callback.hostname)
+        (['localhost', '127.0.0.1'].includes(callback.hostname) || workspacePreview)
       const canonical = callback.href === configured || callback.pathname === '/' && callback.href === configured + '/'
       if ((callback.protocol !== 'https:' && !allowLocalDev) ||
         callback.username || callback.password || !canonical ||

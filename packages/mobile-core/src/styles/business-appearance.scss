@@ -7,6 +7,196 @@
 @use './workbench-motion.scss' as motion;
 @use './typography.scss';
 @use './workbench-controls.scss' as controls;
+@use './grouped-list.scss' as groups;
+
+// Opt in at the consumer boundary so compact operational screens retain their density.
+@mixin account-pages($root) {
+  /* #ifdef H5 */
+  #{$root}.mobile-workspace {
+    // Keep stacked labels on the same baseline across system fonts.
+    .mobile-appearance-mode__title, .theme-picker__heading, .display-title {
+      line-height: 1.4;
+    }
+    &.mobile-font-serif { font-family: Georgia, 'Noto Serif CJK SC', SimSun, serif; }
+    &.mobile-font-mono { font-family: ui-monospace, Consolas, monospace; }
+    &.mobile-leading-filled .mobile-row__icon {
+      width: 28px;
+      flex-basis: 28px;
+      height: 28px;
+      background-color: var(--mobile-workspace-accent);
+      border-radius: 9px;
+      .mobile-icon__glyph { color: var(--mobile-workspace-surface); }
+    }
+    .display-section .mobile-segmented { border-radius: 26px; }
+    .bottom-nav.bottom-nav--fixed {
+      background: var(--mobile-workspace-surface);
+      border-top: 1px solid var(--mobile-workspace-line);
+      padding-inline: max(8px, var(--mobile-safe-left, 0px)) max(8px, var(--mobile-safe-right, 0px));
+      .bottom-nav__bar { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+    }
+    &.mobile-glass-off {
+      .top-bar__icon.mobile-action, .bottom-nav__bar, .mobile-search {
+        background: var(--mobile-workspace-surface);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        box-shadow: none;
+        border-color: var(--mobile-workspace-line);
+      }
+    }
+    @supports (backdrop-filter: blur(1px)) {
+      @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+        &.mobile-glass-ultra {
+          .top-bar__icon.mobile-action, .bottom-nav__bar--liquid, .mobile-search {
+            background: color-mix(in srgb, var(--mobile-workspace-surface) 72%, transparent);
+            -webkit-backdrop-filter: blur(22px) saturate(185%);
+            backdrop-filter: blur(22px) saturate(185%);
+            box-shadow: inset 0 1px 2px #ffffff80, 0 4px 16px #1018201a;
+          }
+        }
+      }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      &.mobile-tab-slide .mobile-tab-body { animation: mobile-content-slide 270ms cubic-bezier(.2,.8,.2,1); }
+      &.mobile-tab-fade .mobile-tab-body { animation: mobile-content-fade 220ms ease-in-out; }
+      .mobile-row.mobile-action { transition: background-color 140ms ease; }
+      .mobile-row.mobile-action:active { background-color: var(--mobile-workspace-accent-surface); transition-duration: 60ms; }
+      .mobile-shortcut-icon { transition: transform 180ms cubic-bezier(.25,1.5,.45,1); }
+      .mobile-action:active .mobile-shortcut-icon { transform: scale(.92); transition-duration: 70ms; }
+    }
+  }
+  @keyframes mobile-content-slide { from { translate: 16px 0; opacity: .5; } }
+  @keyframes mobile-content-fade { from { opacity: .2; } }
+  /* #endif */
+  #{$root}.mobile-business-account.mobile-workspace {
+    @include typography.account-type();
+    @include groups.account();
+  }
+}
+
+// H5 apps with an in-place tab shell can share the native capsule's timing.
+@mixin fluid-tabs($root) {
+  /* #ifdef H5 */
+  @supports selector(:has(*)) {
+    #{$root} .bottom-nav__bar.bottom-nav__bar--liquid:has(> .bottom-nav__item--active):has(> :nth-child(2)):not(:has(> :nth-child(6))) {
+      --mobile-space-1: 3px;
+      --mobile-glass-slide-duration: 310ms;
+      --mobile-glass-slide-ease: cubic-bezier(.2,.86,.25,1);
+      --glass-light: rgba(255,255,255,.36);
+      --glass-shade: rgba(0,0,0,.09);
+      gap: 0;
+      @include material.positions(5, '.bottom-nav__item--active');
+      @include material.slider();
+      .bottom-nav__item--active { background-color: transparent; }
+    }
+  }
+  /* #endif */
+}
+
+// Opt-in business screens. Keep status, validation and danger colors semantic.
+@mixin operation-pages($host, $brand) {
+  /* #ifdef APP-ANDROID && VUE3-VAPOR */
+  .#{$host}-card { border-color: transparent; border-radius: 24px; }
+  .#{$brand}-primary-action, .#{$brand}-secondary-action { border-radius: 24px !important; }
+  /* #endif */
+  /* #ifdef APP && VUE3-VAPOR */
+  // The native business button keeps a dark fill in both schemes.
+  .#{$brand}-primary-action { --mobile-workspace-on-accent: #fff; }
+  /* #endif */
+  /* #ifndef APP && VUE3-VAPOR */
+  .#{$host}-page.mobile-workspace {
+    --mobile-workspace-card-radius: 24px;
+    --mobile-group-radius: 24px;
+    --mobile-metric-grid-radius: 16px;
+    --mobile-action-primary-radius: 24px;
+    --#{$brand}-control-radius: 16px;
+    --mobile-field-focus-radius: 16px;
+    --mobile-field-surface-focus-radius: 16px;
+    --mobile-row-inset: 16px;
+
+    .#{$host}-card, .mobile-group { border-color: transparent; }
+    .#{$host}-card { padding: 16px; }
+    .mobile-group-title {
+      margin-inline-start: 10px;
+      color: var(--mobile-workspace-muted);
+      font-size: var(--mobile-type-name, 14px);
+      font-weight: 600;
+    }
+    .mobile-section-heading.section-title {
+      flex-wrap: nowrap;
+      gap: 8px;
+      min-width: 0;
+      .mobile-section-heading__copy { flex-basis: auto; }
+      .mobile-section-heading__title { font-size: var(--mobile-type-body, 16px); font-weight: 650; }
+    }
+    .#{$brand}-primary-action, .#{$brand}-secondary-action { --#{$brand}-control-radius: 24px; }
+    .mobile-field--grouped, .login-form {
+      --#{$brand}-control-height: 48px;
+      --mobile-field-background: var(--#{$brand}-surface-soft);
+    }
+    .login-form__field.login-wb-field { border-radius: 16px; }
+    .mobile-field--grouped .mobile-picker-trigger:not(.mobile-picker-trigger--compact, .mobile-picker-trigger--icon-only) {
+      border-radius: 16px;
+    }
+  }
+  /* #endif */
+
+  /* #ifdef H5 */
+  .#{$host}-page.mobile-workspace {
+    .mobile-field--grouped .mobile-field__control,
+    .mobile-field--grouped .mobile-picker-trigger:not(.mobile-picker-trigger--compact, .mobile-picker-trigger--icon-only),
+    .login-form__field.login-wb-field {
+      &:not([aria-invalid="true"], .mobile-field__control--error, .mobile-picker-trigger--invalid, .login-wb-field-error, :disabled) {
+        background-color: color-mix(in srgb, var(--mobile-workspace-accent) 6%, var(--mobile-workspace-surface));
+        border-color: var(--mobile-workspace-line);
+        &:focus-within, &[aria-expanded="true"] {
+          background-color: var(--mobile-workspace-surface);
+          border-color: var(--mobile-workspace-focus);
+          box-shadow: 0 0 0 3px var(--mobile-workspace-accent-surface);
+        }
+      }
+    }
+    .#{$host}-card .metric-grid {
+      background: color-mix(in srgb, var(--mobile-workspace-accent) 5%, var(--mobile-workspace-surface));
+      border-color: transparent;
+    }
+    .login-form__field.login-wb-field:not(.login-wb-field-error):not(:focus-within) {
+      background-color: var(--mobile-workspace-surface);
+      border-color: var(--mobile-workspace-muted);
+    }
+    .mobile-dock--sticky {
+      border-radius: 24px 24px 0 0;
+      box-shadow: 0 -2px 14px var(--mobile-directory-shadow);
+    }
+    // The opaque fallback should occupy the same columns as the glass track.
+    .mobile-segmented--enabled.mobile-segmented--single-row:has(> :nth-child(2)):not(:has(> :nth-child(4))) {
+      gap: 0;
+    }
+    // Only opt in to the moving track on wider screens with four short labels.
+    @supports selector(:has(*)) {
+      @media (min-width: 22em) {
+        .mobile-segmented--enabled.mobile-segmented--single-row:has(> :nth-child(4):last-child):has(> [aria-pressed="true"]) {
+          gap: 0;
+          @include material.segments(4);
+          .mobile-segmented__option--selected { background: transparent; box-shadow: none; }
+        }
+      }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .mobile-field__control, .mobile-picker-trigger, .login-form__field.login-wb-field {
+        transition: background-color 167ms cubic-bezier(.4,0,.2,1), border-color 167ms cubic-bezier(.4,0,.2,1), box-shadow 167ms ease;
+      }
+      .mobile-section-heading__icon { transition: background-color 167ms ease; }
+      .mobile-results, .#{$host}-content:not(.mobile-tab-body), .login-page__hero {
+        animation: mobile-reveal 220ms cubic-bezier(.2,.8,.2,1);
+      }
+    }
+    @media (prefers-contrast: more) {
+      .#{$host}-card, .mobile-group { border-color: var(--mobile-workspace-muted); }
+    }
+  }
+  @keyframes mobile-reveal { from { opacity: .45; translate: 0 6px; } }
+  /* #endif */
+}
 
 // Existing TMS/SMIS views still consume their own namespaces. Reuse the
 // workbench palette, without changing their layout or preset in light mode.
@@ -205,6 +395,8 @@
         --#{$prefix}-surface-muted: #{$track};
         --#{$prefix}-surface-soft: #{workbench.opaque-tint($ink, $surface, 6%)};
         --mobile-workspace-accent-surface: #{$soft};
+        // The login form's inner Wot provider resets the generic accent to the button fill.
+        --mobile-auth-link: #{$accent};
         --mobile-row-icon-fill: #{$soft};
         --mobile-directory-active-fill: #{$active};
         --mobile-directory-shadow: rgba(28, 28, 30, .07);
@@ -221,6 +413,8 @@
         --mobile-action-primary-radius: 12px;
         --mobile-workspace-action-height: 44px;
         --mobile-touch-min: 44px;
+        // Vapor cannot resolve the grouped list's nested border fallback.
+        --mobile-list-border: #{map.get($base, line)};
         --mobile-list-row-height: 27px;
         --mobile-identity-inset: 8px;
         --mobile-business-account-row: 32px;

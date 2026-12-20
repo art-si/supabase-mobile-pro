@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { ref, watch } from 'vue'
 import MobileAction from './MobileAction.vue'
 // #ifdef APP && VUE3-VAPOR
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 // #endif
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
-defineProps<{ name: string; mark: string; message?: string; error?: string; action?: string; secondaryAction?: string; contained?: boolean; loadingAction?: string; fullMark?: boolean }>()
+const props = defineProps<{ name: string; mark: string; message?: string; error?: string; action?: string; secondaryAction?: string; contained?: boolean; loadingAction?: string; fullMark?: boolean }>()
+const markFailed = ref(false)
+watch(() => props.mark, () => { markFailed.value = false })
 const emit = defineEmits<{ action: []; secondary: [] }>()
 </script>
 
@@ -12,7 +15,9 @@ const emit = defineEmits<{ action: []; secondary: [] }>()
   <view class="mobile-startup" :class="{ 'mobile-startup--contained': contained, 'mobile-startup--canvas': fullMark }">
     <view class="mobile-startup__content">
       <view class="mobile-startup__mark" aria-hidden="true">
-        <image class="mobile-startup__image" :class="{ 'mobile-startup__image--full': fullMark }" :src="mark" mode="aspectFit" alt="" />
+        <image v-if="mark && !markFailed" :key="mark" class="mobile-startup__image" :class="{ 'mobile-startup__image--full': fullMark }"
+          :src="mark" mode="aspectFit" alt="" @error="markFailed = true" />
+        <text v-else class="mobile-startup__initial">{{ name.slice(0, 1) }}</text>
       </view>
       <text class="mobile-startup__title" role="heading" aria-level="1">{{ name }}</text>
       <text v-if="error" class="mobile-startup__message" role="alert">{{ error }}</text>
@@ -39,7 +44,7 @@ const emit = defineEmits<{ action: []; secondary: [] }>()
 <style scoped>
 .mobile-startup {
   display:flex; flex:1; flex-direction:column; align-items:center; justify-content:center;
-  box-sizing:border-box; padding:var(--mobile-space-4); background-color:var(--mobile-workspace-search-surface);
+  box-sizing:border-box; padding:var(--mobile-space-4,16px); background-color:var(--mobile-workspace-search-surface,var(--mobile-workspace-canvas,#f2f2f7));
 }
 /* #ifndef APP */
 .mobile-startup { min-height:100vh; }
@@ -62,9 +67,19 @@ const emit = defineEmits<{ action: []; secondary: [] }>()
 .mobile-startup { min-height:var(--mobile-window-height); }
 /* #endif */
 .mobile-startup__content { display:flex; flex-direction:column; align-items:center; width:100%; max-width:320px; min-width:0; }
-.mobile-startup__mark { width:var(--mobile-splash-mark-size); height:var(--mobile-splash-mark-size); display:flex; align-items:center; justify-content:center; border-radius:var(--mobile-control-radius); margin-bottom:var(--mobile-space-4); background-color:var(--mobile-workspace-canvas); }
+.mobile-startup__mark {
+  flex-shrink:0;
+  width:var(--mobile-splash-mark-size,64px);
+  height:var(--mobile-splash-mark-size,64px);
+  display:flex; align-items:center; justify-content:center;
+  border-radius:12px;
+  overflow:hidden;
+  margin-bottom:var(--mobile-space-4,16px);
+  background-color:var(--mobile-workspace-canvas);
+}
+.mobile-startup__initial { font-size:28px; font-weight:700; color:var(--mobile-workspace-accent,#5145bf); }
 .mobile-startup--canvas { background-color:var(--mobile-workspace-canvas); }
-.mobile-startup__image { width:82%; height:82%; border-radius:var(--mobile-startup-image-radius,0px); overflow:hidden; }
+.mobile-startup__image { width:82%; height:82%; border-radius:12px; overflow:hidden; }
 .mobile-startup__image--full { width:100%; height:100%; }
 .mobile-startup__title { color:var(--mobile-workspace-ink); font-size:var(--mobile-type-title); font-weight:var(--mobile-font-bold); line-height:1.4; text-align:center; }
 .mobile-startup__message { margin-top:var(--mobile-space-1); color:var(--mobile-workspace-muted); font-size:var(--mobile-type-name); line-height:1.45; text-align:center; }

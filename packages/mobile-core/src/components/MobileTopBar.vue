@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { inject } from 'vue'
 // #ifdef APP && VUE3-VAPOR
+import { nextTick } from 'vue'
+import { onBackPress } from '@dcloudio/uni-app'
+import { nativeOverlayHostKey } from '../overlay-identity'
 import MobileAction from './MobileAction.vue'
 // #endif
 // #ifndef APP && VUE3-VAPOR
@@ -25,6 +28,7 @@ const props = withDefaults(
     backLabel?: string
     backAction?: () => void
     confirmBack?: () => Promise<boolean>
+    guardSystemBack?: boolean
     capsule?: 'with-meta' | 'always' | 'none'
   }>(),
   {
@@ -39,6 +43,19 @@ const props = withDefaults(
 
 const emit = defineEmits<{ menu: [] }>()
 const systemInsets = inject(systemInsetsKey, useSystemInsets, true)
+
+// #ifdef APP && VUE3-VAPOR
+if (props.guardSystemBack) {
+  const host = inject(nativeOverlayHostKey, undefined)
+  onBackPress((options) => {
+    // Leave native sheets and dialogs in charge of their own Back event.
+    if (options?.from === 'navigateBack' || host?.stack.hasActive()) return false
+    // Let the other Back handlers finish before opening a new confirmation.
+    void nextTick(back)
+    return true
+  })
+}
+// #endif
 
 async function back() {
   if (props.confirmBack && !(await props.confirmBack())) return
@@ -83,6 +100,7 @@ function menu() {
     <button
       v-if="showBack"
       class="mobile-action mobile-action--icon top-bar__icon top-bar__icon--leading"
+      :data-mobile-guard-back="guardSystemBack ? 'true' : undefined"
       :aria-label="backLabel"
       hover-class="top-bar__icon--pressed"
       role="button"

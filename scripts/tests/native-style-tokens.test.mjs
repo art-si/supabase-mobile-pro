@@ -35,3 +35,13 @@ test('workbench sizes match the H5 content viewport without double-counting syst
   assert.equal(large['--mobile-login-block-gap'], '20px')
   assert.ok(Object.values(large).every(value => !value.includes('var(')))
 })
+
+test('compact pages retain scaled titles and the single status bar inset', () => {
+  const metrics = nativeWorkbenchMetrics(393, 830, 32, 28, undefined, true)
+  assert.equal(metrics['--mobile-header-title-size'], '18px')
+  assert.equal(metrics['--mobile-header-padding-top'], '44px')
+  assert.equal(metrics['--mobile-header-padding-left'], '16px')
+  assert.equal(metrics['--mobile-workspace-card-padding'], '12px')
+  assert.equal(metrics['--mobile-login-block-gap'], '20px')
+  assert.equal(nativeWorkbenchMetrics(320, 280, 20, 12, '24px', true)['--mobile-header-title-size'], '24px')
+})

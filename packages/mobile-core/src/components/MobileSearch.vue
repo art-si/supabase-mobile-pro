@@ -54,6 +54,7 @@ const props = withDefaults(
     suggestionIcon?: MobileIconName;
     floatingSuggestions?: boolean;
     compactSuggestions?: boolean;
+    restoreSelection?: boolean;
     suggestionRoom?: number;
     liquid?: boolean;
   }>(),
@@ -112,6 +113,22 @@ const visibleAction = computed(
 const active = ref(-1);
 const expanded = computed(() => open.value && !!props.suggestions?.length);
 const listId = computed(() => `${props.name}-suggestions`);
+// #ifdef APP && VUE3-VAPOR
+// A detail view unmounts the native scroller. Restore the chosen row on
+// return without changing keyboard selection or emitting another preview.
+const returnTarget = ref("");
+let chosenId = "";
+watch(() => props.modelValue, () => { chosenId = ""; });
+watch(expanded, async (visible) => {
+  returnTarget.value = "";
+  if (!visible || !chosenId) return;
+  const index = props.suggestions?.findIndex(item => item.id === chosenId) ?? -1;
+  chosenId = "";
+  if (index < 0) return;
+  await nextTick();
+  if (expanded.value) returnTarget.value = `${listId.value}-${index}`;
+});
+// #endif
 const entry = ref<ElementTarget>();
 const editable = shallowRef<HTMLInputElement | HTMLTextAreaElement>();
 const field = useNativeFieldAttributes(() => ({
@@ -179,6 +196,9 @@ watch(active, (index) => {
 onScopeDispose(cancelSearch);
 function select(id: string) {
   if (props.disabled) return;
+  // #ifdef APP && VUE3-VAPOR
+  if (props.restoreSelection) chosenId = id;
+  // #endif
   cancelSearch();
   open.value = false;
   active.value = -1;
@@ -484,7 +504,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
       class="mobile-search__suggestions"
       :class="{ 'mobile-search__suggestions--floating': floatingSuggestions }"
       :style="floatingSuggestions || compactSuggestions ? nativeLayout?.suggestions : undefined"
-      :scroll-into-view="active >= 0 ? `${listId}-${active}` : undefined"
+      :scroll-into-view="active >= 0 ? `${listId}-${active}` : returnTarget"
       direction="vertical"
       role="listbox"
       :aria-label="`${label}建议`"

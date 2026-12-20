@@ -162,6 +162,19 @@ try {
   async function checkModule(app) {
     await page.waitForURL(url => url.hash.includes('/pages/tools/query?id=' + app.code))
     await page.getByText(specs[app.sort].features[0].name, { exact: true }).first().waitFor()
+    if (app.code === 'fms') {
+      const screen = page.locator('uni-page').last()
+      const search = screen.getByRole('searchbox', { name: '搜索应用功能' })
+      await button(screen, '资金').tap()
+      await search.fill('出差')
+      await button(screen, '在全部分类中搜索').tap()
+      await screen.getByText('出差申请', { exact: true }).waitFor()
+      assert.equal(await search.inputValue(), '出差')
+      await search.fill('不存在的功能')
+      await button(screen, '查看全部功能').tap()
+      await screen.getByText('出差申请', { exact: true }).waitFor()
+      await page.waitForFunction(input => input.value === '', await search.elementHandle())
+    }
     await button(page, '切换业务平台').click()
     await verifyChooser(page, app)
     await button(page, '返回工作台').click()

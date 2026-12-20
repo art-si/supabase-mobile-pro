@@ -1,0 +1,7 @@
+{
+  "id": "mobile-pro-glass",
+  "displayName": "Mobile Pro glass lens",
+  "version": "1.0.0",
+  "description": "Android Vapor dock refraction",
+  "uni_modules": { "dependencies": [], "encrypt": [] }
+}

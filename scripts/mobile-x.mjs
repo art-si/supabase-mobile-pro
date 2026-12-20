@@ -13,6 +13,8 @@ import {
 import { basename, dirname, join, resolve } from 'node:path'
 import { prepareXProject } from './mobile-x-project.mjs'
 
+class MixedMapBindingsError extends Error {}
+
 export function verifyOutput(platform, directory, nativePlugins = []) {
   const ensure = (name) => {
     const file = statSync(join(directory, name), { throwIfNoEntry: false })
@@ -65,6 +67,10 @@ export function verifyOutput(platform, directory, nativePlugins = []) {
       const prefix = 'uni_modules/' + plugin + '/utssdk/' + platform + '/'
       if (platform === 'app-harmony') {
         ensure(prefix + 'index.ets')
+        if (plugin === 'uni-map-amap' &&
+            /\bfrom\s*['"]@uni_modules\/uni-map-tencent['"]/.test(readFileSync(join(directory, prefix, 'index.ets'), 'utf8'))) {
+          throw new MixedMapBindingsError('HarmonyOS AMap output incorrectly imports uni-map-tencent in ' + directory)
+        }
         continue
       }
       const nativeSource = prefix + 'src/'
@@ -72,6 +78,7 @@ export function verifyOutput(platform, directory, nativePlugins = []) {
       if (plugin === 'mobile-pro-credentials')
         ensure(nativeSource + (platform === 'app-ios' ? 'SecureItems.swift' : 'SecureItems.java'))
       if (plugin === 'mobile-pro-links' && platform === 'app-ios') ensure(nativeSource + 'ExternalLinks.swift')
+      if (plugin === 'mobile-pro-glass') ensure(nativeSource + 'GlassEffect.java')
     }
     return { target: 'bytecode', bundles: bundles.size }
   }
@@ -147,7 +154,7 @@ async function runCompiler(node, args, options, log) {
   }
 }
 
-export async function runMobileX(applicationRoot, args) {
+export async function runMobileX(applicationRoot, args, retryMixedMap = true) {
   const [operation, platform, ...extra] = args
   const testMiniProgram = extra.length === 1 && extra[0] === '--test-mini-program'
   if (!['prepare', 'build'].includes(operation) || (extra.length && !testMiniProgram))
@@ -202,10 +209,21 @@ export async function runMobileX(applicationRoot, args) {
   )
   const compilerLog = readFileSync(log, 'utf8')
   const engine = readCompilerMode(compilerLog, platform)
-  const nativePlugins = ['mobile-pro-credentials', 'mobile-pro-links', 'mobile-pro-location', 'mobile-pro-harmony'].filter(
+  const nativePlugins = ['mobile-pro-credentials', 'mobile-pro-links', 'mobile-pro-location', 'mobile-pro-harmony', 'mobile-pro-glass'].filter(
     (name) => platform.startsWith('app-') && existsSync(join(project, 'uni_modules', name))
   )
-  const views = verifyOutput(platform, out, nativePlugins)
+  if (platform === 'app-harmony' && existsSync(join(project, 'uni_modules/uni-map-amap')))
+    nativePlugins.push('uni-map-amap')
+  let views
+  try {
+    views = verifyOutput(platform, out, nativePlugins)
+  } catch (error) {
+    // HBuilderX can emit Tencent imports in an AMap-only build. Recompile
+    // once in a fresh project and never publish the mixed build as usable.
+    if (!retryMixedMap || !(error instanceof MixedMapBindingsError)) throw error
+    console.warn(error.message + '. Retrying in a fresh project.')
+    return runMobileX(applicationRoot, args, false)
+  }
   const nativeManifest = platform.startsWith('app-')
     ? JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8'))['uni-app-x']
     : undefined

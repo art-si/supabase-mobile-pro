@@ -10,10 +10,13 @@ import { onPageHide, onPageShow } from '@dcloudio/uni-app'
 import { nativeOverlayHostKey, nextWorkspaceOverlayId } from '../overlay-identity'
 // #ifdef APP-HARMONY && VUE3-VAPOR
 import { harmonyBackHint, resetRootBack } from '../root-back'
+import { workspaceScrollBodyKey } from '../form-focus'
+import { compactTypeTokens } from '../display-settings'
 onPageHide(resetRootBack)
 // #endif
 import { createNativeOverlayStack } from '../native-overlay-stack'
 import { useAppearancePreference, usesManagedWorkspaceAppearance } from '../appearance-preference'
+import { displayTokens, useDisplaySettings } from '../display-settings'
 import type { ThemePresetId } from '../theme'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
 // #ifndef APP && VUE3-VAPOR
@@ -28,6 +31,17 @@ function requestRefresh() {
   if (!props.refreshing && !props.refreshDisabled) emit('refresh')
 }
 const appearance = (props.appearanceManaged || usesManagedWorkspaceAppearance()) ? useAppearancePreference() : undefined
+const display = useDisplaySettings()
+const displayClass = computed(() => {
+  if (!display || !props.workbenchPreset) return ''
+  const s = display.settings
+  return [
+    s.glass === '无' ? 'mobile-glass-off' : s.glass === '极致' ? 'mobile-glass-ultra' : 'mobile-glass-standard',
+    s.motion === '滑动' ? 'mobile-tab-slide' : 'mobile-tab-fade',
+    s.icons === '填充' ? 'mobile-leading-filled' : '',
+    s.font === '衬线体' ? 'mobile-font-serif' : s.font === '等宽体' ? 'mobile-font-mono' : ''
+  ]
+})
 const appearanceClass = computed(() => {
   const mode = appearance?.modeClass.value || ''
   // #ifdef APP && VUE3-VAPOR
@@ -59,13 +73,14 @@ if (appearance) {
 const systemInsets = useSystemInsets()
 // Native text widgets need the same resolved tokens as their surrounding views.
 // Keep the palette supplied by the consumer; Pro only passes its presentation on.
-const providedStyles = computed<Record<string, string>>(() => {
+const layoutStyles = computed<Record<string, string>>(() => {
   const styles = { ...systemInsets.value, ...props.nativeStyle }
   // #ifdef MP-WEIXIN
   // The fixed capsule cover and the bar underneath must reserve the same space.
   if (props.protectWeixinCapsule) styles['--mobile-protected-capsule-top'] = styles['--mobile-capsule-top']
   // #endif
   // #ifdef APP && VUE3-VAPOR
+  const classes = Array.isArray(props.containerClass) ? props.containerClass : props.containerClass.split(' ')
   if (props.workbenchPreset) {
     // Do not put a var() alias in a native custom property. It prevents
     // Vapor from using the role's value and is not a valid fallback.
@@ -75,11 +90,10 @@ const providedStyles = computed<Record<string, string>>(() => {
     const bottom = Number.parseFloat(styles['--mobile-safe-bottom'] || '0')
     return {
       ...styles,
-      ...nativeWorkbenchMetrics(width, height, top, bottom, styles['--mobile-type-title'])
+      ...nativeWorkbenchMetrics(width, height, top, bottom, styles['--mobile-type-title'], classes.includes('mobile-compact'))
     }
   }
   // The directory palette supplies its own native text colors in both modes.
-  const classes = Array.isArray(props.containerClass) ? props.containerClass : props.containerClass.split(' ')
   if (appearance && !classes.includes('mobile-directory')) {
     // Explicitly reset both colors on light mode. Vapor keeps removed inline
     // variables when a visible page is switched from dark back to light.
@@ -93,7 +107,40 @@ const providedStyles = computed<Record<string, string>>(() => {
   // #endif
   return styles
 })
+const providedStyles = computed(() => {
+  if (!props.workbenchPreset) return layoutStyles.value
+  const classes = String(props.containerClass).split(/[ ,]+/)
+  const account = classes.includes('mobile-business-account')
+  // #ifdef APP-HARMONY && VUE3-VAPOR
+  const scale = Number(layoutStyles.value['--mobile-text-scale'])
+  if (classes.includes('mobile-compact') && Number.isFinite(scale) && scale > 0) {
+    const palette = display ? displayTokens(display.settings, props.workbenchPreset, !!appearance?.isDark.value, account) : {}
+    const type = compactTypeTokens(display?.settings.scale || scale * 100, account)
+    return { ...layoutStyles.value, ...palette, ...type, '--mobile-action-text-size': type['--mobile-type-action'] }
+  }
+  // #endif
+  if (!display) return layoutStyles.value
+  const tokens = displayTokens(display.settings, props.workbenchPreset, !!appearance?.isDark.value, account)
+  // #ifdef APP-ANDROID && VUE3-VAPOR
+  Object.assign(tokens, {
+    '--mobile-group-radius': '24px', '--mobile-workspace-card-radius': '24px',
+    '--mobile-workspace-card-padding': '16px', '--mobile-control-radius': '16px',
+    '--mobile-action-primary-radius': '24px', '--tms-control-radius': '16px',
+    '--mobile-list-border': 'transparent', '--mobile-rail-inset': '12px',
+    '--mobile-list-label-size': tokens['--mobile-list-label-size'] || '16px',
+    '--mobile-list-detail-size': tokens['--mobile-list-detail-size'] || '14px'
+  })
+  // #endif
+  return { ...layoutStyles.value, ...tokens }
+})
+const rootStyles = computed(() => {
+  if (!display || !props.workbenchPreset) return providedStyles.value
+  return { ...providedStyles.value, backgroundColor: providedStyles.value['--mobile-workspace-canvas'] }
+})
 provide(systemInsetsKey, providedStyles)
+// #ifdef APP-HARMONY && VUE3-VAPOR
+provide(workspaceScrollBodyKey, () => props.scrollBodyId)
+// #endif
 const overlayHostId = nextWorkspaceOverlayId()
 // #ifdef APP && VUE3-VAPOR
 const overlayReady = ref(false)
@@ -107,7 +154,7 @@ onBeforeUnmount(() => { overlayReady.value = false })
 </script>
 
 <template>
-  <view :id="overlayHostId" class="mobile-workspace" :class="[containerClass, appearanceClass, scrollBodyId ? 'mobile-workspace--scroll-body' : '', refreshable ? 'mobile-workspace--refreshable' : '']" :style="providedStyles">
+  <view :id="overlayHostId" class="mobile-workspace" :class="[containerClass, appearanceClass, displayClass, scrollBodyId ? 'mobile-workspace--scroll-body' : '', refreshable ? 'mobile-workspace--refreshable' : '']" :style="rootStyles">
     <!-- #ifdef APP && VUE3-VAPOR -->
     <view class="mobile-workspace__status-cover" aria-hidden="true" />
     <!-- #endif -->

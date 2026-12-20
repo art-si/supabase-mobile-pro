@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDisplaySettings } from '../display-settings'
 // #ifdef APP && VUE3-VAPOR
 import MobileAction from "./MobileAction.vue"
 // #endif
@@ -37,6 +38,14 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ cancel: []; confirm: []; 'after-close': [] }>()
 
 // #ifdef APP && VUE3-VAPOR
+const fluid = inject('mobile-fluid-motion', false)
+const expanded = ref(false)
+watch(visible, (open, _, cleanup) => {
+  if (!fluid) return
+  if (!open) { expanded.value = false; return }
+  const timer = setTimeout(() => { expanded.value = true }, 32)
+  cleanup(() => clearTimeout(timer))
+}, { immediate: true })
 const insets = inject(systemInsetsKey, useSystemInsets, true)
 const { zIndex: nativeZIndex, isTop: nativeIsTop } = useNativeOverlayPresentation(() => visible.value, () => 70)
 onBackPress(() => {
@@ -45,6 +54,7 @@ onBackPress(() => {
   return true
 })
 // #endif
+const display = useDisplaySettings()
 const popupZIndex = computed(() => {
   // #ifdef APP && VUE3-VAPOR
   return nativeZIndex.value
@@ -64,7 +74,11 @@ const panelSize = computed(() => {
   if (width > 0 && height > 0) {
     const horizontal = Math.max(16, Number.parseFloat(insets.value['--mobile-safe-left']) || 0, Number.parseFloat(insets.value['--mobile-safe-right']) || 0)
     const vertical = Math.max(16, Number.parseFloat(insets.value['--mobile-safe-top']) || 0, Number.parseFloat(insets.value['--mobile-safe-bottom']) || 0)
-    return { width: Math.min(width * .84, 360, Math.max(0, width - 2 * horizontal)) + 'px', maxHeight: Math.max(0, height - 2 * vertical) + 'px' }
+    const transition = fluid ? {
+      transitionProperty: 'transform', transitionDuration: expanded.value ? '220ms' : '160ms',
+      transitionTimingFunction: 'ease-out', transform: expanded.value ? 'scale(1)' : 'scale(.95)'
+    } : {}
+    return { ...transition, width: Math.min(width * .84, 360, Math.max(0, width - 2 * horizontal)) + 'px', maxHeight: Math.max(0, height - 2 * vertical) + 'px' }
   }
   // #endif
   return {}
@@ -102,7 +116,7 @@ function close(outcome: 'cancel' | 'confirm') {
 
 <template>
   <!-- #ifdef APP && VUE3-VAPOR -->
-  <view v-if="visible" class="mobile-confirm-scrim" :style="{ zIndex: popupZIndex - 1 }"
+  <view v-if="visible" class="mobile-confirm-scrim" :style="{ zIndex: popupZIndex - 1, backgroundColor: fluid || display ? 'rgba(0,0,0,.24)' : 'rgba(0,0,0,.55)' }"
     aria-hidden="true" @click="close('cancel')" @touchmove.stop.prevent />
   <!-- #endif -->
   <wd-popup
@@ -115,13 +129,14 @@ function close(outcome: 'cancel' | 'confirm') {
     transition="fade"
     :close-on-click-modal="!busy"
     :custom-style="popupPositionStyle('center') + 'background:transparent;overflow:visible;'"
-    :modal-style="popupScrimStyle()"
+    :modal-style="popupScrimStyle() + (display ? 'background-color:rgba(0,0,0,.24);' : '')"
     @update:model-value="close('cancel')"
     @after-leave="afterLeave"
   >
     <view
       ref="panel"
       class="mobile-confirm"
+      :class="{ 'mobile-confirm--soft': !!display, 'mobile-confirm--open': !!display && visible }"
       :style="panelSize"
       tabindex="-1"
       :role="destructive ? 'alertdialog' : 'dialog'"
@@ -335,5 +350,13 @@ $button-border: 1px;
 .mobile-confirm__cancel-label { color: var(--mobile-workspace-accent, #0f6b5b); }
 .mobile-confirm__submit-label { color: var(--mobile-workspace-on-accent, #ffffff); }
 .mobile-confirm__submit-label--danger { color: var(--tms-red-strong, #b42331); }
+/* #endif */
+/* #ifdef H5 */
+.mobile-confirm.mobile-confirm--soft { border-radius: 32px; }
+@media (prefers-reduced-motion: no-preference) {
+  .mobile-confirm--soft { scale: .96; transition: scale 160ms ease-in; }
+  .mobile-confirm--soft.mobile-confirm--open { scale: 1; transition: scale 220ms cubic-bezier(.2,.8,.2,1); }
+  @starting-style { .mobile-confirm--soft.mobile-confirm--open { scale: .94; } }
+}
 /* #endif */
 </style>

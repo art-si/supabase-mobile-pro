@@ -1,3 +1,43 @@
+@mixin account() {
+  --mobile-group-radius: 24px;
+  --mobile-workspace-card-radius: 24px;
+  --mobile-workspace-card-padding: 16px;
+  --mobile-business-account-stack: 20px;
+  --mobile-business-account-avatar-radius: 18px;
+  --mobile-metric-grid-radius: 24px;
+  --mobile-row-label-weight: 500;
+  --mobile-business-account-row: 52px;
+  --mobile-row-inset: 16px;
+  /* #ifdef APP && VUE3-VAPOR */
+  // Native min-height excludes the two 8px insets.
+  --mobile-business-account-row: 36px;
+  /* #endif */
+  /* #ifndef APP */
+  .mobile-group { border-color: transparent; }
+  .mobile-row__label { font-size: var(--mobile-type-body, 16px); line-height: 1.4; }
+  .mobile-row__detail { font-size: var(--mobile-type-name, 14px); }
+  .mobile-section-heading, .mobile-appearance-mode__title { margin-left: 12px; }
+  .mobile-section-heading__title, .mobile-appearance-mode__title {
+    color: var(--mobile-workspace-muted);
+    font-size: var(--mobile-type-heading, 15px);
+    font-weight: 600;
+  }
+  .mobile-appearance-mode__label { font-size: var(--mobile-type-name, 14px); }
+  .mobile-row__icon { width: 22px; flex-basis: 22px; }
+  .mobile-group > .mobile-business-account__row + .mobile-business-account__row::before {
+    left: calc(var(--mobile-row-inset) + 34px);
+  }
+  .mobile-business-account__summary .mobile-account-identity.mobile-row {
+    padding-block: 16px;
+  }
+  /* #endif */
+  /* #ifdef H5 */
+  @media (prefers-contrast: more), (forced-colors: active) {
+    .mobile-group { border-color: var(--mobile-workspace-ink); }
+  }
+  /* #endif */
+}
+
 @mixin styles() {
   .mobile-card-identity {
     display: flex;
@@ -36,7 +76,7 @@
     background-color: var(--mobile-workspace-surface, #ffffff);
     border-width: 1px;
     border-style: solid;
-    border-color: var(--mobile-workspace-line, #e4e5e9);
+    border-color: var(--mobile-list-border, var(--mobile-workspace-line, #e4e5e9));
     border-radius: var(--mobile-workspace-card-radius, 20px);
   }
   /* #endif */
@@ -278,10 +318,10 @@
   }
   .mobile-row__body { display: flex; flex-direction: column; flex: 1; flex-basis: var(--mobile-row-body-basis, 0px); min-width: 0; }
   // Reserve one gutter per accessory, even when the body wraps.
-  .mobile-row__icon { margin-right: var(--mobile-space-3, 12px); background-color: var(--mobile-row-icon-fill, transparent); }
+  .mobile-row__icon { flex-basis: var(--mobile-list-icon-size, 32px); margin-right: var(--mobile-space-3, 12px); background-color: var(--mobile-row-icon-fill, transparent); }
   .mobile-row__trailing { margin-left: var(--mobile-space-3, 12px); }
   .mobile-row__chevron { margin-left: var(--mobile-row-chevron-start, var(--mobile-space-3, 12px)); }
-  .mobile-row__label { font-size: var(--mobile-type-action, 15px); color: var(--mobile-workspace-ink, #172033); }
-  .mobile-row__detail { font-size: var(--mobile-type-label, 13px); color: var(--mobile-workspace-muted, #566174); }
+  .mobile-row__label { font-size: var(--mobile-list-label-size, var(--mobile-type-action, 15px)); color: var(--mobile-workspace-ink, #172033); }
+  .mobile-row__detail { font-size: var(--mobile-list-detail-size, var(--mobile-type-label, 13px)); color: var(--mobile-workspace-muted, #566174); }
   /* #endif */
 }

@@ -12,6 +12,10 @@ import { useAppearancePreference } from '../appearance-preference'
 import { useEditingViewport } from '../visible-viewport'
 // #endif
 import { nativeFieldOf, useNativeFieldAttributes } from '../form-focus'
+// #ifdef APP-HARMONY && VUE3-VAPOR
+import { workspaceScrollBodyKey } from '../form-focus'
+import { getSafeTop } from '../system-insets'
+// #endif
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
 import { wechatPhoneCode, type WechatPhoneEvent } from '../wechat-phone-login'
 
@@ -66,6 +70,42 @@ const loginError = ref('')
 type LoginField = 'account' | 'password'
 const focusField = ref<LoginField | ''>('')
 const fieldIds = { account: 'mobile-login-account', password: 'mobile-login-password' }
+// #ifdef APP-HARMONY && VUE3-VAPOR
+const scrollBody = inject<() => string | undefined>(workspaceScrollBodyKey, () => undefined)
+const loginInset = ref(0)
+// #endif
+function loginKeyboard(event: { detail?: { height?: number } }, field: LoginField) {
+  // #ifdef APP-HARMONY && VUE3-VAPOR
+  const id = scrollBody()
+  if (!isWorkbench.value || !id || (focusField.value && field !== focusField.value)) return
+  const height = event.detail?.height ?? 0
+  if (!height) {
+    loginInset.value = 0
+    return
+  }
+  const native = uni as typeof uni & {
+    getElementById?(id: string): {
+      getBoundingClientRect(): { top: number; bottom: number; height: number }
+      scrollBy(x: number, y: number): void
+    } | null
+  }
+  const form = native.getElementById?.('mobile-login-form')?.getBoundingClientRect()
+  const bottom = uni.getWindowInfo().windowHeight - height
+  const top = getSafeTop()
+  // If the full form won't fit, leave the active input to native panning.
+  if (!form || form.bottom <= bottom - 12 || form.height + top + 24 > bottom) return
+  let distance = form.bottom - bottom + 12
+  // Scroll the entire brand behind the status cover if it would be clipped.
+  const brand = native.getElementById?.('mobile-login-brand')?.getBoundingClientRect()
+  if (brand && brand.top - distance < top && brand.bottom - distance > top) {
+    distance = Math.min(brand.bottom - top + 1, form.top - top - 12)
+  }
+  loginInset.value = height
+  void nextTick(() => {
+    if (loginInset.value === height) native.getElementById?.(id)?.scrollBy(0, distance)
+  })
+  // #endif
+}
 const accountDescription = computed(() => [(!isPlain.value && props.accountHint || isPlain.value && props.brand.description) && 'mobile-login-hint', accountError.value && 'mobile-login-account-error'].filter(Boolean).join(' ') || undefined)
 const passwordDescription = computed(() => passwordError.value ? 'mobile-login-password-error' : undefined)
 const accountControl = useNativeFieldAttributes(() => ({
@@ -170,7 +210,11 @@ const themeVariables = computed(() => {
 })
 
 watch(account, () => { accountError.value = ''; loginError.value = '' })
-watch(password, () => { passwordError.value = ''; loginError.value = '' })
+watch(password, value => {
+  if (!value) passwordVisible.value = false
+  passwordError.value = ''
+  loginError.value = ''
+})
 
 function labelTarget(field: LoginField) {
   // #ifdef H5
@@ -299,7 +343,7 @@ function forgotPassword() {
     </template>
 
     <view class="login-page__hero" :class="{ 'login-page__hero--plain': isPlain, 'login-wb-hero': isWorkbench }">
-      <view class="login-page__brand" :class="{ 'login-wb-brand': isWorkbench }">
+      <view id="mobile-login-brand" class="login-page__brand" :class="{ 'login-wb-brand': isWorkbench }">
         <slot name="logo">
           <view class="login-page__mark" aria-hidden="true">
             <view class="login-page__mark-main" />
@@ -353,7 +397,7 @@ function forgotPassword() {
             aria-required="true"
             :aria-describedby="accountDescription"
             :focus="focusField === 'account'"
-            :placeholder="accountPlaceholder"
+            :placeholder="account ? '' : accountPlaceholder"
             :placeholder-style="isWorkbench ? 'color: var(--mobile-workspace-muted)' : 'color: var(--login-muted)'"
             autocomplete="username"
             type="text"
@@ -361,6 +405,7 @@ function forgotPassword() {
             :maxlength="-1"
             :disabled="loading"
             @focus="focusField = 'account'"
+            @keyboardheightchange="loginKeyboard($event, 'account')"
             @blur="blurInput('account')"
             @confirm="focusInput('password')"
           />
@@ -370,6 +415,7 @@ function forgotPassword() {
             variant="icon"
             :disabled="loading"
             aria-label="清除账号"
+            @mousedown.prevent
             @click="clearAccount"
           >
             <!-- #ifdef APP && VUE3-VAPOR -->
@@ -412,6 +458,7 @@ function forgotPassword() {
             :maxlength="-1"
             :disabled="loading"
             @focus="focusField = 'password'"
+            @keyboardheightchange="loginKeyboard($event, 'password')"
             @blur="blurInput('password')"
             @confirm="submit"
           />
@@ -420,6 +467,8 @@ function forgotPassword() {
             variant="icon"
             :disabled="loading"
             :aria-label="passwordVisible ? '隐藏密码' : '显示密码'"
+            :aria-pressed="passwordVisible"
+            @mousedown.prevent
             @click="togglePassword"
           >
             <!-- #ifdef APP && VUE3-VAPOR -->
@@ -523,6 +572,9 @@ function forgotPassword() {
     </view>
     <!-- #endif -->
     <slot name="login-options" />
+    <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
+    <view v-if="loginInset" :style="{ height: loginInset + 'px', flexShrink: 0 }" aria-hidden="true" />
+    <!-- #endif -->
     <text v-if="helpText" class="login-page__agreement" :class="{ 'login-page__agreement--plain': isPlain }">
       {{ helpText }}
     </text>
@@ -1135,7 +1187,7 @@ function forgotPassword() {
 .login-form__options { min-height: 44px; margin-top: 20rpx; justify-content: space-between; }
 .login-form__remember { --mobile-checkbox-gap: 8px; --mobile-checkbox-min-height: 44px; }
 .login-form__remember-label { color: #172033; font-size: 14px; }
-.login-form__link-label { color: var(--login-primary); font-size: 14px; font-weight: 700; }
+.login-form__link-label { color: var(--mobile-auth-link, var(--login-primary)); font-size: 14px; font-weight: 700; }
 .login-form__button { margin-top: 24rpx; }
 .login-form__native-submit {
   display: flex;

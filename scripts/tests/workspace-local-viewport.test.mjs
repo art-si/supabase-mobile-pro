@@ -3,9 +3,30 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
+import { createMobileOAuth } from '../../packages/mobile-core/src/mobile-oauth.ts'
 
 const host = 'http://workspace.localhost:5176'
 const origin = 'http://platform.workspace.localhost:5176'
+test('OAuth accepts only the configured workspace preview root in development', t => {
+  t.after(() => { delete globalThis.window })
+  const redirect = host + '/'
+  const supports = (location, options = {}) => {
+    globalThis.window = { location: new URL(location), isSecureContext: true, crypto }
+    return createMobileOAuth({
+      app: 'workspace', dev: true, redirect, endpoint: 'https://auth.example.test',
+      publicKey: 'sb_publishable_example', ...options,
+    }).supportsMobileOAuth()
+  }
+  assert.ok(supports(redirect))
+  assert.ok(!supports(redirect, { dev: false }))
+  assert.ok(!supports(redirect, { app: 'platform' }))
+  assert.ok(!supports('http://workspace.localhost:5177/'))
+  assert.ok(!supports(redirect, { redirect: 'http://localhost:5176/' }))
+  for (const url of [origin + '/', host + '/other/', 'http://workspace.localhost.example.test:5176/']) {
+    assert.ok(!supports(url, { redirect: url }))
+  }
+})
+
 const read = file => readFileSync(new URL('../../packages/mobile-core/src/' + file, import.meta.url), 'utf8')
 function load(window, env) {
   const modules = {}

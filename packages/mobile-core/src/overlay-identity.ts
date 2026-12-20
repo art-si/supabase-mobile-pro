@@ -22,7 +22,20 @@ export function nextWorkspaceOverlayId() {
   return `mobile-workspace-overlay-${++workspaceOverlaySequence}`
 }
 const pageOverlayStacks = new WeakMap<object, NativeOverlayStack>()
+// Nested workspaces can present over a dock owned by the outer workspace.
+// Suspend backdrop capture across the entire page until the exit has finished.
+const pageCovers = new WeakMap<object, Ref<number>>()
+export function usePageCovers() {
+  const page = getCurrentInstance()?.root
+  const count = page && pageCovers.get(page)
+  if (count) return count
+  const next = ref(0)
+  if (page) pageCovers.set(page, next)
+  return next
+}
+
 export function useNativeOverlayPresentation(open: () => boolean, minimum = () => 40) {
+  const covers = usePageCovers()
   const host = inject(nativeOverlayHostKey, undefined)
   const page = getCurrentInstance()?.root
   let stack = host?.stack || (page && pageOverlayStacks.get(page))
@@ -33,6 +46,11 @@ export function useNativeOverlayPresentation(open: () => boolean, minimum = () =
   const key = Symbol('mobile-native-overlay')
   const zIndex = ref(minimum())
   const presented = computed(() => open() && (!host || host.ready.value))
+  watch(presented, (visible, _, cleanup) => {
+    if (!visible) return
+    covers.value++
+    cleanup(() => setTimeout(() => { covers.value-- }, 240))
+  }, { immediate: true, flush: 'sync' })
   watch(presented, visible => {
     if (visible) {
       resetRootBack()

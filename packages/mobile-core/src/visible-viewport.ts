@@ -73,10 +73,13 @@ export function fitSuggestionList(list: HTMLElement) {
     const box = list.getBoundingClientRect()
     if (!box.width || !rows.length) return
     const bottom = viewport ? viewport.height + viewport.offsetTop : window.innerHeight
-    const space = bottom - box.top - 16
+    // An inline measurement must not expand compact results beyond their
+    // 38vh / 320px limit when the keyboard closes.
+    const space = Math.min(320, window.innerHeight * .38, bottom - box.top - 16)
     const ends = rows.map(row => row.getBoundingClientRect().bottom - box.top + list.scrollTop + 1)
     const size = suggestionHeight(space, ends)
     if (size > 0) list.style.maxHeight = size + 'px'
+    else list.style.removeProperty('max-height')
   }
   const update = () => {
     cancelAnimationFrame(frame)

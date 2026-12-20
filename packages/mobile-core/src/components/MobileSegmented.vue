@@ -1,6 +1,8 @@
 <script setup lang="ts" generic="Value extends string">
 // #ifdef APP && VUE3-VAPOR
 import MobileAction from "./MobileAction.vue"
+import { inject } from 'vue'
+import { systemInsetsKey } from '../system-insets'
 // #endif
 
 import { computed, ref } from 'vue'
@@ -21,6 +23,20 @@ const emit = defineEmits<{ 'update:modelValue': [value: Value] }>()
 const group = ref<ElementTarget>()
 const focused = ref<number>()
 const selected = computed(() => Math.max(0, props.options.findIndex(option => option.value === props.modelValue)))
+
+// #ifdef APP && VUE3-VAPOR
+const insets = inject(systemInsetsKey, null)
+const balanceFive = computed(() => {
+  if (props.singleRow || props.options.length !== 5 || !insets) return false
+  const styles = insets.value
+  const width = parseFloat(styles['--mobile-window-width'])
+  const inset = parseFloat(styles['--mobile-workspace-inset'])
+  const basis = parseFloat(styles['--mobile-segmented-option-basis'])
+  // Subtract the track padding and count the two 2px margins on each option.
+  const columns = Math.floor((width - 2 * inset - 4) / (basis + 4))
+  return columns === 4
+})
+// #endif
 
 function select(value: Value) {
   if (!props.disabled && value !== props.modelValue) emit('update:modelValue', value)
@@ -73,7 +89,7 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
       v-for="(option, index) in options"
       :key="option.value"
       class="mobile-action mobile-segmented__option"
-      :class="{ 'mobile-segmented__option--selected': option.value === modelValue, 'mobile-segmented__option--single-row': singleRow }"
+      :class="{ 'mobile-segmented__option--selected': option.value === modelValue, 'mobile-segmented__option--single-row': singleRow, 'mobile-segmented__option--balanced': balanceFive }"
       role="button"
       :aria-pressed="option.value === modelValue"
       :disabled="disabled"
@@ -192,6 +208,7 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
 .mobile-segmented--single-row { flex-wrap: nowrap; }
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-segmented__option--single-row { flex: 1 1 48px; min-width: 48px; }
+.mobile-segmented__option--balanced { flex-basis: 28%; }
 /* #endif */
 /* #ifndef APP && VUE3-VAPOR */
 .mobile-segmented--single-row .mobile-segmented__option { flex-basis: 0px; min-width: 48px; }

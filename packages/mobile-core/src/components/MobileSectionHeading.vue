@@ -1,15 +1,20 @@
 <script setup lang="ts">
+import MobileIcon from './MobileIcon.vue'
+import type { MobileIconName } from '../icons'
 import MobileAction from './MobileAction.vue'
 import MobileInlineLabel from './MobileInlineLabel.vue'
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
-defineProps<{ title: string; description?: string; actionLabel?: string }>()
+defineProps<{ title: string; icon?: MobileIconName; description?: string; actionLabel?: string }>()
 defineEmits<{ action: [] }>()
 </script>
 
 <template>
   <view class="mobile-section-heading">
+    <view v-if="icon" class="mobile-section-heading__icon" aria-hidden="true">
+      <MobileIcon :name="icon" size="17px" tone="accent" />
+    </view>
     <view class="mobile-section-heading__copy">
       <text class="mobile-section-heading__title" role="heading" aria-level="2">{{ title }}</text>
       <text v-if="description" class="mobile-section-heading__description">{{ description }}</text>
@@ -38,6 +43,20 @@ defineEmits<{ action: [] }>()
   justify-content: space-between;
   min-width: 0;
   gap: var(--mobile-heading-line-gap, 0px) var(--mobile-space-2, 8px);
+}
+
+.mobile-section-heading__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  background-color: var(--mobile-workspace-accent-surface, #e6f2ef);
+  /* #ifdef APP && VUE3-VAPOR */
+  margin-right: 8px;
+  /* #endif */
 }
 
 .mobile-section-heading__copy {

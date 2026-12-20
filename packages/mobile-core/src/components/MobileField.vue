@@ -47,12 +47,13 @@ const props = withDefaults(
 
 const model = defineModel<string>({ default: "" });
 const passwordVisible = ref(false);
-watch(
-  () => [props.password, props.disabled, model.value === ""],
-  () => {
-    passwordVisible.value = false;
-  },
-);
+// Editing a revealed password must not hide it again on every keystroke.
+watch([() => props.password, () => props.disabled, () => props.allowPasswordReveal], () => {
+  passwordVisible.value = false;
+});
+watch(() => model.value === "", empty => {
+  if (empty) passwordVisible.value = false;
+});
 const emit = defineEmits<{ confirm: []; keyboard: [height: number]; linechange: [rows: number] }>();
 function reportLines(event: { detail?: { lineCount?: number } }) {
   const count = event.detail?.lineCount;
@@ -100,7 +101,13 @@ const fieldFocused = ref(false);
 useEditingViewport(() => fieldFocused.value && !props.adjustPosition, height => emit('keyboard', height))
 // #endif
 const reportFocus = inject(mobileFieldFocusReporter, undefined);
-function setFieldFocused(focused: boolean) {
+function setFieldFocused(focused: boolean, event?: { detail?: number | { value?: string } }) {
+  // #ifdef H5
+  // Uni throttles input events. A tap on Submit can precede the last model update.
+  const latest = typeof event?.detail === "object" ? event.detail?.value : undefined;
+  if (!focused && typeof latest === "string" && latest !== model.value)
+    model.value = latest;
+  // #endif
   fieldFocused.value = focused;
   // #ifndef H5
   if (!focused && !props.adjustPosition) emit('keyboard', 0)
@@ -246,6 +253,10 @@ const type = computed(() => {
   )
     return "text";
   // #endif
+  // #ifdef APP-HARMONY && VUE3-VAPOR
+  // Native inputmode="tel" alone still opens a full text keyboard.
+  if (props.inputmode === "tel" && props.autocomplete === "tel") return "number";
+  // #endif
   if (props.inputmode === "numeric") return "number";
   if (props.inputmode === "decimal") return "digit";
   return "text";
@@ -255,7 +266,7 @@ const type = computed(() => {
 <template>
   <view ref="fieldRoot" class="mobile-field" :class="{ 'mobile-field--plain': plain, 'mobile-field--grouped': !plain, 'mobile-field--no-bottom-space': noBottomSpace }">
     <!-- #ifdef APP && VUE3-VAPOR -->
-    <view v-if="showLabel" class="mobile-field__label" :class="{ 'mobile-field__label--plain': plain }">
+    <view v-if="showLabel" :id="`${field}-field-label`" class="mobile-field__label" :class="{ 'mobile-field__label--plain': plain }">
       <text class="mobile-field__label-text">{{ label }}</text>
       <text v-if="required && showRequiredMark" class="mobile-field__required" aria-hidden="true">*</text>
     </view>
@@ -315,7 +326,7 @@ const type = computed(() => {
         :focus="focus"
         :adjust-position="adjustPosition"
         @focus="setFieldFocused(true)"
-        @blur="setFieldFocused(false)"
+        @blur="setFieldFocused(false, $event)"
         @keyboardheightchange="reportKeyboard"
       />
         <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
@@ -356,7 +367,7 @@ const type = computed(() => {
           :focus="focus"
           :adjust-position="adjustPosition"
           @focus="setFieldFocused(true)"
-          @blur="setFieldFocused(false)"
+          @blur="setFieldFocused(false, $event)"
           @keyboardheightchange="reportKeyboard"
           @confirm="$emit('confirm')"
         />
@@ -392,6 +403,7 @@ const type = computed(() => {
           :disabled="disabled || undefined"
           :aria-label="passwordVisible ? '隐藏密码' : '显示密码'"
           :aria-pressed="passwordVisible"
+          @mousedown.prevent
           @click="passwordVisible = !passwordVisible"
          role="button" :tabindex="(disabled) ? -1 : 0" :aria-disabled="(disabled) || undefined" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">
           <!-- #ifdef APP && VUE3-VAPOR -->

@@ -61,6 +61,24 @@ test('workbench business presentation adopts shared metrics and light/dark surfa
   assert.match(css, /var\(--smis-apple-duration-fast\)/)
 })
 
+test('native workbench login links remain readable without recoloring the submit button', () => {
+  const css = compileString(
+    "@use 'business-appearance'; @include business-appearance.native-workbench('tms');",
+    { loadPaths, quietDeps: true, silenceDeprecations: ['if-function'] }
+  ).css
+  for (const [name, light, dark] of [
+    ['forest', '#127464', '#78d7bd'],
+    ['indigo', '#5145bf', '#a99df8'],
+    ['ocean', '#0066cc', '#78b7ff']
+  ]) {
+    for (const [scheme, link] of [['light', light], ['dark', dark]]) {
+      const rule = css.split(`.mobile-workbench-${name}-${scheme} {`)[1]?.split('}')[0]
+      assert.ok(rule?.includes(`--mobile-auth-link: ${link};`), `${name} ${scheme} link`)
+      assert.ok(rule.includes(`--mobile-business-button: ${light};`), `${name} ${scheme} button`)
+    }
+  }
+})
+
 test('business consumers opt into workbench material explicitly', () => {
   const css = cssFor("'tms'")
   assert.match(css, /\.mobile-workspace\.mobile-appearance-dark \{/)

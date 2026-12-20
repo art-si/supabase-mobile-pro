@@ -4,11 +4,14 @@ import { elementOf, type ElementTarget } from '../form-focus'
 import MobileAction from './MobileAction.vue'
 import MobileAppearanceMode from './MobileAppearanceMode.vue'
 import MobileThemePicker from './MobileThemePicker.vue'
+import MobileAppearanceOptions from './MobileAppearanceOptions.vue'
+import MobileAppearancePreview from './MobileAppearancePreview.vue'
 import type { ThemePresetId } from '../theme'
 
 const props = defineProps<{
   showHint?: boolean
   showMode?: boolean
+  showPreview?: boolean
   modelValue: ThemePresetId
   persistPreset: (preset: ThemePresetId) => boolean
 }>()
@@ -32,13 +35,15 @@ function retry() {
 
 <template>
   <view ref="section" class="mobile-appearance-settings">
+    <MobileAppearancePreview v-if="showPreview" />
     <MobileAppearanceMode v-if="showMode" class="mobile-appearance-settings__mode" />
-    <MobileThemePicker :model-value="modelValue" @update:model-value="selectTheme" />
+    <MobileThemePicker :grouped="showPreview" :model-value="modelValue" @update:model-value="selectTheme" />
     <view v-if="pending" class="mobile-appearance-settings__feedback">
       <text role="alert">主题色已应用到当前页面，暂未保存。</text>
       <MobileAction variant="link" @click="retry">重试保存</MobileAction>
     </view>
     <text v-else-if="showHint !== false" class="mobile-appearance-settings__hint">切换后立即应用，下次打开时保留。</text>
+    <MobileAppearanceOptions v-if="showPreview" />
   </view>
 </template>
 

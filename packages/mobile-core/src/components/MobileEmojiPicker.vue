@@ -120,18 +120,18 @@ function choose(value:string){visible.value=false;emit('select',value)}
 <style scoped>
 .mobile-emoji-picker__content { display: flex; flex-direction: column; }
 .mobile-emoji-picker__categories, .mobile-emoji-picker { flex-shrink: 0; }
-.mobile-emoji-picker { gap: 8px; padding: 16px; }
+.mobile-emoji-picker { padding: 16px; }
 /* #ifndef APP && VUE3-VAPOR */
-.mobile-emoji-picker { display: grid; grid-template-columns: repeat(auto-fit,minmax(max(48px,3rem),1fr)); }
-/* #endif */
-/* #ifdef APP && VUE3-VAPOR */
-.mobile-emoji-picker { display: flex; flex-direction: row; flex-wrap: wrap; gap: 0px; width: 100%; box-sizing: border-box; }
-.mobile-emoji-picker__choice { flex-basis: 48px; flex-grow: 1; }
-/* #endif */
-.mobile-emoji-picker__categories { padding: 12px 16px 0; }
+.mobile-emoji-picker { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit,minmax(max(48px,3rem),1fr)); }
 @media (max-width: 22rem) {
   .mobile-emoji-picker__categories :deep(.mobile-segmented) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* #endif */
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-emoji-picker { display: flex; flex-direction: row; flex-wrap: wrap; width: 100%; box-sizing: border-box; }
+.mobile-emoji-picker__choice { flex-basis: 48px; flex-grow: 1; }
+/* #endif */
+.mobile-emoji-picker__categories { padding: 12px 16px 0; }
 .mobile-emoji-picker__choice.mobile-action { display: flex; align-items: center; justify-content: center; min-width: 48px; min-height: 48px; padding: 8px; font-size: 1.75rem; line-height: 1.2; background: var(--tms-surface-muted,var(--tms-bg)); border-radius: var(--tms-control-radius,12px); }
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-emoji-overlay { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 90; justify-content: flex-end; }

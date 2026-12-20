@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDisplaySettings } from '../display-settings'
 import MobileAccountIdentity from './MobileAccountIdentity.vue'
 import MobileAction from './MobileAction.vue'
 import MobileIcon from './MobileIcon.vue'
@@ -7,6 +8,7 @@ import MobileSectionHeading from './MobileSectionHeading.vue'
 import MobileSkeleton from './MobileSkeleton.vue'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
+const display = useDisplaySettings()
 defineProps<{
   name: string
   detail?: string
@@ -56,8 +58,8 @@ const emit = defineEmits<{ retry: []; profile: []; appearance: []; 'login-method
           <view class="mobile-row__icon" aria-hidden="true"><MobileIcon name="settings" size="17px" tone="accent" /></view>
           <view class="mobile-row__body"><text class="mobile-row__label">{{ appearanceLabel || "主题配色" }}</text></view>
           <view class="mobile-account-overview__theme mobile-row__trailing">
-            <view class="mobile-account-overview__swatch" :style="{ backgroundColor: themeColor }" aria-hidden="true" />
-            <text class="mobile-row__detail">{{ themeName }}</text>
+            <view class="mobile-account-overview__swatch" :style="{ backgroundColor: display?.settings.color || themeColor }" aria-hidden="true" />
+            <text class="mobile-row__detail">{{ display?.settings.color ? '自定义' : themeName }}</text>
           </view>
           <MobileIcon class="mobile-row__chevron" name="chevron" size="14px" tone="muted" aria-hidden="true" />
         </MobileAction>

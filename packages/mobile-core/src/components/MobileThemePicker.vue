@@ -2,12 +2,16 @@
 import { THEME_PRESETS, type ThemePresetId } from '../theme'
 import MobileInlineLabel from './MobileInlineLabel.vue'
 import MobileThemeCards from './MobileThemeCards.vue'
+import { useDisplaySettings } from '../display-settings'
+import MobileAction from './MobileAction.vue'
+import MobileIcon from './MobileIcon.vue'
 
 defineOptions({ options: { styleIsolation: 'shared' } })
 
-defineProps<{ modelValue: ThemePresetId }>()
+defineProps<{ modelValue: ThemePresetId; grouped?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [preset: ThemePresetId] }>()
 
+const display = useDisplaySettings()
 const options = THEME_PRESETS.map((preset) => ({
   ...preset,
   preview: {
@@ -20,23 +24,45 @@ const options = THEME_PRESETS.map((preset) => ({
 
 function select(id: string) {
   const preset = THEME_PRESETS.find((option) => option.id === id)
-  if (preset) emit('update:modelValue', preset.id)
+  if (preset) {
+    if (display?.settings.color) display.update({ color: '' })
+    emit('update:modelValue', preset.id)
+  }
 }
 </script>
 
 <template>
   <view class="theme-picker">
-    <view class="theme-picker__label">
+    <text v-if="grouped" class="theme-picker__heading">主题色</text>
+    <view v-else class="theme-picker__label">
       <MobileInlineLabel icon="settings" icon-size="18px" label="主题色" />
     </view>
-    <MobileThemeCards :model-value="modelValue" :options="options" label="主题色" @update:model-value="select" />
+    <view v-if="grouped" class="mobile-group" role="group" aria-label="主题色">
+      <MobileAction v-for="(option, index) in options" :key="option.id"
+        class="theme-picker__choice mobile-row mobile-business-account__row"
+        :aria-label="option.name" :aria-pressed="!display?.settings.color && option.id === modelValue" @click="select(option.id)">
+        <!-- #ifdef APP && VUE3-VAPOR -->
+        <view v-if="index > 0" class="mobile-row__divider" />
+        <!-- #endif -->
+        <view class="theme-picker__leading"><view class="theme-picker__swatch" :style="{ backgroundColor: option.preview.accent }" /></view>
+        <view class="mobile-row__body"><text class="mobile-row__label">{{ option.name }}</text></view>
+        <MobileIcon v-if="!display?.settings.color && option.id === modelValue" name="check" size="20px" tone="accent" aria-hidden="true" />
+      </MobileAction>
+    </view>
+    <MobileThemeCards v-else :model-value="modelValue" :options="options" label="主题色" @update:model-value="select" />
   </view>
 </template>
 
 <style scoped lang="scss">
 .theme-picker { display: flex; flex-direction: column; min-width: 0; }
+.theme-picker__leading { display: flex; flex-direction: row; justify-content: center; width: 22px; }
+/* #ifdef APP */
+.theme-picker__leading { margin-right: 12px; }
+/* #endif */
+.theme-picker__swatch { width: 20px; height: 20px; border-radius: 10px; }
+.theme-picker__heading { margin-left: 12px; font-size: var(--mobile-type-heading, 15px); font-weight: 600; color: var(--mobile-workspace-muted); }
 /* #ifdef APP && VUE3-VAPOR */
-.theme-picker__label { margin-bottom: var(--mobile-space-2, 8px); }
+.theme-picker__label, .theme-picker__heading { margin-bottom: var(--mobile-space-2, 8px); }
 /* #endif */
 /* #ifndef APP && VUE3-VAPOR */
 .theme-picker { gap: var(--mobile-space-2, 8px); }
