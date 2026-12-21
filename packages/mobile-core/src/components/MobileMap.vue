@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { MapFence, MapPoint, MobileMapInstance, MobileMapPolygon, MobileMapSdk } from '../map'
-import { createMapImagePin } from '../map'
+import { createMapImagePin, MapLoadTimeout } from '../map'
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
 const props = withDefaults(defineProps<{
@@ -69,7 +69,7 @@ async function reload() {
     loadTimer = setTimeout(() => {
       if (!mounted || current !== version || !pending.value) return
       finish()
-      emit('error', new Error('地图加载超时，请重新加载。'))
+      emit('error', new MapLoadTimeout('地图加载超时，请重新加载。'))
     }, 15000)
     const node = root.value && ('$el' in root.value ? root.value.$el : root.value)
     if (node && typeof ResizeObserver !== 'undefined') {

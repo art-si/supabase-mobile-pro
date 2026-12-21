@@ -13,6 +13,10 @@ export type MobileStatusTone = 'blue' | 'green' | 'orange' | 'red' | 'gray'
 // Uni's native confirmation dialogs take a color value, matching the red-strong token.
 export const MOBILE_DANGER_COLOR = '#c52228'
 
+export function themePreset(id: unknown) {
+  return THEME_PRESETS.find(preset => preset.id === id) ?? THEME_PRESETS[0]
+}
+
 function savedPreset(storageKey: string, fallback: ThemePresetId): ThemePresetId {
   try {
     const value: unknown = uni.getStorageSync(storageKey)
@@ -23,7 +27,7 @@ function savedPreset(storageKey: string, fallback: ThemePresetId): ThemePresetId
 }
 
 export function createThemeStore(storageKey: string, defaultPresetId: ThemePresetId = 'indigo') {
-  const defaultPreset = THEME_PRESETS.find((preset) => preset.id === defaultPresetId) ?? THEME_PRESETS[0]
+  const defaultPreset = themePreset(defaultPresetId)
   return defineStore('theme', {
     state: () => ({ preset: savedPreset(storageKey, defaultPreset.id) }),
     getters: {

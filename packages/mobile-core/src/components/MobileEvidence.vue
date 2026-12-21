@@ -9,23 +9,11 @@ import MobileImagePreview from "./MobileImagePreview.vue";
 import { useMediaReorder } from "../media-reorder";
 import type { MobileIconName } from '../icons'
 // #ifdef APP && VUE3-VAPOR
-import { getCurrentInstance, inject, onMounted, onBeforeUnmount } from "vue";
+import { inject } from "vue";
+import { useNativeWidth } from "../native-width";
 import { systemInsetsKey, useSystemInsets } from "../system-insets";
 const nativeInsets = inject(systemInsetsKey, useSystemInsets, true);
-const nativeScope = getCurrentInstance()?.proxy;
-const nativeWidth = ref(0);
-let measurement = 0;
-function measureNativeWidth() {
-  const current = ++measurement;
-  if (!nativeScope) return;
-  uni.createSelectorQuery().in(nativeScope).select('.mobile-evidence').boundingClientRect((result) => {
-    const box = Array.isArray(result) ? result[0] : result;
-    const width = Number(box?.width);
-    if (current === measurement && Number.isFinite(width) && width > 0) nativeWidth.value = width;
-  }).exec();
-}
-onMounted(() => { void nextTick(measureNativeWidth); });
-onBeforeUnmount(() => { measurement++; });
+const { nativeWidth, measureNativeWidth } = useNativeWidth('.mobile-evidence');
 // #endif
 
 defineOptions({ options: { styleIsolation: "shared" } });

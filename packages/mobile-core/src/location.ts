@@ -1,4 +1,6 @@
-import { wgs84ToGcj02 } from './coordinates'
+import { LocationError } from './location-error'
+import { runtimeFailure } from './runtime-failure'
+import { validCoordinates, wgs84ToGcj02 } from './coordinates'
 // #ifdef APP-HARMONY && VUE3-VAPOR
 import { getHarmonyApproximateLocation, getHarmonyPreciseLocation, harmonyApproximateLocationState } from '@/uni_modules/mobile-pro-location'
 // #endif
@@ -9,20 +11,15 @@ export interface LocationCoordinates {
   accuracyM?: number
 }
 
-export class LocationPermissionError extends Error {
+export class LocationPermissionError extends LocationError {
   constructor(message = '定位权限未开启，请在小程序设置中允许位置信息') {
-    super(message)
+    super('LOCATION_DENIED', message)
   }
 }
 
 export function toGcj02Location(coords: { longitude: number; latitude: number; accuracy: number }): LocationCoordinates {
   const [longitude, latitude] = wgs84ToGcj02(coords.longitude, coords.latitude)
   return { longitude, latitude, accuracyM: coords.accuracy }
-}
-
-function validCoordinates(longitude: number, latitude: number) {
-  return Number.isFinite(longitude) && Number.isFinite(latitude)
-    && Math.abs(longitude) <= 180 && Math.abs(latitude) <= 90
 }
 
 function validSystemFix(longitude: number, latitude: number, accuracy: number) {
@@ -106,7 +103,7 @@ export async function captureCapacitorGcj02(plugin: {
     permission = await plugin.requestPermissions({ permissions: ['location'] })
   if (!granted()) {
     if (requirePrecise) throw new LocationPermissionError('请在系统设置中允许应用访问精确位置后重试')
-    throw new Error('定位权限未开启，请在应用设置中允许访问位置后重试')
+    throw new LocationPermissionError('定位权限未开启，请在应用设置中允许访问位置后重试')
   }
   const { coords } = await plugin.getCurrentPosition({
     enableHighAccuracy: permission.location === 'granted', timeout,
@@ -120,7 +117,7 @@ export async function captureCapacitorGcj02(plugin: {
 export function captureBrowserGcj02(): Promise<LocationCoordinates> {
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      reject(new Error('当前浏览器不支持定位，请使用手机系统浏览器打开'))
+      reject(new LocationError('LOCATION_UNSUPPORTED', '当前浏览器不支持定位，请使用手机系统浏览器打开'))
       return
     }
     if (!window.isSecureContext && window.location.hostname !== 'localhost') {
@@ -130,12 +127,9 @@ export function captureBrowserGcj02(): Promise<LocationCoordinates> {
     navigator.geolocation.getCurrentPosition(
       position => resolve(toGcj02Location(position.coords)),
       error => {
-        const messages: Record<number, string> = {
-          1: '定位权限未开启，请在浏览器设置中允许访问位置',
-          2: '暂时无法获取位置，请开启手机定位服务后重试',
-          3: '定位超时，请移至开阔区域后重试'
-        }
-        reject(new Error(messages[error.code] || '定位失败，请稍后重试'))
+        if (error.code === 1) reject(new LocationPermissionError('定位权限未开启，请在浏览器设置中允许访问位置'))
+        else if (error.code === 3) reject(new LocationError('LOCATION_TIMEOUT', '定位超时，请移至开阔区域后重试'))
+        else reject(new LocationError('LOCATION_UNAVAILABLE', '暂时无法获取位置，请开启手机定位服务后重试'))
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
     )
@@ -171,15 +165,15 @@ export function captureNativeGcj02({ requirePrecise = false, requestLocationServ
     if (!validSystemFix(fix.longitude, fix.latitude, fix.accuracy))
       throw new Error('暂时无法获取有效坐标，请重新定位')
     if (requirePrecise && fix.reducedAccuracy)
-      throw new Error('请在系统设置中允许应用访问精确位置后重试')
+      throw new LocationError('LOCATION_PRECISE_DENIED', '请在系统设置中允许应用访问精确位置后重试')
     return { ...toGcj02Location(fix), address: null, reducedAccuracy: fix.reducedAccuracy }
   }).catch(error => {
     if (!requirePrecise) throw error
-    const message = error instanceof Error ? error.message : String(error)
-    if (message.includes('LOCATION_PRECISE_DENIED')) throw new Error('请在系统设置中允许应用访问精确位置后重试')
-    if (message.includes('LOCATION_DENIED')) throw new Error('定位权限未开启，请在应用设置中允许访问位置后重试')
-    if (message.includes('LOCATION_SERVICE_OFF')) throw new Error('系统定位服务未开启，请开启后重试')
-    if (message.includes('LOCATION_UNAVAILABLE')) throw new Error('暂时无法获取位置，请稍后重试')
+    const code = error && typeof error === 'object' ? error.code : undefined
+    if (code === 'LOCATION_PRECISE_DENIED') throw new LocationError('LOCATION_PRECISE_DENIED', '请在系统设置中允许应用访问精确位置后重试')
+    if (code === 'LOCATION_DENIED') throw new LocationPermissionError('定位权限未开启，请在应用设置中允许访问位置后重试')
+    if (code === 'LOCATION_SERVICE_OFF') throw new LocationError('LOCATION_SERVICE_OFF', '系统定位服务未开启，请开启后重试')
+    if (code === 'LOCATION_UNAVAILABLE') throw new Error('暂时无法获取位置，请稍后重试')
     throw error
   })
   // #endif
@@ -201,7 +195,7 @@ export function captureNativeGcj02({ requirePrecise = false, requestLocationServ
         if (systemGps && requirePrecise) {
           try {
             if (!hasPreciseLocation())
-              throw new Error('请在系统设置中允许应用访问精确位置后重试')
+              throw new LocationError('LOCATION_PRECISE_DENIED', '请在系统设置中允许应用访问精确位置后重试')
           } catch (error) {
             reject(error)
             return
@@ -213,13 +207,13 @@ export function captureNativeGcj02({ requirePrecise = false, requestLocationServ
         resolve({ ...point, address })
       },
       fail(error) {
-        const code = 'errCode' in error ? Number(error.errCode) : 0
-        if (code === 1505800 || code === 1505005)
-          reject(new Error('请在系统设置中允许应用访问精确位置后重试'))
-        else if (code === 1505004 || /auth deny|authorize|permission|denied/i.test(error.errMsg || ''))
-          reject(new Error('定位权限未开启，请在应用设置中允许访问位置后重试'))
-        else if (code === 1505600 || /timeout/i.test(error.errMsg || ''))
-          reject(new Error('定位超时，请到开阔处重试'))
+        const failure = runtimeFailure(error)
+        if (failure === 'precision')
+          reject(new LocationError('LOCATION_PRECISE_DENIED', '请在系统设置中允许应用访问精确位置后重试'))
+        else if (failure === 'permission')
+          reject(new LocationPermissionError('定位权限未开启，请在应用设置中允许访问位置后重试'))
+        else if (failure === 'timeout')
+          reject(new LocationError('LOCATION_TIMEOUT', '定位超时，请到开阔处重试'))
         else reject(new Error('暂时无法获取位置，请开启系统定位后重试'))
       }
     })

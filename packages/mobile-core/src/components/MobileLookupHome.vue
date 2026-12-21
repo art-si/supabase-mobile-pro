@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { LookupError, lookupTermLength } from '../lookup-query'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import MobileWorkspace from './MobileWorkspace.vue'
 import MobileTopBar from './MobileTopBar.vue'
@@ -49,23 +50,35 @@ const selected = ref<Row>()
 const detailOpen = ref(false)
 const menuOpen = ref(false)
 const searchLabel = computed(() => '搜索' + props.spec.fields[0].label)
-const states: Record<string, string> = {
-  enabled: '启用', disabled: '停用', draft: '草稿', approved: '已通过', pending_review: '待审核',
-  rejected: '已驳回', pending: '待处理', effective: '已生效', completed: '已完成', cancelled: '已取消',
-  awaiting_payment: '待付款', paid: '已付款', voided: '已作废', closed: '已关闭', counting: '盘点中',
-  posted: '已过账', abnormal: '异常', confirmed: '已确认', submitted: '已提交', expired: '已过期',
-  purchasing: '采购中', reported: '已报修', in_progress: '处理中', pending_confirm: '待确认',
-}
-function statusLabel(row: Row) {
+const states = new Map<string, { label: string; tone: MobileStatusTone }>([
+  ['enabled', { label: '启用', tone: 'green' }],
+  ['disabled', { label: '停用', tone: 'gray' }],
+  ['draft', { label: '草稿', tone: 'gray' }],
+  ['approved', { label: '已通过', tone: 'green' }],
+  ['pending_review', { label: '待审核', tone: 'orange' }],
+  ['rejected', { label: '已驳回', tone: 'red' }],
+  ['pending', { label: '待处理', tone: 'orange' }],
+  ['effective', { label: '已生效', tone: 'green' }],
+  ['completed', { label: '已完成', tone: 'green' }],
+  ['cancelled', { label: '已取消', tone: 'gray' }],
+  ['awaiting_payment', { label: '待付款', tone: 'orange' }],
+  ['paid', { label: '已付款', tone: 'green' }],
+  ['voided', { label: '已作废', tone: 'gray' }],
+  ['closed', { label: '已关闭', tone: 'gray' }],
+  ['counting', { label: '盘点中', tone: 'blue' }],
+  ['posted', { label: '已过账', tone: 'green' }],
+  ['abnormal', { label: '异常', tone: 'red' }],
+  ['confirmed', { label: '已确认', tone: 'green' }],
+  ['submitted', { label: '已提交', tone: 'blue' }],
+  ['expired', { label: '已过期', tone: 'gray' }],
+  ['purchasing', { label: '采购中', tone: 'blue' }],
+  ['reported', { label: '已报修', tone: 'orange' }],
+  ['in_progress', { label: '处理中', tone: 'blue' }],
+  ['pending_confirm', { label: '待确认', tone: 'orange' }],
+])
+function statusTag(row: Row) {
   const status = String(row.status ?? '')
-  return states[status] ?? display(status)
-}
-function statusTone(status: unknown): MobileStatusTone {
-  if (['enabled','approved','effective','completed','paid','posted','confirmed'].includes(String(status))) return 'green'
-  if (['rejected','abnormal'].includes(String(status))) return 'red'
-  if (['pending','pending_review','pending_confirm','awaiting_payment','reported'].includes(String(status))) return 'orange'
-  if (['counting','purchasing','in_progress','submitted'].includes(String(status))) return 'blue'
-  return 'gray'
+  return states.get(status) ?? { label: display(status), tone: 'gray' as const }
 }
 function display(value: unknown) {
   if (typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value)) {
@@ -94,8 +107,7 @@ async function load(append = false, refresh = false) {
     more.value = false
     detailOpen.value = false
     selected.value = undefined
-    error.value = cause instanceof Error && /[\u4e00-\u9fff]/.test(cause.message)
-      ? cause.message : '读取失败，请检查网络后重试。'
+    error.value = cause instanceof LookupError ? cause.message : '读取失败，请检查网络后重试。'
   } finally {
     if (request === revision) { loading.value = false; refreshing.value = false }
   }
@@ -133,8 +145,8 @@ onBeforeUnmount(() => { revision++; source.dispose() })
       </view>
     </template>
     <view class="lookup-frame lookup-body">
-      <MobileSearch v-if="spec.code !== 'tms'" v-model="query" live liquid fit-keyboard name="document-number"
-        :maxlength="64" :label="searchLabel" :placeholder="searchLabel" @search="load()" />
+      <MobileSearch v-if="spec.searchable !== false" v-model="query" live liquid fit-keyboard name="document-number"
+        :maxlength="lookupTermLength" :label="searchLabel" :placeholder="searchLabel" @search="load()" />
       <view v-if="rows.length" class="mobile-group lookup-list">
         <MobileAction v-for="(row, index) in rows" :key="String(row.id)" class="lookup-row" block
           :class="{ 'lookup-separated': index > 0 }"
@@ -144,7 +156,7 @@ onBeforeUnmount(() => { revision++; source.dispose() })
             <text class="lookup-secondary">{{ spec.fields[1].label }}　{{ display(row[spec.fields[1].key]) }}</text>
           </view>
           <view class="lookup-accessory">
-            <MobileStatusTag :label="statusLabel(row)" :tone="statusTone(row.status)" />
+            <MobileStatusTag :label="statusTag(row).label" :tone="statusTag(row).tone" />
             <MobileIcon class="lookup-chevron" name="chevron" size="14px" tone="muted" />
           </view>
         </MobileAction>
@@ -172,7 +184,7 @@ onBeforeUnmount(() => { revision++; source.dispose() })
           </view>
           <view class="lookup-detail lookup-separated">
             <text class="lookup-key">状态</text>
-            <MobileStatusTag :label="statusLabel(selected)" :tone="statusTone(selected.status)" />
+            <MobileStatusTag :label="statusTag(selected).label" :tone="statusTag(selected).tone" />
           </view>
         </view>
       </MobileBottomSheet>

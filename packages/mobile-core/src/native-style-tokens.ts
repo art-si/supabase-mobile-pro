@@ -47,3 +47,9 @@ export function nativeWorkbenchMetrics(width: number, height: number, top: numbe
     '--mobile-auth-art-height': Math.min(width * .46, 244) * 2 / 3 + 'px'
   }
 }
+
+export function nativeMenuRowStyle(last = false) {
+  // #ifdef APP && VUE3-VAPOR
+  return nativeInsetRowStyle(56, 10, last ? 0 : 1)
+  // #endif
+}

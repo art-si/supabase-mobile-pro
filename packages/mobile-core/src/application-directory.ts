@@ -125,3 +125,12 @@ export function directoryIcon(entry: DirectoryApplication, assets: object, base:
     return base + name + suffix + '.png'
   return 'https://api.iconify.design/' + prefix + '/' + name + '.svg'
 }
+
+export const allCategories = '全部'
+export function directoryCategories(items: readonly { group: string }[]) {
+  return [...new Set([allCategories, ...items.map(item => item.group).filter(Boolean)])]
+}
+
+export function categoryItems<T extends { group: string }>(items: T[], category: string) {
+  return category === allCategories ? items : items.filter(item => item.group === category)
+}

@@ -1,3 +1,5 @@
+export class MapLoadTimeout extends Error {}
+
 export type MapPoint = [number, number]
 export interface MapLngLat { getLng(): number; getLat(): number }
 export interface MobileMapInstance {

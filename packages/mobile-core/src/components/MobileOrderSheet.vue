@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getUserFacingErrorMessage } from '../supabase-errors'
 import {computed,ref,shallowRef,watch,onBeforeUnmount,nextTick} from 'vue'
 import MobileAction from './MobileAction.vue'
 import MobileBottomSheet from './MobileBottomSheet.vue'
@@ -110,11 +111,8 @@ async function load(){
     indexOrder(list)
     source.value=list
     reset()
-  }catch(cause){if(ticket===revision)error.value=message(cause,'目录读取失败，请重新加载')}
+  }catch(cause){if(ticket===revision)error.value=getUserFacingErrorMessage(cause,'目录读取失败，请重新加载')}
   finally{if(ticket===revision)loading.value=false}
-}
-function message(cause:unknown,fallback:string){
-  return cause instanceof Error&&/^[\u4e00-\u9fff]/.test(cause.message)?cause.message:fallback
 }
 function toggle(id:string){
   if(saving.value||filtered.value)return
@@ -161,7 +159,7 @@ function apply(position:OrderPosition,to=target.value,repeat=false){
     reveal(ids.value[0])
     if(!repeat)clearSelection()
     hint.value=''
-  }catch(cause){hint.value=message(cause,'无法移动到该位置')}
+  }catch(cause){hint.value=getUserFacingErrorMessage(cause,'无法移动到该位置')}
 }
 function step(delta:number){
   const near=siblings.value[cursor.value+delta]
@@ -240,7 +238,7 @@ async function submit(){
     open.value=false
     emit('saved')
   }catch(cause){
-    if(ticket===revision)error.value=message(cause,'保存未确认，请重新加载后核对')
+    if(ticket===revision)error.value=getUserFacingErrorMessage(cause,'保存未确认，请重新加载后核对')
   }finally{if(ticket===revision)saving.value=false}
 }
 watch(query,()=>{limit.value=size;hint.value='';cancel();scrollTo(0)},{flush:'sync'})

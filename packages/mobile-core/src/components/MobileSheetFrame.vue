@@ -7,6 +7,8 @@ import { onBackPress } from '@dcloudio/uni-app'
 import { useNativeOverlayPresentation } from '../overlay-identity'
 // #endif
 // #ifdef H5
+import { onBeforeUnmount } from 'vue'
+import { glassRenderer } from '../web-glass-provider'
 import WdRootPortal from '@wot-ui/ui/components/wd-root-portal/wd-root-portal.vue'
 import { useOverlayScrollLock } from '../overlay-scroll'
 import { elementOf, type ElementTarget } from '../form-focus'
@@ -23,6 +25,7 @@ const props = defineProps<{
   dismissible: boolean
   glass?: boolean
   anchorId?: string
+  opening?: 'stretch'|'morph'|'grow'
   resizable?: boolean
 }>()
 const emit = defineEmits<{ dismiss: []; 'after-enter': []; 'after-leave': [] }>()
@@ -63,6 +66,12 @@ const presented = ref(false)
 const raised = ref(false)
 const surface = ref<ElementTarget>()
 const placement = ref('')
+let popup: ReturnType<typeof glassRenderer.popup>
+function releasePopup() {
+  popup?.remove()
+  popup = undefined
+}
+onBeforeUnmount(releasePopup)
 const height = ref('')
 const dragging = ref(false)
 const expanded = ref(false)
@@ -104,14 +113,35 @@ function positionMenu() {
   placement.value = ''
   if (!target || !menu) return
   const rect = target.getBoundingClientRect()
-  const width = Math.min(260, window.innerWidth - 32)
-  const size = menu.offsetHeight
-  const below = rect.bottom + 6
-  const top = below + size < window.innerHeight - 24 ? Math.max(48, below) : rect.top - size - 6
-  if (top < 48 || width < 200) return
-  const left = Math.max(16, Math.min(rect.right - width, window.innerWidth - width - 16))
-  placement.value = 'inset:auto;top:' + top + 'px;left:' + left + 'px;width:' + width
-    + 'px;margin:0;border-radius:22px;transform-origin:' + (top >= below ? 'right top;' : 'right bottom;')
+  const select = target.dataset.mobilePopup === 'select'
+  const dropdown = target.hasAttribute('data-dropdown')
+  const centered = props.opening === 'morph'
+  const compact = dropdown || props.opening === 'grow'
+  const width = Math.min(select ? Math.max(200, target.offsetWidth) : compact ? (Number(target.dataset.menuWidth) || 176) : centered ? 288 : 200, window.innerWidth - 32)
+  // The bottom-sheet header disappears once the compact layout is applied.
+  // Exclude it on the first pass, then track wrapped labels and submenu height.
+  const header = centered && !dropdown ? null : menu.querySelector<HTMLElement>('.mobile-sheet__header')
+  const size = menu.offsetHeight - (header?.offsetHeight ?? 0)
+  const gap = props.opening === 'grow' ? 8 : 12
+  const below = rect.bottom + gap
+  const side = target.dataset.side
+  const right = rect.right + gap
+  const leftEdge = rect.left - width - gap
+  const fitsLeft = leftEdge >= 16
+  const fitsRight = right + width <= window.innerWidth - 16
+  const sideways = (side === 'left' || side === 'right') && (fitsLeft || fitsRight)
+  const top = sideways ? Math.min(Math.max(48, rect.top+(rect.height-size)/2), window.innerHeight-size-24)
+    : side === 'top' && rect.top-size-gap >= 48 ? rect.top-size-gap
+    : centered ? Math.min(Math.max(48, rect.top + (rect.height - size) / 2), window.innerHeight - size - 24)
+    : below + size < window.innerHeight - 24 ? Math.max(48, below) : rect.top - size - gap
+  if (top < 48 || width < (compact ? 176 : 200)) { releasePopup(); return }
+  const start = sideways ? ((side==='right' && fitsRight) || !fitsLeft ? right : leftEdge)
+    : target.dataset.glassAlign === 'end' ? rect.right - width : rect.left + (rect.width - width) / 2
+  const left = Math.max(16, Math.min(start, window.innerWidth - width - 16))
+  const origin = Math.max(24,Math.min(width - 24,rect.left + rect.width / 2 - left))
+  const shift = top >= below ? -rect.height / 2 - gap : rect.height / 2 + gap
+  placement.value = '--glass-origin:' + origin + 'px;--glass-shift:' + shift + 'px;--glass-edge:' + (top >= below ? '0%' : '100%') + ';inset:auto;top:' + top + 'px;left:' + left + 'px;width:' + width
+    + 'px;margin:0;border-radius:' + (centered && !dropdown ? 26 : 24) + 'px;transform-origin:' + (top >= below ? 'var(--glass-origin) top;' : 'var(--glass-origin) bottom;')
 }
 
 useOverlayScrollLock(() => (props.open || presented.value) && props.lockScroll)
@@ -138,16 +168,31 @@ watch(() => props.open, async (open, _, onCleanup) => {
   if (open && props.anchorId) {
     positionMenu()
     window.addEventListener('resize', positionMenu)
-    onCleanup(() => window.removeEventListener('resize', positionMenu))
+    let observer: ResizeObserver | undefined
+    onCleanup(() => {
+      observer?.disconnect()
+      window.removeEventListener('resize', positionMenu)
+    })
     await nextTick()
     if (cancelled) return
+    const anchor = document.getElementById(props.anchorId)
+    const panel = elementOf(surface.value)
+    if (placement.value && anchor && panel) {
+      if (typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(() => { if (placement.value) positionMenu() })
+        observer.observe(panel)
+      }
+      if (props.glass && !popup?.reopen()) popup = glassRenderer.popup(anchor, panel)
+    }
   }
   raised.value = open
 
   const finish = () => {
     if (cancelled || open !== props.open) return
+    clearTimeout(timer)
     if (open) emit('after-enter')
     else {
+      releasePopup()
       presented.value = false
       emit('after-leave')
     }
@@ -155,6 +200,10 @@ watch(() => props.open, async (open, _, onCleanup) => {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     await nextTick()
     finish()
+  } else if (!open && popup?.close(finish)) {
+    // The engine ends the hold animation once the glass rejoins its anchor.
+    // A suspended renderer must still release the portal and its scroll lock.
+    timer = setTimeout(finish, 850)
   } else {
     timer = setTimeout(finish, open ? enterDuration : leaveDuration)
   }
@@ -165,7 +214,7 @@ watch(() => props.open, async (open, _, onCleanup) => {
 <template>
   <!-- #ifdef H5 -->
   <component :is="rootPortal ? WdRootPortal : 'div'" v-if="mounted">
-    <view v-show="presented" class="mobile-sheet-frame" :class="{ 'mobile-sheet-frame--raised': raised, 'mobile-sheet-frame--menu': !!placement, 'mobile-sheet-frame--resize': resizable, 'mobile-sheet-frame--dragging': dragging, 'mobile-sheet-frame--soft': !!display, 'mobile-sheet-frame--ultra': display?.settings.glass === '极致' }"
+    <view v-show="presented" class="mobile-sheet-frame" :class="{ 'mobile-sheet-frame--raised': raised, 'mobile-sheet-frame--menu': !!placement, 'mobile-sheet-frame--stretch': placement && opening === 'stretch', 'mobile-sheet-frame--morph': placement && opening === 'morph', 'mobile-sheet-frame--grow': placement && opening === 'grow', 'mobile-sheet-frame--resize': resizable, 'mobile-sheet-frame--dragging': dragging, 'mobile-sheet-frame--soft': !!display, 'mobile-sheet-frame--ultra': display?.settings.glass === '极致' }"
       :style="{ zIndex, '--mobile-sheet-motion-duration': (raised ? enterDuration : leaveDuration) + 'ms' }"
       :inert="!open || undefined">
       <view class="mobile-sheet-frame__scrim" :style="pullShade" aria-hidden="true" @click="dismiss" />
@@ -277,6 +326,72 @@ watch(() => props.open, async (open, _, onCleanup) => {
   transition: transform 180ms ease-out, opacity 150ms ease;
 }
 .mobile-sheet-frame--menu.mobile-sheet-frame--raised .mobile-sheet-frame__surface { opacity: 1; transform: scale(1); }
+.mobile-sheet-frame--menu .mobile-sheet-frame__surface[data-glass-popup]:not([data-glass-off]) {
+  --mobile-sheet-content-fill:transparent;
+  background:transparent !important;
+  transform:none !important;
+  opacity:1;
+  transition:none !important;
+  box-shadow:none !important;
+  -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
+  &::before { display:none; }
+}
+@supports (backdrop-filter:blur(1px)) {
+  @media not ((prefers-reduced-transparency:reduce) or (prefers-contrast:more) or (forced-colors:active)) {
+    .mobile-sheet-frame--menu .mobile-sheet-frame__surface--glass {
+      --mobile-sheet-frame-fill:var(--lens-panel,var(--mobile-workspace-surface));
+      backdrop-filter:blur(10.25px) saturate(150%);
+      box-shadow:inset 0 0 0 .3px var(--lens-panel-line,transparent),var(--lens-panel-shadow,0 8px 36px #10182026);
+    }
+    .mobile-sheet-frame--menu :deep(.mobile-sheet__body:has(.mobile-select__option-list,.glass-menu__list)) { height:auto !important; max-height:300px; }
+    /* Group headings and separators need extra space for the last action. */
+    .mobile-sheet-frame--menu :deep(.mobile-sheet__body:has(.glass-menu__group)) { max-height:min(360px, 100vh - 72px); }
+    .mobile-sheet-frame--menu :deep(.mobile-select__option-list) { padding:6px; border-radius:18px; }
+    .mobile-sheet-frame--menu :deep(.mobile-select__tick) { display:none; }
+    .mobile-sheet-frame--menu :deep(.mobile-select__option) {
+      min-height:40px; padding:6px 14px; border:0; border-radius:16px;
+      font-size:max(15px,var(--mobile-type-action,15px)); font-weight:500; color:var(--mobile-workspace-ink);
+    }
+    .mobile-sheet-frame--menu :deep(.mobile-select__option[disabled]) { opacity:.4; background:transparent; }
+    .mobile-sheet-frame--menu :deep(.mobile-select__option--selected) { background:transparent; font-weight:600; }
+    /* Selection changes weight. A blank select never highlights the first option. */
+    .mobile-sheet-frame--menu [data-glass-tone="dark"] { --glass-option-highlight:rgb(255 255 255 / 12%); }
+    .mobile-sheet-frame--menu :deep(.mobile-select__option:is(:focus-visible,:active):not([disabled])) {
+      background:var(--glass-option-highlight,rgb(0 0 0 / 8%));
+      color:var(--mobile-workspace-ink);
+    }
+    @media (hover:hover) {
+      .mobile-sheet-frame--menu :deep(.mobile-select__option:hover:not([disabled])) {
+        background:var(--glass-option-highlight,rgb(0 0 0 / 8%));
+      }
+    }
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .mobile-sheet-frame--menu .mobile-sheet-frame__surface--glass {
+    transition: transform .28s cubic-bezier(.23,1.14,.4,1), opacity .16s, border-radius .27s;
+  }
+  .mobile-sheet-frame--stretch:not(.mobile-sheet-frame--raised) .mobile-sheet-frame__surface--glass {
+    transform:translateY(var(--glass-shift)) scale(.64,.13);
+  }
+  .mobile-sheet-frame--morph:not(.mobile-sheet-frame--raised) .mobile-sheet-frame__surface--glass {
+    transform:translateY(var(--glass-shift)) scale(.8,.21);
+    border-radius:48px !important;
+  }
+  .mobile-sheet-frame--grow:not(.mobile-sheet-frame--raised) .mobile-sheet-frame__surface--glass {
+    transform:translateY(var(--glass-shift)) scale(.16);
+  }
+  .mobile-sheet-frame--stretch.mobile-sheet-frame--raised .mobile-sheet-frame__surface--glass::before {
+    content:''; position:absolute; left:var(--glass-origin); top:calc(var(--glass-edge) - 18px);
+    width:44px; height:36px; border-radius:50%; pointer-events:none;
+    background:var(--mobile-sheet-frame-fill); animation:glass-bridge .34s ease-out forwards;
+  }
+  @keyframes glass-bridge {
+    from { transform:translate(-50%,var(--glass-shift)) scale(1.8,1); }
+    to { transform:translate(-50%,0) scale(.05,1.2); opacity:0; }
+  }
+}
 .mobile-sheet-frame--resize .mobile-sheet-frame__surface {
   display: flex;
   flex-direction: column;

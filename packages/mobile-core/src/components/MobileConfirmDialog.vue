@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useDisplaySettings } from '../display-settings'
+import { useControlGlass, useDisplaySettings } from '../display-settings'
 // #ifdef APP && VUE3-VAPOR
 import MobileAction from "./MobileAction.vue"
 // #endif
@@ -33,6 +33,7 @@ const props = withDefaults(defineProps<{
   busyText?: string
   destructive?: boolean
   keepOpenOnConfirm?: boolean
+  alert?:boolean
   busy?: boolean
 }>(), { cancelText: '取消', showCancel: true, confirmText: '确认', busyText: '处理中…', destructive: true })
 const emit = defineEmits<{ cancel: []; confirm: []; 'after-close': [] }>()
@@ -55,6 +56,7 @@ onBackPress(() => {
 })
 // #endif
 const display = useDisplaySettings()
+const glass = useControlGlass()
 const popupZIndex = computed(() => {
   // #ifdef APP && VUE3-VAPOR
   return nativeZIndex.value
@@ -78,7 +80,7 @@ const panelSize = computed(() => {
       transitionProperty: 'transform', transitionDuration: expanded.value ? '220ms' : '160ms',
       transitionTimingFunction: 'ease-out', transform: expanded.value ? 'scale(1)' : 'scale(.95)'
     } : {}
-    return { ...transition, width: Math.min(width * .84, 360, Math.max(0, width - 2 * horizontal)) + 'px', maxHeight: Math.max(0, height - 2 * vertical) + 'px' }
+    return { ...transition, width: Math.min(width * .84, props.alert ? 320 : 360, Math.max(0, width - 2 * horizontal)) + 'px', maxHeight: Math.max(0, height - 2 * vertical) + 'px' }
   }
   // #endif
   return {}
@@ -117,7 +119,7 @@ function close(outcome: 'cancel' | 'confirm') {
 <template>
   <!-- #ifdef APP && VUE3-VAPOR -->
   <view v-if="visible" class="mobile-confirm-scrim" :style="{ zIndex: popupZIndex - 1, backgroundColor: fluid || display ? 'rgba(0,0,0,.24)' : 'rgba(0,0,0,.55)' }"
-    aria-hidden="true" @click="close('cancel')" @touchmove.stop.prevent />
+    aria-hidden="true" @click="!alert && close('cancel')" @touchmove.stop.prevent />
   <!-- #endif -->
   <wd-popup
     :model-value="visible"
@@ -127,24 +129,25 @@ function close(outcome: 'cancel' | 'confirm') {
     :lock-scroll="usePopupLock"
     :modal="usePopupModal"
     transition="fade"
-    :close-on-click-modal="!busy"
+    :close-on-click-modal="!busy && !alert"
     :custom-style="popupPositionStyle('center') + 'background:transparent;overflow:visible;'"
-    :modal-style="popupScrimStyle() + (display ? 'background-color:rgba(0,0,0,.24);' : '')"
+    :modal-style="popupScrimStyle() + (glass ? 'background-color:rgba(0,0,0,.3);' : display ? 'background-color:rgba(0,0,0,.24);' : '')"
     @update:model-value="close('cancel')"
     @after-leave="afterLeave"
   >
     <view
       ref="panel"
       class="mobile-confirm"
-      :class="{ 'mobile-confirm--soft': !!display, 'mobile-confirm--open': !!display && visible }"
+      :class="{ 'mobile-confirm--soft': !!display, 'mobile-confirm--open': !!display && visible, 'mobile-confirm--glass': glass }"
       :style="panelSize"
       tabindex="-1"
-      :role="destructive ? 'alertdialog' : 'dialog'"
+      :role="alert || destructive ? 'alertdialog' : 'dialog'"
       aria-modal="true"
       :aria-label="title"
       :aria-describedby="message ? messageId : undefined"
       :aria-busy="busy || undefined"
     >
+      <slot name="icon" />
       <text class="mobile-confirm__title" :class="{ 'mobile-confirm__title--with-copy': message || $slots.default }" role="heading" aria-level="2">{{ title }}</text>
       <scroll-view v-if="message || $slots.default" class="mobile-confirm__body" scroll-y enhanced :show-scrollbar="false">
         <view class="mobile-confirm__copy">
@@ -153,6 +156,7 @@ function close(outcome: 'cancel' | 'confirm') {
         </view>
       </scroll-view>
       <view class="mobile-confirm__actions">
+        <slot name="actions" :close="close">
         <MobileControlRow :field-basis="showCancel ? 104 : 0" :action-basis="104" :field-grow="showCancel ? 1 : 0" :action-grow="1" :gap="showCancel ? 10 : 0" stretch>
         <!-- #ifdef APP && VUE3-VAPOR -->
 <MobileAction
@@ -219,6 +223,7 @@ function close(outcome: 'cancel' | 'confirm') {
 <!-- #endif -->
         </template>
         </MobileControlRow>
+        </slot>
       </view>
     </view>
   </wd-popup>
@@ -353,10 +358,42 @@ $button-border: 1px;
 /* #endif */
 /* #ifdef H5 */
 .mobile-confirm.mobile-confirm--soft { border-radius: 32px; }
+@supports (backdrop-filter: blur(18px)) {
+  @media not ((prefers-reduced-transparency: reduce) or (prefers-contrast: more) or (forced-colors: active)) {
+    .mobile-confirm.mobile-confirm--glass {
+      width:min(var(--mobile-confirm-width,28rem),calc(100vw - 2 * max(16px,var(--mobile-safe-left,0px),var(--mobile-safe-right,0px))));
+      padding:23px 14px 14px;
+      gap:6px;
+      border-radius:38px;
+      --mobile-confirm-button-radius:24px;
+      background: linear-gradient(145deg, var(--mobile-workspace-surface), color-mix(in srgb, var(--mobile-workspace-surface) 86%, transparent));
+      backdrop-filter: blur(20px) saturate(150%);
+      box-shadow: inset 0 1px 1px #ffffff68, inset 0 -1px 2px #0001, 0 14px 46px #0002;
+    }
+    .mobile-confirm--glass[role="alertdialog"] { --mobile-confirm-width:320px; }
+    .mobile-confirm--glass .mobile-confirm__title { padding-inline:8px; font-size:max(17px,var(--mobile-type-subtitle,17px)); line-height:1.3; font-weight:600; }
+    .mobile-confirm--glass .mobile-confirm__message { padding-inline:8px; font-weight:400; font-size:max(15px,var(--mobile-type-body,15px)); line-height:1.34; }
+    .mobile-confirm--glass .mobile-confirm__copy { gap:16px; }
+    .mobile-confirm--glass .mobile-confirm__actions { margin-top:20px; }
+    .mobile-confirm--glass .mobile-confirm__button.mobile-action {
+      font-weight:600;
+      min-height:48px;
+      box-shadow:none;
+    }
+    .mobile-confirm--glass .mobile-confirm__cancel.mobile-action {
+      color:var(--mobile-workspace-ink);
+      background:color-mix(in srgb,var(--mobile-workspace-ink) 10%,transparent);
+      border-color:transparent;
+    }
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .mobile-confirm--soft { scale: .96; transition: scale 160ms ease-in; }
   .mobile-confirm--soft.mobile-confirm--open { scale: 1; transition: scale 220ms cubic-bezier(.2,.8,.2,1); }
   @starting-style { .mobile-confirm--soft.mobile-confirm--open { scale: .94; } }
 }
+/* #endif */
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-confirm--glass { border-color: rgba(255,255,255,.32); border-width: 1px; box-shadow: 0 8px 24px rgba(0,0,0,.14); }
 /* #endif */
 </style>

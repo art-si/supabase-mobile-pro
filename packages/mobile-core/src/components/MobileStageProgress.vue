@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, getCurrentInstance } from 'vue'
+import { computed, getCurrentInstance, inject } from 'vue'
+import MobileCheckMark from './MobileCheckMark.vue'
 import MobileIcon from './MobileIcon.vue'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 
 const props = defineProps<{ label: string; steps: readonly string[]; current: number }>()
+const centeredMarks = inject('mobile-glass-controls', false)
 const descriptionId = `mobile-stage-progress-${getCurrentInstance()?.uid}`
 const description = computed(() => `${props.steps[props.current]}，第 ${props.current + 1} 阶段，共 ${props.steps.length} 阶段`)
 // Vapor's v-for equality selector can retain the previous active item on refresh.
@@ -50,7 +52,8 @@ function isCurrent(index: number) {
             <view class="progress__center" />
           </view>
           <view v-show="index < current" class="progress__dot mobile-icon-box progress__dot--completed">
-            <MobileIcon name="check" size="11px" tone="on-accent" />
+            <MobileCheckMark v-if="centeredMarks" size="16px" color="var(--mobile-workspace-on-accent, #fff)" />
+            <MobileIcon v-else name="check" size="11px" tone="on-accent" />
           </view>
           <view v-show="isCurrent(index)" class="progress__dot mobile-icon-box progress__dot--current">
             <view class="progress__center progress__center--current" />
@@ -59,7 +62,8 @@ function isCurrent(index: number) {
         <!-- #endif -->
         <!-- #ifndef APP && VUE3-VAPOR -->
         <view class="progress__dot mobile-icon-box" :class="{ 'progress__dot--completed': index < current, 'progress__dot--current': index === current }">
-          <MobileIcon v-if="index < current" name="check" size="11px" tone="on-accent" />
+          <MobileCheckMark v-if="index < current && centeredMarks" size="16px" color="var(--mobile-workspace-on-accent, #fff)" />
+          <MobileIcon v-else-if="index < current" name="check" size="11px" tone="on-accent" />
         </view>
         <!-- #endif -->
       </view>

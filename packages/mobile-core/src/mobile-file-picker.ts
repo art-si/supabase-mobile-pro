@@ -1,3 +1,4 @@
+import { runtimeFailure } from './runtime-failure'
 import { chooseImages } from './files'
 import { isLocalMediaFile, readLocalMediaSize } from './native-media-file'
 
@@ -52,7 +53,7 @@ export async function selectMobileFile(options:Options):Promise<MobileFile|undef
         const file=res.tempFiles[0]
         if(file)fromPath(file.path,file.name,options.maxBytes).then(resolve,reject)
         else resolve(undefined)
-      },fail:err=>/cancel/i.test(err.errMsg)?resolve(undefined):reject(Error(readFailed))})
+      },fail:err=>runtimeFailure(err) === 'cancel'?resolve(undefined):reject(Error(readFailed))})
     })
   }
   // #endif

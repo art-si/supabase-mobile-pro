@@ -4,6 +4,6 @@ import App from './App.vue'
 
 export function createApp() {
   const app = createSSRApp(App)
-  installMobilePlugins(app)
+  installMobilePlugins(app, { glassStorage: 'mobile-starter.display.v1' })
   return { app }
 }

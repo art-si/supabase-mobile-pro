@@ -1,0 +1,390 @@
+@use './workbench-material' as material;
+
+// The workspace theme owns the selectors. Portals and native views style
+// their own surfaces because they cannot rely on a page ancestor.
+@mixin controls($host, $prefix, $class: mobile) {
+  /* #ifdef H5 */
+  #{$host}.mobile-workspace.mobile-glass-off {
+    .top-bar__icon.mobile-action, .bottom-nav__bar, .mobile-search {
+      background: var(--mobile-workspace-surface);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      border-color: var(--mobile-workspace-line);
+      box-shadow: none;
+    }
+  }
+  @media not ((prefers-reduced-transparency: reduce) or (prefers-contrast: more) or (forced-colors: active)) {
+    #{$host}.mobile-workspace.mobile-glass-controls:not(.mobile-glass-off) {
+      --lens-ink: var(--mobile-workspace-accent);
+      --lens-tint: color-mix(in srgb, var(--lens-ink) 12%, var(--mobile-workspace-surface));
+      --lens-halo: color-mix(in srgb, var(--lens-ink) 16%, transparent);
+      --lens-rim: inset 0 1px 1px var(--glass-light, #ffffffb0), inset 0 -1px 2px var(--glass-shade, #16173a1a);
+      --lens-curve: cubic-bezier(.2, .88, .23, 1.14);
+      --lens-selected-ink:var(--mobile-workspace-ink);
+      --lens-selection:#fff;
+      // GlassPopup, GlassToast and GlassAccordion share one surface.
+      --lens-panel:rgb(255 255 255 / 60%);
+      --lens-panel-line:rgb(0 0 0 / 8%);
+      --lens-panel-shadow:0 20px 48px rgb(0 0 0 / 10.5%),0 3px 10px rgb(0 0 0 / 4.5%);
+      --lens-track:color-mix(in srgb,var(--mobile-workspace-ink) 7%,transparent);
+      &.mobile-appearance-dark {
+        --lens-selected-ink: #fafafa;
+        --lens-panel:rgb(0 0 0 / 60%);
+        --lens-panel-line:rgb(255 255 255 / 79%);
+        --lens-panel-shadow:0 22px 55px rgb(0 0 0 / 34%);
+        --lens-track: #27272a;
+        --lens-fit-track: rgb(255 255 255 / 8%);
+        --lens-under: #ffffff0a;
+        --lens-selection: #444448;
+        --lens-rim: inset 0 1px 1px #ffffff24, inset 0 -1px 2px #0005;
+        --lens-tint: color-mix(in srgb, var(--lens-ink) 10%, var(--mobile-workspace-surface));
+        --lens-halo: color-mix(in srgb,var(--lens-ink) 22%,transparent);
+      }
+      &.mobile-appearance-dark .mobile-segmented.mobile-segmented--fit.mobile-segmented--single-row {
+        background:rgb(255 255 255 / 8%);
+      }
+      [data-glass-host="dock"][data-glass-moving] .bottom-nav__indicator { opacity: 0; }
+
+      // GlassSelect and GlassInput use the same 48px baseline. A date or
+      // searchable picker still opens its dedicated sheet, with this same cap.
+      .mobile-field--grouped { gap:8px; }
+      .mobile-field--grouped .mobile-field__label {
+        font-size:max(14px,var(--mobile-type-label,14px)); font-weight:500; line-height:20px;
+      }
+      :is(.mobile-field--grouped .mobile-picker-trigger,[data-mobile-popup="select"]):not(.mobile-picker-trigger--compact,.mobile-picker-trigger--icon-only) {
+        box-sizing:border-box; min-height:48px; height:auto; padding:10px 16px 10px 20px;
+        border-radius:999px; font-size:max(15px,var(--mobile-type-action,15px)); font-weight:500;
+        line-height:1.5; color:var(--mobile-workspace-ink);
+        &:not([data-glass-ready]) {
+          background:var(--lens-panel); border:1px solid var(--mobile-workspace-line);
+          box-shadow:var(--lens-rim),0 4px 9px #0001;
+        }
+        &[data-glass-anchor] { overflow:visible; }
+        &.mobile-picker-trigger--trailing-action { padding-right:48px; }
+        &.mobile-picker-trigger--disabled { opacity:.4; }
+        &.mobile-picker-trigger--invalid { outline:2px solid var(--mobile-field-error,#cf3a46); }
+        &:focus-visible { outline:2px solid #3291ff; outline-offset:2px; }
+        .mobile-picker-trigger__value { color:inherit; font:inherit; }
+        .mobile-picker-trigger__chevron:not(.mobile-picker-trigger__indicator) {
+          flex:none; width:16px; height:16px; opacity:.6;
+          // GlassSelect's 24-unit path. The ordinary icon points right and
+          // gets rotated by the base trigger, so undo that rotation here.
+          @supports (mask-image:linear-gradient(black,black)) {
+            transform:none;
+            background-color:currentColor;
+            mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat;
+            > * { visibility:hidden; }
+          }
+        }
+      }
+      .mobile-field--grouped .mobile-select__clear:not(.mobile-select__clear--separate) {
+        width:48px; min-height:48px; border-radius:50%; color:var(--mobile-workspace-ink); opacity:.65;
+      }
+      // Preserve the same cap and field fill when motion or WebGL is unavailable.
+      .mobile-field--grouped .mobile-field__input-wrap--single:not(.mobile-field__input-wrap--surface,.mobile-field__input-wrap--secret,.mobile-field__input-wrap--error,[data-glass-paint]) {
+        background:var(--lens-panel);
+        box-shadow:var(--lens-rim),inset 0 0 0 1px var(--mobile-workspace-line),0 4px 9px #0001;
+        border:0;
+        .mobile-field__control { background:transparent; box-shadow:none; border:0; }
+      }
+      .mobile-field--grouped .mobile-field__input-wrap--single:not(.mobile-field__input-wrap--surface,.mobile-field__input-wrap--secret) {
+        min-height:48px; border-radius:999px;
+        .mobile-field__control--single { min-height:48px; padding-left:20px; border-radius:inherit; }
+      }
+      .mobile-field--grouped .mobile-field__textarea-wrap--framed:not(.mobile-field__input-wrap--surface) {
+        border-radius:24px; background:var(--lens-panel); box-shadow:var(--lens-rim),0 4px 9px #0001;
+        backdrop-filter:blur(3.5px) saturate(2);
+        .mobile-field__control--textarea {
+          padding:14px 20px; box-sizing:border-box;
+          background:transparent; border-radius:inherit; font-size:max(16px,var(--mobile-type-input,16px));
+        }
+      }
+
+      [data-glass-anchor] {
+        position:relative;
+        isolation:isolate;
+        overflow:clip;
+        overflow-clip-margin:15px;
+        &.glass-menu__trigger { overflow:visible; }
+        &[data-glass-ready] {
+          background:transparent !important;
+          border-color:transparent !important;
+          box-shadow:none !important;
+          backdrop-filter:none !important;
+        }
+      }
+
+      [data-glass-host="tabs"] {
+        touch-action: pan-y;
+        user-select: none;
+        overflow: clip;
+        overflow-clip-margin: 12px;
+        &::before { transition: none !important; }
+        &[data-glass-moving]::before { opacity: 0; }
+        .glass-glyph { color:var(--mobile-workspace-muted); }
+        [aria-pressed="true"] .glass-glyph { color:var(--lens-selected-ink,var(--mobile-workspace-accent)); }
+        &[data-glass-moving] .glass-glyph { opacity:0; }
+        &[data-glass-moving] :is(.tab-label,.mobile-segmented__label,.mobile-appearance-mode__item) {
+          color: var(--mobile-workspace-muted);
+        }
+      }
+      :is([data-glass-host="action"],[data-glass-host="group"],[data-glass-host="card"]) {
+        isolation:isolate; position:relative; overflow:clip; overflow-clip-margin:28px;
+        &[data-glass-paint], &[data-glass-paint] :is(.glass-action__body,.glass-action__drop) {
+          background:transparent; box-shadow:none; backdrop-filter:none;
+        }
+      }
+      .mobile-action[data-glass-host="button"] {
+        isolation: isolate;
+        position: relative;
+        overflow: clip;
+        overflow-clip-margin: 32px;
+      }
+      // A sheet, pair or sequence of fields shares one plane even without a card.
+      :is(.mobile-sheet,.mobile-sheet-frame,.mobile-form-pair__cell,.account-form,.mobile-recovery-form,uni-form,form),
+      .mobile-field--grouped:has(~ .mobile-field--grouped),
+      .mobile-field--grouped ~ .mobile-field--grouped { --glass-inset-field:1; }
+      // GlassCard owns the cast shadow. In a form stack the fields sit in
+      // that same plane, so their shadows must end before the next label.
+      :is(.glass-card--lit,.#{$class}-card,.mobile-group,.mobile-list-card,.mobile-account-card,.mobile-native-directory-grid,.mobile-card-surface) {
+        --glass-inset-field:1;
+        --glass-card-shadow:0 16.5px 36px rgb(0 0 0 / 8%),0 26.4px 55.9px rgb(0 0 0 / 8%);
+        border-radius:28px;
+        border-color:transparent;
+        background-color:rgb(255 255 255 / 85%);
+        backdrop-filter:blur(3px) saturate(150%);
+        box-shadow:var(--glass-card-shadow);
+      }
+      &.mobile-appearance-dark :is(.glass-card--lit,.#{$class}-card,.mobile-group,.mobile-list-card,.mobile-account-card,.mobile-native-directory-grid,.mobile-card-surface) {
+        background-color:rgb(40 40 40 / 62%);
+        border-color:rgb(255 255 255 / 45%);
+      }
+      .glass-card--lit[data-glass-paint] {
+        box-shadow:var(--glass-card-shadow);
+        background:transparent;
+        border-color:transparent;
+        backdrop-filter:none;
+      }
+      @supports (backdrop-filter:blur(1px)) {
+        :is(.glass-toast--lit,.mobile-confirm--glass) {
+          background:var(--lens-panel);
+          backdrop-filter:blur(10.25px) saturate(150%);
+          box-shadow:inset 0 0 0 .3px var(--lens-panel-line),var(--lens-panel-shadow);
+        }
+      }
+      // CSS backdrop-filter samples the dim layer as well. The upstream
+      // dialog samples the page before dimming. Restore that lightness here.
+      &:not(.mobile-appearance-dark) .mobile-confirm--glass {
+        background:rgb(255 255 255 / 92%);
+        box-shadow:inset 0 0 0 .3px var(--lens-panel-line),0 22px 55px rgb(0 0 0 / 22%);
+      }
+      .mobile-action[data-material="clear"][data-glass-paint] { background-color:transparent; }
+      .mobile-action[data-glass-paint]:not([aria-disabled="true"], [aria-busy="true"]) {
+        background-image: none !important;
+        box-shadow: none !important;
+      }
+
+      // Single-row choices share one traveling background. Keep the actual
+      // buttons in place for keyboard focus and repeated taps.
+      :is(.mobile-segmented--single-row.mobile-segmented--enabled, .mobile-native-directory-tabs:not(.tabs--inline), .mobile-appearance-mode__choices):has(> [aria-pressed="true"]):has(> [aria-pressed]:nth-child(2)):not(:has(> [aria-pressed]:nth-child(6))) {
+        @include material.segments(5);
+        gap: 0;
+        padding: 4px;
+        border-radius: 999px;
+        background: var(--lens-track, color-mix(in srgb, var(--mobile-workspace-muted) 10%, transparent));
+        box-shadow:none;
+        // An intrinsic group follows label widths, as GlassTabs does. The
+        // active item supplies its own stationary fill, including without JS.
+        &.mobile-segmented--fit {
+          align-self:center;
+          width:max-content; max-width:100%; box-sizing:border-box;
+          grid-auto-columns:minmax(0,max-content);
+          gap:4px; border-radius:24px;
+          background:var(--lens-fit-track, rgb(0 0 0 / 5%));
+          &::before { content:none; }
+          &.mobile-segmented--vertical {
+            grid-auto-flow:row;
+            grid-template-columns:max-content;
+            grid-auto-rows:40px;
+            touch-action:pan-x;
+          }
+          .mobile-segmented__option {
+            padding:0 16px; min-height:40px; border-radius:999px;
+            font-size:max(14px,var(--mobile-type-name,14px));
+            font-weight:600; line-height:1.5;
+          }
+          .mobile-segmented__label { font:inherit; }
+          &:not([data-glass-moving]) .mobile-segmented__option--selected {
+            background:var(--lens-selection);
+          }
+          @media(max-width:359px) {
+            .mobile-segmented__option { padding-inline:12px; font-size:max(12px,var(--mobile-type-label,12px)); }
+          }
+        }
+        &::before {
+          inset: 4px auto 4px 4px;
+          width: calc((100% - 8px) / var(--segment-count));
+          background: var(--lens-selection,linear-gradient(155deg, var(--mobile-workspace-surface), var(--lens-tint)));
+          box-shadow:none;
+        }
+        [aria-pressed="true"] :is(.mobile-segmented__label,.mobile-appearance-mode__label,.tab-label) {
+          color:var(--lens-selected-ink,var(--mobile-workspace-accent));
+        }
+        &[data-glass-moving] [aria-pressed] :is(.mobile-segmented__label,.mobile-appearance-mode__label,.tab-label) {
+          color:var(--mobile-workspace-muted);
+        }
+        .mobile-segmented__option--selected, .tab-inner--selected, .mobile-appearance-mode__item--selected {
+          background: transparent;
+          box-shadow: none;
+        }
+        @media (prefers-reduced-motion: no-preference) {
+          &::before { transition: transform 320ms var(--lens-curve), scale 160ms ease-out; }
+          &:has(> [aria-pressed="true"]:active)::before { scale: 1.015 1.08; }
+        }
+      }
+
+      .mobile-field__input-wrap--single:has(.mobile-field__clear) .mobile-field__control {
+        background:var(--mobile-workspace-surface);
+        box-shadow:var(--lens-rim);
+      }
+      .mobile-field__clear.mobile-action { border-radius:50%; background:radial-gradient(circle closest-side,var(--lens-tint) 65%,transparent 70%); }
+      .status-tag { box-shadow:var(--lens-rim); }
+      @media (prefers-reduced-motion:no-preference) {
+        .mobile-field__clear { animation:mobile-glass-drop .23s var(--lens-curve); }
+        .mobile-field__input-wrap:has(.mobile-field__control--error) { animation:mobile-field-shake .2s ease-in; }
+        @keyframes mobile-field-shake { 20%,60% { transform:translateX(-2px); } 40%,80% { transform:translateX(2px); } }
+      }
+      // GlassInputError. Keep business validation visible until corrected.
+      // The opening curve samples glass-input.tsx springCurve(.2, .2) at 48 steps.
+      .mobile-field--grouped > .mobile-field__error {
+        display:block; align-self:center; justify-self:center; max-width:100%; box-sizing:border-box;
+        padding:6px 14px; border-radius:16px; font-size:max(14px,var(--mobile-type-label,14px));
+        line-height:1.43; letter-spacing:.02em; color:#a12d39; background-color:#ce2c3c1f;
+        backdrop-filter:blur(3px); overflow-wrap:anywhere;
+      }
+      &.mobile-appearance-dark .mobile-field--grouped > .mobile-field__error {
+        color:#ffa3ac; background-color:#ff5c6c29;
+      }
+      @media (prefers-reduced-motion:no-preference) {
+        .mobile-field--grouped > .mobile-field__error {
+          animation:mobile-glass-error-in 354ms ease-out;
+          animation-timing-function:linear(0,0.0168,0.0606,0.1229,0.1966,0.2765,0.3583,0.4389,0.516,0.5881,0.6542,0.7138,0.7667,0.813,0.853,0.887,0.9157,0.9394,0.9587,0.9742,0.9865,0.9959,1.0029,1.008,1.0114,1.0136,1.0148,1.0152,1.015,1.0143,1.0134,1.0123,1.0111,1.0099,1.0086,1.0075,1.0064,1.0053,1.0044,1.0036,1.0029,1.0023,1.0018,1.0013,1.001,1.0007,1.0004,1.0002,1);
+        }
+        @keyframes mobile-glass-error-in {
+          from { opacity:0; transform:translateY(20px) scale(.9); filter:blur(4px); }
+          to { opacity:1; transform:none; filter:blur(0); }
+        }
+      }
+      .login-form__field.login-wb-field:not(.login-wb-field-error) {
+        background:color-mix(in srgb,var(--mobile-workspace-surface) 74%,transparent);
+        border-color:color-mix(in srgb,var(--mobile-workspace-ink) 10%,transparent);
+        box-shadow:inset 0 0 0 1px var(--glass-light,#ffffffbd),0 8px 24px #00000013;
+        backdrop-filter:blur(3.5px);
+        border-radius:999px;
+        @media (prefers-reduced-motion: no-preference) { transition: border-color 160ms, box-shadow 180ms; }
+      }
+      :is(.mobile-search.mobile-search--liquid,.login-form__field.login-wb-lens,.mobile-field__input-wrap--clearable,.mobile-field--grouped .mobile-field__input-wrap--single:not(.mobile-field__input-wrap--secret,.mobile-field__input-wrap--surface)) {
+        min-height:48px;
+        box-sizing:border-box;
+        caret-color:var(--lens-ink);
+        :is(.mobile-search__field,.mobile-field__control,.login-wb-input) { font-size:max(16px,var(--mobile-type-input,16px)); }
+        .mobile-search__icon { margin-left:17px; opacity:.8; }
+        input::placeholder { color:color-mix(in srgb,var(--mobile-workspace-ink) 57%,transparent); }
+      }
+      :is(.mobile-search__clear, .login-wb-affordance[aria-label="清除账号"]) {
+        background: radial-gradient(circle closest-side, var(--lens-tint) 62%, transparent 68%);
+        @media (prefers-reduced-motion: no-preference) { animation: mobile-glass-drop 210ms var(--lens-curve); }
+      }
+      // GlassInput's closing cap separates from the body by a quarter of
+      // its height. Keep the text, caret and reveal action in the DOM.
+      [data-glass-host="input"] {
+        position:relative;
+        isolation:isolate;
+        border-radius:999px;
+        overflow:clip;
+        overflow-clip-margin:10px;
+        &.mobile-field__textarea-wrap--framed { border-radius:24px; }
+        &:is(.mobile-field__input-wrap,.login-wb-lens,.mobile-search--liquid) { overflow-clip-margin:90px; }
+        &[data-glass-paint] {
+          background:transparent !important;
+          box-shadow:none !important;
+          -webkit-backdrop-filter:none !important;
+          backdrop-filter:none !important;
+          border-color:transparent !important;
+          :is(.mobile-field__control,.mobile-field__clear,.mobile-search__clear,.login-wb-affordance) {
+            background:transparent !important;
+            box-shadow:none !important;
+            border-color:transparent !important;
+          }
+          .mobile-field__control:focus-within { outline:none !important; }
+          :is(.uni-input-placeholder,.uni-textarea-placeholder,.mobile-field__placeholder) {
+            font-weight:400;
+            color:color-mix(in srgb,var(--mobile-workspace-ink) 50%,transparent) !important;
+          }
+          &.mobile-field__input-wrap--single .mobile-field__control { font-weight:500; line-height:1.5; }
+          &.mobile-field__input-wrap--single:focus-within { border-radius:999px !important; }
+          &.mobile-field__textarea-wrap--framed {
+            border-radius:24px !important;
+            :is(.mobile-field__control,textarea) { border-color:transparent !important; box-shadow:none !important; outline:none !important; }
+          }
+          :is(.mobile-field__clear,.mobile-search__clear,.login-wb-affordance) {
+            aspect-ratio:1;
+            border-radius:50%;
+            color:var(--mobile-workspace-muted);
+          }
+          &:has(.mobile-field__clear) .mobile-field__control { padding-right:68px; }
+          &:has(.login-wb-affordance[aria-label="清除账号"]) .login-wb-input { padding-right:12px; }
+          &:focus-within { outline:none; }
+          &:focus-visible, &:has(button:focus-visible,uni-button:focus-visible) { outline:2px solid var(--lens-ink); outline-offset:2px; }
+          &:is(.login-wb-field-error,.mobile-field__input-wrap--error) { outline:2px solid var(--mobile-field-error,#cf3a46); }
+        }
+      }
+
+      :is(.mobile-primary-action,.mobile-secondary-action,.mobile-calendar__action,.mobile-time__button,.mobile-dock__action).mobile-action {
+        border-radius:999px;
+        min-height:48px;
+      }
+      .mobile-calendar__number--selected { border-radius:999px; box-shadow:var(--lens-rim); }
+      .mobile-secondary-action.mobile-action, .mobile-calendar__action--cancel.mobile-action, .mobile-time__button--first.mobile-action,
+      .mobile-action.mobile-evidence__add:not(.mobile-evidence__add--solid),
+      .mobile-action.#{$prefix}-secondary-action {
+        border-radius:999px;
+        border:0;
+        background:var(--lens-panel);
+        box-shadow:var(--lens-rim),0 4px 9px #0001;
+        &[data-glass-paint] { background:transparent; }
+      }
+      :is(.mobile-action--primary,.#{$prefix}-primary-action).mobile-action:is([aria-disabled="true"],:disabled,.mobile-action--disabled) {
+        background-image:linear-gradient(175deg,#ffffff26,transparent 55%,#0000000a);
+        box-shadow:var(--lens-rim);
+      }
+      .#{$prefix}-secondary-action.mobile-action:not([aria-disabled="true"], [aria-busy="true"], :disabled) {
+        background-image: linear-gradient(160deg, var(--mobile-workspace-surface), var(--lens-tint));
+        box-shadow: var(--lens-rim);
+      }
+      :is(.mobile-primary-action, .mobile-calendar__action--confirm, .login-form__workbench-submit, .mobile-action--primary, .#{$prefix}-primary-action).mobile-action:not([aria-disabled="true"], [aria-busy="true"], .mobile-action--disabled, :disabled) {
+        background-image: linear-gradient(174deg, #ffffff26, transparent 46%, #00000009 82%, #ffffff12);
+        box-shadow: inset 0 1px 2px #ffffff85, inset 0 -2px 3px #0002, 0 4px 10px var(--lens-halo);
+        &:active { box-shadow: inset 0 2px 4px #0003, inset 0 -1px 1px #ffffff55; }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        :is(.mobile-action--primary,.login-form__workbench-submit,.top-bar__icon,.#{$prefix}-primary-action,.#{$prefix}-secondary-action,.theme-picker__choice,.mobile-auth-providers .provider-icon).mobile-action:not([data-glass-host], [aria-disabled="true"], [aria-busy="true"], :disabled) {
+          transition: scale 230ms var(--lens-curve), box-shadow 180ms;
+          &:active { scale: .974; transition-duration: 75ms; }
+        }
+      }
+      @supports (backdrop-filter: blur(12px)) {
+        .mobile-dock.mobile-dock--sticky {
+          background: color-mix(in srgb, var(--mobile-workspace-canvas) 84%, transparent);
+          backdrop-filter: blur(18px) saturate(145%);
+          box-shadow: 0 -1px var(--glass-light, #fff6);
+        }
+      }
+    }
+  }
+  @keyframes mobile-glass-drop {
+    from { opacity: .25; transform: translateX(5px) scale(.66); }
+    to { opacity: 1; transform: translateX(0) scale(1); }
+  }
+  /* #endif */
+}

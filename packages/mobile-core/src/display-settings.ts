@@ -1,4 +1,4 @@
-import { inject, reactive } from 'vue'
+import { computed, inject, reactive } from 'vue'
 import { THEME_PRESETS, type ThemePresetId } from './theme'
 
 export const displayChoices = {
@@ -44,6 +44,12 @@ function createDisplay(storage: string) {
 }
 
 const instances = new Map<string, ReturnType<typeof createDisplay>>()
+export function useControlGlass() {
+  const available = inject('mobile-glass-controls', false)
+  const display = useDisplaySettings()
+  return computed(() => available && display?.settings.glass !== '无')
+}
+
 export function useDisplaySettings() {
   const key = inject('mobile-display-storage', '')
   if (!key) return

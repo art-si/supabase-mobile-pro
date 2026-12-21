@@ -13,6 +13,10 @@ import { preventActionKey, activateButtonKey } from '../action-keyboard'
 // #endif
 import { computed, inject } from 'vue'
 import { useLiquidDock } from '../use-liquid-dock'
+// #ifdef H5
+import { nextTick } from 'vue'
+import { rememberGlassTab, revealGlassPage } from '../glass-sweep'
+// #endif
 // #ifdef APP && VUE3-VAPOR
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
 const nativeInsets = inject(systemInsetsKey, useSystemInsets, true)
@@ -43,7 +47,7 @@ interface NavItem {
 const props = defineProps<{ active: string; items: readonly NavItem[]; inPlace?: boolean; liquid?: boolean; assistantColor?: string }>()
 const display = useDisplaySettings()
 const floating = computed(() => props.liquid && display?.settings.dock !== '固定')
-const fluid = inject('mobile-fluid-motion', false)
+const fluid = inject<boolean | 'travel'>('mobile-fluid-motion', false)
 const index = computed(() => props.items.findIndex(item => item.key === props.active))
 const moving = computed(() => fluid && floating.value && index.value >= 0)
 const railHeight = computed(() => {
@@ -66,6 +70,7 @@ const railWidth = computed(() => {
 })
 const dock = useLiquidDock({
   fluid,
+  isAction: i => !!props.items[i]?.action,
   covered: () => {
     // #ifdef APP && VUE3-VAPOR
     return covers.value > 0
@@ -79,7 +84,8 @@ const dock = useLiquidDock({
   width: () => railWidth.value, height: () => railHeight.value,
   select: i => { if (props.items[i]) go(props.items[i], true) }
 })
-const { style: indicator, preview, optical } = dock
+const { style: indicator, preview, optical, refracting } = dock
+const traveling = computed(() => fluid === 'travel' && refracting.value)
 // #ifdef APP && VUE3-VAPOR
 const glassStyle = computed(() => {
   if (!moving.value) return {}
@@ -109,9 +115,23 @@ function go(item: NavItem, gesture = false) {
   resetRootBack()
   if (item.key === props.active) return
   if (item.action) emit('action', item.key)
-  else if (props.inPlace) emit('navigate', item.key)
+  else if (props.inPlace) {
+    // #ifdef H5
+    const direction = props.items.indexOf(item) - index.value
+    // #endif
+    emit('navigate', item.key)
+    // #ifdef H5
+    void nextTick(() => {
+      const root = document.getElementById(dock.barId)?.closest<HTMLElement>('.mobile-workspace')
+      if (root && props.active === item.key) revealGlassPage(root, direction)
+    })
+    // #endif
+  }
   else if (item.url) {
     dock.remember(item.key)
+    // #ifdef H5
+    if (display && display.settings.glass !== '无') rememberGlassTab(item.url, props.items.indexOf(item) - index.value)
+    // #endif
     uni.reLaunch({ url: item.url })
   }
 }
@@ -125,7 +145,7 @@ function go(item: NavItem, gesture = false) {
     <view :id="dock.barId" class="bottom-nav__bar" :class="{ 'bottom-nav__bar--liquid': floating, 'bottom-nav__bar--spring': moving }"
       @touchstart="dock.touchStart" @touchmove="dock.touchMove" @touchend="dock.touchEnd" @touchcancel="dock.cancel" role="navigation" aria-label="主导航" :style="barStyle">
       <!-- #ifdef APP && VUE3-VAPOR -->
-      <view v-if="moving" :id="dock.id" class="bottom-nav__indicator" :style="indicator" aria-hidden="true" />
+      <view v-if="moving" :id="dock.id" class="bottom-nav__indicator" :class="{ 'bottom-nav__indicator--travel': traveling }" :style="indicator" aria-hidden="true" />
       <MobileAction
         v-for="(item, i) in items"
         :key="item.key"
@@ -201,7 +221,7 @@ function go(item: NavItem, gesture = false) {
         </view>
       </button>
       <!-- #ifdef H5 -->
-      <view v-if="moving" :id="dock.id" class="bottom-nav__indicator" :class="{ 'bottom-nav__indicator--clear': !optical }" :style="indicator" aria-hidden="true" />
+      <view v-if="moving" :id="dock.id" class="bottom-nav__indicator" :class="{ 'bottom-nav__indicator--clear': !optical, 'bottom-nav__indicator--travel': traveling }" :style="indicator" aria-hidden="true" />
       <!-- #endif -->
       <!-- #endif -->
     </view>
@@ -441,11 +461,22 @@ function go(item: NavItem, gesture = false) {
   will-change: transform;
 }
 .bottom-nav__indicator--clear { box-shadow: none; }
+.bottom-nav__indicator--travel {
+  background-image: linear-gradient(155deg, rgba(255,255,255,.36), transparent 36%, transparent 69%, rgba(255,255,255,.2));
+  box-shadow: inset 0 0 0 1px var(--glass-light, rgba(255,255,255,.75)),
+    inset 1px 2px 3px rgba(255,255,255,.45), inset -1px -2px 3px var(--glass-shade, rgba(0,0,0,.12)),
+    0 3px 8px var(--glass-shade, rgba(0,0,0,.12));
+}
 @media (prefers-reduced-motion: no-preference) {
   .bottom-nav__content--preview { transform: scale(1.06); }
 }
 /* #endif */
 /* #ifdef APP-ANDROID && VUE3-VAPOR */
+.bottom-nav__indicator--travel {
+  background-color: rgba(255,255,255,.14);
+  border-color: rgba(255,255,255,.64);
+  box-shadow: 0 2px 5px rgba(0,0,0,.12);
+}
 .bottom-nav__frost {
   position: absolute;
   top: 4px;

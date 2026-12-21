@@ -3,6 +3,10 @@ import { computed, getCurrentInstance, inject } from 'vue'
 import MobileIcon from './MobileIcon.vue'
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 import { mobileFieldContext } from '../field-context'
+// #ifdef APP
+import { useControlGlass } from '../display-settings'
+const glass = useControlGlass()
+// #endif
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 
@@ -39,13 +43,13 @@ function activate() {
 <template>
   <!-- #ifdef APP -->
   <view class="mobile-picker-trigger"
-    :class="{ 'mobile-picker-trigger--disabled': disabled, 'mobile-picker-trigger--compact': compact, 'mobile-picker-trigger--invalid': isInvalid, 'mobile-picker-trigger--icon-only': iconOnly, 'mobile-picker-trigger--trailing-action': trailingAction, 'mobile-picker-trigger--temporal': indicator }"
+    :class="{ 'mobile-picker-trigger--frost': glass && !compact && !iconOnly && !disabled, 'mobile-picker-trigger--disabled': disabled, 'mobile-picker-trigger--compact': compact, 'mobile-picker-trigger--invalid': isInvalid, 'mobile-picker-trigger--icon-only': iconOnly, 'mobile-picker-trigger--trailing-action': trailingAction, 'mobile-picker-trigger--temporal': indicator }"
     role="button" :tabindex="disabled ? -1 : 0" :aria-disabled="disabled || undefined" :aria-label="label"
     :aria-description="valueDescription" aria-haspopup="dialog" :aria-expanded="expanded" :aria-invalid="isInvalid"
     :aria-describedby="describedBy" :hover-class="disabled ? 'none' : 'mobile-action--pressed'" @click="activate"
     @keydown="preventActionKey" @keyup="activateActionKey($event, activate)">
     <text v-if="!iconOnly" class="mobile-picker-trigger__value"
-      :class="{ 'mobile-picker-trigger__value--hint': (!value && !compact) || disabled, 'mobile-picker-trigger__value--compact': compact && !disabled, 'mobile-picker-trigger__value--reserved': indicator && trailingAction }">{{ value || placeholder }}</text>
+      :class="{ 'mobile-picker-trigger__value--hint': (!glass && !value && !compact) || disabled, 'mobile-picker-trigger__value--frost': glass && !compact && !disabled, 'mobile-picker-trigger__value--compact': compact && !disabled, 'mobile-picker-trigger__value--reserved': indicator && trailingAction }">{{ value || placeholder }}</text>
     <view v-if="indicator || !trailingAction" class="mobile-picker-trigger__caret" :class="{ 'mobile-picker-trigger__indicator': indicator }" aria-hidden="true">
       <MobileIcon :name="indicator || 'chevron'" :size="indicator ? '18px' : '12px'" :tone="!disabled && (indicator || compact) ? 'accent' : 'muted'" />
     </view>
@@ -130,8 +134,18 @@ function activate() {
 }
 .mobile-picker-trigger--compact { min-height: var(--tms-control-height, 48px); border-width: 0; background-color: var(--tms-primary-soft, #e6f4f1); }
 .mobile-picker-trigger--icon-only { width: 48px; min-height: 48px; justify-content: center; padding: 0; background-color: transparent; border-width: 0; }
+.mobile-picker-trigger--frost {
+  min-height:48px;
+  padding-left:20px;
+  padding-right:16px;
+  border-radius:24px;
+  background-color:var(--mobile-workspace-surface, #fff);
+  border-color:var(--mobile-workspace-line, #d4d4da);
+  box-shadow:0 3px 9px rgba(20,24,36,.09);
+}
 .mobile-picker-trigger--invalid { border-color: var(--mobile-field-error, #c52228); }
 .mobile-picker-trigger__value { flex-shrink: 1; color: var(--mobile-workspace-ink, #172033); font-size: var(--mobile-type-body, 16px); line-height: 1.45; }
+.mobile-picker-trigger__value--frost { font-size:var(--mobile-type-action,15px); font-weight:500; }
 .mobile-picker-trigger__value--hint { color: var(--mobile-workspace-muted, #566174); }
 .mobile-picker-trigger__value--reserved { margin-right: var(--mobile-touch-min, 44px); }
 .mobile-picker-trigger__value--compact { color: var(--mobile-workspace-accent, #0f766e); font-size: var(--mobile-type-label, 13px); font-weight: 650; }

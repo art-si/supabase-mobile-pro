@@ -30,6 +30,16 @@ export function releaseTab(position: number, speed: number, last: number) {
   return clamp(Math.round(position + clamp(speed * .1, -.48, .48)), 0, last)
 }
 
+// A tap can finish before the first frame. Let travel lift the lens too.
+// Limit overhang to the rail's padding, including on narrow three-tab bars.
+export function travelScale(width: number, height: number, lift: number, stretch: number) {
+  const open = clamp(Math.max(lift, Math.abs(stretch) * 6), 0, 1)
+  return {
+    sx: 1 + clamp(.08 * open + stretch * .4, -.04, 8 / width),
+    sy: 1 + clamp(.15 * open - stretch * .25, 0, 8 / height)
+  }
+}
+
 export function createLens(index: number) {
   const x = spring(index), lift = spring(0), jelly = spring(0)
   function step(target: number, pressed: boolean, dt: number) {

@@ -19,9 +19,9 @@ export function leaveWorkspace() {
 }
 
 // These Pinia clients own their profile checks, not the workspace refresh credential.
-export async function requestWorkspaceSession(app: 'smis' | 'tms-driver' | 'tms-shipper') {
+export async function requestWorkspaceSession(app: string, receiveScope?: (scope: string) => void) {
   if (!workspaceAccount()) throw new Error('请从工作台重新进入。')
-  const token = await requestWorkspaceAccess({ app, api, workspaceOrigin: origin })
+  const token = await requestWorkspaceAccess({ app, api, workspaceOrigin: origin, receiveScope })
   if (!token) throw new Error('当前账号没有此应用的访问权限。')
   const status = await client.request<{ allowed?: boolean }>('/functions/v1/check_user_status', { method: 'POST', body: {}, token })
   if (status?.allowed !== true) throw new Error('当前账号暂时无法进入该应用。')

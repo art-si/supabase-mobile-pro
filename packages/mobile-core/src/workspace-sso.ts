@@ -10,6 +10,25 @@ const marker = 'workspaceLaunch'
 const protocol = 'art-mobile-workspace.v1'
 const timeoutMs = 15_000
 let connectedHost = ''
+const scopeKey = 'mobile-workspace:login-scope'
+
+// A non-secret tab identifier survives reload, but not a new workspace sign-in.
+// It only partitions child storage. Every launch still requires a fresh grant.
+export function resetWorkspaceScope() {
+  // #ifdef H5
+  try { window.sessionStorage.removeItem(scopeKey) } catch { /* storage disabled */ }
+  // #endif
+}
+
+function workspaceScope() {
+  try {
+    const saved = window.sessionStorage.getItem(scopeKey)
+    if (saved && /^[a-f0-9]{32}$/.test(saved)) return saved
+    const scope = randomId()
+    window.sessionStorage.setItem(scopeKey, scope)
+    return scope
+  } catch { return undefined }
+}
 
 // A combined H5 release pins both ends of the channel. Never infer a
 // same-origin grant from a directory URL, a referrer or a query parameter.
@@ -150,7 +169,8 @@ export function openWorkspaceApp({
         cancelRenewal?.()
         cancelRenewal = offerRenewal(child, origin, app, project, lease, readAccess, current)
       }
-      port.postMessage({ protocol, nonce: data.nonce, access, ...shellPlatform(), ...(lease ? { lease } : {}) })
+      const scope = access && data.separateLogin === true ? workspaceScope() : undefined
+      port.postMessage({ protocol, nonce: data.nonce, access, ...shellPlatform(), ...(lease ? { lease } : {}), ...(scope ? { scope } : {}) })
     } catch {
       port.postMessage({ protocol, nonce: data.nonce, access: null })
     } finally {
@@ -188,8 +208,9 @@ export function switchWorkspaceFrame(workspaceOrigin: string, app: string): bool
   return true
 }
 
-export function requestWorkspaceAccess({ app, api, workspaceOrigin, receiveLease }: {
+export function requestWorkspaceAccess({ app, api, workspaceOrigin, receiveLease, receiveScope }: {
   app: WorkspaceApp; api: string; workspaceOrigin?: string; receiveLease?: (lease: string) => void
+  receiveScope?: (scope: string) => void
 }): Promise<string | null> {
   if (!hasWorkspaceLaunch()) return Promise.resolve(null)
   const host = launchHost(workspaceOrigin ?? '', app)
@@ -217,12 +238,13 @@ export function requestWorkspaceAccess({ app, api, workspaceOrigin, receiveLease
       if (data?.protocol !== protocol || data?.nonce !== nonce) return
       if (shortToken(data.access)) {
         connectedHost = host.origin
+        if (typeof data.scope === 'string' && /^[a-f0-9]{32}$/.test(data.scope)) receiveScope?.(data.scope)
         bindDirectoryPlatform(connectedHost, data.platform)
         if (typeof data.lease === 'string' && /^[a-f0-9]{64}$/.test(data.lease)) receiveLease?.(data.lease)
       }
       finish(shortToken(data.access) ? data.access : null)
     }
-    try { parent.postMessage({ protocol, app, api: project, nonce, ...(receiveLease ? { renewable: true } : {}) }, host.origin, [channel.port2]) }
+    try { parent.postMessage({ protocol, app, api: project, nonce, ...(receiveLease ? { renewable: true } : {}), ...(receiveScope ? { separateLogin: true } : {}) }, host.origin, [channel.port2]) }
     catch { channel.port2.close(); finish(null) }
   })
 }

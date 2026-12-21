@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { inject, nextTick, ref } from 'vue'
+import MobileGlassExamples from './MobileGlassExamples.vue'
+import MobileGlassSetting from './MobileGlassSetting.vue'
 import { elementOf, type ElementTarget } from '../form-focus'
 import MobileAction from './MobileAction.vue'
 import MobileAppearanceMode from './MobileAppearanceMode.vue'
@@ -16,6 +18,7 @@ const props = defineProps<{
   persistPreset: (preset: ThemePresetId) => boolean
 }>()
 const section = ref<ElementTarget>()
+const glassControls = inject('mobile-glass-controls', false)
 const pending = ref<ThemePresetId>()
 
 function selectTheme(preset: ThemePresetId) {
@@ -38,12 +41,14 @@ function retry() {
     <MobileAppearancePreview v-if="showPreview" />
     <MobileAppearanceMode v-if="showMode" class="mobile-appearance-settings__mode" />
     <MobileThemePicker :grouped="showPreview" :model-value="modelValue" @update:model-value="selectTheme" />
+    <MobileGlassSetting v-if="glassControls && !showPreview" />
     <view v-if="pending" class="mobile-appearance-settings__feedback">
       <text role="alert">主题色已应用到当前页面，暂未保存。</text>
       <MobileAction variant="link" @click="retry">重试保存</MobileAction>
     </view>
     <text v-else-if="showHint !== false" class="mobile-appearance-settings__hint">切换后立即应用，下次打开时保留。</text>
     <MobileAppearanceOptions v-if="showPreview" />
+    <MobileGlassExamples v-if="glassControls" />
   </view>
 </template>
 

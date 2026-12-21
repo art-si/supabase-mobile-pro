@@ -2,10 +2,13 @@
 // #ifdef H5
 import { useEditingViewport } from '../visible-viewport'
 // #endif
+import MobileAction from './MobileAction.vue'
 import { preventActionKey, activateButtonKey } from '../action-keyboard'
 // #ifdef APP && VUE3-VAPOR
 import MobileIcon from './MobileIcon.vue'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
+import { useControlGlass } from '../display-settings'
+const glass = useControlGlass()
 const nativeInsets = inject(systemInsetsKey, useSystemInsets, true)
 // #endif
 import { computed, inject, onScopeDispose, provide, useSlots, ref, watch } from "vue";
@@ -18,6 +21,7 @@ const props = withDefaults(
     field: string;
     label: string;
     inputLabel?: string;
+    clearable?: boolean;
     placeholder?: string;
     maxlength?: number;
     error?: string;
@@ -136,11 +140,15 @@ const controlState = computed(() => ({
 const inputState = computed(() => ({
   ...controlState.value,
   'mobile-field__control--numeric': ['numeric', 'decimal'].includes(props.inputmode),
-  'mobile-field__control--affordance': (props.password && props.allowPasswordReveal) || Boolean(slots.suffix),
+  'mobile-field__control--affordance': (props.password && props.allowPasswordReveal) || Boolean(slots.suffix || props.clearable),
 }));
 const inputWrapState = computed(() => ({
+  // #ifdef APP && VUE3-VAPOR
+  'mobile-field__input-wrap--frost': glass.value && !props.plain && !props.surface && !props.disabled,
+  // #endif
   'mobile-field__input-wrap--secret': props.password && props.allowPasswordReveal,
-  'mobile-field__input-wrap--suffix': Boolean(slots.suffix),
+  'mobile-field__input-wrap--suffix': Boolean(slots.suffix || props.clearable),
+  'mobile-field__input-wrap--clearable': props.clearable,
   'mobile-field__input-wrap--surface': props.surface,
   'mobile-field__input-wrap--error': Boolean(props.error),
 }));
@@ -374,6 +382,10 @@ const type = computed(() => {
         <!-- #ifdef APP && VUE3-VAPOR -->
         <view v-if="showFocusRing" class="mobile-field__focus-ring" :class="focusRingClasses" aria-hidden="true" />
         <!-- #endif -->
+        <MobileAction v-if="clearable && model && !password && !disabled && !slots.suffix" variant="icon"
+          class="mobile-field__suffix mobile-field__clear" :aria-label="'清除' + label" @click="model = ''; focusField()">
+          <text class="mobile-field__cross" aria-hidden="true">×</text>
+        </MobileAction>
         <view v-if="slots.suffix && !password" class="mobile-field__suffix"
           ><slot name="suffix"
         /></view>
@@ -690,6 +702,12 @@ const type = computed(() => {
   border-radius: var(--tms-control-radius, 10px);
   background-color: var(--mobile-field-background, #f5f5f7);
 }
+.mobile-field__input-wrap--single.mobile-field__input-wrap--frost {
+  min-height:48px;
+  border-radius:24px;
+  background-color:var(--mobile-workspace-surface, #fff);
+  box-shadow:0 3px 9px rgba(20,24,36,.09);
+}
 .mobile-field__input-wrap--single.mobile-field__input-wrap--surface,
 .mobile-field__textarea-wrap--framed.mobile-field__input-wrap--surface {
   background-color: var(--mobile-workspace-surface, #ffffff);
@@ -777,4 +795,5 @@ const type = computed(() => {
   padding-right: 0;
 }
 /* #endif */
+.mobile-field__cross { font-size:20px; color:var(--mobile-workspace-muted); }
 </style>

@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 import MobileIcon from './MobileIcon.vue'
+// #ifdef APP && VUE3-VAPOR
+import { useControlGlass } from '../display-settings'
+const glass = useControlGlass()
+// #endif
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 
@@ -13,6 +17,9 @@ const props = withDefaults(defineProps<{
   iconTone?: 'accent' | 'muted'
   label?: string
   compactLabel?: boolean
+  glassMaterial?: 'clear' | 'tinted'
+  glassTint?: number
+  glassPull?: boolean
   wrap?: boolean
   block?: boolean
   ariaLabel?: string
@@ -21,7 +28,7 @@ const props = withDefaults(defineProps<{
   ariaControls?: string
   ariaBusy?: boolean
   loading?: boolean
-}>(), { wrap: undefined, ariaPressed: undefined, ariaExpanded: undefined, ariaBusy: undefined })
+}>(), { glassPull: undefined, wrap: undefined, ariaPressed: undefined, ariaExpanded: undefined, ariaBusy: undefined })
 const emit = defineEmits<{ click: [] }>()
 
 function activate() {
@@ -43,7 +50,7 @@ function activate() {
     :aria-expanded="ariaExpanded"
     :aria-controls="ariaControls"
     :aria-busy="loading || ariaBusy"
-    :hover-class="loading || disabled ? 'none' : 'mobile-action--pressed'"
+    :hover-class="loading || disabled ? 'none' : glass && (tone === 'primary' || variant === 'icon') ? 'mobile-action--glass-pressed' : 'mobile-action--pressed'"
     @click="activate"
     @keydown="preventActionKey"
     @keyup="activateActionKey($event, activate)"
@@ -58,6 +65,9 @@ function activate() {
   <!-- #endif -->
   <!-- #ifndef APP && VUE3-VAPOR -->
   <button
+    :data-material="glassMaterial"
+    :data-tint="glassTint"
+    :data-pull="glassPull === false ? 'off' : undefined"
     class="mobile-action"
     :class="{ 'mobile-action--auth': variant === 'auth', 'mobile-action--auth-secondary': variant === 'auth' && tone !== 'primary', 'mobile-action--link': variant === 'link', 'mobile-action--danger': tone === 'danger', 'mobile-action--primary': tone === 'primary', 'mobile-action--icon': variant === 'icon', 'mobile-action--card': variant === 'card', 'mobile-action--row': variant === 'row', 'mobile-action--block': block, 'mobile-action--nowrap': wrap === false, 'mobile-action--disabled': disabled, 'mobile-action--busy': loading || ariaBusy, 'mobile-action--icon-label': leadingIcon && label }"
     role="button"
@@ -177,4 +187,12 @@ function activate() {
 .mobile-action--nowrap { flex-wrap: nowrap; }
 .mobile-action--block { width: 100%; min-width: 0; }
 @include auth.actions();
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-action--glass-pressed {
+  transform: scale(.97);
+  opacity: .88;
+  transition-property: transform;
+  transition-duration: 80ms;
+}
+/* #endif */
 </style>

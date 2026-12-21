@@ -15,7 +15,7 @@ import { createUploadCancellation } from '../upload-progress'
 import type { MobileGalleryMedia } from '../gallery-media'
 import { useLongPressActionGuard } from '../long-press-action'
 // #ifdef APP && VUE3-VAPOR
-import { getCurrentInstance, onMounted } from 'vue'
+import { useNativeWidth } from '../native-width'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
 // #endif
 
@@ -35,25 +35,12 @@ const expanded = computed(() => props.full || (props.media.length === 1 && !prop
 const timed = computed(() => props.media.some(asset => asset.kind === 'video' && Boolean(duration(asset.duration))))
 // #ifdef APP && VUE3-VAPOR
 const insets = inject(systemInsetsKey, useSystemInsets, true)
-const nativeScope = getCurrentInstance()?.proxy
-const nativeWidth = ref(0)
+const { nativeWidth, measureNativeWidth } = useNativeWidth('.mobile-media-gallery')
 const nativeCaptionSize = computed(() => Number.parseFloat(insets.value['--mobile-type-caption'] || '') || 12)
 const nativeColumns = computed(() => timed.value
   ? Math.min(3, Math.max(1, Math.floor(((nativeWidth.value || 304) + 8) / (64 + nativeCaptionSize.value * 3))))
   : 3)
-let measurement = 0
-function measureNativeWidth() {
-  const current = ++measurement
-  if (!nativeScope) return
-  uni.createSelectorQuery().in(nativeScope).select('.mobile-media-gallery').boundingClientRect(result => {
-    const box = Array.isArray(result) ? result[0] : result
-    const width = Number(box?.width)
-    if (current === measurement && Number.isFinite(width) && width > 0) nativeWidth.value = width
-  }).exec()
-}
-onMounted(() => { void nextTick(measureNativeWidth) })
 watch([insets, expanded, () => props.media.length], () => { void nextTick(measureNativeWidth) })
-onBeforeUnmount(() => { measurement++ })
 // #endif
 const emit = defineEmits<{ retry: []; ready: [value: boolean] }>()
 const allowAction = useLongPressActionGuard()

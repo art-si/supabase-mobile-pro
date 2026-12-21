@@ -120,7 +120,6 @@ const emit = defineEmits<{ back: [] }>()
   background-color: var(--mobile-auth-canvas, #ededf5);
   --mobile-auth-field-gap: 12px;
 }
-.mobile-auth-support__art { top: var(--mobile-safe-top, 0px); }
 .mobile-auth-support__title { font-size: 26px; line-height: 1.25; }
 /* #endif */
 /* #ifdef H5 */

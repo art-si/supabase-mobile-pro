@@ -12,6 +12,7 @@ import MobileIcon from './MobileIcon.vue'
 import MobileSheetFrame from './MobileSheetFrame.vue'
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 import { useSheetPull } from '../sheet-pull'
+import { useControlGlass } from '../display-settings'
 import { useOverlayFocus } from '../overlay-focus'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
 import { keyboardFrame } from '../keyboard-layout'
@@ -34,6 +35,7 @@ const props = withDefaults(defineProps<{
   nativeHosted?: boolean
   compactTitle?: boolean
   anchored?: boolean
+  opening?: 'stretch'|'morph'|'grow'
   resizable?: boolean
   material?: 'solid' | 'glass'
   glassControls?: boolean
@@ -114,10 +116,12 @@ watch(visible, (open, _, onCleanup) => {
 
 const inheritedTheme = ref('')
 // #ifdef H5
+import { mountGlassControls } from '../web-glass-provider'
 const themeOrigin=ref<HTMLElement | { $el?: unknown }>()
 // Body portals no longer inherit the opener's page-level theme. Copy only the
 // presentation roles used by the sheet; never change the global document theme.
 const portalThemeRoles = [
+  '--lens-rim', '--lens-panel', '--lens-panel-line', '--lens-panel-shadow',
   '--mobile-workspace-canvas', '--mobile-workspace-surface', '--mobile-workspace-ink',
   '--mobile-workspace-muted', '--mobile-workspace-line', '--mobile-workspace-accent', '--mobile-workspace-on-accent',
   '--mobile-workspace-search-surface', '--mobile-glass-rail', '--mobile-glass-line', '--mobile-glass-shadow',
@@ -151,12 +155,27 @@ watch([visible, () => props.triggerId, () => props.rootPortal, themeOrigin], ([o
   }
   const mode = window.matchMedia('(prefers-color-scheme: dark)')
   mode.addEventListener?.('change', sync)
-  onCleanup(() => mode.removeEventListener?.('change', sync))
+  // A body portal outlives the paint which changed the user's app theme.
+  const observer = new MutationObserver(sync)
+  const source = (trigger && document.getElementById(trigger)) || (origin instanceof HTMLElement ? origin : origin?.$el)
+  const page = source instanceof HTMLElement ? source.closest('.mobile-workspace') : null
+  if (page) observer.observe(page, { attributes:true, attributeFilter:['style','class'] })
+  onCleanup(() => { observer.disconnect(); mode.removeEventListener?.('change', sync) })
   sync()
 }, { flush:'sync' })
 // #endif
 
 const fluid = inject('mobile-fluid-motion', false)
+const controlGlass = useControlGlass()
+// #ifdef H5
+watch([visible, panel, controlGlass, () => props.rootPortal], ([open, host, enabled, portal], _, cleanup) => {
+  if (!open || !enabled || !portal) return
+  const el = host instanceof HTMLElement ? host : host?.$el
+  if (!(el instanceof HTMLElement) || el.closest('.mobile-workspace')) return
+  if (el.querySelector('.mobile-calendar,.mobile-time__button')) cleanup(mountGlassControls(el))
+}, { flush:'post' })
+// #endif
+const glassSurface = computed(() => !props.fullscreen && !props.tall && (props.material === 'glass' || (!props.material && controlGlass.value)))
 const pull = useSheetPull(() => fluid && visible.value && !props.busy && !props.fullscreen
   && !props.keyboardHeight && !props.anchored, close)
 const { shade: pullShade } = pull
@@ -265,7 +284,7 @@ function close() {
     <view class="mobile-native-sheet__scrim" :style="nativeShade"
       :class="{ 'mobile-native-sheet__scrim--motion': fluid }" aria-hidden="true" @click="close" @touchmove.stop.prevent />
     <view v-if="nativeVisible" class="mobile-native-sheet__surface" :style="popupStyle"
-      :class="{ 'mobile-native-sheet__surface--moving': fluid, 'mobile-native-sheet__surface--open': fluid && nativeRaised }">
+      :class="{ 'mobile-native-sheet__surface--moving': fluid, 'mobile-native-sheet__surface--open': fluid && nativeRaised, 'mobile-native-sheet__surface--glass': controlGlass && glassSurface }">
     <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
@@ -310,12 +329,12 @@ function close() {
     :root-portal="rootPortal" :z-index="zIndex" :lock-scroll="lockScroll"
     :dismissible="!busy"
     :panel-style="popupStyle" :pull-shade="pullShade"
-    :anchor-id="anchored ? triggerId : undefined"
+    :anchor-id="anchored ? triggerId : undefined" :opening="opening"
     :resizable="resizable && !fullscreen && !keyboardHeight"
-    :glass="material === 'glass' && !fullscreen && !tall"
+    :glass="glassSurface"
     @dismiss="close" @after-enter="emit('after-enter')" @after-leave="emit('after-leave')"
   >
-    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle, 'mobile-sheet--keyboard': keyboardHeight }"
+    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle, 'mobile-sheet--keyboard': keyboardHeight, 'mobile-sheet--portal-glass': rootPortal && controlGlass }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
       <view class="mobile-sheet__header" @touchstart="pull.start" @touchmove="pull.move"
@@ -374,6 +393,7 @@ function close() {
   transition-timing-function: cubic-bezier(.32,.72,0,1);
 }
 .mobile-native-sheet__surface { position: relative; width: 100%; }
+.mobile-native-sheet__surface--glass { box-shadow: 0 -4px 18px rgba(0,0,0,.1); border-top-color: rgba(255,255,255,.48); border-top-width: 1px; }
 /* #endif */
 
 .mobile-sheet {
@@ -412,6 +432,15 @@ function close() {
 }
 /* #endif */
 .mobile-sheet__heading { flex: 1; min-width: 0; }
+/* #ifdef H5 */
+// Anchored option lists already carry the dialog name and support Escape,
+// back and outside dismissal. Never move an option between down and up by
+// hiding a previously focused header. Full sheets retain the close button.
+.mobile-sheet-frame--menu :is(.mobile-sheet:has(.glass-menu__list:not(.glass-menu__list--popover)),.mobile-sheet:has(.mobile-select__option)) .mobile-sheet__header {
+  display:none;
+}
+.mobile-sheet-frame--menu .mobile-sheet:has(.glass-menu__list--popover) .mobile-sheet__header { border-bottom:none; padding-bottom:0; }
+/* #endif */
 .mobile-sheet__header--custom { position: relative; z-index: 120; }
 
 .mobile-sheet__header, .mobile-sheet__toolbar, .mobile-sheet__footer {
@@ -573,5 +602,20 @@ function close() {
 .mobile-sheet__header--controls { padding-bottom: 0; border-bottom-width: 0; }
 .mobile-sheet__toolbar--controls { padding-top: var(--mobile-space-1, 4px); }
 .mobile-sheet__close--controls.mobile-action { border-radius: 22px; }
+/* #endif */
+/* #ifdef H5 */
+@media not ((prefers-reduced-transparency:reduce) or (prefers-contrast:more) or (forced-colors:active)) {
+  .mobile-sheet--portal-glass {
+    :deep(.mobile-calendar__number--selected) { border-radius:999px; box-shadow:var(--lens-rim); }
+    :deep(.mobile-calendar__action.mobile-action), :deep(.mobile-time__button.mobile-action) {
+      isolation:isolate; position:relative; overflow:clip; overflow-clip-margin:14px;
+      min-height:48px; border-radius:999px; box-shadow:var(--lens-rim);
+    }
+    :deep(.mobile-calendar__action--cancel.mobile-action), :deep(.mobile-time__button--first.mobile-action) {
+      background:var(--lens-panel);
+    }
+    :deep(.mobile-action[data-glass-paint]) { background:transparent; box-shadow:none; }
+  }
+}
 /* #endif */
 </style>

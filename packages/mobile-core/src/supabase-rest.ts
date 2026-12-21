@@ -1,3 +1,8 @@
+import { runtimeFailure } from './runtime-failure.ts'
+import { ApiRequestError } from './supabase-errors.ts'
+import { refreshGrantPath } from './session-snapshot.ts'
+export { ApiRequestError, getApiErrorDetails, getUserFacingErrorMessage, isUnauthorized } from './supabase-errors.ts'
+
 type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE'
 
 interface RequestOptions {
@@ -6,30 +11,7 @@ interface RequestOptions {
   token?: string
   headers?: Record<string, string>
   raw?: boolean
-}
-
-interface ApiErrorDetails {
-  code?: string
-  message: string
-}
-
-export function getApiErrorDetails(data: unknown): ApiErrorDetails {
-  if (data instanceof Error && 'technicalMessage' in data && typeof data.technicalMessage === 'string') {
-    return { code: 'code' in data && typeof data.code === 'string' ? data.code : undefined, message: data.technicalMessage }
-  }
-  if (data instanceof Error) return { message: data.message }
-  if (typeof data === 'string') return { message: data }
-  if (data && typeof data === 'object') {
-    const payload = data as Record<string, unknown>
-    const message = [payload.message, payload.msg, payload.error, payload.details].find(
-      (value): value is string => typeof value === 'string' && Boolean(value.trim())
-    )
-    return {
-      code: typeof payload.code === 'string' ? payload.code : undefined,
-      message: message || ''
-    }
-  }
-  return { message: '' }
+  timeoutMs?: number
 }
 
 export function trimSlash(value: string) {
@@ -90,68 +72,24 @@ export function restPath(table: string, query = '') {
   return `/rest/v1/${table}${query}`
 }
 
-const TECHNICAL_ERROR_PATTERN =
-  /(?:function|operator|column|relation|record|type).*?(?:does not exist|has no field)|schema cache|postgrest|pgrst\d+|sqlstate|duplicate key value|violates .* constraint|invalid input syntax|failed to run sql query|unexpected token|WECHAT_MP_(?:APPID|SECRET)/i
-const NETWORK_ERROR_PATTERN = /request:fail|failed to fetch|network error|network request failed/i
-
-export class ApiRequestError extends Error {
-  readonly code?: string
-  readonly technicalMessage: string
-  readonly isTechnical: boolean
-  readonly isAccessTokenExpired: boolean
-
-  constructor(data: unknown, fallback = '请求失败，请稍后重试', statusCode?: number) {
-    const details = getApiErrorDetails(data)
-    const isAccessTokenExpired = statusCode === 401 && /jwt expired|expired jwt/i.test(details.message)
-    const isTechnical = !isAccessTokenExpired &&
-      TECHNICAL_ERROR_PATTERN.test(`${details.code || ''} ${details.message}`)
-    super(isTechnical ? fallback : normalizeKnownError(details.message, fallback))
-    this.name = 'ApiRequestError'
-    this.code = details.code
-    this.technicalMessage = details.message
-    this.isTechnical = isTechnical
-    this.isAccessTokenExpired = isAccessTokenExpired
-  }
-}
-
-function normalizeKnownError(message: string, fallback: string) {
-  if (!message) return fallback
-  if (/invalid login credentials|invalid email or password/i.test(message)) return '账号或密码错误'
-  if (/jwt expired|expired jwt|token.*expired|invalid jwt/i.test(message)) return '登录已过期，请重新登录'
-  if (/permission denied|row-level security|not authorized|unauthorized/i.test(message)) {
-    return '暂无权限执行此操作'
-  }
-  if (/too many requests|rate limit/i.test(message)) return '操作过于频繁，请稍后重试'
-  if (/timeout|timed out/i.test(message)) return '请求超时，请稍后重试'
-  if (/not in domain list|域名不在合法域名列表/i.test(message)) {
-    return '小程序请求域名未配置，请联系管理员'
-  }
-  if (NETWORK_ERROR_PATTERN.test(message)) return '网络连接异常，请检查网络后重试'
-  if (!/[\u3400-\u9fff]/u.test(message)) return fallback
-  return message
-}
-
-export function getUserFacingErrorMessage(error: unknown, fallback = '请求失败，请稍后重试') {
-  if (error instanceof ApiRequestError) return error.isTechnical ? fallback : error.message
-  const details = getApiErrorDetails(error)
-  if (TECHNICAL_ERROR_PATTERN.test(`${details.code || ''} ${details.message}`)) return fallback
-  return normalizeKnownError(details.message, fallback)
-}
-
 // Applications provide the project configuration and choose upload policy per call.
-export function createSupabaseRest<Session>(api: string, publicKey: string) {
+export function createSupabaseRest<Session>(api: string, publicKey: string, defaultTimeoutMs?: number) {
   async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     if (!api || !publicKey) throw new ApiRequestError('', '请先配置 Supabase 环境变量')
+    const timeout = options.timeoutMs ?? defaultTimeoutMs
     const method = options.method || 'GET'
-    const uniMethod = method as unknown as UniApp.RequestOptions['method']
+    const uniMethod = method as UniApp.RequestOptions['method']
     const base = trimSlash(api)
     if (!path.startsWith('/') && !path.startsWith(base + '/')) throw new ApiRequestError('', '请求地址无效')
     const url = path.startsWith('/') ? base + path : path
     const headers: Record<string, string> = {
       apikey: publicKey,
-      Authorization: `Bearer ${options.token || publicKey}`,
       ...options.headers
     }
+
+    // A publishable key is only an apikey. Legacy anon JWTs can also be bearers.
+    if (options.token) headers.Authorization = 'Bearer ' + options.token
+    else if (publicKey.startsWith('eyJ')) headers.Authorization ||= 'Bearer ' + publicKey
 
     if (!options.raw) {
       headers['Content-Type'] = headers['Content-Type'] || 'application/json'
@@ -161,6 +99,7 @@ export function createSupabaseRest<Session>(api: string, publicKey: string) {
       uni.request({
         url,
         method: uniMethod,
+        ...(timeout === undefined ? {} : { timeout }),
         header: headers,
         data: options.body as UniApp.RequestOptions['data'],
         success(response) {
@@ -172,17 +111,19 @@ export function createSupabaseRest<Session>(api: string, publicKey: string) {
           reject(new ApiRequestError(response.data, undefined, statusCode))
         },
         fail(error) {
-          reject(new ApiRequestError(error.errMsg, '网络请求失败'))
+          const kind = runtimeFailure(error)
+          const message = kind === 'timeout' ? '请求超时，请稍后重试'
+            : kind === 'domain' ? '小程序请求域名未配置，请联系管理员' : '网络连接异常，请检查网络后重试'
+          reject(new ApiRequestError(error.errMsg, message))
         }
       })
     })
   }
 
   async function refreshToken(refreshToken: string) {
-    return request<Session>('/auth/v1/token?grant_type=refresh_token', {
+    return request<Session>(refreshGrantPath, {
       method: 'POST',
-      body: { refresh_token: refreshToken },
-      headers: { Authorization: `Bearer ${publicKey}` }
+      body: { refresh_token: refreshToken }
     })
   }
 
@@ -248,7 +189,7 @@ export function createSupabaseRest<Session>(api: string, publicKey: string) {
           } catch {
             // Storage may return plain text instead of a JSON error payload.
           }
-          reject(new ApiRequestError(errorData, fallback))
+          reject(new ApiRequestError(errorData, fallback, statusCode))
         },
         fail(error) {
           reject(new ApiRequestError(error.errMsg, fallback))
@@ -271,7 +212,11 @@ export function createSupabaseRest<Session>(api: string, publicKey: string) {
     })
   }
 
-  return { request, rpc, refreshToken, signOut, getStoragePublicUrl, uploadFileToStorage, removeStorageObjects }
+  function overwriteStorageFile(bucket: string, objectPath: string, filePath: string, token: string) {
+    return uploadFileToStorage(bucket, objectPath, filePath, token, { upsert: true })
+  }
+
+  return { request, rpc, refreshToken, signOut, getStoragePublicUrl, uploadFileToStorage, overwriteStorageFile, removeStorageObjects }
 }
 
 export function normalizeSession<T extends { expires_at?: number; expires_in?: number }>(session: T | null) {

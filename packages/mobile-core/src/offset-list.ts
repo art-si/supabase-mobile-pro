@@ -1,16 +1,19 @@
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
-import { createLatestRequest } from './latest-request'
+import { mergePageRows } from './list-rows.ts'
+import { createLatestRequest } from './latest-request.ts'
 
-type OffsetPage<Row> = { records: Row[]; total: number }
+type OffsetPage<Row, Overview> = { records: Row[]; total: number; overview?: Overview }
 
-/** Adapt a server's fixed offset/limit contract to a mobile append-only list. */
-export function useOffsetList<Row extends { id: string }>(
-  fetchPage: (offset: number) => Promise<OffsetPage<Row>>,
-  pageSize: number,
+/** Adapt a server's offset/limit contract to a mobile append-only list. */
+export function useOffsetList<Row extends { id: string }, Overview = unknown>(
+  fetchPage: (offset: number, current: () => boolean) => Promise<OffsetPage<Row, Overview> | undefined>,
+  // Pass the fixed step for page-index APIs, or undefined for a true row offset.
+  pageSize: number | undefined,
   explain: (cause: unknown, append: boolean) => string,
 ) {
   const requests = createLatestRequest()
   const records = shallowRef<Row[]>([])
+  const overview = shallowRef<Overview>()
   const total = ref(0)
   const offset = ref(0)
   const generation = ref(0)
@@ -26,6 +29,7 @@ export function useOffsetList<Row extends { id: string }>(
     requests.invalidate()
     generation.value++
     records.value = []
+    overview.value = undefined
     total.value = 0
     offset.value = 0
     busy.value = false
@@ -34,13 +38,12 @@ export function useOffsetList<Row extends { id: string }>(
     moreError.value = ''
   }
 
-  function apply(page: OffsetPage<Row>, from: number) {
-    const byId = new Map((from ? records.value : []).map(row => [row.id, row]))
-    for (const row of page.records) byId.set(row.id, row)
-    records.value = [...byId.values()]
+  function apply(page: OffsetPage<Row, Overview>, from: number) {
+    records.value = mergePageRows(from ? records.value : [], page.records, row => row.id)
+    overview.value = page.overview
     total.value = Math.max(page.total, records.value.length)
     // An empty page stops the observer even if the server's total went stale.
-    offset.value = !page.records.length ? total.value : from + pageSize
+    offset.value = !page.records.length ? total.value : from + (pageSize ?? page.records.length)
   }
 
   async function reload(preserve = false) {
@@ -55,8 +58,8 @@ export function useOffsetList<Row extends { id: string }>(
     const current = requests.start()
     busy.value = true
     try {
-      const page = await fetchPage(0)
-      if (current()) apply(page, 0)
+      const page = await fetchPage(0, current)
+      if (page && current()) apply(page, 0)
     } catch (cause) {
       if (current()) error.value = explain(cause, false)
     } finally {
@@ -71,8 +74,8 @@ export function useOffsetList<Row extends { id: string }>(
     moreError.value = ''
     moreBusy.value = true
     try {
-      const page = await fetchPage(from)
-      if (current()) apply(page, from)
+      const page = await fetchPage(from, current)
+      if (page && current()) apply(page, from)
     } catch (cause) {
       if (current()) moreError.value = explain(cause, true)
     } finally {
@@ -80,5 +83,5 @@ export function useOffsetList<Row extends { id: string }>(
     }
   }
 
-  return { records, total, busy, moreBusy, error, moreError, hasMore, autoKey, reload, append, reset }
+  return { records, overview, total, busy, moreBusy, error, moreError, hasMore, autoKey, reload, append, reset }
 }

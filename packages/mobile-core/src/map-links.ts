@@ -1,6 +1,9 @@
+import { validCoordinates } from './coordinates.ts'
+
 export type MapProvider = 'amap' | 'baidu'
 export interface MapLinkPlace {
   label: string
+  source?: string
   longitude?: number | null
   latitude?: number | null
   /** Approximate/shared areas must open a name search, not an exact destination. */
@@ -12,18 +15,17 @@ const query = (values: Record<string, string | number>) => Object.entries(values
 export function mapLinks(provider: MapProvider, place: MapLinkPlace, platform: 'ios' | 'android' = 'android') {
   const label = place.label.trim()
   if (!label || label.length > 500) throw new Error('地点名称无效')
-  const exact = !place.approximate && typeof place.longitude === 'number' && typeof place.latitude === 'number'
-    && Number.isFinite(place.longitude) && Number.isFinite(place.latitude)
-    && Math.abs(place.longitude) <= 180 && Math.abs(place.latitude) <= 90
+  const exact = !place.approximate && validCoordinates(place.longitude, place.latitude)
+  const source = place.source?.trim()
   if (provider === 'amap') {
     if (exact && place.navigation) {
-      const values = { to: `${place.longitude},${place.latitude},${label}`, mode: 'car', coordinate: 'gaode', src: 'diaoyouji' }
+      const values = { to: `${place.longitude},${place.latitude},${label}`, mode: 'car', coordinate: 'gaode', ...(source && { src: source }) }
       return { app: `https://uri.amap.com/navigation?${query({ ...values, callnative: 1 })}`, web: `https://uri.amap.com/navigation?${query({ ...values, callnative: 0 })}` }
     }
     const parameters: Record<string,string> = exact ? { position: `${place.longitude},${place.latitude}`, name: label, coordinate: 'gaode' }
       : { keyword: label, view: 'map' }
     const endpoint = exact ? 'marker' : 'search'
-    const values = { ...parameters, src: 'diaoyouji' }
+    const values = { ...parameters, ...(source && { src: source }) }
     return { app: `https://uri.amap.com/${endpoint}?${query({ ...values, callnative: 1 })}`, web: `https://uri.amap.com/${endpoint}?${query({ ...values, callnative: 0 })}` }
   }
   const parameters: Record<string,string> = exact && place.navigation
@@ -33,7 +35,7 @@ export function mapLinks(provider: MapProvider, place: MapLinkPlace, platform: '
   const endpoint = exact && place.navigation ? 'direction' : exact ? 'marker' : 'geocoder'
   const values = { ...parameters, coord_type: 'gcj02' }
   return {
-    app: `baidumap://map/${endpoint}?${query({ ...values, src: `${platform === 'ios' ? 'ios' : 'andr'}.diaoyouji.mobile` })}`,
-    web: `https://api.map.baidu.com/${endpoint}?${query({ ...values, output: 'html', src: 'webapp.diaoyouji.mobile' })}`
+    app: `baidumap://map/${endpoint}?${query({ ...values, ...(source && { src: `${platform === 'ios' ? 'ios' : 'andr'}.${source}.mobile` }) })}`,
+    web: `https://api.map.baidu.com/${endpoint}?${query({ ...values, output: 'html', ...(source && { src: 'webapp.' + source + '.mobile' }) })}`
   }
 }

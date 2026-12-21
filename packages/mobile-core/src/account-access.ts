@@ -1,3 +1,4 @@
+import { fetchPasswordPolicy } from './register-validation.ts'
 interface LoginPolicy {
   maintenance: boolean
   maintenanceMessage?: string
@@ -15,18 +16,7 @@ function record(input: unknown): Record<string, unknown> {
 export function createAccountAccess(send: AccountRequest, readLoginOptions: () => Promise<LoginPolicy>) {
   const publicRequest = (path: string, payload?: Record<string, unknown>) => send(path, payload, '')
 
-  async function loadPasswordRules() {
-    const rules = { minLength: 6, complex: false }
-    const rows = await publicRequest('/rest/v1/sys_param?select=param_key,param_value&param_key=in.(security.password.min_length,security.password.require_complex)&enabled=eq.true').catch(() => [])
-    if (!Array.isArray(rows)) return rules
-    for (const value of rows) {
-      const row = record(value)
-      const param = String(row.param_value ?? '').trim().toLowerCase()
-      if (row.param_key === 'security.password.min_length' && Number.isInteger(Number(param)) && Number(param) > 0) rules.minLength = Number(param)
-      if (row.param_key === 'security.password.require_complex') rules.complex = param === 'true' || param === '1'
-    }
-    return rules
-  }
+  const loadPasswordRules = () => fetchPasswordPolicy(publicRequest)
 
   async function registerPlatformAccount(email: string, password: string) {
     const policy = await readLoginOptions()

@@ -1,7 +1,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { clamp, createLens, releaseTab, rubberBand } from './glass-physics'
+import { createFrameScheduler } from './frame-scheduler'
+import { clamp, createLens, releaseTab, rubberBand, travelScale } from './glass-physics'
 // #ifdef APP-ANDROID && VUE3-VAPOR
-import { bindGlass } from './glass-bridge'
+import { bindGlass } from './glass-binding'
 // #endif
 // #ifdef H5
 import { mountGlassFilter } from './glass-filter'
@@ -11,7 +12,8 @@ let sequence = 0
 let handoff: { to: string; position: number; speed: number; at: number } | undefined
 
 interface Dock {
-  fluid: boolean
+  fluid: boolean | 'travel'
+  isAction: (index: number) => boolean
   active: () => number
   key: () => string
   count: () => number
@@ -46,6 +48,9 @@ export function useLiquidDock(dock: Dock) {
   const geometry = computed(() => {
     const x = position.value * cell.value
     const w = cell.value, h = height.value - 10
+    if (dock.fluid === 'travel' && optical.value) {
+      return { x, w, h, ...travelScale(w, h, lift.value, stretch.value) }
+    }
     const sx = (1 + 10 * lift.value / w) * (1 + stretch.value)
     const sy = (1 + 7 * lift.value / h) * (1 - stretch.value * 1.4)
     return { x, w, h, sx, sy }
@@ -59,11 +64,11 @@ export function useLiquidDock(dock: Dock) {
   })
   let down = false, dragging = false, target = dock.active()
   let startX = 0, startY = 0, previous = 0, speed = 0, sampled = 0
-  let ignoreUntil = 0, lastFrame = 0, frame = 0
-  let pending = false
+  let ignoreUntil = 0, lastFrame = 0
+  const frame = createFrameScheduler(render)
   let dispose = () => {}
   function render() {
-    pending = false
+    if (reduced.value || !dock.enabled()) return
     const now = Date.now()
     const dt = clamp((now - lastFrame) / 1000, .001, .05)
     lastFrame = now
@@ -72,13 +77,7 @@ export function useLiquidDock(dock: Dock) {
     lift.value = state.lift.value
     stretch.value = clamp(state.jelly.value, -.12, .2)
     interacting.value = down || Math.abs(target - position.value) > .01 || Math.abs(state.x.velocity) > .1 || lift.value > .03
-    if (moving) schedule()
-  }
-  function schedule() {
-    if (pending) return
-    pending = true
-    if (typeof requestAnimationFrame === 'function') frame = requestAnimationFrame(render)
-    else frame = setTimeout(render, 16) as unknown as number
+    if (moving) frame.schedule()
   }
   function move(value: number) {
     target = value
@@ -86,11 +85,12 @@ export function useLiquidDock(dock: Dock) {
       interacting.value = false
       position.value = state.x.value = target
       state.x.velocity = lift.value = stretch.value = 0
+      state.lift.value = state.lift.velocity = state.jelly.value = state.jelly.velocity = 0
       return
     }
     if (down || Math.abs(target - position.value) > .01) interacting.value = true
-    if (!pending) lastFrame = Date.now()
-    schedule()
+    if (!frame.pending) lastFrame = Date.now()
+    frame.schedule()
   }
   function cancel() {
     if (dragging) ignoreUntil = Date.now() + 350
@@ -112,6 +112,11 @@ export function useLiquidDock(dock: Dock) {
     down = true
     dragging = false
     preview.value = clamp(Math.round(previous), 0, dock.count() - 1)
+    if (dock.isAction(preview.value)) {
+      down = false
+      preview.value = -1
+      return
+    }
     move(preview.value)
   }
   function track(p: Point) {
@@ -129,7 +134,8 @@ export function useLiquidDock(dock: Dock) {
     if (elapsed > 0) speed = .35 * speed + .65 * (raw - previous) * 1000 / elapsed
     previous = raw
     sampled = now
-    preview.value = releaseTab(raw, 0, dock.count() - 1)
+    const index = releaseTab(raw, 0, dock.count() - 1)
+    preview.value = dock.isAction(index) ? -1 : index
     move(rubberBand(raw, dock.count() - 1))
   }
   function end(p?: Point) {
@@ -146,6 +152,8 @@ export function useLiquidDock(dock: Dock) {
       return
     }
     ignoreUntil = Date.now() + 350
+    // A command in the middle of the rail is tap-only, never a drag target.
+    if (dock.isAction(dest)) { move(dock.active()); return }
     state.x.velocity = velocity
     move(dest)
     dock.select(dest)
@@ -166,6 +174,7 @@ export function useLiquidDock(dock: Dock) {
   }
   watch(dock.active, value => { if (!down) move(value) })
   watch(dock.enabled, cancel)
+  watch(reduced, value => { if (value) cancel() })
   onMounted(() => {
     if (!dock.fluid) return
     if (dock.enabled() && handoff?.to === dock.key() && Date.now() - handoff.at < 900) {
@@ -207,9 +216,11 @@ export function useLiquidDock(dock: Dock) {
     measure()
     const stop = watch([cell, height, optical, dock.enabled], (_, __, cleanup) => {
       if (cell.value > 0 && height.value > 10 && optical.value && dock.enabled()) {
-        const filter = mountGlassFilter(bar, id + '-warp', cell.value, height.value - 10)
+        // Keep small Chinese labels legible when the rim cuts through a glyph.
+        const filter = mountGlassFilter(bar, id + '-warp', cell.value, height.value - 10, dock.fluid === 'travel' ? .32 : 1)
         if (!filter) return
-        const sync = watch([geometry, refracting], ([{ x, sx, sy }, active]) => filter.move(x, sx, sy, active), { immediate: true })
+        const sync = watch([geometry, refracting], ([{ x, sx, sy }, active]) =>
+          filter.move(x, sx, sy, active && bar.dataset.glassHost !== 'dock'), { immediate: true })
         cleanup(() => { sync(); filter.remove() })
       }
     }, { immediate: true })
@@ -234,11 +245,8 @@ export function useLiquidDock(dock: Dock) {
   })
   onBeforeUnmount(() => {
     dispose()
-    if (pending) {
-      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame)
-      else clearTimeout(frame)
-    }
+    frame.cancel()
   })
-  return { id, barId, style, preview: computed(() => reduced.value ? -1 : preview.value), optical, touchStart, touchMove, touchEnd, cancel, remember,
+  return { id, barId, style, preview: computed(() => reduced.value ? -1 : preview.value), optical, refracting, touchStart, touchMove, touchEnd, cancel, remember,
     suppressClick: () => down && dragging || Date.now() < ignoreUntil }
 }

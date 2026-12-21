@@ -1,3 +1,5 @@
+import { mediaSignature } from './media-signature';
+import { runtimeFailure } from './runtime-failure';
 import { withMediaPickerPage } from './media-picker-session';
 // #ifdef APP-HARMONY
 import { readLocalMediaSize } from './native-media-file';
@@ -15,12 +17,21 @@ export interface ChosenMedia {
 export type MediaChooseSource = "camera" | "album";
 
 // #ifndef H5
+function selectionFailed(resolve: (files: ChosenMedia[]) => void, reject: (error: Error) => void) {
+  return (error: { errMsg?: string; errCode?: number }) => {
+    const failure = nativeSelectionError(error);
+    if (failure) reject(failure);
+    else resolve([]);
+  };
+}
+
 function nativeSelectionError(error: { errMsg?: string; errCode?: number }) {
   const nativeMessage = String(error.errMsg || '');
-  if (error.errCode === 1101001 || /cancel/i.test(nativeMessage)) return undefined;
+  const failure = runtimeFailure(error);
+  if (failure === 'cancel') return undefined;
   const code = /not declared|not configured|incomplete privacy/i.test(nativeMessage) ? 'MEDIA_PRIVACY_UNDECLARED'
     : /privacy|agreement/i.test(nativeMessage) ? 'MEDIA_PRIVACY_REQUIRED'
-    : error.errCode === 1101005 || /denied|auth deny|authorize:deny|permission/i.test(nativeMessage)
+    : failure === 'permission'
       ? 'MEDIA_PERMISSION_DENIED' : 'MEDIA_SELECTION_FAILED';
   return Object.assign(new Error(code), { code, nativeMessage, nativeCode: error.errCode });
 }
@@ -44,11 +55,7 @@ export function chooseAvatarImage(): Promise<ChosenMedia[]> {
         if (photo?.size && Number.isSafeInteger(photo.size)) selected(photo.size);
         else readLocalMediaSize(uni, path, selected, reject);
       },
-      fail(error) {
-        const failure = nativeSelectionError(error);
-        if (failure) reject(failure);
-        else resolve([]);
-      },
+      fail: selectionFailed(resolve, reject),
     });
   }));
   // #endif
@@ -59,7 +66,7 @@ export function chooseAvatarImage(): Promise<ChosenMedia[]> {
 
 /** Bounded signature inspection for a local selection hint, not format validation. */
 export function imageSelectionNotice(bytes: Uint8Array) {
-  const tag = (offset: number, value: string) => [...value].every((character, index) => bytes[offset + index] === character.charCodeAt(0));
+  const tag = mediaSignature(bytes);
   const gif = tag(0, 'GIF87a') || tag(0, 'GIF89a');
   const animatedWebp = bytes.length >= 30 && tag(0, 'RIFF') && tag(8, 'WEBP') && tag(12, 'VP8X') && Boolean(bytes[20]! & 2);
   const animatedAvif = bytes.length >= 16 && tag(4, 'ftyp') && tag(8, 'avis');
@@ -156,11 +163,7 @@ export function chooseMediaFiles(
           })),
         );
       },
-      fail(error) {
-        const failure = nativeSelectionError(error);
-        if (failure) reject(failure);
-        else resolve([]);
-      },
+      fail: selectionFailed(resolve, reject),
     });
   }));
   // #endif

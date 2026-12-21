@@ -1,3 +1,5 @@
+import { readRecordPages } from './record-pages.ts'
+
 /**
  * Shared read-only adapter for the Web application's dictionary tables.
  * The consumer supplies its existing authenticated request and owns all grants,
@@ -10,10 +12,6 @@ type Row = Record<string, unknown>
 
 const section = 'dict_type_table'
 const optionColumns = 'value,label,dict_type_table:sys_dict_type!inner(code,name)'
-const pageSize = 500
-const maxRows = 10_000
-const maxPages = 100
-
 function record(value: unknown): Row | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Row : undefined
 }
@@ -48,32 +46,8 @@ export function parseWebDictionary(value: unknown): WebDictionaryOption[] {
   })
 }
 
-/** Advance by actual results: a server row cap can be below the requested limit. */
-export async function readWebDictionaryPages(
-  read: (offset: number, limit: number) => Promise<unknown>,
-): Promise<unknown[]> {
-  const result: unknown[] = []
-  const seenPages = new Set<string>()
-  const seenRows = new Set<string>()
-  for (let page = 0; page < maxPages; page++) {
-    const batch = rows(await read(result.length, pageSize))
-    if (!batch.length) return result
-    if (batch.length > pageSize || result.length + batch.length > maxRows) break
-    const signature = JSON.stringify(batch)
-    if (seenPages.has(signature)) throw new Error('平台字典分页未推进，请重试')
-    seenPages.add(signature)
-    const own = new Set<string>()
-    for (const item of batch) {
-      const row = record(item)
-      const key = scalar(row?.id) ? 'id:' + scalar(row?.id) : scalar(row?.value) ? 'value:' + scalar(row?.value) : ''
-      if (!key) continue
-      if (seenRows.has(key)) throw new Error('平台字典分页发生变化，请重试')
-      own.add(key)
-    }
-    for (const key of own) seenRows.add(key)
-    result.push(...batch)
-  }
-  throw new Error('平台字典未能完整加载')
+export function readWebDictionaryPages(read: (offset: number, limit: number) => Promise<unknown>) {
+  return readRecordPages(read, '平台字典')
 }
 
 export async function readWebDictionary(

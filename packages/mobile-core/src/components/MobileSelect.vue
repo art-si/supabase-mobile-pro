@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import MobileAction from "./MobileAction.vue";
+import { useControlGlass } from "../display-settings";
 import { computed, getCurrentInstance, nextTick, ref, watch } from "vue";
 import { activateActionKey, preventActionKey } from "../action-keyboard";
 import MobileBottomSheet from "./MobileBottomSheet.vue";
@@ -10,7 +11,7 @@ import MobileSearch from "./MobileSearch.vue";
 defineOptions({ options: { styleIsolation: "shared" } });
 
 const props = withDefaults(defineProps<{
-  options: readonly { id: string; name: string }[];
+  options: readonly { id: string; name: string; disabled?: boolean }[];
   label: string;
   placeholder: string;
   field?: string;
@@ -23,7 +24,7 @@ const props = withDefaults(defineProps<{
   disabled?: boolean;
   invalid?: boolean;
   describedBy?: string;
-}>(), { clearable: true });
+}>(), { clearable: true, anchored: undefined });
 const model = defineModel<string>({ default: "" });
 const emit = defineEmits<{ select: [id: string] }>();
 const instance = getCurrentInstance();
@@ -42,6 +43,10 @@ const canClear = computed(() => props.clearable && !props.disabled && Boolean(mo
 const inlineClear = computed(() => canClear.value && (props.compact || props.iconOnly));
 const availableOptions = computed(() => props.clearable && checkable.value ? props.options.filter(option => option.id !== "") : props.options);
 const searchEnabled = computed(() => availableOptions.value.length > 8);
+// Keep search and compact action menus in their full-size sheet.
+const glass = useControlGlass();
+const anchorMenu = computed(() => (props.anchored ?? (glass.value && !props.compact && !props.iconOnly))
+  && !searchEnabled.value && availableOptions.value.length > 0);
 const displayValue = computed(() =>
   props.compact
     ? undefined
@@ -102,6 +107,7 @@ function open() {
 }
 
 function choose(value: string) {
+  if (value && availableOptions.value.some(option => option.id === value && option.disabled)) return;
   if (checkable.value) model.value = value;
   emit("select", value);
   visible.value = false;
@@ -121,6 +127,7 @@ function clearSelection() {
     <MobilePickerTrigger
       :id="triggerId"
       class="mobile-select__control"
+      :data-mobile-popup="anchorMenu ? 'select' : undefined"
       :class="{ 'mobile-select__control--pill': pill }"
       :value="displayValue"
       :placeholder="placeholder"
@@ -149,7 +156,8 @@ function clearSelection() {
       material="glass"
       :z-index="180"
       :trigger-id="triggerId"
-      :anchored="anchored && !searchEnabled && choices.length > 0 && choices.length <= 5"
+      opening="stretch"
+      :anchored="anchorMenu"
       :dialog-id="dialogId"
       :body-height="optionHeight"
       :keyboard-height="keyboardHeight"
@@ -176,12 +184,13 @@ function clearSelection() {
 <MobileAction
           v-for="choice in choices"
           :key="choice.id"
+          :disabled="choice.disabled"
           class="mobile-action mobile-select__option"
           :class="{
             'mobile-select__option--selected': checkable && choice.id === model,
           }"
           role="button"
-          tabindex="0"
+          :tabindex="choice.disabled ? -1 : 0"
           :aria-pressed="checkable && choice.id === model"
           hover-class="mobile-action--pressed"
           @click="choose(choice.id)"
@@ -189,7 +198,7 @@ function clearSelection() {
           <text class="mobile-select__option-label" :class="{ 'mobile-select__option-label--selected': checkable && choice.id === model }">{{ choice.name }}</text>
           <MobileIcon
             v-if="checkable && choice.id === model"
-            name="check"
+            class="mobile-select__tick" name="check"
             size="20px"
             color="var(--mobile-workspace-accent, #0f6b5b)"
             aria-hidden="true"
@@ -198,14 +207,16 @@ function clearSelection() {
 <!-- #endif -->
 <!-- #ifndef APP && VUE3-VAPOR -->
 <button
-          v-for="choice in choices"
+          v-for="(choice,index) in choices"
+          data-glass-item="" :style="{ '--glass-i':index }"
           :key="choice.id"
+          :disabled="choice.disabled"
           class="mobile-action mobile-select__option"
           :class="{
             'mobile-select__option--selected': checkable && choice.id === model,
           }"
           role="button"
-          tabindex="0"
+          :tabindex="choice.disabled ? -1 : 0"
           :aria-pressed="checkable && choice.id === model"
           hover-class="mobile-action--pressed"
           @click="choose(choice.id)"
@@ -215,7 +226,7 @@ function clearSelection() {
           <text>{{ choice.name }}</text>
           <MobileIcon
             v-if="checkable && choice.id === model"
-            name="check"
+            class="mobile-select__tick" name="check"
             size="20px"
             aria-hidden="true"
           />

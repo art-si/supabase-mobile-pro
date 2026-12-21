@@ -1,3 +1,4 @@
+import { mediaSignature, uploadCancelled as cancelled } from './media-signature'
 import type { UploadSignal } from './upload-progress'
 // #ifndef H5
 import { isLocalMediaFile, readLocalMediaSize } from './native-media-file'
@@ -33,7 +34,6 @@ export interface PreparedUploadImage {
 }
 
 const fail = () => new ImagePreparationError('IMAGE_PREPARATION_FAILED')
-const cancelled = () => Object.assign(new Error('UPLOAD_CANCELLED'), { code: 'UPLOAD_CANCELLED' })
 const assertActive = (signal?: UploadSignal) => { if (signal?.aborted) throw cancelled() }
 const isCancelled = (error: unknown) => Boolean(error && typeof error === 'object' && 'code' in error && error.code === 'UPLOAD_CANCELLED')
 const preparationTimeout = 20000
@@ -115,7 +115,7 @@ export function uploadImageMetadata(bytes: Uint8Array): {
     if (view.getUint32(8) !== 13 || view.getUint32(12) !== 0x49484452) throw fail()
     return { width: view.getUint32(16), height: view.getUint32(20), format: 'png' }
   }
-  const ascii = (offset: number, value: string) => [...value].every((character, index) => bytes[offset + index] === character.charCodeAt(0))
+  const ascii = mediaSignature(bytes)
   if (bytes.length >= 16 && ascii(4, 'ftyp')) return isoImageDimensions(bytes)
   if (ascii(0, 'GIF87a') || ascii(0, 'GIF89a')) {
     if (bytes.length < 13) throw fail()

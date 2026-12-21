@@ -1,3 +1,4 @@
+import { runtimeFailure } from './runtime-failure'
 export interface ChosenVideo {
   path: string;
   size: number;
@@ -36,7 +37,7 @@ export function chooseVideoFile(maxBytes: number): Promise<ChosenVideo | null> {
         });
       },
       fail(error) {
-        if (String(error.errMsg).includes("cancel")) resolve(null);
+        if (runtimeFailure(error) === 'cancel') resolve(null);
         else
           reject(
             Object.assign(new Error("Video unavailable"), {

@@ -44,9 +44,11 @@ $form-width: 356px;
   }
 }
 
-@mixin art() {
+// Absolute artwork skips the form's padding. Hosts that already inset the
+// WebView expose a zero safe top, while edge-to-edge windows supply the bar.
+@mixin art($top: var(--mobile-safe-top, 0px)) {
   position: absolute;
-  top: 0;
+  top: $top;
   right: 0;
   width: 204px;
   height: 136px;
@@ -238,8 +240,7 @@ $form-width: 356px;
     background-image: none;
   }
   .login-wb-backdrop {
-    @include art();
-    top: var(--mobile-auth-art-top, var(--mobile-safe-top, 0px));
+    @include art(var(--mobile-auth-art-top, var(--mobile-safe-top, 0px)));
     width: var(--mobile-auth-art-width, 204px);
     height: var(--mobile-auth-art-height, 136px);
   }
@@ -272,6 +273,7 @@ $form-width: 356px;
     background-color: var(--mobile-workspace-surface, #fff);
     border-color: var(--mobile-auth-field-line, #7b7b84);
   }
+  .login-wb-lens { box-shadow: 0 2px 6px rgba(20,25,50,0.10); }
   .login-wb-field-focused {
     border-color: var(--mobile-workspace-accent, #127464);
     /* #ifdef APP-HARMONY */

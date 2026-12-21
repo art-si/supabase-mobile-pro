@@ -1,3 +1,4 @@
+import { runtimeFailure } from './runtime-failure'
 // #ifdef APP-HARMONY && VUE3-VAPOR
 import { openHarmonyDialScreen } from '@/uni_modules/mobile-pro-links'
 // #endif
@@ -20,7 +21,7 @@ export async function requestDialScreen(number: string): Promise<DialResult> {
     return await new Promise<DialResult>(resolve => uni.makePhoneCall({
       phoneNumber: number,
       success: () => resolve('requested'),
-      fail: error => resolve(/cancel/i.test(error.errMsg || '') ? 'cancelled' : 'unavailable')
+      fail: error => resolve(runtimeFailure(error) === 'cancel' ? 'cancelled' : 'unavailable')
     }))
     // #endif
   } catch { /* Some devices have no dialer. */ }

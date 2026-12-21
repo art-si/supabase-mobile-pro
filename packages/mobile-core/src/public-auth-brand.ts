@@ -1,8 +1,5 @@
+import { readText as stringValue } from './api-values.ts'
 export type PublicAuthBrand = { brandName: string; logoUrl: string }
-
-function stringValue(value: unknown, limit: number) {
-  return typeof value === 'string' ? value.trim().slice(0, limit) : ''
-}
 
 // The policy is public, but the client should never request non-HTTPS or credentialed logo URLs.
 export function readPublicAuthBrand(config: Record<string, unknown>): PublicAuthBrand {

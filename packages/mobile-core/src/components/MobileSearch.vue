@@ -2,6 +2,7 @@
 // #ifdef APP && VUE3-VAPOR
 import MobileAction from "./MobileAction.vue"
 // #endif
+import { useControlGlass } from '../display-settings'
 
 import {
   computed,
@@ -31,6 +32,7 @@ const systemInsets = inject(systemInsetsKey, useSystemInsets, true);
 // #endif
 
 defineOptions({ options: { styleIsolation: "shared" } });
+const controlGlass = useControlGlass()
 
 const props = withDefaults(
   defineProps<{
@@ -396,7 +398,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   >
     <view
       class="mobile-search"
-      :class="{ 'mobile-search--with-action': visibleAction, 'mobile-search--liquid': liquid }"
+      :class="{ 'mobile-search--with-action': visibleAction, 'mobile-search--liquid': liquid, 'mobile-search--frost': liquid && controlGlass }"
       :style="nativeLayout?.control"
       role="search"
     >
@@ -941,6 +943,10 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
 }
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-search { min-height: spacing.$touch-min; }
+.mobile-search--frost {
+  border-color: rgba(160,164,180,.36);
+  box-shadow: 0 3px 9px rgba(20,24,36,.09);
+}
 .mobile-search__entry { flex-direction: row; min-height: 44px; }
 .mobile-search__field { min-height: 44px; padding-left: 8px; padding-right: 8px; }
 .mobile-search__icon { margin-left: 12px; }

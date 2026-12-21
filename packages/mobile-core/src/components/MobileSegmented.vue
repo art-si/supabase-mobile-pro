@@ -5,7 +5,11 @@ import { inject } from 'vue'
 import { systemInsetsKey } from '../system-insets'
 // #endif
 
+import MobileGlassIcon from './MobileGlassIcon.vue'
+import type { GlassGlyph } from '../glass-glyphs'
+import type { MobileIconName } from '../icons'
 import { computed, ref } from 'vue'
+import { useControlGlass } from '../display-settings'
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 import { elementOf, type ElementTarget } from '../form-focus'
 
@@ -14,13 +18,16 @@ defineOptions({ options: { styleIsolation: 'shared' } })
 const props = defineProps<{
   label: string
   modelValue: Value
-  options: readonly { value: Value; label: string }[]
+  options: readonly { value: Value; label: string; icon?: MobileIconName; glyph?: GlassGlyph }[]
   disabled?: boolean
   singleRow?: boolean
+  fit?: boolean
+  vertical?: boolean
 }>()
 
 const emit = defineEmits<{ 'update:modelValue': [value: Value] }>()
 const group = ref<ElementTarget>()
+const glass = useControlGlass()
 const focused = ref<number>()
 const selected = computed(() => Math.max(0, props.options.findIndex(option => option.value === props.modelValue)))
 
@@ -64,7 +71,8 @@ function onKeyDown(event: KeyboardEvent, index: number) {
   const count = props.options.length
   if (!count) return
   let next: number
-  switch (event.key) {
+  const key = props.vertical ? ({ArrowUp:'ArrowLeft',ArrowDown:'ArrowRight'} as Record<string,string>)[event.key] ?? event.key : event.key
+  switch (key) {
     case 'Home': next = 0; break
     case 'End': next = count - 1; break
     case 'ArrowLeft': next = (index - 1 + count) % count; break
@@ -82,14 +90,14 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
 </script>
 
 <template>
-  <view ref="group" class="mobile-segmented" :class="{ 'mobile-segmented--enabled': !disabled, 'mobile-segmented--single-row': singleRow }" role="group"
+  <view ref="group" class="mobile-segmented" :class="{ 'mobile-segmented--enabled': !disabled, 'mobile-segmented--single-row': singleRow || vertical, 'mobile-segmented--fit': (fit && singleRow) || vertical, 'mobile-segmented--vertical':vertical }" role="group"
     :aria-label="label" @focusout="leave">
     <!-- #ifdef APP && VUE3-VAPOR -->
-<MobileAction
+    <MobileAction
       v-for="(option, index) in options"
       :key="option.value"
       class="mobile-action mobile-segmented__option"
-      :class="{ 'mobile-segmented__option--selected': option.value === modelValue, 'mobile-segmented__option--single-row': singleRow, 'mobile-segmented__option--balanced': balanceFive }"
+      :class="{ 'mobile-segmented__option--selected': option.value === modelValue, 'mobile-segmented__option--glass': glass && singleRow && option.value === modelValue, 'mobile-segmented__option--single-row': singleRow, 'mobile-segmented__option--balanced': balanceFive, 'mobile-segmented__option--vertical': vertical }"
       role="button"
       :aria-pressed="option.value === modelValue"
       :disabled="disabled"
@@ -99,7 +107,7 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
       @focus="focused = index"
       @click="select(option.value)"
       @keydown="onKeyDown($event, index)"
-    ><text class="mobile-segmented__label" :class="{ 'mobile-segmented__label--selected': option.value === modelValue }">{{ option.label }}</text></MobileAction>
+    ><MobileGlassIcon v-if="option.icon" :glyph="option.glyph" :name="option.icon" size="16px" aria-hidden="true" /><text class="mobile-segmented__label" :class="{ 'mobile-segmented__label--selected': option.value === modelValue }">{{ option.label }}</text></MobileAction>
 <!-- #endif -->
 <!-- #ifndef APP && VUE3-VAPOR -->
 <button
@@ -117,7 +125,7 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
       @click="select(option.value)"
       @keydown="onKeyDown($event, index)"
       @keyup="onKeyUp($event, option.value)"
-    ><text class="mobile-segmented__label" :class="{ 'mobile-segmented__label--selected': option.value === modelValue }">{{ option.label }}</text></button>
+    ><MobileGlassIcon v-if="option.icon" :glyph="option.glyph" :name="option.icon" size="16px" aria-hidden="true" /><text class="mobile-segmented__label" :class="{ 'mobile-segmented__label--selected': option.value === modelValue }">{{ option.label }}</text></button>
 <!-- #endif -->
   </view>
 </template>
@@ -198,9 +206,13 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
   margin: 2px;
   border-radius: var(--mobile-segmented-radius, 10px);
 }
-  .mobile-segmented__option--selected.mobile-action {
-    background-color: var(--mobile-directory-active-fill, var(--mobile-segmented-selection, #ffffff));
+.mobile-segmented__option--selected.mobile-action {
+  background-color: var(--mobile-directory-active-fill, var(--mobile-segmented-selection, #ffffff));
   box-shadow: 0 1px 3px rgba(21, 32, 51, 0.12);
+}
+.mobile-segmented__option--glass {
+  border-radius: 22px; border-width: 1px; border-style: solid; border-color: rgba(255,255,255,0.45);
+  box-shadow: 0 2px 5px rgba(20,25,50,0.13);
 }
 .mobile-segmented__label { font-size: var(--mobile-type-name, 14px); font-weight: 600; color: var(--mobile-workspace-muted, #566174); }
 .mobile-segmented__label--selected { font-weight: 700; color: var(--mobile-workspace-accent, #0f6b5b); }
@@ -212,5 +224,16 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
 /* #endif */
 /* #ifndef APP && VUE3-VAPOR */
 .mobile-segmented--single-row .mobile-segmented__option { flex-basis: 0px; min-width: 48px; }
+/* #endif */
+.mobile-segmented--vertical { flex-direction:column; flex-wrap:nowrap; }
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-segmented__option--vertical { flex:0 0 auto; }
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
+.mobile-segmented--vertical .mobile-segmented__option { flex:none; }
+/* #endif */
+/* #ifdef H5 */
+.mobile-segmented .mobile-segmented__option { gap:8px; }
+.mobile-segmented--vertical .mobile-segmented__option { width:100%; }
 /* #endif */
 </style>

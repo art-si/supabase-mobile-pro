@@ -32,3 +32,10 @@ export function returnFromRecovery(enteredViaReset: boolean) {
   if (!enteredViaReset && pages[pages.length - 2]?.route === loginRoute) uni.navigateBack()
   else uni.reLaunch({ url: loginUrl })
 }
+
+export function showLinkedAccount(label: string) {
+  uni.reLaunch({
+    url: '/pages/settings/login-methods',
+    success: () => uni.showToast({ title: label + '已绑定', icon: 'none' })
+  })
+}

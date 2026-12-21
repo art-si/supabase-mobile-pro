@@ -1,0 +1,270 @@
+<script setup lang="ts">
+import { computed, ref, onBeforeUnmount } from 'vue'
+import MobileAction from './MobileAction.vue'
+import MobileGlassActionButton from './MobileGlassActionButton.vue'
+import MobileGlassCard from './MobileGlassCard.vue'
+import MobileGlassCarousel from './MobileGlassCarousel.vue'
+import MobileGlassCounter from './MobileGlassCounter.vue'
+import MobileGlassBadge from './MobileGlassBadge.vue'
+import MobileGlassSlider from './MobileGlassSlider.vue'
+import MobileGlassSwitch from './MobileGlassSwitch.vue'
+import MobileGlassMenu from './MobileGlassMenu.vue'
+import MobileGlassSearch from './MobileGlassSearch.vue'
+import MobileGlassAccordion from './MobileGlassAccordion.vue'
+import MobileGlassDateReel from './MobileGlassDateReel.vue'
+import MobileGlassButtonGroup from './MobileGlassButtonGroup.vue'
+import MobileGlassToast from './MobileGlassToast.vue'
+import MobileSlideConfirm from './MobileSlideConfirm.vue'
+import MobileCheckbox from './MobileCheckbox.vue'
+import MobileSegmented from './MobileSegmented.vue'
+import MobileSelect from './MobileSelect.vue'
+import MobileField from './MobileField.vue'
+import MobileConfirmDialog from './MobileConfirmDialog.vue'
+import { changeWithSweep } from '../glass-sweep'
+
+const page = ref('actions')
+const pages = [{value:'actions',label:'操作'},{value:'fields',label:'输入'},{value:'popup',label:'弹层'},{value:'motion',label:'动效'}]
+const periods = [
+  {value:'d',label:'日',distance:'8.4'}, {value:'w',label:'周',distance:'52.1'},
+  {value:'m',label:'月',distance:'214'}, {value:'y',label:'年',distance:'2,480'}
+]
+const period = ref('w')
+const stat = computed(() => periods.find(p => p.value === period.value) || periods[1])
+const pending = ref(false)
+const saved = ref(false)
+const slid = ref(false)
+const toast = ref('')
+const dialog = ref(false)
+const level = ref(60)
+const remind = ref(true)
+const repeat = ref(false)
+const city = ref('')
+const cities = [{id:'hz',name:'杭州'},{id:'wh',name:'武汉'},{id:'nj',name:'南京'}]
+const name = ref('')
+const query = ref('')
+const layers = [
+  {id:'location', label:'城市', items:cities.map(c => ({id:c.id,label:c.name}))},
+  {id:'station', label:'站点', items:[{id:'east',label:'杭州东站'}, {id:'south',label:'南京南站'}, {id:'west',label:'武汉西站'}]}
+]
+const destinations = [...cities, { id:'paused', name:'暂停配送', disabled:true }]
+const actions = [{id:'copy', label:'创建副本', icon:'files',glyph:'Copy'}, {id:'archive',label:'移入归档',icon:'folder2',glyph:'Archive'}] as const
+const presets = [5,15,30].map(minutes => ({id:String(minutes),label:'提前 ' + minutes + ' 分钟',icon:'clock' as const}))
+const preset = ref('')
+function setReminder(id:string) {
+  preset.value = id
+  level.value = Number(id)
+  remind.value = true
+}
+const menu = computed(() => [
+  { id:'repeat', icon:'refresh' as const, label:'重复提醒',checked:repeat.value },
+  { id:'change',icon:'location' as const,label:'切换城市',children:cities.map(c => ({id:c.id,label:c.name,checked:c.id === city.value})) }
+])
+const accordion = [
+  {id:'a',title:'按住并拖动',content:'按住日期选项，左右拖动。镜片会掠过文字，松开后停在新选项上。'},
+  {id:'b',title:'减少动态效果',content:'开启系统的减少动态效果后，选择会直接生效。输入、确认与取消仍可使用。'}
+]
+const open = ref('')
+const date = ref('2028-02-29')
+const time = ref('08:30')
+function quickTime(target:'hour'|'tomorrow'|'monday') {
+  const at = new Date()
+  if (target === 'hour') at.setHours(at.getHours() + 1, 0, 0, 0)
+  else {
+    at.setDate(at.getDate() + (target === 'tomorrow' ? 1 : (8 - at.getDay()) % 7 || 7))
+    at.setHours(9, 0, 0, 0)
+  }
+  const pad = (n:number) => String(n).padStart(2,'0')
+  date.value = at.getFullYear() + '-' + pad(at.getMonth()+1) + '-' + pad(at.getDate())
+  time.value = pad(at.getHours()) + ':' + pad(at.getMinutes())
+}
+// Demonstration palette from glass-carousel-basic.tsx (MIT, vendor/liquid-glass/LICENSE).
+const slide = ref(1)
+const direction = ref('horizontal')
+const directions = [
+  {value:'horizontal',label:'横向',icon:'layout-three-columns',glyph:'LayoutGrid'},
+  {value:'vertical',label:'纵向',icon:'list-nested',glyph:'Rows3'},
+] as const
+const fruit = [
+  ['#F6EDDC','#EADCC2','#FBF7EC'],
+  ['#B5302F','#9E2828','#CC4A45'],
+  ['#CFE5EE','#B9D5E1','#E8F3F7'],
+  ['#26262A','#1B1B1D','#3A3A3F'],
+  ['#F4D58D','#E8C26E','#FAE6B4'],
+  ['#0F3D26','#0B301E','#1B5236'],
+  ['#F7CFCB','#EFBAB5','#FBE3E0'],
+].map(([wall,table,plate], i) => ({id:String(i),label:'西瓜',wall,table,plate}))
+const seeds = [[23.7,24],[34.2,45],[48.5,52.5],[62.8,45],[73.3,24],[37.8,17],[48.5,25.5],[59.2,17]]
+const alternate = ref(false)
+const count = ref(1)
+const group = computed(() => [{id:'minus',label:'减少',disabled:count.value <= 1},
+  {id:'reset',label:'重置'}, {id:'plus',label:'增加',disabled:count.value >= 9}])
+let timer: ReturnType<typeof setTimeout> | undefined
+function save() {
+  if (pending.value || saved.value) return
+  pending.value = true
+  timer = setTimeout(() => { pending.value = false; saved.value = true }, 1100)
+}
+onBeforeUnmount(() => clearTimeout(timer))
+function notify(id:string) {
+  if (id === 'repeat') { repeat.value = !repeat.value; return }
+  const match = cities.find(c => c.id === id)
+  if (match) { city.value = id; return }
+  toast.value = id === 'copy' ? '已创建演示副本' : '演示行程已归档'
+}
+function turn() {
+  void changeWithSweep('glass-turn',() => { alternate.value = !alternate.value })
+}
+</script>
+<template>
+  <view class="glass-examples">
+    <view class="glass-examples__hero">
+      <MobileGlassCounter :value="stat.distance" unit="km" />
+      <text class="glass-examples__caption">{{ stat.label === '日' ? '今日' : '本' + stat.label }}里程</text>
+      <MobileSegmented v-model="period" fit single-row label="里程范围" :options="periods" />
+    </view>
+    <MobileSegmented v-model="page" single-row label="组件分类" :options="pages" />
+    <view v-if="page === 'actions'" class="glass-examples__section">
+      <text class="glass-examples__heading">行程卡片</text>
+      <view class="glass-examples__scene">
+        <MobileGlassCard backdrop>
+          <MobileGlassBadge label="新行程" flow />
+          <text class="glass-examples__route">武汉 → 杭州</text>
+          <text class="glass-examples__copy">{{ date }}　{{ time }} 出发</text>
+        </MobileGlassCard>
+      </view>
+      <text class="glass-examples__heading">同行人数　{{ count }} 人</text>
+      <MobileGlassButtonGroup :items="group" label="同行人数" @action="count = $event === 'reset' ? 1 : count + ($event === 'plus' ? 1 : -1)" />
+      <text class="glass-examples__heading">操作与确认</text>
+      <MobileGlassActionButton label="保存行程" :pending="pending" :success="saved" success-label="已保存" @action="save" />
+      <view class="glass-examples__space" />
+      <MobileSlideConfirm track-id="glass-slide-example" label="确认行程" :busy="false" :disabled="slid" :done="slid" @confirm="slid = true" />
+      <MobileAction variant="link" block :disabled="pending" @click="slid = saved = false">重新体验</MobileAction>
+    </view>
+    <view v-if="page === 'fields'" class="glass-examples__section">
+      <text class="glass-examples__heading">跨城市与站点搜索</text>
+      <MobileGlassSearch name="glass-find" label="搜索目的地" placeholder="试试输入「杭州」" v-model="query" :layers="layers" />
+      <text class="glass-examples__heading">行程设置</text>
+      <MobileGlassCard>
+        <MobileField field="glass-name" v-model="name" label="行程名称" clearable placeholder="输入两字以上的名称"
+          :error="name && name.trim().length < 2 ? '请至少输入两个字' : ''" />
+        <MobileField field="glass-city" label="目的地">
+          <MobileSelect field="glass-city" label="目的地" anchored pill :options="destinations" v-model="city"
+            placeholder="选择目的地" :clearable="false" />
+        </MobileField>
+        <MobileGlassSwitch label="出发提醒" v-model="remind" />
+        <MobileCheckbox shape="square" indicator-size="22px" aria-label="重复提醒" v-model="repeat">
+          <text class="glass-examples__copy">重复提醒</text>
+        </MobileCheckbox>
+        <text class="glass-examples__heading">提前 {{ level }} 分钟</text>
+        <MobileGlassSlider label="提前提醒" v-model="level" :min="5" :max="120" :step="5" :disabled="!remind" />
+      </MobileGlassCard>
+      <text class="glass-examples__heading">出发时间</text>
+      <MobileGlassDateReel v-model:date="date" v-model:time="time" :minute-step="5" />
+      <view class="glass-examples__times">
+        <MobileAction tone="primary" class="glass-examples__quick glass-examples__quick--hour" @click="quickTime('hour')">下一整点</MobileAction>
+        <MobileAction class="glass-examples__quick" @click="quickTime('tomorrow')">明天 9:00</MobileAction>
+        <MobileAction tone="primary" class="glass-examples__quick glass-examples__quick--monday" @click="quickTime('monday')">周一 9:00</MobileAction>
+      </view>
+      <text aria-live="polite" class="glass-examples__caption">{{ date }}　{{ time }}</text>
+    </view>
+    <view v-if="page === 'popup'" class="glass-examples__section">
+      <text class="glass-examples__heading">下拉菜单</text>
+      <MobileGlassMenu trigger-id="glass-drop" mode="dropdown" over="center" label="管理行程" :items="actions" @select="notify" />
+      <text class="glass-examples__heading">浮层</text>
+      <MobileGlassMenu trigger-id="glass-pop" mode="popover" :label="preset && remind ? '提前 ' + level + ' 分钟' : '提醒详情'" :items="presets" @select="setReminder">
+        <text class="glass-examples__copy">{{ remind ? '出发前 ' + level + ' 分钟提醒' : '出发提醒已关闭' }}</text>
+      </MobileGlassMenu>
+      <text class="glass-examples__heading">多级菜单</text>
+      <MobileGlassMenu trigger-id="glass-menu" mode="menu" label="更多选项" :items="menu" @select="notify" />
+      <text class="glass-examples__heading">对话框与通知</text>
+      <MobileAction tone="primary" class="glass-examples__button" block @click="dialog = true"><text class="glass-examples__primary">预览对话框</text></MobileAction>
+      <MobileAction variant="link" block @click="toast = '行程提醒已更新'">显示通知</MobileAction>
+      <MobileConfirmDialog v-model="dialog" title="更新行程提醒？" message="仅预览确认效果，不会发送真实通知。"
+        :destructive="false" confirm-text="确认更新" @confirm="toast = '行程提醒已更新'" />
+    </view>
+    <view v-if="page === 'motion'" class="glass-examples__section">
+      <text class="glass-examples__heading">轮播</text>
+      <MobileSegmented label="轮播方向" fit single-row v-model="direction" :options="directions" />
+      <MobileGlassCarousel :key="direction" bend v-model="slide" :items="fruit" :interval="3000"
+        :vertical="direction === 'vertical'" :height="direction === 'vertical' ? 460 : 300" label="水果图集">
+        <template #default="{ index }">
+          <view class="glass-fruit" :style="{backgroundColor:fruit[index].wall}">
+            <view class="glass-fruit__table" :style="{backgroundColor:fruit[index].table}" />
+            <view class="glass-fruit__plate" :style="{backgroundColor:fruit[index].plate}" />
+            <view class="glass-fruit__slice">
+              <view class="glass-fruit__peel" />
+              <view class="glass-fruit__pith" />
+              <view class="glass-fruit__flesh" />
+              <view v-for="(seed,n) in seeds" :key="n" class="glass-fruit__seed" :style="{left:seed[0]+'%',top:seed[1]+'%'}" />
+            </view>
+          </view>
+          <text class="glass-fruit__name">{{ fruit[index].label }}</text>
+          <text class="glass-fruit__note">不只是一种水果</text>
+        </template>
+      </MobileGlassCarousel>
+      <text class="glass-examples__heading">折叠面板</text>
+      <MobileGlassAccordion :items="accordion" v-model="open" />
+      <text class="glass-examples__heading">折叠列表</text>
+      <MobileGlassAccordion :items="accordion" tiles />
+      <text class="glass-examples__heading">波纹转场</text>
+      <view class="glass-examples__scene" :class="{ 'glass-examples__scene--alternate': alternate }">
+        <MobileGlassCard backdrop>
+          <text class="glass-examples__route">{{ alternate ? '杭州 → 武汉' : '武汉 → 杭州' }}</text>
+          <MobileAction id="glass-turn" tone="primary" class="glass-examples__button" block @click="turn"><text class="glass-examples__primary">切换方向</text></MobileAction>
+        </MobileGlassCard>
+      </view>
+    </view>
+    <text class="glass-examples__foot">仅供体验，行程和提醒不会保存或发送。</text>
+    <MobileGlassToast v-model="toast" :description="toast === '行程提醒已更新' ? '已保存本次行程的出发提醒' : undefined" action-label="知道了" />
+  </view>
+</template>
+<style scoped>
+.glass-examples,.glass-examples__hero,.glass-examples__section { display:flex; flex-direction:column; min-width:0; }
+.glass-examples__hero { background-color:var(--mobile-workspace-surface); border-radius:26px; padding:24px 16px 16px; margin-bottom:18px; }
+.glass-examples__caption { text-align:center; margin:4px 0 20px; color:var(--mobile-workspace-muted); font-size:15px; }
+.glass-examples__heading { font-size:var(--mobile-type-label,14px); font-weight:600; color:var(--mobile-workspace-muted); margin:20px 4px 9px; }
+.glass-examples__route { color:var(--mobile-workspace-ink); font-size:22px; font-weight:700; margin:14px 0 6px; }
+.glass-examples__copy { color:var(--mobile-workspace-ink); font-size:var(--mobile-type-body,16px); line-height:24px; }
+.glass-examples__foot { margin:18px 0 14px; font-size:13px; color:var(--mobile-workspace-muted); text-align:center; }
+.glass-examples__scene { padding:14px; border-radius:26px; background-color:var(--mobile-workspace-accent); }
+.glass-examples__scene--alternate { background-color:#196a6e; }
+.glass-examples__primary { color:var(--mobile-workspace-on-accent,#fff); font-size:var(--mobile-type-body,16px); font-weight:650; }
+.glass-examples__times { display:flex; flex-wrap:wrap; flex-direction:row; justify-content:center; }
+.glass-examples__quick.mobile-action { display:flex; align-items:center; justify-content:center; padding:0 12px; min-height:44px; border-radius:22px; font-size:14px; font-weight:600; background-color:var(--mobile-workspace-surface); color:var(--mobile-workspace-ink); }
+.glass-examples__quick--hour.mobile-action { background-color:#b94d00; color:#fff; }
+.glass-examples__quick--monday.mobile-action { background-color:#8324d4; color:#fff; }
+/* #ifdef APP && VUE3-VAPOR */
+.glass-examples__button.mobile-action { min-height:46px; border-radius:24px; }
+.glass-examples__times { margin:8px 0; }
+.glass-examples__quick.mobile-action { margin:4px; }
+.glass-fruit { height:460rpx; max-height:240px; }
+.glass-fruit__slice { height:39%; }
+/* #endif */
+/* #ifndef APP && VUE3-VAPOR */
+.glass-examples__times { gap:8px; margin:12px 0; }
+.glass-fruit { aspect-ratio:1; max-height:270px; }
+.glass-fruit__slice { aspect-ratio:2; }
+/* #endif */
+.glass-fruit { position:relative; width:100%; overflow:hidden; border-radius:20px; }
+.glass-fruit__table { position:absolute; bottom:0; left:0; width:100%; height:30%; }
+.glass-fruit__plate { position:absolute; bottom:19%; left:14%; width:72%; height:10%; border-radius:50%; }
+.glass-fruit__slice,.glass-fruit__peel,.glass-fruit__pith,.glass-fruit__flesh { position:absolute; border-bottom-left-radius:200px; border-bottom-right-radius:200px; }
+.glass-fruit__slice { bottom:24%; left:11%; width:78%; background-color:#1f6b3f; }
+.glass-fruit__peel { left:3%; width:94%; height:94%; background-color:#7db85a; }
+.glass-fruit__pith { left:5.5%; width:89%; height:89%; background-color:#f7f3e3; }
+.glass-fruit__flesh { left:8%; width:84%; height:84%; background-color:#e0383e; }
+.glass-fruit__seed { position:absolute; width:3%; height:9%; border-radius:6px; background-color:#1b1b1d; }
+.glass-fruit__name { display:block; font-size:13px; color:var(--mobile-workspace-ink); font-weight:550; margin:10px 4px 1px; }
+.glass-fruit__note { display:block; font-size:12px; color:var(--mobile-workspace-muted); margin-left:4px; }
+.glass-examples__space { height:12px; }
+/* #ifdef H5 */
+.glass-examples__section :deep(.glass-carousel) { margin-top:14px; }
+.glass-examples__section :deep(.glass-carousel--vertical .glass-fruit) { aspect-ratio:auto; height:calc(100% - 52px); }
+.glass-examples__scene { background-image:linear-gradient(117deg,#ffffff40,transparent 32%,#44d5c48c 64%,#452ea470); }
+.glass-examples__scene--alternate { background-image:linear-gradient(117deg,#31d4bf40,#5683aa8c 62%,#ffffff40); }
+.glass-examples__section :deep(.mobile-select) { margin:0 0 8px; }
+.glass-examples__section :deep(.mobile-field + .mobile-field) { margin-top:16px; }
+.glass-examples__section :deep(.mobile-checkbox) { min-height:44px; display:flex; align-items:center; gap:10px; }
+.glass-examples__section :deep(.mobile-action--primary:not(.glass-examples__quick)) { min-height:46px; border-radius:24px; background-color:var(--mobile-workspace-accent); color:var(--mobile-workspace-on-accent,#fff); font-weight:600; }
+/* #endif */
+</style>

@@ -1,5 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref } from 'vue'
+// #ifdef H5
+import { watchEffect } from 'vue'
+import { onPageShow as onWebShow, onPageHide as onWebHide } from '@dcloudio/uni-app'
+import { mountGlassControls } from '../web-glass-provider'
+import { revealGlassPage, takeGlassTab } from '../glass-sweep'
+// #endif
 // #ifdef APP && VUE3-VAPOR || MP-WEIXIN
 import { watch } from 'vue'
 // #ifdef APP && VUE3-VAPOR
@@ -16,7 +22,7 @@ onPageHide(resetRootBack)
 // #endif
 import { createNativeOverlayStack } from '../native-overlay-stack'
 import { useAppearancePreference, usesManagedWorkspaceAppearance } from '../appearance-preference'
-import { displayTokens, useDisplaySettings } from '../display-settings'
+import { displayTokens, useControlGlass, useDisplaySettings } from '../display-settings'
 import type { ThemePresetId } from '../theme'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
 // #ifndef APP && VUE3-VAPOR
@@ -32,8 +38,10 @@ function requestRefresh() {
 }
 const appearance = (props.appearanceManaged || usesManagedWorkspaceAppearance()) ? useAppearancePreference() : undefined
 const display = useDisplaySettings()
+const controlGlass = useControlGlass()
 const displayClass = computed(() => {
-  if (!display || !props.workbenchPreset) return ''
+  if (!display) return ''
+  if (!props.workbenchPreset) return display.settings.glass === '无' ? 'mobile-glass-off' : ''
   const s = display.settings
   return [
     s.glass === '无' ? 'mobile-glass-off' : s.glass === '极致' ? 'mobile-glass-ultra' : 'mobile-glass-standard',
@@ -142,6 +150,29 @@ provide(systemInsetsKey, providedStyles)
 provide(workspaceScrollBodyKey, () => props.scrollBodyId)
 // #endif
 const overlayHostId = nextWorkspaceOverlayId()
+// #ifdef H5
+let leave: (() => void) | undefined
+let returning = false
+function reveal(direction: number) {
+  const host = document.getElementById(overlayHostId)
+  if (host && controlGlass.value) leave = revealGlassPage(host, direction)
+}
+onWebHide(() => { returning = true; leave?.() })
+onWebShow(() => {
+  if (returning) void nextTick(() => reveal(-1))
+  returning = false
+})
+onBeforeUnmount(() => leave?.())
+onMounted(() => {
+  const root = document.getElementById(overlayHostId)
+  if (!root) return
+  const direction = controlGlass.value && takeGlassTab()
+  if (direction) reveal(direction)
+  watchEffect(cleanup => {
+    if (controlGlass.value) cleanup(mountGlassControls(root))
+  }, { flush: 'post' })
+})
+// #endif
 // #ifdef APP && VUE3-VAPOR
 const overlayReady = ref(false)
 provide(nativeOverlayHostKey, { selector: '#' + overlayHostId, ready: overlayReady, stack: createNativeOverlayStack() })
@@ -154,7 +185,7 @@ onBeforeUnmount(() => { overlayReady.value = false })
 </script>
 
 <template>
-  <view :id="overlayHostId" class="mobile-workspace" :class="[containerClass, appearanceClass, displayClass, scrollBodyId ? 'mobile-workspace--scroll-body' : '', refreshable ? 'mobile-workspace--refreshable' : '']" :style="rootStyles">
+  <view :id="overlayHostId" class="mobile-workspace" :class="[containerClass, appearanceClass, displayClass, controlGlass ? 'mobile-glass-controls' : '', scrollBodyId ? 'mobile-workspace--scroll-body' : '', refreshable ? 'mobile-workspace--refreshable' : '']" :style="rootStyles">
     <!-- #ifdef APP && VUE3-VAPOR -->
     <view class="mobile-workspace__status-cover" aria-hidden="true" />
     <!-- #endif -->

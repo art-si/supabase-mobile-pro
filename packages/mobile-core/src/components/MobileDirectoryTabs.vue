@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useControlGlass } from '../display-settings'
 import MobileAction from './MobileAction.vue'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
@@ -17,6 +18,7 @@ const props = defineProps<{
 defineEmits<{ select: [index: number] }>()
 const choices = computed(() => props.items.map(item =>
   typeof item === 'string' ? { value: item, label: item } : item))
+const glass = useControlGlass()
 </script>
 
 <template>
@@ -27,6 +29,7 @@ const choices = computed(() => props.items.map(item =>
       wrap :disabled="disabled" :aria-label="item.label" :aria-pressed="selected === item.value"
       :aria-controls="controls" @click="$emit('select', index)">
       <view class="tab-inner mobile-native-directory-inner" :class="{
+        'mobile-native-directory-inner--glass': glass && !inline && selected === item.value,
         'tab-inner--selected': selected === item.value,
         'mobile-native-directory-inner--selected': selected === item.value
       }">
@@ -36,3 +39,12 @@ const choices = computed(() => props.items.map(item =>
     </MobileAction>
   </view>
 </template>
+
+<style scoped>
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-native-directory-inner--glass {
+  border-width: 1px; border-style: solid; border-color: rgba(255,255,255,0.45);
+  box-shadow: 0 2px 5px rgba(20,25,50,0.13);
+}
+/* #endif */
+</style>

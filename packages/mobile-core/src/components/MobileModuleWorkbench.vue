@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import type { Lookup, ModuleFeature } from '../workspace-lookup'
 import MobileAction from './MobileAction.vue'
 import type { DirectoryApplication } from '../application-directory'
-import { THEME_PRESETS, type ThemePresetId } from '../theme'
+import { themePreset, type ThemePresetId } from '../theme'
 import MobileApplicationChooser from './MobileApplicationChooser.vue'
 import MobileAccountOverview from './MobileAccountOverview.vue'
 import MobileAppearanceSettings from './MobileAppearanceSettings.vue'
@@ -41,7 +41,7 @@ function switchApp(code: string) {
   chooser.value = false
   emit('switch', code)
 }
-const currentTheme = computed(() => THEME_PRESETS.find(item => item.id === props.theme.preset) || THEME_PRESETS[0])
+const currentTheme = computed(() => themePreset(props.theme.preset))
 function openSettings() {
   if (props.onAppearance) props.onAppearance()
   else appearance.value = true

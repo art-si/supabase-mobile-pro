@@ -1,3 +1,5 @@
+import { LookupError } from './lookup-query'
+
 /** Read-only views receive projected rows over the parent frame's private channel. */
 export function createWorkspaceQueryClient(code: string, parentOrigin: string, ready?: () => void) {
   type Page = { rows: Record<string, unknown>[]; more: boolean }
@@ -31,7 +33,7 @@ export function createWorkspaceQueryClient(code: string, parentOrigin: string, r
             clearTimeout(timer)
             pending = undefined
             if (page) resolve(page)
-            else reject(new Error('未能读取数据，请检查账号权限或返回工作台重试。'))
+            else reject(new LookupError('未能读取数据，请检查账号权限或返回工作台重试。'))
           },
         }
         port?.postMessage(pending.request)

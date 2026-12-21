@@ -1,3 +1,5 @@
+import { createPkcePair } from './browser-pkce.ts'
+import { readText, readRecord as record } from './api-values.ts'
 const builtinProviders = new Set([
   'apple', 'azure', 'bitbucket', 'discord', 'facebook', 'figma', 'github', 'gitlab', 'google',
   'kakao', 'keycloak', 'linkedin', 'linkedin_oidc', 'notion', 'slack', 'slack_oidc', 'spotify',
@@ -37,16 +39,6 @@ const authParams = [
   'access_token', 'refresh_token', 'provider_token', 'provider_refresh_token',
   'token_type', 'expires_at', 'expires_in',
 ]
-
-function readText(value: unknown, max: number) {
-  return typeof value === 'string' ? value.trim().slice(0, max) : ''
-}
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value != null && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : undefined
-}
 
 function validProvider(provider: string) {
   return builtinProviders.has(provider) || safeCustomProvider.test(provider)
@@ -216,11 +208,7 @@ async function verifyAuthorization(target: OAuthBrowser, authorize: URL, channel
 
 /** Both the browser redirect and the Android browser handoff use S256. */
 export async function createBrowserPKCE(browser: Window): Promise<[string, string]> {
-  const base64Url = (bytes: Uint8Array) =>
-    btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-  const verifier = base64Url(browser.crypto.getRandomValues(new Uint8Array(32)))
-  const digest = await browser.crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
-  return [verifier, base64Url(new Uint8Array(digest))]
+  return createPkcePair(browser.crypto)
 }
 
 export function createMobileOAuth(config: LoginConfig) {

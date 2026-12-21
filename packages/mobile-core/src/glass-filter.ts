@@ -1,7 +1,7 @@
 // #ifdef H5
 // The field follows the same capsule distance and rim profile as Android AGSL.
 // Build only on resize, then move the filtered element with the lens.
-export function mountGlassFilter(bar: HTMLElement, id: string, width: number, height: number) {
+export function mountGlassFilter(bar: HTMLElement, id: string, width: number, height: number, strength = 1) {
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(width)
   canvas.height = Math.round(height)
@@ -58,7 +58,7 @@ export function mountGlassFilter(bar: HTMLElement, id: string, width: number, he
   warp.setAttribute('in2', 'field')
   warp.setAttribute('xChannelSelector', 'R')
   warp.setAttribute('yChannelSelector', 'G')
-  warp.setAttribute('scale', String(r))
+  warp.setAttribute('scale', String(r * strength))
   filter.append(neutral, map, composite, warp)
   svg.append(filter)
   document.body.append(svg)

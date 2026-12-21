@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, inject, ref } from 'vue'
+import MobileGlassSlider from './MobileGlassSlider.vue'
+import MobileGlassSetting from './MobileGlassSetting.vue'
 import { defaults, displayChoices, useDisplaySettings, type DisplayChoice } from '../display-settings'
 import MobileAction from './MobileAction.vue'
 import MobileField from './MobileField.vue'
@@ -8,6 +10,7 @@ import MobileSelect from './MobileSelect.vue'
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
 const display = useDisplaySettings()
+const glassControls = inject('mobile-glass-controls', false)
 const settings = display?.settings
 const draft = ref(settings?.color || '')
 const error = ref('')
@@ -59,16 +62,19 @@ function editColor() {
       </MobileAction>
     </view>
     <view v-if="editing" class="color-editor mobile-group">
-      <MobileField v-model="draft" field="appearance-color" label="自定义颜色" placeholder="#D94841" :maxlength="7" :error="error" />
+      <MobileField v-model="draft" clearable field="appearance-color" label="自定义颜色" placeholder="#D94841" :maxlength="7" :error="error" />
       <MobileAction variant="link" @click="applyColor(draft)">应用颜色</MobileAction>
     </view>
     <text v-if="settings.color" class="display-note">自定义颜色 {{ settings.color }} · 文字会自动调整对比度</text>
     <view v-for="row in rows" :key="row.key" class="display-section">
-      <text class="display-title">{{ row.label }}</text>
-      <MobileSelect v-if="row.key === 'style' || row.key === 'font'" :label="row.label" :placeholder="row.label" anchored pill
-        :model-value="settings[row.key]" :options="row.options" :clearable="false" @select="setChoice(row.key, $event)" />
-      <MobileSegmented v-else single-row :label="row.label" :model-value="settings[row.key]" :options="row.options"
-        @update:model-value="setChoice(row.key, $event)" />
+      <MobileGlassSetting v-if="glassControls && row.key === 'glass'" strength />
+      <template v-else>
+        <text class="display-title">{{ row.label }}</text>
+        <MobileSelect v-if="row.key === 'style' || row.key === 'font'" :label="row.label" :placeholder="row.label" anchored pill
+          :model-value="settings[row.key]" :options="row.options" :clearable="false" @select="setChoice(row.key, $event)" />
+        <MobileSegmented v-else single-row :label="row.label" :model-value="settings[row.key]" :options="row.options"
+          @update:model-value="setChoice(row.key, $event)" />
+      </template>
     </view>
     <view class="display-section">
       <text class="display-title">字号</text>
@@ -78,6 +84,7 @@ function editColor() {
           <text class="scale-value">{{ settings.scale ? settings.scale + '%' : '跟随系统' }}</text>
           <MobileAction class="scale-action" :disabled="scale >= 140" aria-label="增大字号" @click="display?.update({ scale: scale + 5 })">A＋</MobileAction>
         </view>
+        <MobileGlassSlider v-if="glassControls" label="字号百分比" :min="80" :max="140" :step="5" :model-value="scale" @change="display?.update({scale: $event})" />
         <MobileAction v-if="settings.scale" variant="link" block @click="display?.update({ scale: 0 })">恢复系统字号</MobileAction>
       </view>
     </view>

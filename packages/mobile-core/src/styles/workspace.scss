@@ -1,4 +1,5 @@
 @use './spacing';
+@use './glass-controls' as glass;
 @forward './transport' as transport-*;
 
 @mixin limit-bottom-sheet($preferred-height: 100vh) {
@@ -27,6 +28,7 @@
 // Shared inset workspace layout. The class prefix lets an app adopt it
 // without changing its route-specific selectors or its theme namespace.
 @mixin apply($class-prefix: 'mobile', $theme-prefix: 'tms', $page-class: '#{$class-prefix}-page') {
+  @include glass.controls('.#{$page-class}', $theme-prefix, $class-prefix);
   /* #ifdef APP && VUE3-VAPOR */
   // Put this on each visible item after the first in a vertical flex stack.
   .mobile-stack-item { margin-top: var(--mobile-stack-gap, 16px); }

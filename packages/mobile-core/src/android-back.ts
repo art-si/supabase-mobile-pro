@@ -1,5 +1,5 @@
 import { isAndroidApp } from './platform'
-import { bindWebViewBackReset, confirmRootBack, resetRootBack } from './root-back'
+import { closeImagePreview, bindWebViewBackReset, confirmRootBack, resetRootBack } from './root-back'
 
 interface AndroidBackPlugin {
   addListener(event: 'backButton', listener: () => Promise<void>): Promise<unknown>
@@ -40,10 +40,7 @@ function dismissPreview() {
     viewer.dispatchEvent(new Event('cancel', { cancelable: true }))
     return Promise.resolve(true)
   }
-  return new Promise<boolean>(resolve => uni.closePreviewImage({
-    success: () => resolve(true),
-    fail: () => resolve(false)
-  }))
+  return closeImagePreview()
 }
 
 /** Handle the Capacitor back event on the apps' Uni-app H5 runtime. */

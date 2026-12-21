@@ -1,17 +1,12 @@
 import { onLaunch, onShow } from '@dcloudio/uni-app'
 
 interface StartupSession {
-  token: string
   ensureValidSession(): Promise<boolean>
 }
 
-interface StartupDictionary {
-  load(token: string): Promise<void>
-}
-
-export function useStartupData(
-  getSession: () => StartupSession,
-  getDictionary: () => StartupDictionary
+export function useStartupData<Session extends StartupSession>(
+  getSession: () => Session,
+  load: (session: Session) => Promise<void>
 ) {
   let pending: Promise<void> | null = null
 
@@ -20,10 +15,10 @@ export function useStartupData(
 
     pending = (async () => {
       const session = getSession()
-      if (await session.ensureValidSession()) await getDictionary().load(session.token)
+      if (await session.ensureValidSession()) await load(session)
     })()
-      .catch((error) => {
-        console.warn('startup data loading failed', error)
+      .catch(() => {
+        console.warn('启动数据暂未加载，下次显示时重试')
       })
       .finally(() => {
         pending = null

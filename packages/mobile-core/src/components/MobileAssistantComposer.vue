@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import MobileAction from './MobileAction.vue'
 import MobileField from './MobileField.vue'
+import { useControlGlass } from '../display-settings'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 const question = defineModel<string>({ required: true })
@@ -16,6 +17,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ send: []; keyboard: [height: number] }>()
 const lines = ref(1)
+const glass = useControlGlass()
 const rows = computed(() => question.value ? Math.min(3, lines.value) : 1)
 watch(question, value => { if (!value) lines.value = 1 })
 function onKey(event: KeyboardEvent) {
@@ -26,7 +28,7 @@ function onKey(event: KeyboardEvent) {
 </script>
 
 <template>
-  <view class="composer">
+  <view class="composer" :class="{ 'composer--glass': glass }">
     <view class="input" @keydown="onKey">
       <MobileField v-model="question" :field="field" label="想咨询的问题" :show-label="false" :placeholder="placeholder"
         plain multiline no-bottom-space :multiline-min-height="44" :multiline-rows="rows" :focus="focus && !busy"
@@ -69,7 +71,18 @@ function onKey(event: KeyboardEvent) {
 .send-arrow-left { left: 0; transform: rotate(-45deg); }
 .send-arrow-right { right: 0; transform: rotate(45deg); }
 .stop { width: 14px; height: 14px; border-radius: 3px; background-color: var(--mobile-workspace-on-accent); }
+/* #ifdef APP && VUE3-VAPOR */
+.composer--glass { box-shadow: 0 3px 9px rgba(17,42,50,.09); }
+/* #endif */
 /* #ifdef H5 */
+.composer--glass {
+  background-image: linear-gradient(155deg, var(--mobile-workspace-surface), color-mix(in srgb, var(--mobile-workspace-accent) 6%, var(--mobile-workspace-surface)));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .composer--glass { transition: border-color 160ms, box-shadow 180ms; }
+  .composer--glass .send-face { transition: scale 230ms cubic-bezier(.2,.88,.23,1.14); }
+  .composer--glass .send:not(.mobile-action--disabled):active .send-face { scale: .92; }
+}
 .send-face {
   background-image: linear-gradient(145deg, rgba(255,255,255,.18), transparent 55%, rgba(0,0,0,.08));
   box-shadow: inset 0 1px 2px rgba(255,255,255,.35);

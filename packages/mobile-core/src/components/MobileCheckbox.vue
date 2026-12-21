@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { inject } from 'vue'
+import MobileCheckMark from './MobileCheckMark.vue'
 import { activateButtonKey, preventActionKey } from '../action-keyboard'
 // #ifdef APP && VUE3-VAPOR
 import MobileIcon from './MobileIcon.vue'
@@ -19,6 +21,7 @@ const props = withDefaults(defineProps<{
   uncheckedColor?: string
 }>(), { shape: 'circle', indicatorSize: '18px', ariaInvalid: undefined })
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
+const centeredMarks = inject('mobile-glass-controls', false)
 
 function toggle() {
   if (!props.disabled) emit('update:modelValue', !props.modelValue)
@@ -48,7 +51,8 @@ function toggle() {
       :style="{ width: indicatorSize, height: indicatorSize, backgroundColor: modelValue ? checkedColor : undefined, borderColor: modelValue ? checkedColor : uncheckedColor }"
       aria-hidden="true"
     >
-      <MobileIcon v-if="modelValue" name="check" :size="iconSize || indicatorSize" color="#ffffff" />
+      <MobileCheckMark v-if="modelValue && centeredMarks" :size="iconSize || indicatorSize" color="#ffffff" />
+      <MobileIcon v-else-if="modelValue" name="check" :size="iconSize || indicatorSize" color="#ffffff" />
     </view>
     <slot />
   </view>
@@ -70,8 +74,12 @@ function toggle() {
     @keyup="activateButtonKey"
   >
     <!-- #ifndef APP -->
-    <view class="mobile-checkbox__indicator" :style="{ '--mobile-checkbox-size': indicatorSize }" aria-hidden="true">
-      <wd-checkbox
+    <view class="mobile-checkbox__indicator" :style="{ '--mobile-checkbox-size': indicatorSize, '--glass-checked': checkedColor }" aria-hidden="true">
+      <view v-if="centeredMarks" class="mobile-checkbox__circle" :class="{ 'mobile-checkbox__square': shape === 'square' }"
+        :style="{ backgroundColor: modelValue ? checkedColor || 'var(--mobile-workspace-accent)' : 'transparent', borderColor: modelValue ? 'transparent' : uncheckedColor || 'var(--mobile-workspace-muted)' }">
+        <MobileCheckMark v-if="modelValue" :size="iconSize || indicatorSize" color="#ffffff" />
+      </view>
+      <wd-checkbox v-else
         :model-value="modelValue"
         :type="shape"
         :readonly="true"
@@ -100,7 +108,7 @@ function toggle() {
   padding: 0;
   background: transparent;
 }
-.mobile-checkbox__indicator {
+.mobile-checkbox__indicator { position:relative;
   display: grid;
   place-items: center;
   width: var(--mobile-checkbox-size);
@@ -108,6 +116,28 @@ function toggle() {
   flex: 0 0 var(--mobile-checkbox-size);
   pointer-events: none;
 }
+/* #ifdef H5 */
+.mobile-action.mobile-checkbox:has([data-glass-track]) {
+  /* uni-button clips the cap's overhang at the start of the label. */
+  overflow: visible;
+}
+.mobile-checkbox__circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 1px;
+  border-radius: 50%;
+  min-width: 0;
+  min-height: 0;
+}
+.mobile-checkbox__indicator[data-glass-track] .mobile-checkbox__circle { opacity:0; }
+.mobile-checkbox__circle.mobile-checkbox__square { border-radius:26%; }
+.mobile-checkbox[aria-checked="true"] .mobile-checkbox__circle { border-width: 0; }
+/* #endif */
 /* #endif */
 
 /* #ifdef APP && VUE3-VAPOR */

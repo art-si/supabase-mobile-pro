@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onMounted, ref, watch } from 'vue'
+import { useControlGlass } from '../display-settings'
 import MobileAction from './MobileAction.vue'
 import MobileCheckbox from './MobileCheckbox.vue'
 import MobileConfirmDialog from './MobileConfirmDialog.vue'
@@ -50,6 +51,7 @@ const props = withDefaults(defineProps<{
   demo?: () => void
   notice?: string
 }>(), { themeScope: 'tms', presentation: 'panel' })
+const glass = useControlGlass()
 const isWorkbench = computed(() => props.presentation === 'workbench')
 const isPlain = computed(() => props.presentation !== 'panel')
 const fieldIconSize = computed(() => isWorkbench.value ? '18px' : '34rpx')
@@ -383,7 +385,7 @@ function forgotPassword() {
         <!-- #ifndef APP -->
         <label class="login-form__label" :class="{ 'login-form__label--plain': isPlain, 'login-wb-label': isWorkbench }" :for="labelTarget('account')" @click="focusInput('account')">{{ accountLabel }}</label>
         <!-- #endif -->
-        <view class="login-form__field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'account', 'login-form__field--error': accountError, 'login-wb-field': isWorkbench, 'login-wb-field-focused': isWorkbench && focusField === 'account', 'login-wb-field-error': isWorkbench && accountError }">
+        <view class="login-form__field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'account', 'login-form__field--error': accountError, 'login-wb-field': isWorkbench, 'login-wb-lens': isWorkbench && glass, 'login-wb-field-focused': isWorkbench && focusField === 'account', 'login-wb-field-error': isWorkbench && accountError }">
           <MobileIcon name="user" :size="fieldIconSize" />
           <input
             :id="fieldIds.account"
@@ -422,7 +424,7 @@ function forgotPassword() {
             <MobileIcon name="close" :size="fieldIconSize" color="#66738a" />
             <!-- #endif -->
             <!-- #ifndef APP -->
-            <wd-icon name="close-circle" :size="fieldIconSize" aria-hidden="true" />
+            <wd-icon :name="glass ? 'close' : 'close-circle'" :size="fieldIconSize" aria-hidden="true" />
             <!-- #endif -->
           </MobileAction>
         </view>
@@ -435,7 +437,7 @@ function forgotPassword() {
         <!-- #ifndef APP -->
         <label class="login-form__label" :class="{ 'login-form__label--plain': isPlain, 'login-wb-label': isWorkbench }" :for="labelTarget('password')" @click="focusInput('password')">登录密码</label>
         <!-- #endif -->
-        <view class="login-form__field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'password', 'login-form__field--error': passwordError, 'login-wb-field': isWorkbench, 'login-wb-field-focused': isWorkbench && focusField === 'password', 'login-wb-field-error': isWorkbench && passwordError }">
+        <view class="login-form__field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'password', 'login-form__field--error': passwordError, 'login-wb-field': isWorkbench, 'login-wb-lens': isWorkbench && glass, 'login-wb-field-focused': isWorkbench && focusField === 'password', 'login-wb-field-error': isWorkbench && passwordError }">
           <MobileIcon name="lock" :size="fieldIconSize" />
           <input
             :id="fieldIds.password"

@@ -134,3 +134,10 @@ export function useWeixinPageBack() {
   return { visible, leave }
 }
 // #endif
+
+export function closeImagePreview() {
+  return new Promise<boolean>(resolve => uni.closePreviewImage({
+    success: () => resolve(true),
+    fail: () => resolve(false)
+  }))
+}
