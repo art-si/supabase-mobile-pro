@@ -12,6 +12,7 @@ test('Android gives overlays and stacked pages priority, then delegates a reload
   const events = []
   const pages = [{}]
   const button = (label, visible = true, inert = false) => ({
+    matches: () => false,
     getClientRects: () => visible ? [{}] : [],
     closest: selector => selector === '[inert]' && inert ? {} : null,
     click: () => events.push(label)
@@ -21,6 +22,7 @@ test('Android gives overlays and stacked pages priority, then delegates a reload
   const imports = {
     './platform': {},
     './root-back': {
+      closeImagePreview: async () => false,
       resetRootBack: () => events.push('reset'),
       confirmRootBack: () => { events.push('root'); return false }
     }
@@ -29,28 +31,42 @@ test('Android gives overlays and stacked pages priority, then delegates a reload
   const { outputText } = ts.transpileModule(read('android-back.ts'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   })
+  class Editor {
+    matches(selector) { return selector.includes('textarea') }
+    blur() { events.push('blur'); dom.activeElement = null }
+  }
+  const dom = {
+    activeElement: new Editor(),
+    querySelector: () => null,
+    querySelectorAll: selector => selector === '[data-mobile-guard-back="true"]' ? forms : overlays
+  }
   runInNewContext(outputText, {
     require: key => imports[key], exports, getCurrentPages: () => pages,
-    document: {
-      querySelector: () => null,
-      querySelectorAll: selector => selector === '[data-mobile-guard-back="true"]' ? forms : overlays
-    },
+    document: dom, HTMLElement: Editor,
     getComputedStyle: () => ({ zIndex: 10 }),
     uni: {
-      closePreviewImage: ({ fail }) => fail(),
       navigateBack: ({ complete }) => { events.push('pop'); complete() }
     }
   })
   const back = exports.createAndroidBackHandler(() => events.push('exit'))
   await back()
+  assert.deepEqual(events.splice(0), ['blur', 'reset'])
+  await back()
   overlays.pop()
   pages.push({})
+  let close = button('drawer')
+  overlays.push({ ...button('surface'), matches: selector => selector === '.mobile-sheet--vue',
+    querySelector: selector => selector.endsWith('.glass-sheet-close') ? close : null })
+  await back()
+  close = null
+  await back()
+  overlays.pop()
   await back()
   pages.pop()
   await back()
   forms.pop()
   await back()
-  assert.deepEqual(events, ['overlay', 'reset', 'reset', 'pop', 'reset', 'form', 'root'])
+  assert.deepEqual(events, ['overlay', 'reset', 'drawer', 'reset', 'reset', 'reset', 'pop', 'reset', 'form', 'root'])
 })
 
 function runtime(harmony = false) {

@@ -15,6 +15,31 @@ type Options = {
 type Layer = { panel: () => HTMLElement | undefined; visible: Readonly<Ref<boolean>> }
 const layers: Layer[] = []
 const topLayer = () => layers[layers.length - 1]
+
+// A modal sheet can occupy the browser top layer. A page notice must
+// share that surface to stay clickable and inside the keyboard scope.
+export function activeSheetSurface() {
+  const top = topLayer()
+  const root = top?.visible.value ? top.panel() : undefined
+  return root?.isConnected && root.matches('.glass-sheet-frame, .mobile-sheet') ? root : undefined
+}
+
+/** The kit owns its focus trap. Register its complete frame (including the
+ * footer) so underlying drawers cannot handle keys or join its glass. */
+export function registerDrawerSurface(frame: HTMLElement, visible: Readonly<Ref<boolean>>) {
+  const layer: Layer = { panel: () => frame, visible }
+  layers.push(layer)
+  return () => {
+    const index = layers.indexOf(layer)
+    if (index >= 0) layers.splice(index, 1)
+  }
+}
+
+/** A body portal and the page behind it share a WebGL engine, not a press surface. */
+export function inActiveOverlay(host: HTMLElement) {
+  const top = topLayer()
+  return !top || !!top.panel()?.contains(host)
+}
 // #endif
 
 /** Apply one keyboard scope to each Wot overlay, including overlays opened inside a sheet. */

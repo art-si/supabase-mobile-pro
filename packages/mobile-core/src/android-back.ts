@@ -19,10 +19,10 @@ function dismissDialog() {
   let topOverlay: HTMLElement | undefined
   let highestZ = -Infinity
   const overlays = document.querySelectorAll<HTMLElement>(
-    '.wd-popup-wrapper > .wd-overlay, .mobile-sheet-frame:not([inert]) > .mobile-sheet-frame__scrim'
+    '.wd-popup-wrapper > .wd-overlay, .mobile-sheet-frame:not([inert]) > .mobile-sheet-frame__scrim, .mobile-sheet--vue[data-open]'
   )
   for (const overlay of overlays) {
-    if (!overlay.getClientRects().length) continue
+    if (!overlay.getClientRects().length || overlay.closest('[inert]')) continue
     const layer = overlay.closest('.mobile-sheet-frame') ?? overlay
     const z = Number(getComputedStyle(layer).zIndex) || 0
     if (z < highestZ) continue
@@ -30,7 +30,13 @@ function dismissDialog() {
     highestZ = z
   }
   // Send Back through the active backdrop so the dialog's dismissal guard still applies.
-  topOverlay?.click()
+  // GlassSheet owns its exit animation. Busy drawers omit the close button
+  // but must still consume Back so the underlying route stays mounted.
+  if (topOverlay?.matches('.mobile-sheet--vue')) {
+    topOverlay.querySelector<HTMLElement>('.glass-sheet-heading > .glass-sheet-close')?.click()
+  } else {
+    topOverlay?.click()
+  }
   return Boolean(topOverlay)
 }
 
@@ -51,6 +57,16 @@ export function createAndroidBackHandler(exitApp: () => Promise<void>) {
     if (handling) return
     handling = true
     try {
+      // Some Android keyboards forward Back to Capacitor while the editor
+      // still has focus. Commit the pending input before leaving its sheet/page.
+      const editor = document.activeElement
+      if (editor instanceof HTMLElement && editor.matches(
+        'textarea:read-write, input:read-write, [contenteditable=true]'
+      )) {
+        editor.blur()
+        resetRootBack()
+        return
+      }
       if (await dismissPreview() || dismissDialog()) {
         resetRootBack()
         return

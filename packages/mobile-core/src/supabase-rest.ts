@@ -38,15 +38,19 @@ function isJsonRecord(value: unknown): value is Record<string, unknown> {
   return name === 'UTSJSONObject' || (name === 'Object' && Object.getPrototypeOf(prototype) === null)
 }
 
-export function keysToCamel<T>(input: unknown): T {
-  if (Array.isArray(input)) return input.map((item) => keysToCamel(item)) as T
-  if (!isJsonRecord(input)) return input as T
+function mapCamelKeys(input: unknown, rpcJson: boolean): unknown {
+  if (Array.isArray(input)) return input.map((item) => mapCamelKeys(item, rpcJson))
+  if (!input || typeof input !== 'object') return input
+  // RPC responses are JSON. The native bridge can wrap rows in objects with
+  // platform-specific prototypes, including nested driver and vehicle records.
+  if (!rpcJson && !isJsonRecord(input)) return input
   return Object.fromEntries(
-    Object.entries(input).map(([key, value]) => [
-      toCamelKey(key),
-      keysToCamel(value)
-    ])
-  ) as T
+    Object.entries(input).map(([key, value]) => [toCamelKey(key), mapCamelKeys(value, rpcJson)])
+  )
+}
+
+export function keysToCamel<T>(input: unknown): T {
+  return mapCamelKeys(input, false) as T
 }
 
 export function keysToSnake<T>(input: unknown): T {
@@ -135,13 +139,12 @@ export function createSupabaseRest<Session>(api: string, publicKey: string, defa
   }
 
   async function rpc<T>(token: string, functionName: string, params: unknown = {}) {
-    return keysToCamel<T>(
-      await request<unknown>(`/rest/v1/rpc/${functionName}`, {
-        method: 'POST',
-        token,
-        body: params
-      })
-    )
+    const result = await request<unknown>(`/rest/v1/rpc/${functionName}`, {
+      method: 'POST',
+      token,
+      body: params
+    })
+    return mapCamelKeys(result, true) as T
   }
 
   function getStoragePublicUrl(bucket: string, objectPath: string) {

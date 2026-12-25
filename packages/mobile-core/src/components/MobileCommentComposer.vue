@@ -1,12 +1,9 @@
 <script setup lang="ts">
 // #ifdef APP && VUE3-VAPOR
 import MobileAction from './MobileAction.vue'
-import { computed, inject, provide, ref } from 'vue'
-import { mobileFieldFocusReporter } from '../field-context'
+import { computed, inject } from 'vue'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
 const nativeInsets = inject(systemInsetsKey, useSystemInsets, true)
-const inputFocused = ref(false)
-provide(mobileFieldFocusReporter, focused => { inputFocused.value = focused })
 const nativeCompactSend = computed(() => Number.parseFloat(nativeInsets.value['--mobile-window-width'] || '375') <= 22 * Number.parseFloat(nativeInsets.value['--mobile-type-input'] || '16'))
 // #endif
 import { preventActionKey, activateButtonKey } from '../action-keyboard'
@@ -36,7 +33,7 @@ const emit = defineEmits<{ emoji: []; camera: []; media: []; send: [] }>()
 <template>
   <!-- #ifdef APP && VUE3-VAPOR -->
   <view class="mobile-comment-composer-shell">
-  <view class="mobile-comment-composer" :class="{ 'mobile-comment-composer--focused': inputFocused && !disabled }" :aria-busy="busy || undefined">
+  <view class="mobile-comment-composer" :aria-busy="busy || undefined">
     <view v-if="showReply ?? !!$slots.reply" class="mobile-comment-composer__reply"><slot name="reply" /></view>
     <view class="mobile-comment-composer__input"><slot /></view>
     <view v-if="!!$slots.attachments" class="mobile-comment-composer__attachments"><slot name="attachments" /></view>
@@ -51,7 +48,6 @@ const emit = defineEmits<{ emoji: []; camera: []; media: []; send: [] }>()
         <template v-else><text v-if="!nativeCompactSend" class="mobile-comment-composer__send-text">发送</text><view v-else class="mobile-comment-composer__send-icon"><MobileIcon name="send" :size="22" color="var(--mobile-workspace-on-accent, #ffffff)" /></view></template>
       </MobileAction>
     </view>
-    <view v-if="inputFocused && !disabled" class="mobile-comment-composer__focus-ring" aria-hidden="true" />
   </view>
   <view v-if="(showMeta ?? !!(metadata?.length || $slots.meta)) && !busy" class="mobile-comment-composer__meta">
     <template v-if="!!metadata"><text v-for="(item, index) in metadata" :key="index" class="mobile-comment-composer__meta-label">{{ item }}</text></template><slot v-else name="meta" />
@@ -61,7 +57,7 @@ const emit = defineEmits<{ emoji: []; camera: []; media: []; send: [] }>()
   <!-- #endif -->
   <!-- #ifndef APP && VUE3-VAPOR -->
   <view class="mobile-comment-composer-shell">
-  <view class="mobile-comment-composer" :aria-busy="busy || undefined">
+  <view class="mobile-comment-composer" data-media-focus-group="composer" :aria-busy="busy || undefined">
     <view v-if="showReply ?? !!$slots.reply" class="mobile-comment-composer__reply"><slot name="reply" /></view>
     <view class="mobile-comment-composer__input"><slot /></view>
     <view v-if="!!$slots.attachments" class="mobile-comment-composer__attachments"><slot name="attachments" /></view>
@@ -69,7 +65,7 @@ const emit = defineEmits<{ emoji: []; camera: []; media: []; send: [] }>()
       <view class="mobile-comment-composer__tools">
         <button :id="emojiTriggerId" class="mobile-action mobile-action--icon mobile-comment-composer__tool" aria-label="表情" :aria-expanded="emojiOpen" :disabled="(disabled) || undefined" @click="emit('emoji')" role="button" :tabindex="(disabled) ? -1 : 0" :aria-disabled="!!((disabled))" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey"><MobileIcon name="emoji" :size="24" tone="muted" /></button>
         <button v-if="showCamera" class="mobile-action mobile-action--icon mobile-comment-composer__tool" aria-label="拍照" :disabled="(disabled || mediaDisabled) || undefined" @click="emit('camera')" role="button" :tabindex="(disabled || mediaDisabled) ? -1 : 0" :aria-disabled="!!((disabled || mediaDisabled))" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey"><MobileIcon name="camera" :size="24" tone="muted" /></button>
-        <button v-if="showAttachments" class="mobile-action mobile-action--icon mobile-comment-composer__tool" :aria-label="attachmentLabel" :disabled="(disabled || mediaDisabled) || undefined" @click="emit('media')" role="button" :tabindex="(disabled || mediaDisabled) ? -1 : 0" :aria-disabled="!!((disabled || mediaDisabled))" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey"><MobileIcon name="photo" :size="24" tone="muted" /></button>
+        <button v-if="showAttachments" data-media-add-focus="true" class="mobile-action mobile-action--icon mobile-comment-composer__tool" :aria-label="attachmentLabel" :disabled="(disabled || mediaDisabled) || undefined" @click="emit('media')" role="button" :tabindex="(disabled || mediaDisabled) ? -1 : 0" :aria-disabled="!!((disabled || mediaDisabled))" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey"><MobileIcon name="photo" :size="24" tone="muted" /></button>
       </view>
       <button class="mobile-action mobile-comment-composer__send" :aria-label="busy ? '正在发送' : sendLabel" :aria-busy="busy || undefined" :disabled="(disabled || sendDisabled || busy) || undefined" @click="!busy && emit('send')" role="button" :tabindex="(disabled || sendDisabled || busy) ? -1 : 0" :aria-disabled="!!((disabled || sendDisabled || busy))" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">
         <view v-if="busy" class="mobile-comment-composer__spinner" aria-hidden="true" />
@@ -99,29 +95,6 @@ const emit = defineEmits<{ emoji: []; camera: []; media: []; send: [] }>()
   background: var(--tms-surface-muted, var(--tms-bg));
   color: var(--mobile-workspace-ink, var(--tms-text-strong));
 }
-/* #ifdef APP && VUE3-VAPOR */
-.mobile-comment-composer { position: relative; }
-.mobile-comment-composer--focused { border-color: var(--mobile-workspace-focus, #0f766e); }
-.mobile-comment-composer__focus-ring {
-  position: absolute;
-  top: -1px;
-  right: -1px;
-  bottom: -1px;
-  left: -1px;
-  box-sizing: border-box;
-  border-width: 2px;
-  border-style: solid;
-  border-color: var(--mobile-workspace-focus, #0f766e);
-  border-radius: var(--tms-card-radius, 16px);
-  pointer-events: none;
-}
-/* #endif */
-/* #ifndef APP && VUE3-VAPOR */
-.mobile-comment-composer:focus-within {
-  border-color: var(--mobile-workspace-focus, var(--tms-primary));
-  box-shadow: 0 0 0 1px var(--mobile-workspace-focus, var(--tms-primary));
-}
-/* #endif */
 .mobile-comment-composer__input,
 .mobile-comment-composer__attachments,
 .mobile-comment-composer__reply { min-width: 0; padding-left: 4px; padding-right: 4px; }

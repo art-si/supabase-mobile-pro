@@ -6,7 +6,7 @@ import { onMounted, ref, watchEffect } from 'vue'
 import { glassRenderer } from '../web-glass-provider'
 import { elementOf, type ElementTarget } from '../form-focus'
 // #endif
-const props = defineProps<{ value:string; unit?:string }>()
+const props = defineProps<{ value:string; unit?:string; follow?:boolean }>()
 const glass = useControlGlass()
 // #ifdef APP && VUE3-VAPOR
 import { shallowRef } from 'vue'
@@ -46,7 +46,7 @@ onMounted(() => {
     void glassRenderer.counter().then(mount => {
       if (disposed || !node.isConnected) return
       const counter = mount(node)
-      const stop = watch(() => props.value, counter.update, { immediate:true })
+      const stop = watch(() => props.value, text => counter.update(text, props.follow), { immediate:true })
       release = () => { stop(); counter.remove() }
     }).catch(() => { /* The formatted value remains visible without the optional reel. */ })
   })
@@ -54,7 +54,7 @@ onMounted(() => {
 // #endif
 </script>
 <template>
-  <view class="glass-counter" :aria-label="value + (unit || '')" aria-live="polite">
+  <view class="glass-counter" :aria-label="value + (unit || '')" :aria-live="follow ? 'off' : 'polite'">
     <!-- #ifdef H5 -->
     <view ref="host" aria-hidden="true" class="glass-counter__drums" />
     <!-- #endif -->

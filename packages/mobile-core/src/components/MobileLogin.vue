@@ -15,6 +15,7 @@ import { useEditingViewport } from '../visible-viewport'
 import { nativeFieldOf, useNativeFieldAttributes } from '../form-focus'
 // #ifdef APP-HARMONY && VUE3-VAPOR
 import { workspaceScrollBodyKey } from '../form-focus'
+import MobileGlassRim from './MobileGlassRim.vue'
 import { getSafeTop } from '../system-insets'
 // #endif
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
@@ -57,6 +58,9 @@ const isPlain = computed(() => props.presentation !== 'panel')
 const fieldIconSize = computed(() => isWorkbench.value ? '18px' : '34rpx')
 const emit = defineEmits<{ success: [] }>()
 const systemInsets = inject(systemInsetsKey, useSystemInsets, true)
+// #ifdef APP-HARMONY && VUE3-VAPOR
+const workspaceMaterial = computed(() => isWorkbench.value && glass.value && systemInsets.value['--mobile-auth-workspace-material'] === '1')
+// #endif
 
 const account = ref('')
 const password = ref('')
@@ -156,9 +160,18 @@ const themeTokens = [
 const nativeTheme = computed(() => THEME_PRESETS.find(
   preset => props.themeName.endsWith('-' + preset.id)
 ) ?? THEME_PRESETS[0])
+// Native fields use mutually exclusive frames. Focus and validation apply to both.
+const workbenchField = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  if (glass.value) return false
+  // #endif
+  return isWorkbench.value
+})
 const primaryButtonStyle = computed(() => {
   // #ifdef APP && VUE3-VAPOR
-  return { backgroundColor: nativeTheme.value.color }
+  // The submit label uses --mobile-workspace-on-accent in both appearances.
+  const accent = isWorkbench.value && systemInsets.value['--mobile-workspace-accent']
+  return { backgroundColor: accent || nativeTheme.value.color }
   // #endif
   return {}
 })
@@ -197,6 +210,9 @@ const authAppearance = isWorkbench.value ? useAppearancePreference() : undefined
 const themeVariables = computed(() => {
   // #ifdef APP && VUE3-VAPOR
   if (authAppearance) {
+    // #ifdef APP-HARMONY
+    if (workspaceMaterial.value) return { backgroundColor: 'transparent' }
+    // #endif
     const fallback = authAppearance.isDark.value ? '#1c1c1e' : '#eaedf1'
     return { backgroundColor: `var(--mobile-auth-canvas, ${fallback})` }
   }
@@ -385,7 +401,10 @@ function forgotPassword() {
         <!-- #ifndef APP -->
         <label class="login-form__label" :class="{ 'login-form__label--plain': isPlain, 'login-wb-label': isWorkbench }" :for="labelTarget('account')" @click="focusInput('account')">{{ accountLabel }}</label>
         <!-- #endif -->
-        <view class="login-form__field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'account', 'login-form__field--error': accountError, 'login-wb-field': isWorkbench, 'login-wb-lens': isWorkbench && glass, 'login-wb-field-focused': isWorkbench && focusField === 'account', 'login-wb-field-error': isWorkbench && accountError }">
+        <view class="login-form__field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'account', 'login-form__field--error': accountError, 'login-wb-field': workbenchField, 'login-wb-lens': isWorkbench && glass, 'login-wb-field-focused': isWorkbench && focusField === 'account', 'login-wb-field-error': isWorkbench && accountError }">
+          <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
+          <MobileGlassRim v-if="workspaceMaterial" field />
+          <!-- #endif -->
           <MobileIcon name="user" :size="fieldIconSize" />
           <input
             :id="fieldIds.account"
@@ -437,7 +456,10 @@ function forgotPassword() {
         <!-- #ifndef APP -->
         <label class="login-form__label" :class="{ 'login-form__label--plain': isPlain, 'login-wb-label': isWorkbench }" :for="labelTarget('password')" @click="focusInput('password')">登录密码</label>
         <!-- #endif -->
-        <view class="login-form__field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'password', 'login-form__field--error': passwordError, 'login-wb-field': isWorkbench, 'login-wb-lens': isWorkbench && glass, 'login-wb-field-focused': isWorkbench && focusField === 'password', 'login-wb-field-error': isWorkbench && passwordError }">
+        <view class="login-form__field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'password', 'login-form__field--error': passwordError, 'login-wb-field': workbenchField, 'login-wb-lens': isWorkbench && glass, 'login-wb-field-focused': isWorkbench && focusField === 'password', 'login-wb-field-error': isWorkbench && passwordError }">
+          <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
+          <MobileGlassRim v-if="workspaceMaterial" field />
+          <!-- #endif -->
           <MobileIcon name="lock" :size="fieldIconSize" />
           <input
             :id="fieldIds.password"
@@ -589,6 +611,7 @@ function forgotPassword() {
 <style scoped lang="scss">
 @use '../styles/presets.scss' as presets;
 @use '../styles/workbench-auth.scss' as auth;
+@use '../styles/form.scss' as form;
 
 /* #ifndef APP */
 .login-page {
@@ -894,18 +917,6 @@ function forgotPassword() {
   border-color: #e5484d;
 }
 
-.login-form__field--focused,
-.login-form__field:focus-within {
-  border-color: var(--login-primary);
-  background: rgba(var(--login-primary-rgb), 0.045);
-  box-shadow: 0 0 0 4rpx rgba(var(--login-primary-rgb), 0.12);
-}
-
-.login-form__control--error .login-form__field--focused,
-.login-form__control--error .login-form__field:focus-within {
-  border-color: #e5484d;
-  box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.13);
-}
 
 .login-form__error {
   display: block;
@@ -1168,10 +1179,6 @@ function forgotPassword() {
   border-color: var(--login-field-border, #d4d4da);
   background-color: var(--login-field-bg, #f2f2f4);
 }
-.login-form__field--focused {
-  border-color: var(--login-primary);
-  background-color: var(--login-native-focus);
-}
 .login-form__field--error { border-color: #e5484d; }
 .login-form__input { flex: 1; min-width: 0; height: 44px; margin-left: 14rpx; color: #172033; font-size: 14px; }
 .login-form__affordance {
@@ -1310,6 +1317,11 @@ function forgotPassword() {
 @include auth.login();
 /* #endif */
 /* #ifdef APP && VUE3-VAPOR */
+.login-wb-lens {
+  @include form.native-glass-frame();
+  height: auth.$submit-height;
+  padding-left: 16px;
+}
 @include auth.native-login();
 /* #endif */
 

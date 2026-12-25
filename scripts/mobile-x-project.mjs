@@ -107,6 +107,14 @@ function lowerStaticSelectors(descriptor, spans) {
 }
 
 
+// The pinned tab bar model has no DOM access. Import only its numeric
+// dependencies so the native bundle never evaluates the browser engine.
+export function prepareTabBarMotion(source) {
+  const from = "from './engine'"
+  if (!source.includes(from)) throw Error('Tab bar engine import changed')
+  return source.replace(from, "from '../../native-dock-spring'")
+}
+
 export function prepareNativeTemplate(source, filename) {
   if (!/<(?:MobileAction|mobile-action|text)\b|\bv-(?:if|else-if|show)\s*=|(?:\:|v-bind:)style\s*=/.test(source)) return source
   const { descriptor } = parse(source, { filename })
@@ -115,6 +123,9 @@ export function prepareNativeTemplate(source, filename) {
   let helper = '__mobileProActionLabelClasses'
   while (new RegExp('\\b' + helper + '\\b').test(source)) helper += '_'
   let runtimeLabels = false
+  let materialHelper = '__mobileProActionMaterial'
+  while (source.includes(materialHelper)) materialHelper += '_'
+  let runtimeMaterials = false
   function visit(node, wrap = false, action = false) {
     // App clamps text with a component property. Keep the original Web and
     // mini program line-clamp rules and respect an explicit caller limit.
@@ -162,6 +173,23 @@ export function prepareNativeTemplate(source, filename) {
           const boundVariant = child.props.find(prop => prop.type === 7 && prop.name === 'bind' && prop.arg?.content === 'variant')?.exp?.content
           const tone = explicitTone || ['danger', 'secondary', 'primary', 'text-action'].find(kind =>
             classes.some(name => name === kind || (kind !== 'text-action' && name.endsWith('-' + kind + '-action'))))
+          // web-glass.ts can query authored classes. On Vapor they fall through
+          // to the host view and cannot select the lens inside MobileAction.
+          const ownsMaterial = child.props.some(prop =>
+            (prop.name === 'bind' && (!prop.arg || !prop.arg.isStatic)) ||
+            ['glassMaterial', 'glass-material', 'data-glass-skip'].includes(prop.arg?.content ?? prop.name))
+          if (!ownsMaterial && !boundTone && !explicitTone && !boundVariant &&
+            (!variant || variant === 'plain' || variant === 'auth') && boundClass &&
+            /(?:primary|secondary)/.test(className + ' ' + boundClass)) {
+            runtimeMaterials = true
+            const start = child.loc.start.offset + child.tag.length + 1
+            const binding = materialHelper + '([' + JSON.stringify(className) + ', (' + boundClass + ')])'
+            spans.push({ start, end: start, replacement: ' :glass-material="' + attribute(binding) + '"' })
+          } else if (!ownsMaterial && !boundTone && !explicitTone && !boundVariant &&
+            (!variant || variant === 'plain' || variant === 'auth') && (tone === 'primary' || tone === 'secondary')) {
+            const start = child.loc.start.offset + child.tag.length + 1
+            spans.push({ start, end: start, replacement: ' glass-material="' + (tone === 'primary' ? 'tinted' : 'clear') + '"' })
+          }
           const disabled = child.props.find(prop =>
             (prop.type === 6 && prop.name === 'disabled') ||
             (prop.type === 7 && prop.name === 'bind' && prop.arg?.content === 'disabled'))
@@ -213,8 +241,11 @@ export function prepareNativeTemplate(source, filename) {
     }
     if (contents.trim()) source = source.slice(0, start) + opening + contents + '</text>' + source.slice(end)
   }
-  if (runtimeLabels) {
-    const imported = `\nimport { nativeActionLabelClasses as ${helper} } from '@mobile-core/native-action-label'\n`
+  if (runtimeLabels || runtimeMaterials) {
+    const names = []
+    if (runtimeLabels) names.push('nativeActionLabelClasses as ' + helper)
+    if (runtimeMaterials) names.push('nativeActionMaterial as ' + materialHelper)
+    const imported = "\nimport { " + names.join(', ') + " } from '@mobile-core/native-action-label'\n"
     if (descriptor.scriptSetup) source = source.replace(/<script\b[^>]*\bsetup\b[^>]*>/, '$&' + imported)
     else if (!descriptor.script) source = '<script setup lang="ts">' + imported + '</script>\n' + source
     else throw Error('Native action labels require a setup script: ' + filename)
@@ -326,6 +357,8 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     mkdirSync(dirname(target), { recursive: true })
     if (sourceExtensions.has(extname(file))) {
       let source = readFileSync(file, 'utf8')
+      if (platform === 'app-harmony' && file === join(sharedRoot, 'vendor/liquid-glass/glass-tab-bar-motion.ts'))
+        source = prepareTabBarMotion(source)
       if (file === join(sharedRoot, 'components/MobileNativeMap.vue') && mapProvider)
         source = prepareNativeMapProvider(source, mapProvider)
       if (file === join(sharedRoot, 'native-map.ts') && mapProvider)
@@ -370,6 +403,13 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const file = join(directory, entry.name)
       if (directory === src && ['_mobile-core', 'manifest.json'].includes(entry.name)) continue
+      // Keep the browser runtime out of native builds. Pure track dependencies are staged below.
+      if (platform !== 'web' && (
+        (directory === sharedRoot && /^web-glass(?:-.*)?\.(?:ts|vue)$/.test(entry.name) &&
+          !(platform === 'app-harmony' && entry.name === 'web-glass-examples.ts')) ||
+        (file === join(sharedRoot, 'vendor/liquid-glass') && !platform.startsWith('app-')) ||
+        (directory === join(sharedRoot, 'vendor/liquid-glass') && !['glass-wave-model.ts', 'LICENSE'].includes(entry.name))
+      )) continue
       if (entry.isSymbolicLink())
         throw Error('Check symbolic link before staging application source: ' + file)
       if (entry.isDirectory()) copyTree(file)
@@ -379,13 +419,19 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
 
   copyTree(src)
   copyTree(sharedRoot)
+  if (platform === 'app-harmony') emit(join(sharedRoot, 'vendor/liquid-glass/glass-tab-bar-motion.ts'))
+  if (platform.startsWith('app-')) {
+    for (const file of ['physics.ts', 'tokens.ts']) {
+      emit(join(sharedRoot, 'vendor/liquid-glass/controls/glass', file))
+    }
+  }
   if (platform === 'app-android' && recipe.nativeGlass === true) {
     const plugin = 'mobile-pro-glass'
     cpSync(join(sharedRoot, '../uni_modules', plugin), join(project, 'uni_modules', plugin), {
       recursive: true, errorOnExist: true, force: false
     })
     writeFileSync(outputFor(join(sharedRoot, 'glass-bridge.ts')),
-      "export { bindGlass } from '@/uni_modules/mobile-pro-glass'\n")
+      "export { bindGlass, updateGlassWave } from '@/uni_modules/mobile-pro-glass'\n")
   }
   if (amapPlugin) cpSync(amapPlugin, join(project, 'uni_modules/uni-map-amap'), {
     recursive: true, force: false, errorOnExist: true

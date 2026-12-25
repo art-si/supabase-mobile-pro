@@ -1,32 +1,114 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useControlGlass } from '../display-settings'
+// #ifdef APP && VUE3-VAPOR
+import { inject } from 'vue'
+import { systemInsetsKey } from '../system-insets'
+import { useNativeBadge } from '../native-glass-badge'
+// #endif
+
+const props = defineProps<{
+  label:string; flow?:boolean; speed?:number; tint?:number; dotColor?:string
+  paint?:string; ink?:string; width?:number; compact?:boolean; warm?:boolean
+}>()
 const glass = useControlGlass()
-defineProps<{ label:string; flow?:boolean; speed?:number; tint?:number; dotColor?:string }>()
+const flowing = computed(() => !!props.flow && glass.value)
+// #ifdef APP && VUE3-VAPOR
+// Vapor needs the resolved palette here. A CSS alias on a component host
+// does not reliably reach its nested native text.
+const palette = inject(systemInsetsKey, null)
+const compactFill = computed(() => props.compact
+  ? palette?.value?.[props.warm ? '--tms-orange-soft' : '--mobile-workspace-accent-surface']
+  : undefined)
+const compactInk = computed(() => props.compact
+  ? palette?.value?.[props.warm ? '--tms-orange-strong' : '--mobile-workspace-accent']
+  : undefined)
+const widthPx = computed(() => Math.max(22,props.width ?? 64))
+const { id, canvasId, painted } = useNativeBadge(props, () => flowing.value, () => widthPx.value)
+// #endif
 </script>
 <template>
-  <view class="glass-badge" :data-speed="speed" :data-tint="tint" :data-dot="dotColor" :class="{ 'glass-badge--flow':flow && glass }" :aria-label="label">
-    <text class="glass-badge__label" :class="{ 'glass-badge__label--flow':flow && glass }">{{ label }}</text>
+  <!-- #ifdef APP && VUE3-VAPOR -->
+  <view :id="id" class="glass-badge" :class="{ 'glass-badge--flow':flowing, 'glass-badge--compact':compact && !flowing, 'glass-badge--warm':warm && !flowing }" :aria-label="label"
+    :style="flowing ? { width:widthPx+'px', backgroundColor:painted ? 'transparent' : paint } : compact ? { backgroundColor:compactFill } : undefined">
+    <text class="glass-badge__label" :class="{ 'glass-badge__label--flow':flowing, 'glass-badge__label--compact':compact && !flowing, 'glass-badge__label--warm':warm && !flowing }"
+      :style="{opacity:painted && flowing ? 0 : 1, color:flowing ? ink : compactInk}">{{ label }}</text>
+    <canvas v-if="flowing" :id="canvasId" type="2d" aria-hidden="true" class="glass-badge__canvas"
+      :style="{width:(widthPx+12)+'px',opacity:painted ? 1 : 0}" />
   </view>
+  <!-- #endif -->
+  <!-- #ifndef APP && VUE3-VAPOR -->
+  <view class="glass-badge" :data-speed="speed" :data-tint="tint" :data-dot="dotColor"
+    :style="flowing ? { '--badge-paint':paint, '--badge-ink':ink, width:width ? width+'px' : undefined } : undefined"
+    :class="{ 'glass-badge--flow':flowing, 'glass-badge--compact':compact && !flowing, 'glass-badge--warm':warm && !flowing }" :aria-label="label">
+    <text class="glass-badge__label" :class="{ 'glass-badge__label--flow':flowing, 'glass-badge__label--compact':compact && !flowing, 'glass-badge__label--warm':warm && !flowing }">{{ label }}</text>
+    <!-- #ifdef H5 -->
+    <view v-if="flowing" aria-hidden="true" class="glass-badge__fallback">
+      <view class="glass-badge__loop" :style="{animationDuration:speed && speed > 0 ? (2/speed)+'s' : undefined}">
+        <view v-for="n in 4" :key="n" class="glass-badge__repeat">
+          <text class="glass-badge__word">{{ label }}</text><view class="glass-badge__dot" :style="{backgroundColor:dotColor}" />
+        </view>
+      </view>
+    </view>
+    <!-- #endif -->
+  </view>
+  <!-- #endif -->
 </template>
-<style scoped>
+<style scoped lang="scss">
 .glass-badge { display:flex; align-self:flex-start; border-radius:18px; padding:6px 14px; background-color:var(--mobile-workspace-surface); }
 .glass-badge__label { color:var(--mobile-workspace-ink); font-size:14px; font-weight:650; }
+.glass-badge--compact {
+  flex-shrink:1; align-self:auto; align-items:center; justify-content:center;
+  padding:4px 8px; border-radius:12px;
+  background-color:var(--mobile-badge-fill,var(--mobile-workspace-surface));
+}
+.glass-badge__label--compact {
+  font-size:var(--mobile-type-caption,12px); line-height:1.4; font-weight:500;
+  color:var(--mobile-badge-ink,var(--mobile-workspace-accent));
+}
+.glass-badge--warm { background-color:var(--mobile-badge-warm-fill,var(--mobile-workspace-surface)); }
+.glass-badge__label--warm { color:var(--mobile-badge-warm-ink,var(--mobile-workspace-ink)); }
 /* #ifdef APP && VUE3-VAPOR */
 .glass-badge--flow {
-  min-width:64px; min-height:22px; padding:0 10px; align-items:center; justify-content:center;
-  background-color:var(--mobile-workspace-accent); box-shadow:0 2px 6px rgba(0,0,0,.12);
+  position:relative; height:22px; padding:0; align-items:center; justify-content:center;
+  background-color:var(--mobile-workspace-accent); overflow:visible; pointer-events:none;
 }
-.glass-badge__label--flow { color:var(--mobile-workspace-on-accent,#fff); font-size:12px; }
+.glass-badge__label--flow { color:var(--mobile-workspace-on-accent,#fff); font-size:12px; font-weight:600; }
+.glass-badge__canvas { position:absolute; left:-6px; top:-8px; height:56px; pointer-events:none; }
 /* #endif */
 /* #ifdef H5 */
 .glass-badge--flow {
-  pointer-events:none; font-weight:600; letter-spacing:-.01em;
+  pointer-events:none; font-weight:600; font-size:12px; letter-spacing:-.01em;
   width:64px; height:22px; padding:0; align-items:center; justify-content:center;
-  background:var(--mobile-workspace-accent); color:var(--mobile-workspace-on-accent,#fff);
+  background:var(--badge-paint,var(--mobile-workspace-accent)); color:var(--badge-ink,var(--mobile-workspace-on-accent,#fff));
 }
-.glass-badge--flow .glass-badge__label { color:inherit; font-size:12px; font-weight:600; line-height:1; white-space:nowrap; }
+.glass-badge--flow .glass-badge__label {
+  color:inherit; font-size:12px; font-weight:600; line-height:1; white-space:nowrap;
+  transition-property:none !important;
+}
 .glass-badge { position:relative; box-shadow:var(--lens-rim),0 3px 8px var(--glass-shade,#14142a12); }
 .glass-badge[data-glass-moving] { box-shadow:none; background:transparent; }
 .glass-badge[data-glass-moving] .glass-badge__label { opacity:0; }
+.glass-badge__fallback { display:none; }
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) and (prefers-contrast:no-preference) {
+  @supports (mask-image:linear-gradient(black,transparent)) {
+    .glass-badge--flow:not([data-glass-moving]):not([data-speed="0"]) {
+      .glass-badge__fallback {
+        display:flex; position:absolute; inset:0; overflow:hidden; border-radius:inherit;
+        mask-image:linear-gradient(to right,transparent,#000 18%,#000 82%,transparent);
+      }
+      .glass-badge__label { opacity:0; }
+      .glass-badge__loop { display:flex; flex:none; width:max-content; align-items:center; animation:badge-loop 5s linear infinite; }
+      .glass-badge__repeat { display:flex; align-items:center; white-space:nowrap; }
+      .glass-badge__word { padding:0 4px; }
+      .glass-badge__dot { width:4px; height:4px; background:currentColor; }
+    }
+  }
+}
+@media (prefers-reduced-transparency:reduce) {
+  .glass-badge--flow:not([data-glass-moving]):not([data-speed="0"]) .glass-badge__fallback { display:none; }
+  .glass-badge--flow:not([data-glass-moving]):not([data-speed="0"]) .glass-badge__label { opacity:1; }
+}
+@keyframes badge-loop { to { transform:translateX(-50%); } }
 /* #endif */
 </style>

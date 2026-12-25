@@ -92,12 +92,14 @@ const glyphStyle = computed(() => {
   font-family: 'Mobile Pro Icons' !important;
   font-style: normal;
   font-weight: 400 !important;
+  /* #ifndef APP */
   font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  /* #endif */
   line-height: 1;
   /* #ifdef H5 */
   -webkit-text-size-adjust: none;
   /* #endif */
-  -webkit-font-smoothing: antialiased;
 }
 .mobile-icon__glyph--on-accent { color: var(--mobile-workspace-on-accent, #fff); }
 /* #ifdef APP && VUE3-VAPOR */

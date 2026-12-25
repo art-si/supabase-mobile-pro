@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed,shallowRef,watch } from 'vue'
 import MobileAction from './MobileAction.vue'
+import MobileSelectionMark from './MobileSelectionMark.vue'
 import MobileIcon from './MobileIcon.vue'
 import { buildMobileTree, filterMobileTree, mobileTreeAncestors, type MobileTreeNode } from '../mobile-tree'
 
@@ -41,9 +42,9 @@ function indentation(depth:number){ return 'calc(var(--mobile-space-3, 12px) * '
 </script>
 
 <template>
-  <view class="mobile-tree" role="group" :aria-label="label">
+  <view class="mobile-tree" :class="{ 'mobile-tree--multi':multi }" role="group" :aria-label="label">
     <view v-for="(row,index) in rows" :key="row.id" class="mobile-tree__row"
-      :class="{ 'mobile-tree__row--flat':!showDisclosure, 'mobile-tree__row--last':index===rows.length-1, 'mobile-tree__row--selected':!readOnly && selectedSet.has(row.id) }">
+      :class="{ 'mobile-tree__row--multi':multi, 'mobile-tree__row--flat':!showDisclosure, 'mobile-tree__row--last':index===rows.length-1, 'mobile-tree__row--selected':!readOnly && selectedSet.has(row.id) }">
       <view v-if="row.depth" class="mobile-tree__indent" :style="{width:indentation(row.depth)}" aria-hidden="true" />
       <MobileAction v-if="(row.branch || expandableIds?.includes(row.id)) && !searching" variant="icon" class="mobile-tree__toggle"
         :aria-label="(expanded.has(row.id)?'收起':'展开') + row.label" :aria-expanded="expanded.has(row.id)" @click="toggle(row.id)">
@@ -60,7 +61,7 @@ function indentation(depth:number){ return 'calc(var(--mobile-space-3, 12px) * '
         </view>
         <text v-if="row.badge&&!stackBadge(row)" class="mobile-tree__badge">{{ row.badge }}</text>
       </view>
-      <MobileAction v-else class="mobile-tree__select" variant="row" wrap :aria-label="row.accessibleLabel || row.label"
+      <MobileAction v-else class="mobile-tree__select" :class="{ 'mobile-tree__select--multi':multi }" variant="row" wrap :aria-label="row.accessibleLabel || row.label"
         :aria-pressed="selectedSet.has(row.id)" :disabled="row.disabled" @click="emit('select',row.id)">
         <view v-if="row.icon" class="mobile-tree__icon" :class="{'mobile-tree__icon--selected':selectedSet.has(row.id)}" aria-hidden="true">
           <slot name="icon" :node="row"><MobileIcon :name="row.icon" size="var(--mobile-space-4, 16px)" tone="accent" color="var(--mobile-workspace-accent)" /></slot>
@@ -71,12 +72,7 @@ function indentation(depth:number){ return 'calc(var(--mobile-space-3, 12px) * '
           <text v-if="stackBadge(row)" class="mobile-tree__badge mobile-tree__badge--stacked">{{ row.badge }}</text>
         </view>
         <text v-if="row.badge&&!stackBadge(row)" class="mobile-tree__badge">{{ row.badge }}</text>
-        <view v-if="multi || selectedSet.has(row.id)" class="mobile-tree__mark" aria-hidden="true">
-          <view v-if="multi" class="mobile-tree__check" :class="{ 'mobile-tree__check--selected':selectedSet.has(row.id) }">
-            <MobileIcon v-if="selectedSet.has(row.id)" name="check" size="var(--mobile-space-3,12px)" color="var(--mobile-workspace-on-accent)" />
-          </view>
-          <MobileIcon v-else-if="selectedSet.has(row.id)" name="check-circle-fill" size="var(--mobile-space-5, 20px)" tone="accent" color="var(--mobile-workspace-accent)" />
-        </view>
+        <MobileSelectionMark v-if="multi || selectedId !== undefined" :selected="selectedSet.has(row.id)" :multiple="multi" />
       </MobileAction>
     </view>
     <slot v-if="!rows.length" name="empty" />
@@ -89,11 +85,15 @@ function indentation(depth:number){ return 'calc(var(--mobile-space-3, 12px) * '
 .mobile-tree__row--flat { padding-left:var(--mobile-space-3,12px); }
 .mobile-tree__row--last { border-bottom:0; }
 .mobile-tree__row--selected { background-color:var(--mobile-workspace-accent-surface); }
+.mobile-tree--multi { padding:4px 12px 0; background-color:transparent; }
+.mobile-tree__row--multi { border-bottom-width:0; border-radius:16px; margin-bottom:4px; }
+.mobile-tree__row--multi.mobile-tree__row--selected { background-color:var(--glass-option-highlight,var(--mobile-workspace-accent-surface)); }
 .mobile-tree__indent { align-self:stretch; flex-shrink:0; border-right:var(--mobile-hairline, 1px) solid var(--mobile-workspace-line); }
 .mobile-tree__toggle.mobile-action,.mobile-tree__spacer { width:var(--mobile-touch-min, 44px); min-width:var(--mobile-touch-min, 44px); height:var(--mobile-touch-min, 44px); flex-shrink:0; padding:0; }
 .mobile-tree__disclosure { display:flex; flex-direction:row; align-items:center; justify-content:center; }
 .mobile-tree__disclosure--expanded { transform:rotate(90deg); }
 .mobile-tree__select.mobile-action { flex:1; width:auto; min-width:0; margin:0; min-height:var(--mobile-touch-min, 44px); padding:var(--mobile-space-2, 8px) var(--mobile-space-2, 8px) var(--mobile-space-2, 8px) 0; color:var(--mobile-workspace-ink); text-align:left; }
+.mobile-tree__select--multi.mobile-action { min-height:52px; padding-right:16px; box-sizing:border-box; }
 .mobile-tree__read { display:flex; flex:1; flex-direction:row; align-items:center; min-width:0; min-height:var(--mobile-touch-min,44px); padding:var(--mobile-space-2,8px) var(--mobile-space-3,12px) var(--mobile-space-2,8px) 0; }
 .mobile-tree__badge { flex-shrink:0; margin-left:var(--mobile-space-2,8px); padding:var(--mobile-space-1,4px) var(--mobile-space-2,8px); border-radius:var(--mobile-control-radius); color:var(--mobile-workspace-muted); background-color:var(--mobile-workspace-canvas); font-size:var(--mobile-type-caption); line-height:1.4; }
 .mobile-tree__badge--stacked { align-self:flex-start; margin:var(--mobile-space-1,4px) 0 0; box-sizing:border-box; overflow-wrap:anywhere; }
@@ -103,17 +103,10 @@ function indentation(depth:number){ return 'calc(var(--mobile-space-3, 12px) * '
 .mobile-tree__label { color:var(--mobile-workspace-ink); font-size:var(--mobile-type-name); line-height:1.4; font-weight:var(--mobile-font-semibold); overflow-wrap:anywhere; }
 .mobile-tree__label--match { color:var(--mobile-workspace-accent); }
 .mobile-tree__caption { color:var(--mobile-workspace-muted); font-size:var(--mobile-type-caption); line-height:1.45; overflow-wrap:anywhere; }
-.mobile-tree__mark { display:flex; flex-shrink:0; justify-content:center; align-items:center; width:var(--mobile-space-5, 20px); }
-.mobile-tree__check {
-  display:flex; align-items:center; justify-content:center; box-sizing:border-box; flex:none;
-  width:var(--mobile-space-5,20px); height:var(--mobile-space-5,20px); border-radius:50%;
-  border:var(--mobile-hairline,1px) solid var(--mobile-workspace-muted);
-}
-.mobile-tree__check--selected { border-color:var(--mobile-workspace-accent); background-color:var(--mobile-workspace-accent); }
  /* #ifdef H5 */
 .mobile-tree__badge--stacked { max-width:100%; }
 .mobile-tree__row { position:relative; border-bottom:0; }
-.mobile-tree__row:not(:last-child)::after {
+.mobile-tree:not(.mobile-tree--multi) .mobile-tree__row:not(:last-child)::after {
   content:'';
   position:absolute;
   inset-inline:var(--mobile-space-3, 12px);

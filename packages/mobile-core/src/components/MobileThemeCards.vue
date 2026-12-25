@@ -11,6 +11,7 @@ defineOptions({ options: { styleIsolation: 'apply-shared' } })
 const props = defineProps<{
   modelValue: string
   label: string
+  reading?: boolean
   nativeGutter?: number
   options: readonly {
     id: string
@@ -25,13 +26,18 @@ const grid = ref<{ getBoundingClientRect?: () => { width: number } }>()
 const gridWidth = ref(0)
 const insets = useSystemInsets()
 const scale = computed(() => Number.parseFloat(insets.value['--mobile-type-name'] || '14') / 14)
-const gutter = computed(() => props.nativeGutter ?? 8)
+const viewport = computed(() => Number.parseFloat(insets.value['--mobile-window-width'] || '375'))
+const compact = computed(() => props.reading && viewport.value <= 350)
+const gutter = computed(() => props.nativeGutter ?? (props.reading && !compact.value ? 12 : 8))
 const layout = computed(() => {
-  const available = gridWidth.value || (Number.parseFloat(insets.value['--mobile-window-width'] || '375')
+  const available = gridWidth.value || (viewport.value
     - Number.parseFloat(insets.value['--mobile-page-inset-left'] || '16')
     - Number.parseFloat(insets.value['--mobile-page-inset-right'] || '16'))
-  const minimum = 92 * scale.value // Matches the H5 5.75rem minimum.
-  const columns = Math.max(1, Math.min(props.options.length, Math.floor((available + gutter.value) / (minimum + gutter.value))))
+  // The compact 6px inset lets three previews fit a 320px screen.
+  // Keep the minimum proportional to text size so larger type can reflow.
+  const minimum = (compact.value ? 85 : 92) * scale.value
+  const columns = props.reading && viewport.value <= 304 ? 1
+    : Math.max(1, Math.min(props.options.length, Math.floor((available + gutter.value) / (minimum + gutter.value))))
   // Leave room for per-card rounding when Harmony remeasures after a theme change.
   const usable = available - (columns - 1) * gutter.value
   const width = columns === 1 ? available : Math.floor((usable - 1) / columns)
@@ -53,7 +59,7 @@ function select(id: string) {
 </script>
 
 <template>
-  <view class="theme-picker__options" role="group" :aria-label="label">
+  <view class="theme-picker__options" :class="{ 'theme-picker__options--reading': reading }" role="group" :aria-label="label">
     <!-- #ifdef APP && VUE3-VAPOR -->
     <view ref="grid" class="theme-picker__native-grid">
       <view
@@ -63,6 +69,9 @@ function select(id: string) {
         :class="{ 'theme-picker__choice--selected': option.id === modelValue }"
         :style="{
           width: layout.width + 'px',
+          padding: reading ? ((compact ? 6 : 8) - (option.id === modelValue ? 1 : 0)) + 'px' : undefined,
+          borderWidth: reading ? (option.id === modelValue ? '2px' : '1px') : undefined,
+          borderColor: reading && option.id !== modelValue ? 'transparent' : undefined,
           marginRight: (index % layout.columns === layout.columns - 1 ? 0 : gutter) + 'px',
           marginTop: (index >= layout.columns ? gutter : 0) + 'px'
         }"
@@ -89,7 +98,8 @@ function select(id: string) {
         </view>
         <text class="theme-picker__name">{{ option.name }}</text>
         <view class="theme-picker__state" :class="{ 'theme-picker__state--selected': option.id === modelValue }">
-          <view v-if="option.id === modelValue" class="theme-picker__check" aria-hidden="true">
+          <!-- Keep the glyph mounted while Vapor updates the palette. -->
+          <view v-show="option.id === modelValue" class="theme-picker__check" aria-hidden="true">
             <MobileIcon name="check" :size="14" tone="accent" />
           </view>
           <text class="theme-picker__description" :class="{ 'theme-picker__description--selected': option.id === modelValue }">{{ option.id === modelValue ? '使用中' : option.description }}</text>
@@ -139,6 +149,27 @@ function select(id: string) {
 </template>
 
 <style scoped lang="scss">
+.theme-picker__options--reading {
+  --mobile-theme-gap: 12px;
+  --mobile-theme-section-gap: 12px;
+  --mobile-theme-name-weight: 650;
+  --mobile-theme-name-leading: 1.4;
+}
+/* #ifndef APP && VUE3-VAPOR */
+.theme-picker__options--reading .theme-picker__choice--selected.mobile-action {
+  background-color: var(--mobile-workspace-accent-surface);
+}
+@media (max-width: 350px) {
+  .theme-picker__options.theme-picker__options--reading {
+    --mobile-theme-gap: 8px;
+    --mobile-theme-card-padding: 6px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(5.3125rem, calc(6 * var(--mobile-type-name, .875rem)))), 1fr));
+  }
+}
+@media (max-width: 304px) {
+  .theme-picker__options.theme-picker__options--reading { grid-template-columns: 1fr; }
+}
+/* #endif */
 .theme-picker__options {
   /* #ifndef APP */
   display: grid;
@@ -180,10 +211,12 @@ function select(id: string) {
   box-shadow: 0 0 0 1px var(--mobile-workspace-accent, var(--tms-primary-strong, var(--smis-primary-strong, #0f766e)));
 }
 
+/* #ifndef APP */
 .theme-picker__choice.mobile-action:focus-visible {
   outline: 2px solid var(--mobile-workspace-focus, var(--tms-primary-strong, var(--smis-primary-strong, #0f766e)));
   outline-offset: 2px;
 }
+/* #endif */
 
 .theme-preview {
   box-sizing: border-box;
@@ -236,7 +269,9 @@ function select(id: string) {
   font-size: var(--mobile-type-name, max(14px, .875rem));
   font-weight: var(--mobile-theme-name-weight, 700);
   line-height: var(--mobile-theme-name-leading, 1.35);
+  /* #ifndef APP */
   overflow-wrap: anywhere;
+  /* #endif */
 }
 
 .theme-picker__state {
@@ -254,7 +289,9 @@ function select(id: string) {
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted, #566174)));
   font-size: var(--mobile-type-caption, max(12px, .75rem));
   line-height: 1.5;
+  /* #ifndef APP */
   overflow-wrap: anywhere;
+  /* #endif */
 }
 
 .theme-picker__state--selected {
@@ -265,14 +302,21 @@ function select(id: string) {
   font-size: var(--mobile-type-caption, max(12px, .75rem));
   line-height: 1.5;
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted, #566174)));
+  /* #ifndef APP */
   overflow-wrap: anywhere;
+  /* #endif */
 }
 .theme-picker__description--selected {
   color: var(--mobile-workspace-accent, var(--tms-primary-strong, var(--smis-primary-strong, #0f766e)));
 }
 
 .theme-picker__check {
+  /* #ifndef APP */
   display: inline-flex;
+  /* #endif */
+  /* #ifdef APP */
+  display: flex;
+  /* #endif */
   flex: none;
   align-items: center;
   justify-content: center;
@@ -308,6 +352,9 @@ function select(id: string) {
 .theme-picker__name { font-size: var(--mobile-type-name, 14px); color: var(--mobile-workspace-ink, #172033); }
 .theme-picker__state { flex-direction: row; margin-top: 8px; }
 .theme-picker__check { margin-right: 4px; }
+/* #ifdef APP-HARMONY */
+.theme-picker__description { flex: 1; }
+/* #endif */
 .theme-picker__description { color: var(--mobile-workspace-muted, #566174); }
 .theme-picker__description--selected { color: var(--mobile-workspace-accent, #0f766e); }
 /* #endif */

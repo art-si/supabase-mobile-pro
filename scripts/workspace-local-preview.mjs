@@ -193,7 +193,9 @@ export function workspaceLocalPreview(applicationRoot) {
           return
         }
         if (childApp !== app || !available.has(app)) { res.writeHead(404).end(); return }
-        const current = outputs.get(app + '@http://workspace.localhost:' + port)
+        const origin = 'http://workspace.localhost:' + port
+        const key = app + '@' + origin
+        let current = outputs.get(key)
         if (!mounted && current?.service && await current.service(req, res)) return
         if (!['GET','HEAD'].includes(req.method || '')) {
           res.writeHead(404).end(); return
@@ -201,6 +203,21 @@ export function workspaceLocalPreview(applicationRoot) {
         const file = parts.join('/') || 'index.html'
         if (!/^[a-zA-Z0-9_.~%+@/-]+$/.test(file) || file.includes('%') || file.split('/').some(p => !p || p === '.' || p === '..')) {
           res.writeHead(404).end(); return
+        }
+        // Reloading an already prepared child bypasses the hub's prepare POST.
+        // Only local document navigations may revalidate it. Never let a remote
+        // page, asset request or an unprepared app start a compilation here.
+        if (current && file === 'index.html' && req.method === 'GET' &&
+            req.headers['sec-fetch-mode'] === 'navigate' &&
+            ['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) {
+          try {
+            await build(app, origin, server.config.logger)
+            current = outputs.get(key)
+          } catch (error) {
+            server.config.logger.warn('[workspace] ' + app + ' 本地 H5 刷新失败: ' + error.message)
+            res.writeHead(503).end()
+            return
+          }
         }
         for (const root of [current?.next, file !== 'index.html' ? current?.previous : undefined]) {
           if (!root) continue

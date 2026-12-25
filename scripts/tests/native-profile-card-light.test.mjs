@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import ts from 'typescript'
+import * as Vue from 'vue'
+import { renderToString } from 'vue/server-renderer'
+
+const src = name => readFileSync(new URL('../../packages/mobile-core/src/' + name, import.meta.url), 'utf8')
+function evaluate(name, load = () => assert.fail('Unexpected import')) {
+  const code = ts.transpileModule(src(name), { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022
+  }}).outputText
+  const result = {}
+  new Function('exports', 'require', code)(result, load)
+  return result
+}
+const material = evaluate('glass-surface.ts')
+const { paintNativeSurface } = evaluate('native-glass-surface.ts', name => {
+  if (name === './glass-surface') return material
+  if (name === './glass-press-gradient') return { pressGradient: () => assert.fail('A static card must not start press lighting') }
+  assert.fail('Unexpected import: ' + name)
+})
+
+function draw(width, dark, cardLight) {
+  const layers = [], stack = []
+  let frame = { sx: 1, sy: 1, x: 0, y: 0, alpha: 1, style: null }
+  const context = {
+    canvas: { width, height: 220 },
+    clearRect() {},
+    save() { stack.push({ ...frame }) },
+    restore() { frame = stack.pop() },
+    translate(x, y) { frame.x += x * frame.sx; frame.y += y * frame.sy },
+    scale(x, y) { frame.sx *= x; frame.sy *= y },
+    createRadialGradient(x, y, _r1, _x2, _y2, r) {
+      const stops = []
+      return { x: frame.x + x * frame.sx, y: frame.y + y * frame.sy,
+        rx: r * frame.sx, ry: r * frame.sy, stops,
+        addColorStop(offset, color) { stops.push([offset, color]) } }
+    },
+    set fillStyle(style) { frame.style = style },
+    set globalAlpha(alpha) { frame.alpha = alpha },
+    fillRect() { layers.push({ ...frame.style, alpha: frame.alpha }) }
+  }
+  const success = paintNativeSurface(context, width, 220, { card: true, cardLight }, dark, dark ? '#79CEB8' : '#0F6B5B')
+  assert.equal(success, true)
+  assert.equal(stack.length, 0)
+  return layers
+}
+
+// Analytic alpha at representative blank strips, using the gradients recorded
+// from the real painter. This is not a native raster or screenshot comparison.
+function coverage(layer, x, y) {
+  const distance = Math.hypot((x - layer.x) / layer.rx, (y - layer.y) / layer.ry)
+  if (distance >= 1) return 0
+  const lastSolid = layer.stops.at(-2)[0]
+  return layer.alpha * (distance <= lastSolid ? 1 : (1 - distance) / (1 - lastSolid))
+}
+test('native card light keeps both layers within the web reading surface opacity', () => {
+  for (const dark of [false, true]) {
+    const layers = draw(361, dark)
+    assert.equal(layers.length, 2)
+    assert.equal(layers[0].rx, 180)
+    assert.ok(Math.abs(layers[1].rx - 131.4) < 1e-9)
+    assert.equal(layers[0].alpha, .10 * (dark ? .26 : .52))
+    assert.equal(layers[1].alpha, .10 * (dark ? .13 : .32))
+  }
+})
+
+test('focused light anchors in the far corner at 288–361px without tinting the text half', () => {
+  for (const width of [288, 361]) for (const dark of [false, true]) {
+    const layers = draw(width, dark, 'focused-corner')
+    assert.equal(layers.length, 1)
+    const [light] = layers
+    assert.ok(Math.abs(light.x / width - .91) < 1e-9)
+    assert.ok(light.ry < light.rx)
+    assert.equal(light.alpha, .10 * (dark ? .19 : .82))
+    assert.deepEqual(light.stops.at(-1), [1, dark ? 'rgba(121,206,184,0.000)' : 'rgba(15,107,91,0.000)'])
+    for (const strip of [.035, .06, .085]) {
+      const y = width * strip
+      const right = coverage(light, width * .9, y)
+      assert.equal(coverage(light, width * .5, y), 0)
+      assert.equal(coverage(light, width * .9, 219), 0, 'No hard stop at the native canvas bottom edge')
+      assert.ok(right >= light.alpha * .9)
+      const onset = Array.from({ length: 96 }, (_, i) => i / 100)
+        .find(offset => coverage(light, offset * width, y) >= right / 4)
+      assert.ok(onset >= (dark ? .67 : .65) && onset <= (dark ? .79 : .76), String(onset))
+    }
+  }
+})
+
+test('the opt-in forwards only while glass is enabled and other card owners keep defaults', async () => {
+  const template = src('components/MobileGlassCardLight.vue').match(/<template>([\s\S]*?)<\/template>/)?.[1]
+  assert.ok(template)
+  const render = Vue.compile(template)
+  const Rim = { props: ['cardLight'], render() { return Vue.h('i', { 'data-card-light': this.cardLight || 'default' }) } }
+  const Card = { props: ['glass', 'concentration'], components: { MobileGlassRim: Rim }, render }
+  const markup = (glass, concentration) => renderToString(Vue.createSSRApp(Card, { glass, concentration }))
+  assert.doesNotMatch(await markup(false, 'focused-corner'), /data-card-light/)
+  assert.match(await markup(true, 'focused-corner'), /data-card-light="focused-corner"/)
+  assert.match(await markup(true), /data-card-light="default"/)
+  const app = name => readFileSync(new URL('../../modules/supabase-mobile-fishing/src/' + name, import.meta.url), 'utf8')
+  assert.match(app('pages/mine/profile.vue'), /<MobileGlassCardLight concentration="focused-corner" \/>/)
+  assert.match(app('pages/mine/profile.vue'), /#ifdef APP-HARMONY \*\/[\s\S]*\.profile-fields\s*\{[^}]*background-image:\s*none;/)
+  for (const name of ['SpotCard.vue', 'PostCard.vue']) {
+    assert.match(app('components/' + name), /<MobileGlassCardLight \/>/)
+    assert.doesNotMatch(app('components/' + name), /focused-corner/)
+  }
+})

@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+// #ifdef APP-HARMONY
+import { provide } from 'vue'
+// #endif
 // #ifdef APP && VUE3-VAPOR
 import { inject } from 'vue'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
@@ -20,6 +23,13 @@ const props = withDefaults(defineProps<{
   stretch?: boolean
   align?: 'start' | 'center'
 }>(), { fieldBasis: 128, actionBasis: 120, fieldGrow: 3, actionGrow: 1, scaleBasis: true, actionAlign: 'start', gap: 12, hasAction: true, stretch: false })
+
+// #ifdef APP-HARMONY
+// An equal pair in a centred form has a stable gutter even when the host
+// reports an out-of-date rect for a slotted control after scrolling.
+provide('mobile-equal-column-gap', () => props.hasAction && props.fieldGrow === props.actionGrow &&
+  props.fieldBasis === props.actionBasis ? props.gap : undefined)
+// #endif
 
 const rowStyle = computed(() => {
   let spacing: Record<string, string> = { gap: props.rowGap === undefined ? `${props.gap}px` : `${props.rowGap}px ${props.gap}px` }

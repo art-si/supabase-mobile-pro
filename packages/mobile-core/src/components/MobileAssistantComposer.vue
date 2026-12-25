@@ -88,10 +88,8 @@ function onKey(event: KeyboardEvent) {
   box-shadow: inset 0 1px 2px rgba(255,255,255,.35);
 }
 .composer { box-shadow: 0 3px 12px rgba(17,42,50,.06); }
-.composer:focus-within { border-color: var(--mobile-workspace-accent); box-shadow: 0 0 0 3px var(--mobile-workspace-accent-surface); }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  .send-face, .composer, .composer:focus-within { box-shadow: none; background-image: none; }
-  .composer:focus-within { outline: 2px solid var(--mobile-workspace-accent); }
+  .send-face, .composer { box-shadow: none; background-image: none; }
 }
 /* #endif */
 </style>

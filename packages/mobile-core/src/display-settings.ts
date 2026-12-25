@@ -1,5 +1,5 @@
 import { computed, inject, reactive } from 'vue'
-import { THEME_PRESETS, type ThemePresetId } from './theme'
+import { THEME_PRESETS, type ThemePresetId } from './theme-presets'
 
 export const displayChoices = {
   black: ['标准', '纯黑'],
@@ -10,6 +10,7 @@ export const displayChoices = {
   icons: ['线框', '填充'],
   font: ['系统默认', '衬线体', '等宽体'],
 } as const
+export type AppearancePreset = { id: string; name: string; color: string; description: string }
 export type DisplayChoice = keyof typeof displayChoices
 export type DisplaySettings = Record<DisplayChoice, string> & { scale: number; color: string }
 export const defaults: DisplaySettings = {
@@ -34,13 +35,19 @@ function createDisplay(storage: string) {
   let cached: unknown
   try { cached = uni.getStorageSync(storage) } catch { /* Defaults work offline. */ }
   const settings = reactive(normalizeDisplay(cached))
+  let inherited = false
+  function inherit(value: unknown) {
+    inherited = true
+    Object.assign(settings, normalizeDisplay(value))
+  }
   function update(changes: Partial<DisplaySettings>) {
     const next = normalizeDisplay({ ...settings, ...changes })
     Object.assign(settings, next)
+    if (inherited) return
     try { uni.setStorageSync(storage, next) }
     catch { uni.showToast({ title: '本次已应用，未保存到设备', icon: 'none' }) }
   }
-  return { settings, update }
+  return { settings, update, inherit }
 }
 
 const instances = new Map<string, ReturnType<typeof createDisplay>>()
@@ -53,6 +60,10 @@ export function useControlGlass() {
 export function useDisplaySettings() {
   const key = inject('mobile-display-storage', '')
   if (!key) return
+  return displayForStorage(key)
+}
+
+export function displayForStorage(key: string) {
   const existing = instances.get(key)
   if (existing) return existing
   const state = createDisplay(key)
@@ -84,31 +95,45 @@ export function compactTypeTokens(scale: number, account: boolean) {
 }
 
 export function displayTokens(s: DisplaySettings, preset: ThemePresetId, dark: boolean, account: boolean) {
-  const seed = s.color || THEME_PRESETS.find(item => item.id === preset)?.color || '#127464'
-  const ink = dark ? '#f6f6f8' : '#17181a'
-  const base = dark ? '#101012' : '#fafafa'
+  return displayPalette(s, THEME_PRESETS.find(item => item.id === preset)?.color || '#127464', dark, account)
+}
+
+// Consumers can supply their own seed without registering it as a workspace theme.
+export function displayPalette(s: DisplaySettings, brand: string, dark: boolean, account: boolean) {
+  const seed = s.color || brand
+  const ink = dark ? '#f3f7ff' : '#142033'
+  const base = dark ? '#0c1018' : '#fbfcff'
   const pure = dark && s.black === '纯黑'
   const mono = s.style === '单色'
   const tint = mono ? ink : seed
-  const amount = s.style === '染色' ? .14 : s.style === '柔和' ? .04 : .08
+  const amount = s.style === '染色' ? .08 : s.style === '柔和' ? .016 : .035
   const canvas = pure ? '#000000' : blend(tint, base, amount)
-  const surface = blend(tint, dark ? (pure ? '#121214' : '#202022') : '#ffffff', dark ? .08 : .015)
-  let accent = mono ? ink : dark ? blend(seed, '#ffffff', .54) : seed
+  const surface = dark ? blend(tint, pure ? '#121214' : '#1b202b', .05) : '#ffffff'
+  let accent = mono ? ink : dark ? blend(seed, '#ffffff', .46) : seed
   if (s.style === '柔和') accent = blend(accent, ink, .78)
   const luminance = (hex: string) => [1, 3, 5].reduce((sum, offset, i) => {
     const channel = parseInt(hex.slice(offset, offset + 2), 16) / 255
     return sum + [0.2126, 0.7152, 0.0722][i] * (channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4)
   }, 0)
+  // A label can sit on the page, a raised group, or the tinted selection.
+  const selection = () => blend(accent, surface, dark ? .14 : .09)
+  let soft = selection()
   for (let i = 0; i < 12; i++) {
-    const a = luminance(accent), b = luminance(canvas)
-    if ((Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 4.5) break
-    accent = blend(accent, ink, .85)
+    const a = luminance(accent)
+    // Also check the most strongly tinted part of the sign-in backdrop.
+    const wash = pure || s.glass === '无' ? canvas : blend(accent, canvas, dark ? .16 : .12)
+    if ([canvas, surface, soft, wash].every(bg => {
+      const b = luminance(bg)
+      return (Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 4.5
+    })) break
+    accent = blend(accent, ink, .9)
+    soft = selection()
   }
-  const soft = blend(accent, surface, dark ? .2 : .1)
   const line = blend(ink, surface, dark ? .16 : .11)
   const tokens: Record<string, string> = {
-    '--mobile-workspace-canvas': canvas, '--mobile-workspace-surface': surface,
-    '--mobile-workspace-ink': blend(tint, ink, .1), '--mobile-workspace-muted': blend(ink, surface, .7),
+    '--mobile-workspace-canvas': canvas, '--mobile-auth-canvas': canvas, '--mobile-workspace-surface': surface,
+    '--mobile-workspace-ink': blend(tint, ink, .05), '--mobile-workspace-muted': blend(ink, surface, .74),
+    '--mobile-glass-track': dark ? '#34353b' : '#c6c5c9',
     '--mobile-workspace-line': line, '--mobile-workspace-accent': accent, '--mobile-workspace-focus': accent,
     '--mobile-workspace-accent-surface': soft, '--mobile-directory-active-fill': soft,
     '--mobile-header-background': canvas, '--mobile-header-accessory-background': surface,
@@ -116,6 +141,7 @@ export function displayTokens(s: DisplaySettings, preset: ThemePresetId, dark: b
     '--mobile-metric-grid-background': surface, '--mobile-directory-segment-track': surface,
     '--mobile-segmented-selection': soft, '--mobile-segmented-background': surface,
     '--mobile-row-icon-fill': s.icons === '填充' ? soft : 'transparent',
+    '--glass-option-highlight': dark ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.08)',
     '--mobile-sheet-radius': '28px',
     '--mobile-workspace-on-accent': dark ? '#101012' : '#ffffff',
     '--mobile-business-button': dark ? blend(accent, '#000000', .45) : accent,
@@ -123,11 +149,13 @@ export function displayTokens(s: DisplaySettings, preset: ThemePresetId, dark: b
     '--mobile-rail-elevation': s.glass === '无' ? 'none' : s.glass === '极致'
       ? '0 4px 16px rgba(0,0,0,.16)' : '0 2px 8px rgba(0,0,0,.1)',
   }
+  if (mono) tokens['--mobile-glass-reflection'] = dark ? '8%' : '6%'
+  if (pure) tokens['--mobile-canvas-wash'] = 'none'
   if (account) {
     tokens['--mobile-identity-name-size'] = '19px'
     tokens['--mobile-list-label-size'] = '16px'
     tokens['--mobile-list-detail-size'] = '14px'
-    tokens['--mobile-list-icon-size'] = '22px'
+    tokens['--mobile-list-icon-size'] = s.icons === '填充' ? '32px' : '22px'
     tokens['--mobile-list-border'] = 'transparent'
   }
   if (s.scale) Object.assign(tokens, compactTypeTokens(s.scale, account))

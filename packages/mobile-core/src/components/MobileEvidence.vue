@@ -2,6 +2,10 @@
 import { computed, nextTick, reactive, ref, watch } from "vue";
 import { activateActionKey, preventActionKey } from "../action-keyboard";
 import { elementOf, type ElementTarget } from "../form-focus";
+// #ifdef H5
+import { mediaRemovalMotion } from "../media-removal-motion";
+// #endif
+import { useControlGlass } from "../display-settings";
 import MobileIcon from "./MobileIcon.vue";
 import MobileInlineLabel from "./MobileInlineLabel.vue";
 import MobileMediaTray from "./MobileMediaTray.vue";
@@ -10,6 +14,8 @@ import { useMediaReorder } from "../media-reorder";
 import type { MobileIconName } from '../icons'
 // #ifdef APP && VUE3-VAPOR
 import { inject } from "vue";
+import MobileGlassRim from "./MobileGlassRim.vue";
+import { useNativeGlassPress } from "../native-glass-press";
 import { useNativeWidth } from "../native-width";
 import { systemInsetsKey, useSystemInsets } from "../system-insets";
 const nativeInsets = inject(systemInsetsKey, useSystemInsets, true);
@@ -18,6 +24,7 @@ const { nativeWidth, measureNativeWidth } = useNativeWidth('.mobile-evidence');
 
 defineOptions({ options: { styleIsolation: "shared" } });
 
+const controlGlass = useControlGlass();
 const props = withDefaults(
   defineProps<{
     images: readonly string[];
@@ -56,6 +63,11 @@ const unavailable = computed(() => props.disabled || props.uploading);
 const uploadUnavailable = computed(
   () => props.disabled || (props.uploading && !props.allowUploadWhileBusy),
 );
+// #ifdef APP && VUE3-VAPOR
+const uploadLens = computed(() => controlGlass.value && props.addButtonVariant !== 'solid')
+const { pressStyle, gleam, startPress, movePress, endPress, cancelPress } = useNativeGlassPress(
+  () => uploadLens.value && !uploadUnavailable.value, () => true)
+// #endif
 const removeUnavailable = computed(
   () => props.disabled || (props.uploading && !props.allowRemoveWhileBusy),
 );
@@ -159,12 +171,16 @@ function preview(index = 0, event?: Event) {
 function remove(index: number, fromKeyboard = false) {
   if (removeUnavailable.value) return;
   // #ifdef H5
-  const active = fromKeyboard ? document.activeElement : null;
+  const animateRemoval = props.overlayRemove ? mediaRemovalMotion(elementOf(root.value), index) : undefined;
+  const active = document.activeElement;
+  const focusedRemove = active?.closest('.mobile-evidence__remove');
+  const previous = elementOf(root.value)?.querySelectorAll('.mobile-evidence__remove')[index];
   const oldLength = props.images.length;
   // #endif
   emit("remove", index);
   // #ifdef H5
-  if (active?.matches(".mobile-evidence__remove"))
+  if (animateRemoval) void nextTick(animateRemoval);
+  if (previous && (fromKeyboard || previous === focusedRemove))
     void nextTick(() => {
       const container = elementOf(root.value);
       if (
@@ -181,12 +197,27 @@ function remove(index: number, fromKeyboard = false) {
         controls[Math.min(index, controls.length - 1)] ??
         container.querySelector<HTMLElement>(
           '.mobile-evidence__add:not([aria-disabled="true"])',
-        );
+        ) ??
+        // Compact composers put the attachment picker in their own toolbar.
+        // Never move focus outside the enclosing composer or to a disabled picker.
+        (props.hideAddButton ? container.closest('[data-media-focus-group]')?.querySelector<HTMLElement>(
+          '[data-media-add-focus]:not([disabled]):not([aria-disabled="true"])',
+        ) : null);
       next?.focus();
     });
   // #endif
 }
 
+// The H5 Vapor uni-button already owns Space/Enter. Do not also run remove
+// on keyup: the next upload may now occupy exactly the same array index.
+let uniRemoveKeys = false;
+// #ifdef H5 && VUE3-VAPOR
+uniRemoveKeys = true;
+// #endif
+const removeKeyDown = uniRemoveKeys ? undefined : preventActionKey;
+function removeKeyUp(event: KeyboardEvent, index: number) {
+  if (!uniRemoveKeys) activateActionKey(event, () => remove(index, true));
+}
 function previewKey(index: number, event: KeyboardEvent) { reorder.key(index,event); preventActionKey(event) }
 function upload() {
   if (!uploadUnavailable.value) emit("upload");
@@ -198,7 +229,7 @@ defineExpose({ preview });
   <view
     ref="root"
     class="mobile-evidence"
-    :class="{ 'mobile-evidence--overlay-remove': overlayRemove, 'mobile-evidence--reorderable': reorderable && !disabled, 'mobile-evidence--compact': compact, 'mobile-evidence--horizontal': horizontalTray }"
+    :class="{ 'mobile-evidence--glass': controlGlass, 'mobile-evidence--overlay-remove': overlayRemove, 'mobile-evidence--reorderable': reorderable && !disabled, 'mobile-evidence--compact': compact, 'mobile-evidence--horizontal': horizontalTray }"
   >
     <MobileMediaTray v-if="thumbnails.length" :horizontal="horizontalTray" :scrolling="!reorder.dragging.value">
     <view class="mobile-evidence__grid" :class="{ 'mobile-evidence__grid--horizontal': horizontalTray }" :style="trayStyle">
@@ -356,11 +387,11 @@ defineExpose({ preview });
           :aria-disabled="removeUnavailable || undefined"
           hover-class="mobile-action--pressed"
           @click.stop="remove(index)"
-          @keydown="preventActionKey"
-          @keyup="activateActionKey($event, () => remove(index, true))"
+          @keydown="removeKeyDown"
+          @keyup="removeKeyUp($event, index)"
         >
           <view v-if="overlayRemove" class="mobile-evidence__remove-mark"
-            ><MobileIcon name="close" size="16px" color="#fff"
+            ><MobileIcon name="close" size="16px" color="var(--mobile-workspace-danger, var(--danger, #b42318))"
           /></view>
           <MobileIcon v-else name="close" size="16px" />
         </view>
@@ -381,11 +412,11 @@ defineExpose({ preview });
           :aria-disabled="removeUnavailable || undefined"
           hover-class="mobile-action--pressed"
           @click.stop="remove(index)"
-          @keydown="preventActionKey"
-          @keyup="activateActionKey($event, () => remove(index, true))"
+          @keydown="removeKeyDown"
+          @keyup="removeKeyUp($event, index)"
         >
           <view v-if="overlayRemove" class="mobile-evidence__remove-mark"
-            ><MobileIcon name="close" size="16px" color="#fff"
+            ><MobileIcon name="close" size="16px" color="var(--mobile-workspace-danger, var(--danger, #b42318))"
           /></view>
           <MobileIcon v-else name="close" size="16px" />
         </button>
@@ -397,19 +428,23 @@ defineExpose({ preview });
 <view
       v-if="!readonly && !hideAddButton && images.length < props.limit"
       class="mobile-action mobile-evidence__add evidence-grid__add"
-      :class="{ 'mobile-evidence__add--separated': thumbnails.length > 0, 'mobile-evidence__add--solid': addButtonVariant === 'solid', 'mobile-action--disabled': uploadUnavailable }"
+      :class="{ 'mobile-evidence__add--separated': thumbnails.length > 0, 'mobile-evidence__add--solid': addButtonVariant === 'solid', 'mobile-evidence__add--glass': controlGlass && addButtonVariant !== 'solid', 'mobile-action--disabled': uploadUnavailable }"
       role="button"
       :tabindex="uploadUnavailable ? -1 : 0"
       :aria-disabled="uploadUnavailable || undefined"
       :aria-busy="uploading"
-      hover-class="mobile-action--pressed"
+      :hover-class="uploadLens || uploadUnavailable ? 'none' : 'mobile-action--pressed'"
+      :style="pressStyle"
+      @touchstart="startPress" @touchmove="movePress" @touchend="endPress" @touchcancel="cancelPress"
       @click="upload"
       @keydown="preventActionKey"
       @keyup="activateActionKey($event, upload)"
     >
+      <MobileGlassRim v-if="uploadLens" :gleam="gleam" field />
       <MobileIcon
         :name="uploadIcon"
         size="18px"
+        color="var(--mobile-workspace-ink, #172033)"
         align-to-label
       />
       <text class="mobile-evidence__add-label">{{ uploading && !allowUploadWhileBusy ? '正在处理…' : uploadLabel }}</text>
@@ -443,6 +478,7 @@ defineExpose({ preview });
 </template>
 
 <style scoped lang="scss">
+@use "../styles/form";
 .mobile-evidence {
   display: flex;
   flex-direction: column;
@@ -545,11 +581,25 @@ defineExpose({ preview });
   justify-content: center;
   width: 28px;
   height: 28px;
-  color: #fff;
-  background: #173b3be6;
-  border: 1px solid #ffffff80;
+  color: var(--mobile-workspace-danger, var(--danger, #b42318));
+  background: var(--mobile-workspace-surface, #fff);
+  border: 1px solid var(--mobile-workspace-line, #d0d5dd);
   border-radius: 50%;
 }
+/* #ifdef H5 */
+.mobile-evidence { position: relative; }
+@media not ((prefers-reduced-transparency: reduce) or (prefers-contrast: more) or (forced-colors: active)) {
+  .mobile-evidence--glass .mobile-evidence__remove-mark {
+    background:color-mix(in srgb,var(--mobile-workspace-surface,#fff) 94%,transparent);
+    -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px);
+    box-shadow:0 1px 3px rgb(0 0 0 / 15%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mobile-evidence__remove-mark { transition:transform 120ms ease-out; }
+  .mobile-evidence__remove:active .mobile-evidence__remove-mark {transform:scale(.92);}
+}
+/* #endif */
 .mobile-evidence__item {
   min-width: 0;
   display: flex;
@@ -671,6 +721,11 @@ defineExpose({ preview });
   box-sizing: border-box;
   padding-top: 0;
   padding-bottom: 0;
+}
+.mobile-action.mobile-evidence__add--glass {
+  @include form.native-glass-frame(999px);
+  position: relative;
+  border-style: solid;
 }
 .mobile-evidence__add-label {
   margin-left: 8px;

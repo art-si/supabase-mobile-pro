@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, inject, ref } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import MobileGlassSlider from './MobileGlassSlider.vue'
+import MobileGlassCardLight from './MobileGlassCardLight.vue'
 import MobileGlassSetting from './MobileGlassSetting.vue'
 import { defaults, displayChoices, useDisplaySettings, type DisplayChoice } from '../display-settings'
 import MobileAction from './MobileAction.vue'
@@ -30,6 +31,8 @@ const rows = sections.map(row => ({
   ...row, options: displayChoices[row.key].map(name => ({ value: name, id: name, name, label: name }))
 }))
 const scale = computed(() => settings?.scale || 100)
+const previewScale = ref(scale.value)
+watch(scale, next => { previewScale.value = next })
 function setChoice(key: DisplayChoice, value: string) {
   display?.update({ [key]: value })
 }
@@ -53,6 +56,7 @@ function editColor() {
 <template>
   <view v-if="settings" class="display-options">
     <view class="display-colors mobile-group" role="group" aria-label="更多主题色">
+      <MobileGlassCardLight />
       <MobileAction v-for="color in colors" :key="color.value" class="color-action" :aria-label="color.name"
         :aria-pressed="settings.color === color.value" @click="applyColor(color.value)">
         <view class="color-dot" :class="{ 'color-dot--active': settings.color === color.value }" :style="{ backgroundColor: color.value }" />
@@ -79,12 +83,13 @@ function editColor() {
     <view class="display-section">
       <text class="display-title">字号</text>
       <view class="mobile-group">
+        <MobileGlassCardLight />
         <view class="display-scale">
-          <MobileAction class="scale-action" :disabled="scale <= 80" aria-label="减小字号" @click="display?.update({ scale: scale - 5 })">A−</MobileAction>
-          <text class="scale-value">{{ settings.scale ? settings.scale + '%' : '跟随系统' }}</text>
-          <MobileAction class="scale-action" :disabled="scale >= 140" aria-label="增大字号" @click="display?.update({ scale: scale + 5 })">A＋</MobileAction>
+          <MobileAction class="scale-action" :disabled="scale <= 80" aria-label="减小字号" @click="display?.update({ scale: scale - 5 })"><text class="scale-label">A−</text></MobileAction>
+          <text class="scale-value">{{ settings.scale || previewScale !== scale ? previewScale + '%' : '跟随系统' }}</text>
+          <MobileAction class="scale-action" :disabled="scale >= 140" aria-label="增大字号" @click="display?.update({ scale: scale + 5 })"><text class="scale-label">A＋</text></MobileAction>
         </view>
-        <MobileGlassSlider v-if="glassControls" label="字号百分比" :min="80" :max="140" :step="5" :model-value="scale" @change="display?.update({scale: $event})" />
+        <MobileGlassSlider v-if="glassControls" label="字号百分比" :min="80" :max="140" :step="5" v-model="previewScale" @change="display?.update({scale: $event})" />
         <MobileAction v-if="settings.scale" variant="link" block @click="display?.update({ scale: 0 })">恢复系统字号</MobileAction>
       </view>
     </view>
@@ -95,7 +100,8 @@ function editColor() {
 <style scoped>
 .display-options, .display-section, .color-editor { display: flex; flex-direction: column; }
 /* #ifdef APP && VUE3-VAPOR */
-.display-options { margin-top: 8px; }
+.display-options { margin-top: 8px; overflow: visible; }
+.display-section { overflow: visible; }
 /* #endif */
 .display-section { margin-top: 20px; }
 .display-title, .display-note { font-size: var(--mobile-type-heading, 15px); margin: 0 12px 8px; font-weight: 600; color: var(--mobile-workspace-muted); }
@@ -106,6 +112,7 @@ function editColor() {
 .color-dot--active { border-width: 3px; border-style: solid; border-color: var(--mobile-workspace-ink); }
 .color-add { color: var(--mobile-workspace-accent); font-size: 24px; }
 .color-editor { margin-top: 8px; padding: 16px; }
+.scale-label { color: var(--mobile-workspace-accent); font-size: var(--mobile-type-body, 16px); font-weight: 600; }
 .scale-value { font-size: var(--mobile-type-body, 16px); color: var(--mobile-workspace-ink); }
 .display-reset { margin: 20px 0; }
 </style>

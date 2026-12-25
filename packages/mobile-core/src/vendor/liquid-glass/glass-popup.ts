@@ -19,8 +19,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE. */
-// Port of glass-popup.tsx (eb79ea7). Vue owns activation, portal placement and dismissal.
+// Port of glass-popup.tsx (38ed8b9). Vue owns activation, portal placement and dismissal.
 // Keep both linked lenses and the original springs, with no page or form snapshots.
+import { FROSTED, faceOf, frameOf } from './glass-surface'
 import { GLOW, GLOW_SMALL, GOOEY, HANDED_ON, MENU, MORPH, MORPH_GLOW, MORPH_GLOW_SMALL, QUICK, SPRINGS, TEMPO_CSS, clamp, getGlassEngine, lerp, mixRgb, rgbCss, smooth, stepSpring, surfaceColorOf, tempoOf, type GlassEngine, type GlassTempo, type GlassLens, type GlassView, type Rgb, type Spring } from './engine'
 
 const DESIGN_HEIGHT = 120
@@ -37,7 +38,7 @@ const CARD = { tint: 0.6, darkTint: 0.6, dark: [0, 0, 0] as Rgb, blur: 10.25, fr
 /** Under a control painted in its own colour, the surface's tint covers this much. */
 const FILLED = 0.92
 /** The surface has no light of its own: this 0.3 px line draws its edge (black at 8% on light glass, white at 79% on dark), a soft CSS shadow lifts it. */
-const LINE = { alpha: 0.08, darkAlpha: 0.79, width: 0.3 }
+const FACE_SPREAD = 56
 /** Room around the trigger's own canvas, and around the popup's. */
 const TRIGGER_PAD = 16
 /** How far (px) the control's canvas reaches past the seam, under the popup's, so no line shows where they meet. */
@@ -466,11 +467,8 @@ export function createMorph(matchWidth: boolean, opening: GlassPopupOpening, fro
     blur: CARD.blur,
     bendCurve: CARD.bendCurve,
     bendDepth: CARD.bendDepth,
-    borderAlpha: lightTone ? LINE.alpha : LINE.darkAlpha,
-    borderWidth: LINE.width,
     color: cardTint,
     saturation: CARD.saturation,
-    borderShade: lightTone ? 0 : 1,
   })
 
   /** Everything both canvases need, in viewport px. */
@@ -484,7 +482,14 @@ export function createMorph(matchWidth: boolean, opening: GlassPopupOpening, fro
     const r = host.getBoundingClientRect()
     const sc = Math.max(0.5, Number(swScale.x.toFixed(4)))
     const stretch = { x: triggerView?.pulled?.sx ?? 1, y: triggerView?.pulled?.sy ?? 1 }
-    const a = sc === 1 && stretch.x === 1 && stretch.y === 1 ? r : new DOMRect(r.left + (r.width - host.offsetWidth) / 2, r.top + (r.height - host.offsetHeight) / 2, host.offsetWidth, host.offsetHeight)
+    const w = host.offsetWidth
+    const h = host.offsetHeight
+    // A control that measures a px or more off its own size (less is `offsetWidth`'s rounding) is
+    // scaled by what it stands in: a panel on its way in. The canvas is scaled with it, so the
+    // glass is drawn at the control's own size, as GlassLayer's is. Drawn at the size it measures,
+    // it stayed that small once the panel was in: nothing draws a control at rest again.
+    const scaled = Math.abs(r.width - w) >= 1 || Math.abs(r.height - h) >= 1
+    const a = sc === 1 && stretch.x === 1 && stretch.y === 1 && !scaled ? r : new DOMRect(r.left + (r.width - w) / 2, r.top + (r.height - h) / 2, w, h)
     if (a.width < 2 || a.height < 2) return null
     glowSmall = smallness(a.width, a.height)
     const sk = lerp(1, Math.min(PRESS_SCALE, maxScale()), clamp(swPress.x, -0.12, 1.15))
@@ -785,7 +790,20 @@ export function createMorph(matchWidth: boolean, opening: GlassPopupOpening, fro
   const lensFor = (box: Box, s: NonNullable<ReturnType<typeof shape>>, card = 0): Omit<GlassLens, 'left' | 'top'> => {
     // A swollen control's bevel and shadow swell with it, on both canvases alike.
     const unit = (s.a.height * s.sc) / DESIGN_HEIGHT
+    // The control's face, going as the surface's own glass comes. (Painted in its own colour it has none.)
+    const face = cover < 1 && card < 1 ? faceOf('hybrid', s.a.width, s.a.height, !lightTone) : undefined
+    if (face) {
+      face.share = Math.min(1 - card, 0.9999)
+      face.frost = FROSTED.frost
+      // It fades out over what comes out of the control, far enough that no line shows between the
+      // two; by the time the surface lets go the face ends at the control again.
+      face.spread = lerp(FACE_SPREAD, 3, smooth(0.55, 0.95, s.t))
+      if (face.kitLight !== undefined) face.kitLight = cover
+    }
     return {
+      face,
+      // The surface's, from the moment it leaves the control. (Shut, the control is as it always is.)
+      frame: s.blob || card > 0 ? frameOf(!lightTone, card) : undefined,
       width: box.W,
       height: box.H,
       unit,
@@ -805,9 +823,6 @@ export function createMorph(matchWidth: boolean, opening: GlassPopupOpening, fro
       // (Only the surface is frosted, so its rim's frost can be set for the whole lens.)
       tune: { bendCurve: lerp(1.6, CARD.bendCurve, card), bendDepth: lerp(1, CARD.bendDepth, card), saturation: lerp(1, CARD.saturation, card), frostEdge: CARD.frostEdge, fresnel: 1 - card },
       color: card > 0 ? mixRgb(tint, cardTint, card) : tint,
-      border: card > 0 ? (lightTone ? [0, 0, 0] : [1, 1, 1]) : undefined,
-      borderAlpha: card > 0 ? card * (lightTone ? LINE.alpha : LINE.darkAlpha) : undefined,
-      borderWidth: card > 0 ? LINE.width : undefined,
       surface,
       edgeClear: 0.2,
       cursorLight: card < 0.5,
@@ -1361,6 +1376,7 @@ export function createMorph(matchWidth: boolean, opening: GlassPopupOpening, fro
       dirty()
     }
     const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === ' ' && ev.target instanceof HTMLInputElement) return
       if (ev.key !== 'Enter' && ev.key !== ' ') return
       const item = document.activeElement?.closest(PICKS) ?? el.querySelector(`${ITEMS}[data-highlighted]`)
       if (!chosen(item) || !el.contains(item)) return

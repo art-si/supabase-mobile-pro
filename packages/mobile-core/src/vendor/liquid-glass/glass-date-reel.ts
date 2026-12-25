@@ -22,6 +22,7 @@ SOFTWARE. */
 // glass-date-reel.tsx at eb79ea7. Keep the upstream geometry, draw and
 // motion loop intact. The Vue adapter supplies segment labels and ISO values.
 import { rubberBand, stepSpring, type Spring } from './engine'
+import { bindReelInput } from '../../web-glass-reel-input'
 
 export const DATE_REEL = {
   row: 36,
@@ -224,6 +225,9 @@ export type ReelSegment = {
   label: string
   options: string[]
   value: number
+  raw: number | null
+  clear: () => void
+  typeMinute?: (minute: number) => void
   choose: (index: number) => void
 }
 
@@ -240,6 +244,7 @@ export function mountDateReel(root:HTMLElement, segments:ReelSegment[]) {
   const columns = Array.from(root.querySelectorAll<HTMLElement>('[data-reel]'))
   const rowPx = DATE_REEL.drag
   let values = segments
+  const resets = new Map<string, () => void>()
   reels.commit = (label, index) => values.find(s => s.label === label)?.choose(index)
   for (const [order,node] of columns.entries()) {
     const segment = segments[order]
@@ -258,7 +263,28 @@ export function mountDateReel(root:HTMLElement, segments:ReelSegment[]) {
     }
     reels.reels.set(type,reel)
     reels.draw(reel)
-    node.style.transition = fade(order)
+    for (const layer of node.querySelectorAll<HTMLElement>('[data-drum],[data-window]')) {
+      layer.style.transition = fade(order)
+    }
+    resets.set(type, bindReelInput({
+      columns, order, signal,
+      labels: () => values[order].options,
+      current: () => values[order].value,
+      raw: () => values[order].raw,
+      clear: () => values[order].clear(),
+      typeMinute: n => values[order].typeMinute?.(n),
+      turn(at, commit) {
+        reels.keyAt = performance.now()
+        const current = reel.target
+        let distance = at - current
+        if (spec.cyclic) {
+          distance = mod(distance, spec.count)
+          if (distance > spec.count / 2) distance -= spec.count
+        }
+        if (reel.motion !== 'drag') reels.settle(reel, current + distance)
+        if (commit) reels.commit(type, at)
+      }
+    }))
     node.addEventListener('wheel', e => {
       e.preventDefault()
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * node.clientHeight : e.deltaY
@@ -349,36 +375,9 @@ export function mountDateReel(root:HTMLElement, segments:ReelSegment[]) {
     node.addEventListener('pointerup', finish, {signal})
     node.addEventListener('pointercancel', finish, {signal})
     node.addEventListener('lostpointercapture', finish, {signal})
-    let typed = ''
-    let typedAt = -Infinity
-    node.addEventListener('keydown', e => {
-      if (e.altKey || e.metaKey || e.ctrlKey) return
-      const by = spec.cyclic ? 3 : 5
-      const step = { ArrowUp:1, ArrowDown:-1, PageUp:by, PageDown:-by }[e.key]
-      const end = spec.count - 1
-      const now = performance.now()
-      let target = reel.value ?? 0
-      if (step) target = valueAt(spec, target + step)
-      else if (e.key === 'Home') target = 0
-      else if (e.key === 'End') target = end
-      else if (/^[0-9]$/.test(e.key)) {
-        const labels = values[order].options
-        if (now - typedAt > 900 || typed.length >= (spec.cyclic ? 2 : 4)) typed = ''
-        typed += e.key
-        typedAt = now
-        const hit = labels.findIndex(label=>parseInt(label,10) === Number(typed))
-        if (hit >= 0) target = hit
-        else if (typed.length === 2 && node.dataset.reel === 'minute')
-          target = Math.min(end, Math.round(Number(typed) / (parseInt(labels[1],10) || 1)))
-      } else return
-      e.preventDefault()
-      reels.keyAt = now
-      if (step || e.key.length !== 1) typed = ''
-      reels.commit(type,target)
-      if (target === reel.value) reels.settle(reel,target)
-    }, {signal})
   }
   function sync(next:ReelSegment[]) {
+    const prior = values
     values = next
     const pace = performance.now() - reels.keyAt < 250 ? DATE_REEL.spring : DATE_REEL.set
     let order = 0
@@ -387,8 +386,14 @@ export function mountDateReel(root:HTMLElement, segments:ReelSegment[]) {
       if (!reel) continue
       const changed = reel.spec.count !== s.options.length
       reel.spec.count = s.options.length
+      // When a month shortens, the new day list must show the clamped day
+      // immediately. The old index can otherwise wrap to the start of the month.
+      if (changed && reel.motion === 'rest') reel.pos = reel.target = reel.spring.x = s.value
       if (changed || reel.motion === 'rest') reels.draw(reel)
-      if (!changed && reel.value === s.value) continue
+      if (s.raw === null) { reel.value = null; continue }
+      const previous = prior.find(v => v.label === s.label)
+      if (!changed && reel.value === s.value && previous?.raw === s.raw) continue
+      if (s.raw === parseInt(s.options[s.value],10)) resets.get(s.label)?.()
       const want = s.value
       const current = reel.spec.cyclic ? mod(reel.target, reel.spec.count) : reel.target
       reel.value = s.value
@@ -402,7 +407,7 @@ export function mountDateReel(root:HTMLElement, segments:ReelSegment[]) {
         to = reel.target + d
       }
       reels.settle(reel, to, { wait: order * DATE_REEL.stagger, pace })
-
+      order++
     }
   }
   let observer:IntersectionObserver | undefined

@@ -1,6 +1,5 @@
 @use 'sass:map';
 @use 'sass:list';
-@use 'sass:color';
 @use './presets.scss';
 @use './workbench.scss';
 @use './workbench-material.scss' as material;
@@ -11,62 +10,6 @@
 
 // Opt in at the consumer boundary so compact operational screens retain their density.
 @mixin account-pages($root) {
-  /* #ifdef H5 */
-  #{$root}.mobile-workspace {
-    // Keep stacked labels on the same baseline across system fonts.
-    .mobile-appearance-mode__title, .theme-picker__heading, .display-title {
-      line-height: 1.4;
-    }
-    &.mobile-font-serif { font-family: Georgia, 'Noto Serif CJK SC', SimSun, serif; }
-    &.mobile-font-mono { font-family: ui-monospace, Consolas, monospace; }
-    &.mobile-leading-filled .mobile-row__icon {
-      width: 28px;
-      flex-basis: 28px;
-      height: 28px;
-      background-color: var(--mobile-workspace-accent);
-      border-radius: 9px;
-      .mobile-icon__glyph { color: var(--mobile-workspace-surface); }
-    }
-    .display-section .mobile-segmented { border-radius: 26px; }
-    .bottom-nav.bottom-nav--fixed {
-      background: var(--mobile-workspace-surface);
-      border-top: 1px solid var(--mobile-workspace-line);
-      padding-inline: max(8px, var(--mobile-safe-left, 0px)) max(8px, var(--mobile-safe-right, 0px));
-      .bottom-nav__bar { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
-    }
-    &.mobile-glass-off {
-      .top-bar__icon.mobile-action, .bottom-nav__bar, .mobile-search {
-        background: var(--mobile-workspace-surface);
-        -webkit-backdrop-filter: none;
-        backdrop-filter: none;
-        box-shadow: none;
-        border-color: var(--mobile-workspace-line);
-      }
-    }
-    @supports (backdrop-filter: blur(1px)) {
-      @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
-        &.mobile-glass-ultra {
-          .top-bar__icon.mobile-action, .bottom-nav__bar--liquid, .mobile-search {
-            background: color-mix(in srgb, var(--mobile-workspace-surface) 72%, transparent);
-            -webkit-backdrop-filter: blur(22px) saturate(185%);
-            backdrop-filter: blur(22px) saturate(185%);
-            box-shadow: inset 0 1px 2px #ffffff80, 0 4px 16px #1018201a;
-          }
-        }
-      }
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      &.mobile-tab-slide .mobile-tab-body { animation: mobile-content-slide 270ms cubic-bezier(.2,.8,.2,1); }
-      &.mobile-tab-fade .mobile-tab-body { animation: mobile-content-fade 220ms ease-in-out; }
-      .mobile-row.mobile-action { transition: background-color 140ms ease; }
-      .mobile-row.mobile-action:active { background-color: var(--mobile-workspace-accent-surface); transition-duration: 60ms; }
-      .mobile-shortcut-icon { transition: transform 180ms cubic-bezier(.25,1.5,.45,1); }
-      .mobile-action:active .mobile-shortcut-icon { transform: scale(.92); transition-duration: 70ms; }
-    }
-  }
-  @keyframes mobile-content-slide { from { translate: 16px 0; opacity: .5; } }
-  @keyframes mobile-content-fade { from { opacity: .2; } }
-  /* #endif */
   #{$root}.mobile-business-account.mobile-workspace {
     @include typography.account-type();
     @include groups.account();
@@ -96,9 +39,9 @@
 @mixin operation-pages($host, $brand) {
   /* #ifdef APP-ANDROID && VUE3-VAPOR */
   .#{$host}-card { border-color: transparent; border-radius: 24px; }
-  .#{$brand}-primary-action, .#{$brand}-secondary-action { border-radius: 24px !important; }
   /* #endif */
   /* #ifdef APP && VUE3-VAPOR */
+  .#{$brand}-primary-action, .#{$brand}-secondary-action { border-radius: 24px !important; }
   // The native business button keeps a dark fill in both schemes.
   .#{$brand}-primary-action { --mobile-workspace-on-accent: #fff; }
   /* #endif */
@@ -134,7 +77,7 @@
       --mobile-field-background: var(--#{$brand}-surface-soft);
     }
     .login-form__field.login-wb-field { border-radius: 16px; }
-    .mobile-field--grouped .mobile-picker-trigger:not(.mobile-picker-trigger--compact, .mobile-picker-trigger--icon-only) {
+    .mobile-field--grouped .mobile-picker-trigger:not(.mobile-picker-trigger--compact):not(.mobile-picker-trigger--icon-only) {
       border-radius: 16px;
     }
   }
@@ -148,7 +91,7 @@
       &:not([aria-invalid="true"], .mobile-field__control--error, .mobile-picker-trigger--invalid, .login-wb-field-error, :disabled) {
         background-color: color-mix(in srgb, var(--mobile-workspace-accent) 6%, var(--mobile-workspace-surface));
         border-color: var(--mobile-workspace-line);
-        &:focus-within, &[aria-expanded="true"] {
+        &.mobile-picker-trigger:focus-within, &.mobile-picker-trigger[aria-expanded="true"] {
           background-color: var(--mobile-workspace-surface);
           border-color: var(--mobile-workspace-focus);
           box-shadow: 0 0 0 3px var(--mobile-workspace-accent-surface);
@@ -159,7 +102,7 @@
       background: color-mix(in srgb, var(--mobile-workspace-accent) 5%, var(--mobile-workspace-surface));
       border-color: transparent;
     }
-    .login-form__field.login-wb-field:not(.login-wb-field-error):not(:focus-within) {
+    .login-form__field.login-wb-field:not(.login-wb-field-error) {
       background-color: var(--mobile-workspace-surface);
       border-color: var(--mobile-workspace-muted);
     }
@@ -203,7 +146,7 @@
 @mixin shades($prefix, $preset) {
   $ramp: map.get($preset, shades);
   $tint: list.nth($ramp, 4);
-  $soft: color.mix($tint, map.get(workbench.$dark, surface), 12%);
+  $soft: workbench.opaque-tint($tint, map.get(workbench.$dark, surface), 12%);
   --#{$prefix}-primary: #{$tint};
   --#{$prefix}-primary-strong: #{$tint};
   --#{$prefix}-primary-deep: #{$tint};
@@ -241,7 +184,7 @@
     --#{$prefix}-primary-strong: #{$accent};
     --mobile-workspace-accent: #{$accent};
     --mobile-workspace-focus: #{$accent};
-    --mobile-workspace-accent-surface: #{color.mix($accent, $surface, 9%)};
+    --mobile-workspace-accent-surface: #{workbench.opaque-tint($accent, $surface, 9%)};
   }
 
   --#{$prefix}-bg: #{map.get($base, canvas)};
@@ -251,13 +194,13 @@
   @each $key in text, text-strong { --#{$prefix}-#{$key}: #{$ink}; }
   @each $key in text-secondary, muted, text-muted, light { --#{$prefix}-#{$key}: #{$muted}; }
   @each $key in line, line-subtle, line-soft { --#{$prefix}-#{$key}: #{map.get($base, line)}; }
-  --#{$prefix}-surface-soft: #{color.mix($ink, $surface, 6%)};
-  --#{$prefix}-surface-muted: #{color.mix($ink, $surface, 4%)};
+  --#{$prefix}-surface-soft: #{workbench.opaque-tint($ink, $surface, 6%)};
+  --#{$prefix}-surface-muted: #{workbench.opaque-tint($ink, $surface, 4%)};
   $info-step: 7;
   @if $base == workbench.$dark { $info-step: 4; }
   $info: list.nth(map.get(map.get(presets.$palettes, 'ocean'), shades), $info-step);
   --#{$prefix}-info: #{$info};
-  --#{$prefix}-info-soft: #{color.mix($info, $surface, 12%)};
+  --#{$prefix}-info-soft: #{workbench.opaque-tint($info, $surface, 12%)};
   --#{$prefix}-control-border: #{map.get($base, boundary)};
   @each $role, $token in ('green': success, 'red': danger, 'orange': warning) {
     --#{$prefix}-#{$role}: #{map.get($base, $token)};
@@ -266,7 +209,7 @@
   }
   --mobile-segmented-background: #{map.get($base, canvas)};
   /* #ifdef APP && VUE3-VAPOR */
-  --mobile-segmented-background: #{color.mix($ink, $surface, 4%)};
+  --mobile-segmented-background: #{workbench.opaque-tint($ink, $surface, 4%)};
   /* #endif */
   --mobile-field-background: #{$surface};
   --mobile-field-line: #{map.get($base, boundary)};
@@ -332,6 +275,14 @@
   /* #endif */
 
   /* #ifdef H5 */
+  // The legacy Wot actions also sit beside the round glass controls.
+  #{$root}#{$shell}.mobile-glass-controls {
+    --mobile-workspace-card-radius: 24px;
+    --mobile-action-primary-radius: 24px;
+    .#{$prefix}-primary-action, .#{$prefix}-secondary-action, .#{$prefix}-danger-action {
+      --#{$prefix}-control-radius: 24px;
+    }
+  }
   html.mobile-appearance-dark .login-page--workbench { color-scheme: dark; }
   .mobile-appearance-dark .login-page--workbench .mobile-checkbox[aria-checked="true"] .wd-checkbox__icon {
     color: var(--mobile-workspace-accent) !important;
@@ -381,13 +332,11 @@
       $dark: $scheme == dark;
       $step: 6;
       $amount: 9%;
-      $selection: 15%;
-      @if $dark { $step: 4; $amount: 12%; $selection: 12%; }
+      @if $dark { $step: 4; $amount: 12%; }
       $accent: list.nth(map.get($preset, shades), $step);
       $ink: map.get($base, ink);
       $surface: map.get($base, surface);
       $soft: workbench.opaque-tint($accent, $surface, $amount);
-      $active: workbench.opaque-tint($accent, $surface, $selection);
       $track: workbench.opaque-tint($ink, $surface, 4%);
       .mobile-workbench-#{$name}-#{$scheme} {
         @include surfaces($prefix, $preset, $base);
@@ -398,10 +347,10 @@
         // The login form's inner Wot provider resets the generic accent to the button fill.
         --mobile-auth-link: #{$accent};
         --mobile-row-icon-fill: #{$soft};
-        --mobile-directory-active-fill: #{$active};
+        --mobile-directory-active-fill: #{$soft};
         --mobile-directory-shadow: rgba(28, 28, 30, .07);
         --mobile-segmented-background: #{$track};
-        --mobile-segmented-selection: #{$active};
+        --mobile-segmented-selection: #{$soft};
         --mobile-inline-label-color: #{$ink};
         --mobile-route-ink: #{$ink};
         --mobile-header-accessory-color: #{$accent};

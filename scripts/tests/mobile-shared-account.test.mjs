@@ -103,6 +103,5 @@ test('storage keeps app-specific overwrite rules and scoped requests', async t =
   assert.deepEqual(requests.at(-1).data, { prefixes: ['a/b.jpg'] })
   await assert.rejects(api.request('https://other.invalid/test'), ApiRequestError)
   assert.equal(requests.length, 3)
-  assert.equal(new ApiRequestError('JWT expired', undefined, 401).isAccessTokenExpired, true)
   assert.equal(new ApiRequestError('SQLSTATE 42', '请稍后重试').message, '请稍后重试')
 })

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { showMobileNotice } from '../mobile-notice'
 import { computed, inject, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { mobileFieldFocusReporter } from '../field-context'
 import { nativeFieldOf, useNativeFieldAttributes, type ElementTarget } from '../form-focus'
@@ -53,7 +54,7 @@ function open() {
   if (props.disabled || visible.value) return
   const initial = calendarCursor(day.value, props.min, props.max)
   if (initial === undefined) {
-    uni.showToast({ title:'可选日期范围无效', icon:'none' })
+    showMobileNotice({ title:'可选日期范围无效', icon:'none' })
     return
   }
   emit('keyboard',0)
@@ -71,11 +72,11 @@ function choose(timestamp:number) {
   if (props.disabled || !Number.isFinite(timestamp)) return
   const value = localIsoCalendarDate(timestamp)
   if (isIsoCalendarDate(props.min) && value < props.min) {
-    uni.showToast({ title:props.minError || '不能早于 ' + props.min, icon:'none' })
+    showMobileNotice({ title:props.minError || '不能早于 ' + props.min, icon:'none' })
     return
   }
   if (isIsoCalendarDate(props.max) && value > props.max) {
-    uni.showToast({ title:props.maxError || '不能晚于 ' + props.max, icon:'none' })
+    showMobileNotice({ title:props.maxError || '不能晚于 ' + props.max, icon:'none' })
     return
   }
   update(value)
@@ -101,7 +102,7 @@ onScopeDispose(() => { if (focused.value) reportFocus?.(false) })
 <template>
   <MobileField :field="field" :label="label" :hint="hint" :error="error" :required="required" :no-bottom-space="noBottomSpace">
     <view ref="entry" class="mobile-date" :class="{ 'mobile-date--disabled':disabled }">
-      <view class="mobile-date__frame" :class="{ 'mobile-date__frame--focus':focused, 'mobile-date__frame--error':!!error }" aria-hidden="true" />
+      <view class="mobile-date__frame" :class="{ 'mobile-date__frame--error':!!error }" aria-hidden="true" />
       <input ref="control" :key="inputVersion" :id="field" :name="field" v-model="day" type="text"
         class="mobile-date__input" :style="nativeStyle" :maxlength="10" :disabled="disabled"
         :placeholder="placeholder" placeholder-class="mobile-date__hint" autocomplete="off"
@@ -159,7 +160,6 @@ onScopeDispose(() => { if (focused.value) reportFocus?.(false) })
   flex-shrink:0; padding:0; margin:0;
 }
 .mobile-date--disabled { opacity:0.6; }
-.mobile-date__frame--focus { border-width:2px; border-color:var(--tms-primary,var(--mobile-workspace-accent)); }
 .mobile-date__frame--error { border-color:var(--mobile-field-error,var(--tms-red-strong)); }
 /* #ifdef H5 */
 .mobile-date__input, .mobile-date__input :deep(.uni-input-input) {

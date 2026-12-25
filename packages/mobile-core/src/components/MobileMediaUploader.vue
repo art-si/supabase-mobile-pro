@@ -5,6 +5,7 @@ import MobileAction from "./MobileAction.vue"
 
 import { preventActionKey, activateButtonKey } from '../action-keyboard'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { useControlGlass } from "../display-settings";
 import MobileEvidence from "./MobileEvidence.vue";
 import MobileBottomSheet from "./MobileBottomSheet.vue";
 import MobileIcon from "./MobileIcon.vue";
@@ -16,6 +17,7 @@ import { captureVideoPoster, clearVideoPosterScope, createVideoPosterDelivery, r
 import { createUploadCancellation, type UploadOptions } from "../upload-progress";
 import type { MediaUploadEntry, UploadedMedia } from "../media-upload";
 defineOptions({ options: { styleIsolation: "apply-shared" } });
+const controlGlass = useControlGlass();
 const props = withDefaults(
   defineProps<{
     limit?: number;
@@ -375,7 +377,7 @@ defineExpose({ uploading, choosing, choose: add });
 </script>
 <template>
   <!-- Keep the picker ref mounted, without native placeholder nodes creating empty grid rows. -->
-  <view class="mobile-media-uploader" :class="{ 'mobile-media-uploader--compact': compact, 'mobile-media-uploader--empty': !items.length && hideAddButton && !selectionNotice }">
+  <view class="mobile-media-uploader" :class="{ 'mobile-media-uploader--glass': controlGlass, 'mobile-media-uploader--compact': compact, 'mobile-media-uploader--empty': !items.length && hideAddButton && !selectionNotice }">
     <MobileEvidence
       :images="items.map(previewPath)"
       :media-kinds="items.map(kind)"
@@ -550,28 +552,30 @@ defineExpose({ uploading, choosing, choose: add });
 .mobile-media-uploader__progress {
   line-height: 1.35;
   position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  min-height: 32px;
+  bottom: 4px;
+  left: 4px;
+  right: 4px;
+  min-height: 26px;
   display: flex;
   align-items: center;
   justify-content: center;
   /* #ifndef APP && VUE3-VAPOR */
   gap: 6px;
   /* #endif */
-  background: #000b;
-  color: #fff;
+  background: var(--mobile-workspace-surface, #fff);
+  color: var(--mobile-workspace-ink, #1d2730);
+  border: 1px solid var(--mobile-workspace-line, #d0d5dd);
+  border-radius: var(--mobile-pill-radius, 24px);
   font-size: var(--mobile-type-caption, max(12px, 0.75rem));
   padding: 4px;
   text-align: center;
 }
 .mobile-media-uploader__spinner {
   flex-shrink: 0;
-  width: 20px;
-  height: 20px;
-  border: 2px solid #ffffff66;
-  border-top-color: #fff;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--mobile-workspace-line, #ccd3d9);
+  border-top-color: var(--mobile-workspace-accent, #14665c);
   border-radius: 50%;
   animation: media-spin 0.8s linear infinite;
 }
@@ -579,7 +583,7 @@ defineExpose({ uploading, choosing, choose: add });
 .mobile-media-uploader--compact .mobile-media-uploader__progress { min-height: 24px; padding: 3px 2px; gap: 0; font-size: var(--mobile-type-caption, 12px); white-space: nowrap; }
 .mobile-media-uploader--compact .mobile-media-uploader__spinner { display: none; }
 /* #endif */
-.mobile-media-uploader__progress-label { min-width: 0; color: #fff; font-size: var(--mobile-type-caption, 12px); line-height: 1.35;
+.mobile-media-uploader__progress-label { min-width: 0; color: var(--mobile-workspace-ink, #1d2730); font-size: var(--mobile-type-caption, 12px); line-height: 1.35;
   /* #ifndef APP && VUE3-VAPOR */
   overflow-wrap: anywhere;
   /* #endif */
@@ -589,9 +593,10 @@ defineExpose({ uploading, choosing, choose: add });
   padding: 4px;
   width: 100%;
   font-size: var(--mobile-type-label, 0.8125rem);
-  background: #173b3bf0;
-  color: #fff;
-  border-radius: 0;
+  background: var(--mobile-workspace-surface, #fff);
+  color: var(--mobile-workspace-accent, #14665c);
+  border: 1px solid var(--mobile-workspace-line, #d0d5dd);
+  border-radius: var(--mobile-pill-radius,24px);
 }
 .mobile-media-uploader__state {
   font-size: var(--mobile-type-label, 0.8125rem);
@@ -613,6 +618,15 @@ defineExpose({ uploading, choosing, choose: add });
   }
 }
 /* #ifdef H5 */
+@media not ((prefers-reduced-transparency: reduce) or (prefers-contrast: more) or (forced-colors: active)) {
+  .mobile-media-uploader--glass .mobile-media-uploader__progress {
+    background:color-mix(in srgb,var(--mobile-workspace-surface,#fff) 94%,transparent);
+    -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px);
+  }
+}
+@media (forced-colors:active) {
+  .mobile-media-uploader__progress {background:Canvas;color:CanvasText;border-color:CanvasText;}
+}
 @media (prefers-reduced-motion: reduce) {
   .mobile-media-uploader__spinner {
     animation: none;
@@ -624,8 +638,8 @@ defineExpose({ uploading, choosing, choose: add });
 .mobile-media-uploader__spinner { margin-right: 6px; }
 .mobile-media-uploader__progress--compact { min-height: 24px; padding: 3px 2px; }
 .mobile-media-uploader__hint, .mobile-media-uploader__error { margin-top: 12px; }
-.mobile-media-uploader__state, .mobile-media-uploader__error { color: var(--mobile-workspace-danger, #b42318); }
+.mobile-media-uploader__state, .mobile-media-uploader__error { color: var(--mobile-workspace-danger, var(--danger, #b42318)); }
 .mobile-media-uploader__hint { color: var(--mobile-workspace-muted, #566174); }
-.mobile-media-uploader__retry-label { font-size: var(--mobile-type-label, 13px); font-weight: 700; line-height: 1.25; text-align: center; color: #fff; }
+.mobile-media-uploader__retry-label { font-size: var(--mobile-type-label, 13px); font-weight: 700; line-height: 1.25; text-align: center; color: var(--mobile-workspace-accent, #14665c); }
 /* #endif */
 </style>

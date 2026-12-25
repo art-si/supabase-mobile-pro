@@ -357,11 +357,57 @@ $button-border: 1px;
 .mobile-confirm__submit-label--danger { color: var(--tms-red-strong, #b42331); }
 /* #endif */
 /* #ifdef H5 */
+/* The panel owns the glass. Standard and slotted actions use the flat
+   GlassDialogClose treatment, including in a workbench with button lift. */
+.mobile-confirm--glass {
+  --dialog-soft: color-mix(in srgb, var(--mobile-workspace-ink, #171717) 10%, transparent);
+  --dialog-hover: color-mix(in srgb, var(--mobile-workspace-ink, #171717) 15%, transparent);
+  .mobile-confirm__actions :deep(.mobile-action) {
+    min-height: 48px;
+    font-size: max(15px, var(--mobile-type-action, 15px));
+    font-weight: 600;
+    border-radius: 999px;
+    border-color: transparent;
+    background-image: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none;
+    transition: background-color 150ms, scale 150ms;
+    &:focus-visible { outline: 2px solid #3291ff; outline-offset: 2px; }
+    &:is([aria-disabled="true"],:disabled) { opacity: .4; }
+    &:not([aria-disabled="true"],:disabled):active { opacity: 1; scale: .97; }
+  }
+  &[aria-busy="true"] .mobile-confirm__actions :deep(.mobile-action) { opacity: .6; }
+  .mobile-confirm__actions :deep(.mobile-confirm__cancel),
+  .mobile-confirm__actions :deep(.mobile-confirm__submit--danger) {
+    background-color: var(--dialog-soft);
+    @media (hover:hover) {
+      &:not([aria-disabled="true"],:disabled):hover { background-color: var(--dialog-hover); }
+    }
+  }
+  .mobile-confirm__actions :deep(.mobile-confirm__cancel) { color: var(--mobile-workspace-ink); }
+  .mobile-confirm__actions :deep(.mobile-confirm__submit--danger) {
+    color: var(--mobile-dialog-danger, var(--tms-red-strong, #c52b36));
+  }
+  .mobile-confirm__actions :deep(.mobile-confirm__submit--normal) {
+    background-color: var(--mobile-confirm-accent);
+    color: var(--mobile-workspace-on-accent, #fff);
+    @media (hover:hover) {
+      &:not([aria-disabled="true"],:disabled):hover { filter: brightness(.95); }
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .mobile-confirm__actions :deep(.mobile-action) {
+      transition: none;
+      &:not([aria-disabled="true"],:disabled):active { scale: 1; }
+    }
+  }
+}
 .mobile-confirm.mobile-confirm--soft { border-radius: 32px; }
 @supports (backdrop-filter: blur(18px)) {
   @media not ((prefers-reduced-transparency: reduce) or (prefers-contrast: more) or (forced-colors: active)) {
     .mobile-confirm.mobile-confirm--glass {
       width:min(var(--mobile-confirm-width,28rem),calc(100vw - 2 * max(16px,var(--mobile-safe-left,0px),var(--mobile-safe-right,0px))));
+      border:1px solid transparent;
       padding:23px 14px 14px;
       gap:6px;
       border-radius:38px;
@@ -371,20 +417,17 @@ $button-border: 1px;
       box-shadow: inset 0 1px 1px #ffffff68, inset 0 -1px 2px #0001, 0 14px 46px #0002;
     }
     .mobile-confirm--glass[role="alertdialog"] { --mobile-confirm-width:320px; }
-    .mobile-confirm--glass .mobile-confirm__title { padding-inline:8px; font-size:max(17px,var(--mobile-type-subtitle,17px)); line-height:1.3; font-weight:600; }
-    .mobile-confirm--glass .mobile-confirm__message { padding-inline:8px; font-weight:400; font-size:max(15px,var(--mobile-type-body,15px)); line-height:1.34; }
+    .mobile-confirm--glass .mobile-confirm__title { text-wrap:pretty; padding-inline:8px; font-size:max(17px,var(--mobile-type-subtitle,17px)); line-height:1.3; font-weight:600; }
+    .mobile-confirm--glass .mobile-confirm__message { text-wrap:pretty; padding-inline:8px; font-weight:400; font-size:max(15px,var(--mobile-type-body,15px)); line-height:1.34; }
     .mobile-confirm--glass .mobile-confirm__copy { gap:16px; }
+    // Keep the field focus outline inside the scrollport, even on its last line.
+    .mobile-confirm--glass .mobile-confirm__copy:has(.mobile-field) {
+      padding: 0 6px 6px;
+      box-sizing: border-box;
+      .mobile-confirm__message { padding-inline: 2px; }
+    }
+    .mobile-confirm--glass:has(.mobile-field) .mobile-confirm__actions { margin-top:14px; }
     .mobile-confirm--glass .mobile-confirm__actions { margin-top:20px; }
-    .mobile-confirm--glass .mobile-confirm__button.mobile-action {
-      font-weight:600;
-      min-height:48px;
-      box-shadow:none;
-    }
-    .mobile-confirm--glass .mobile-confirm__cancel.mobile-action {
-      color:var(--mobile-workspace-ink);
-      background:color-mix(in srgb,var(--mobile-workspace-ink) 10%,transparent);
-      border-color:transparent;
-    }
   }
 }
 @media (prefers-reduced-motion: no-preference) {

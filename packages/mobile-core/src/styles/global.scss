@@ -228,7 +228,7 @@
   .#{$prefix}-danger-action {
     color: var(--#{$prefix}-red-strong) !important;
     border: 2rpx solid rgba(229, 72, 77, 0.24) !important;
-    background: #fff7f7 !important;
+    background: var(--#{$prefix}-red-soft) !important;
     box-shadow: none !important;
   }
 
@@ -286,7 +286,7 @@
   /* #endif */
   .required-mark {
     margin-left: 6rpx;
-    color: #ef4d57 !important;
+    color: var(--#{$prefix}-red-strong) !important;
     font-weight: 700;
   }
 
@@ -298,7 +298,7 @@
     padding: 0 20rpx;
     border: 1rpx solid var(--#{$prefix}-line);
     border-radius: 12rpx;
-    background: #fff;
+    background: var(--#{$prefix}-surface);
     display: flex;
     align-items: center;
     transition:
@@ -325,9 +325,7 @@
 
   /* #ifndef APP */
   .wd-cell.#{$prefix}-date-trigger:focus-within,
-  .wd-cell.#{$prefix}-select-trigger:focus-within,
-  .wd-input.#{$prefix}-form-input:focus-within,
-  .wd-textarea.#{$prefix}-form-textarea:focus-within {
+  .wd-cell.#{$prefix}-select-trigger:focus-within {
     border-color: rgba(var(--#{$prefix}-primary-rgb), 0.58);
     box-shadow: 0 0 0 4rpx rgba(var(--#{$prefix}-primary-rgb), 0.1);
   }
@@ -394,13 +392,13 @@
     padding: 18rpx 20rpx 46rpx;
     border: 1rpx solid var(--#{$prefix}-line);
     border-radius: 16rpx;
-    background: #fff;
+    background: var(--#{$prefix}-surface);
   }
 
   /* #ifndef APP */
   .wd-textarea.#{$prefix}-form-textarea .wd-textarea__inner {
     min-height: 82rpx;
-    background: #fff;
+    background: var(--#{$prefix}-surface);
     color: var(--#{$prefix}-text);
     font-size: max(25rpx, 12px);
   }

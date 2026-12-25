@@ -11,11 +11,47 @@ function load(name) {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
   })
   const exports = {}
-  new Function('exports', 'require', compiled.outputText)(exports, id => id === './theme' ? load('theme') : require(id))
+  new Function('exports', 'require', compiled.outputText)(exports, id => id === './theme-presets' ? load('theme-presets') : require(id))
   return exports
 }
 
 const { defaults, normalizeDisplay, displayTokens, compactTypeTokens } = load('display-settings')
+
+test('filled account icons use a square soft surface in both monochrome schemes', () => {
+  for (const dark of [false, true]) {
+    const icon = displayTokens({ ...defaults, icons: '填充', style: '单色' }, 'forest', dark, true)
+    assert.equal(icon['--mobile-list-icon-size'], '32px')
+    assert.equal(icon['--mobile-row-icon-fill'], icon['--mobile-workspace-accent-surface'])
+    assert.notEqual(icon['--mobile-row-icon-fill'], icon['--mobile-workspace-accent'])
+    assert.equal(icon['--mobile-glass-reflection'], dark ? '8%' : '6%')
+    assert.equal(displayTokens(defaults, 'forest', dark, true)['--mobile-row-icon-fill'], 'transparent')
+  }
+})
+
+test('the workspace overlay does not overwrite standalone preferences, even after edits', () => {
+  const { displayForStorage } = load('display-settings')
+  const writes = []
+  const old = globalThis.uni
+  globalThis.uni = { getStorageSync: () => ({ icons: '线框' }), setStorageSync: (...args) => writes.push(args) }
+  try {
+    const embedded = displayForStorage('embedded')
+    embedded.inherit({ icons: '填充', font: 'invalid', color: 'url(invalid)', scale: 105 })
+    assert.equal(embedded.settings.icons, '填充')
+    assert.equal(embedded.settings.scale, 105)
+    assert.equal(embedded.settings.font, defaults.font)
+    assert.equal(embedded.settings.color, '')
+    embedded.update({ glass: '极致' })
+    assert.equal(writes.length, 0)
+    const standalone = displayForStorage('standalone')
+    assert.equal(standalone.settings.icons, '线框')
+    standalone.update({ motion: '滑动' })
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0][0], 'standalone')
+  } finally {
+    if (old === undefined) delete globalThis.uni
+    else globalThis.uni = old
+  }
+})
 
 test('compact tabs keep the same title at system and custom font sizes', () => {
   for (const account of [false, true]) {
@@ -44,14 +80,56 @@ function luminance(hex) {
     return sum + [0.2126, 0.7152, 0.0722][index] * (channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4)
   }, 0)
 }
-test('accent text stays readable on custom canvases including extreme seed colors', () => {
-  for (const dark of [false, true]) for (const color of ['#000000', '#FFFFFF', '#fefe00', '#70DACA', '#e54545']) {
-    const roles = displayTokens({ ...defaults, color, scale: 140, black: '纯黑' }, 'forest', dark, true)
-    const canvas = roles['--mobile-workspace-canvas']
-    if (dark) assert.equal(canvas, '#000000')
-    const [low, high] = [canvas, roles['--mobile-workspace-accent']].map(hex => luminance(hex.slice(1))).sort((a,b) => a-b)
-    assert.ok((high + .05) / (low + .05) >= 4.5)
-    assert.equal(roles['--mobile-type-body'], '22px')
-    assert.ok(Object.values(roles).every(value => !value.includes('var(')))
+test('accent text stays readable on pages, groups and selections with custom colors', () => {
+  const seeds = ['', '#000000', '#FFFFFF', '#fefe00', '#70DACA', '#e54545']
+  for (const color of seeds) for (const style of ['鲜明', '柔和', '染色', '单色']) {
+    for (const mode of ['light', 'dark', 'black']) {
+      const black = mode === 'black' ? '纯黑' : '标准'
+      const roles = displayTokens({ ...defaults, color, style, scale: 140, black }, 'forest', mode !== 'light', true)
+      if (mode === 'black') {
+        assert.equal(roles['--mobile-workspace-canvas'], '#000000')
+        assert.equal(roles['--mobile-canvas-wash'], 'none')
+      }
+      const ink = roles['--mobile-workspace-accent'].slice(1)
+      const accent = luminance(ink)
+      if (mode !== 'black') {
+        // Composite the strongest sign-in glow over the actual page base.
+        const base = roles['--mobile-workspace-canvas'].slice(1)
+        const amount = mode === 'dark' ? .16 : .12
+        const wash = base.replace(/../g, (pair, i) => {
+          const channel = parseInt(pair, 16) * (1 - amount) + parseInt(ink.slice(i, i + 2), 16) * amount
+          return Math.round(channel).toString(16).padStart(2, '0')
+        })
+        const bg = luminance(wash)
+        assert.ok((Math.max(accent, bg) + .05) / (Math.min(accent, bg) + .05) >= 4.5,
+          [color, style, mode, 'sign-in'].join(' '))
+      }
+      for (const role of ['canvas', 'surface', 'accent-surface', 'on-accent']) {
+        const bg = luminance(roles['--mobile-workspace-' + role].slice(1))
+        const ratio = (Math.max(accent, bg) + .05) / (Math.min(accent, bg) + .05)
+        assert.ok(ratio >= 4.5, [color, style, mode, role, ratio].join(' '))
+      }
+      assert.equal(roles['--mobile-type-body'], '22px')
+      assert.ok(Object.values(roles).every(value => !value.includes('var(')))
+    }
+  }
+})
+
+test('the login and body share the selected tint, including pure black and neutral styles', () => {
+  for (const dark of [false, true]) {
+    const tokens = (style, preset, color = '') =>
+      displayTokens({ ...defaults, style, color }, preset, dark, false)
+    for (const preset of ['indigo', 'ocean', 'forest']) {
+      const palette = tokens('鲜明', preset)
+      assert.equal(palette['--mobile-auth-canvas'], palette['--mobile-workspace-canvas'])
+      assert.equal(palette['--mobile-canvas-wash'], undefined)
+    }
+    const background = (style, preset, color) => tokens(style, preset, color)['--mobile-workspace-canvas']
+    assert.notEqual(background('鲜明', 'indigo'), background('鲜明', 'forest'))
+    assert.equal(background('单色', 'indigo'), background('单色', 'forest'))
+    assert.equal(background('鲜明', 'indigo', '#9d3512'), background('鲜明', 'ocean', '#9d3512'))
+    const black = displayTokens({ ...defaults, black: '纯黑' }, 'forest', dark, false)
+    assert.equal(black['--mobile-auth-canvas'] === '#000000', dark)
+    assert.equal(black['--mobile-canvas-wash'] === 'none', dark)
   }
 })

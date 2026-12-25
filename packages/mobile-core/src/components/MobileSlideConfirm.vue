@@ -1,24 +1,45 @@
 <script setup lang="ts">
-import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+// #ifdef APP && VUE3-VAPOR
+import { useSlots } from 'vue'
+import { useNativeSlide } from '../native-glass-slide'
+// #endif
+// #ifdef H5
+import { glassRenderer } from '../web-glass-provider'
+import { shallowRef, nextTick } from 'vue'
+// #endif
+import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 import { useControlGlass } from '../display-settings'
 import MobileConfirmDialog from './MobileConfirmDialog.vue'
 import MobileCheckMark from './MobileCheckMark.vue'
 import MobileIcon from './MobileIcon.vue'
+// #ifdef APP-HARMONY
+import MobileGlassRim from './MobileGlassRim.vue'
+// #endif
 
-const props = defineProps<{ trackId: string; label: string; disabled: boolean; busy: boolean; done?: boolean; idleLabel?: string; readyLabel?: string; pendingLabel?: string; successLabel?: string; size?: 'default' | 'xl'; fill?:boolean; mirror?:boolean }>()
+const props = withDefaults(defineProps<{ trackId: string; label: string; disabled: boolean; busy: boolean; done?: boolean; idleLabel?: string; readyLabel?: string; pendingLabel?: string; successLabel?: string; size?: 'default' | 'xl'; fill?:boolean; mirror?:boolean; direct?:boolean }>(), {fill:true})
 const emit = defineEmits<{ confirm: [] }>()
 const glass = useControlGlass()
+const filledThumb = computed(() => {
+  // #ifdef APP-HARMONY
+  return glass.value && props.fill && props.size !== 'xl' && !props.direct
+  // #endif
+  // #ifndef APP-HARMONY
+  return false
+  // #endif
+})
 const asking = ref(false)
 const dragging = ref(false)
 const offset = ref(0)
 const ready = ref(false)
+let finger:number | undefined
 let origin = 0
 let distance = 0
 let suppressUntil = 0
 let trail: { x:number; at:number }[] = []
 
 function reset() {
+  finger = undefined
   dragging.value = ready.value = false
   offset.value = 0
 }
@@ -32,7 +53,7 @@ function confirm() {
 function request() {
   if (!props.disabled && !props.busy && !props.done && Date.now() > suppressUntil) asking.value = true
 }
-function start(x: number) {
+function start(x: number, y?:number) {
   if (props.disabled || props.busy || props.done || asking.value) return
   let box: { left: number; width: number } | undefined
   // #ifdef H5
@@ -48,6 +69,9 @@ function start(x: number) {
   trail = [{ x, at:Date.now() }]
   distance = box.width - height
   dragging.value = true
+  // #ifdef APP && VUE3-VAPOR
+  if (nativeEnabled()) nativeSlide.touch(x,y)
+  // #endif
 }
 function move(x: number) {
   if (!dragging.value) return
@@ -67,11 +91,75 @@ function finish(x: number) {
   reset()
   if (commit) confirm()
 }
-type Contact = { touches: ArrayLike<{ clientX: number }>; changedTouches: ArrayLike<{ clientX: number }> }
-function touchStart(e: Contact) { if (e.touches.length === 1) start(e.touches[0].clientX); else reset() }
-function touchMove(e: Contact) { if (e.touches.length === 1) move(e.touches[0].clientX); else reset() }
-function touchEnd(e: Contact) { if (e.changedTouches.length) finish(e.changedTouches[0].clientX); else reset() }
+type Point = { clientX:number; clientY?:number; identifier?:number }
+type Contact = { touches:ArrayLike<Point>; changedTouches:ArrayLike<Point> }
+function cancelTouch() {
+  if (dragging.value) suppressUntil = Date.now()+500
+  reset()
+}
+function touchStart(e:Contact) {
+  if (e.touches.length!==1 || dragging.value) return cancelTouch()
+  const point=e.touches[0]
+  start(point.clientX,point.clientY)
+  if (dragging.value) finger=point.identifier
+}
+function touchMove(e:Contact) {
+  if (!dragging.value) return
+  if (e.touches.length!==1 || e.touches[0].identifier!==finger) return cancelTouch()
+  move(e.touches[0].clientX)
+  // Only the explicitly direct demo commits on reaching the end.
+  // Business sheets must wait for touchend, including after a full drag.
+  if (props.direct && offset.value>=distance) {
+    reset()
+    confirm()
+  }
+}
+function touchEnd(e:Contact) {
+  if (!dragging.value) return
+  if (e.touches.length || e.changedTouches.length!==1 || e.changedTouches[0].identifier!==finger) return cancelTouch()
+  finish(e.changedTouches[0].clientX)
+}
+const enhanced = ref(false)
+const trackStyle=ref<Record<string,string>>()
+// #ifdef APP && VUE3-VAPOR
+const slots=useSlots()
+const nativeEnabled=()=>{
+  // #ifdef APP-HARMONY
+  return filledThumb.value && !slots.icon
+  // #endif
+  // #ifndef APP-HARMONY
+  return glass.value && !slots.icon
+  // #endif
+}
+const nativeSlide=useNativeSlide(props,nativeEnabled,dragging,offset,cancelTouch)
+const {canvasId,canvasStyle,painted}=nativeSlide
+watch(painted,active=>{ trackStyle.value=active ? { backgroundColor:'transparent',boxShadow:'none' } : undefined })
+// #endif
 // #ifdef H5
+const instruction = computed(()=>props.idleLabel || '滑动'+props.label)
+const statusText = ref('')
+const slideState = computed(()=>props.done ? 'success' : props.busy ? 'pending' : 'idle')
+const motion = window.matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active), (prefers-reduced-transparency: reduce), (prefers-contrast: more)')
+const allowLens = ref(!motion.matches)
+const mediaChanged = () => { allowLens.value = !motion.matches }
+let disposed = false
+type SlideMount = Awaited<ReturnType<typeof glassRenderer.slide>>
+const mount = shallowRef<SlideMount>()
+let lens:ReturnType<SlideMount>
+onMounted(() => {
+  motion.addEventListener?.('change',mediaChanged)
+  glassRenderer.slide().then(renderer=>{ if(!disposed) mount.value=renderer }).catch(()=>{ /* Keep the platform control. */ })
+})
+onBeforeUnmount(()=>{
+  disposed=true
+  motion.removeEventListener?.('change',mediaChanged)
+})
+watch([mount,glass,allowLens],()=>{ enhanced.value = !!mount.value && glass.value && allowLens.value })
+watch([slideState,()=>props.disabled,()=>props.label],([state],previous)=>{
+  if(state==='success') statusText.value=props.successLabel || '已提交'
+  if(state==='pending') statusText.value=props.pendingLabel || '正在提交…'
+  lens?.update(state==='idle' && !!previous && previous[0]!=='idle')
+},{immediate:true,flush:'post'})
 function pointerDown(e: PointerEvent) {
   if (e.pointerType !== 'mouse' || e.button !== 0) return
   start(e.clientX)
@@ -79,41 +167,126 @@ function pointerDown(e: PointerEvent) {
 }
 function pointerMove(e: PointerEvent) { if (e.pointerType === 'mouse') move(e.clientX) }
 function pointerUp(e: PointerEvent) { if (e.pointerType === 'mouse') finish(e.clientX) }
-const events = new AbortController()
-onMounted(() => {
-  const track = document.getElementById(props.trackId)
-  const options = { signal: events.signal }
-  track?.addEventListener('pointerdown', pointerDown, options)
-  track?.addEventListener('pointermove', pointerMove, options)
-  track?.addEventListener('pointerup', pointerUp, options)
-  track?.addEventListener('pointercancel', reset, options)
-})
-onBeforeUnmount(() => events.abort())
+const mounted = ref(false)
+onMounted(()=>{mounted.value=true})
+watch([mounted,enhanced,()=>props.trackId],([readyToBind,active],_,cleanup)=>{
+  if (!readyToBind) return
+  const track=document.getElementById(props.trackId)
+  if (!track) return
+  const events = new AbortController()
+  const options = {signal:events.signal}
+  cleanup(()=>{events.abort();lens?.remove();lens=undefined;reset()})
+  if (active && mount.value) {
+    lens=mount.value(track,{
+      get state(){return slideState.value},
+      get disabled(){return props.disabled && slideState.value==='idle'},
+      get fill(){return props.fill!==false},
+      get mirror(){return !!props.mirror},
+      get releaseOnly(){return !props.direct},
+      run(){
+        confirm()
+        // The parent owns persistence. Unlock if validation refused the action.
+        nextTick(()=>{if(slideState.value==='idle')lens?.update(true)})
+      }
+    })
+    if (!lens) { enhanced.value=false;return }
+    if (!props.direct) {
+      let x=0
+      track.addEventListener('pointerdown',e=>{x=e.clientX},options)
+      track.addEventListener('pointermove',e=>{
+        if(e.buttons && Math.abs(e.clientX-x)>5)suppressUntil=Date.now()+500
+      },options)
+      track.addEventListener('click',request,options)
+      track.addEventListener('keydown',preventActionKey,options)
+      track.addEventListener('keyup',e=>activateActionKey(e,request),options)
+    }
+  } else {
+    track.addEventListener('pointerdown',pointerDown,options)
+    track.addEventListener('pointermove',pointerMove,options)
+    track.addEventListener('pointerup',pointerUp,options)
+    track.addEventListener('pointercancel',reset,options)
+  }
+},{flush:'post'})
 // #endif
 </script>
 
 <template>
   <view class="slide-confirm">
-    <view :id="trackId" class="slide-confirm__track" :class="{
+    <!-- #ifdef H5 -->
+    <view v-if="enhanced" :id="trackId" class="slide-confirm__track slide-lens"
+      :class="{'slide-lens--xl':size==='xl','slide-lens--bare':fill===false}"
+      data-glass-host="slide" :data-state="slideState" :role="direct?'slider':'button'"
+      :aria-label="label" :tabindex="disabled || busy || done ? -1 : 0"
+      :aria-disabled="disabled || busy || done" :aria-busy="busy"
+      :aria-valuemin="direct?0:undefined" :aria-valuemax="direct?100:undefined"
+      :aria-valuetext="slideState==='idle'?undefined:statusText">
+      <span data-glass-slide="track" aria-hidden="true">
+        <span data-glass-slide="bed" />
+        <span data-glass-slide="done" />
+        <span data-glass-slide="status"><span :key="statusText">{{statusText}}</span></span>
+      </span>
+      <span data-glass-slide="label" aria-hidden="true">
+        <span class="slide-lens__text">
+          <span>{{instruction}}</span>
+          <span data-glass-slide="band" :style="{mask:'linear-gradient(90deg,#0000,#000,#0000) center / '+(4*instruction.length)+'px 100% no-repeat'}"><span>{{instruction}}</span></span>
+        </span>
+      </span>
+      <span data-glass-slide="fill" aria-hidden="true"><span data-glass-slide="copy">{{instruction}}</span></span>
+      <span data-glass-slide="thumb" aria-hidden="true">
+        <span data-glass-slide="disc" />
+        <span data-glass-slide="mark"><span data-glass-slide="glyph">
+          <slot name="icon"><svg viewBox="0 0 24 24" stroke-width="2.25"><path data-glass-slide="ink" d="M9.5 5.5L16 12L9.5 18.5"/></svg></slot>
+        </span></span>
+        <span data-glass-slide="spinner"><svg viewBox="0 0 24 24" stroke-width="2.5"><path d="M21 12a9 9 0 1 1-6.22-8.56"/></svg></span>
+        <span data-glass-slide="check"><svg viewBox="0 0 24 24" stroke-width="2.25"><path d="M4.5 12.75L10.5 18.75L19.5 5.25"/></svg></span>
+      </span>
+    </view>
+    <!-- #endif -->
+    <view v-if="!enhanced" :id="trackId" class="slide-confirm__track"
+      :style="trackStyle"
+      :class="{
       'slide-confirm__track--glass': glass, 'slide-confirm__track--xl': size === 'xl', 'slide-confirm__track--result': busy || done, 'slide-confirm__track--disabled': disabled && !busy && !done,
       'slide-confirm__track--ready': ready || done, 'slide-confirm__track--dragging': dragging
     }" :data-slide-offset="offset" :data-mirror="mirror || undefined" role="button" :aria-label="label" :tabindex="disabled ? -1 : 0" :aria-disabled="disabled" :aria-busy="busy"
       @click="request" @keydown="preventActionKey" @keyup="activateActionKey($event, request)"
-      @touchstart="touchStart" @touchmove="touchMove" @touchend="touchEnd" @touchcancel="reset"
+      @touchstart="touchStart" @touchmove="touchMove" @touchend="touchEnd" @touchcancel="cancelTouch"
     >
+      <!-- #ifdef APP && VUE3-VAPOR -->
+      <canvas v-if="nativeEnabled()" :id="canvasId" type="2d" class="slide-confirm__canvas" :style="canvasStyle" aria-hidden="true" />
+      <template v-if="!painted">
+      <!-- #endif -->
       <view v-if="glass && fill !== false && !done && !busy" class="slide-confirm__fill" :class="{ 'slide-confirm__fill--xl': size === 'xl' }" :style="{ width: (offset + (size === 'xl' ? 48 : 26)) + 'px', opacity: Math.min(1, offset / 6) }" />
-      <text class="slide-confirm__label" :class="{ 'slide-confirm__label--xl': size === 'xl', 'slide-confirm__label--result': size === 'xl' && (busy || done) }">{{ done ? successLabel || '已提交' : busy ? pendingLabel || '正在提交…' : ready ? readyLabel || '松开确认' : idleLabel || '滑动' + label }}</text>
+      <text class="slide-confirm__label" :class="{ 'slide-confirm__label--glass': glass && size !== 'xl', 'slide-confirm__label--xl': size === 'xl', 'slide-confirm__label--result': size === 'xl' && (busy || done) }">{{ done ? successLabel || '已提交' : busy ? pendingLabel || '正在提交…' : ready ? readyLabel || '松开确认' : idleLabel || '滑动' + label }}</text>
       <view v-if="size === 'xl' && (busy || done)" class="slide-confirm__result" :class="{'slide-confirm__result--done': done}" aria-hidden="true">
         <MobileCheckMark v-if="done" size="32px" color="#ffffff" />
         <view v-else class="slide-confirm__spinner" />
       </view>
-      <view v-if="!busy && !done" class="slide-confirm__thumb" :class="{ 'slide-confirm__thumb--xl': size === 'xl' }" :style="{ transform: 'translateX(' + offset + 'px)' }" aria-hidden="true">
+      <view v-if="!busy && !done" class="slide-confirm__thumb" :class="{
+        'slide-confirm__thumb--xl': size === 'xl', 'slide-confirm__thumb--glass': glass, 'slide-confirm__thumb--held': glass && dragging,
+        'slide-confirm__thumb--filled': filledThumb
+      }" :style="{ transform: 'translateX(' + offset + 'px)' }" aria-hidden="true">
+        <!-- #ifdef APP-HARMONY -->
+        <MobileGlassRim v-if="glass" field />
+        <!-- #endif -->
         <!-- Keep the original touch target mounted through the release event. -->
         <slot name="icon">
+        <!-- #ifdef APP-HARMONY -->
+        <view v-if="filledThumb">
+          <MobileCheckMark v-if="ready" size="22px" color="#ffffff" />
+          <MobileIcon v-else name="chevron" size="20px" tone="on-accent" />
+        </view>
+        <template v-else>
+        <!-- #endif -->
         <view v-show="ready"><MobileCheckMark size="26px" color="#163a39" /></view>
         <view v-show="!ready"><MobileIcon :name="size === 'xl' ? 'chevron' : 'arrow-right'" :size="size === 'xl' ? '26px' : '22px'" color="#163a39" /></view>
+        <!-- #ifdef APP-HARMONY -->
+        </template>
+        <!-- #endif -->
         </slot>
       </view>
+      <!-- #ifdef APP && VUE3-VAPOR -->
+      </template>
+      <!-- #endif -->
     </view>
     <MobileConfirmDialog v-model="asking" :title="label + '？'" message="请核对本次填写的信息，确认后提交。"
       :destructive="false" confirm-text="确定提交" cancel-text="返回检查" :confirm-disabled="disabled" @confirm="confirm" />
@@ -122,6 +295,9 @@ onBeforeUnmount(() => events.abort())
 
 <style scoped>
 .slide-confirm { min-width: 0; }
+/* #ifdef APP && VUE3-VAPOR */
+.slide-confirm__canvas { position:absolute; pointer-events:none; }
+/* #endif */
 .slide-confirm__track {
   position: relative; display: flex; align-items: center; justify-content: center;
   min-height: 52px; border-radius: 26px; background-color: var(--mobile-workspace-accent, #127464);
@@ -130,14 +306,18 @@ onBeforeUnmount(() => events.abort())
 .slide-confirm__label { margin: 0 46px; color: var(--mobile-workspace-on-accent, #fff); font-size: var(--mobile-type-label, 14px); font-weight: 650; text-align: center; }
 .slide-confirm__thumb { position: absolute; left: 4px; top: 4px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 22px; background-color: #fff; }
 .slide-confirm__track--glass { box-shadow: 0 3px 9px rgba(0,0,0,.13); }
+/* #ifdef APP-HARMONY */
+.slide-confirm__track--glass { background-color:rgba(126,126,136,.15); box-shadow:0 0 0 transparent; }
+.slide-confirm__thumb--glass { box-shadow:0 3px 8px rgba(20,26,40,.18); }
+.slide-confirm__thumb--held { background-color:rgba(255,255,255,.82); }
+.slide-confirm__thumb--filled { background-color:var(--mobile-workspace-accent,#127464); }
+.slide-confirm__label--glass { color:var(--mobile-workspace-ink,#172033); }
+/* #endif */
 .slide-confirm__fill { position:absolute; top:0; left:0; height:52px; background-color:rgba(0,0,0,.18); border-top-left-radius:26px; border-bottom-left-radius:26px; }
 /* #ifdef H5 */
 .slide-confirm__track { cursor: pointer; touch-action: pan-y; user-select: none; }
 .slide-confirm__thumb, .slide-confirm__label { pointer-events: none; }
 .slide-confirm__track:focus-visible { outline: 2px solid var(--mobile-workspace-accent); outline-offset: 3px; }
-.slide-confirm__track[data-glass-host] { isolation:isolate; overflow:clip; overflow-clip-margin:10px; }
-.slide-confirm__track[data-glass-paint] .slide-confirm__thumb { background:transparent !important; box-shadow:none !important; z-index:3; }
-.slide-confirm__track[data-glass-paint] .slide-confirm__label { opacity:1; }
 .slide-confirm__track--glass:not(.slide-confirm__track--dragging) .slide-confirm__fill { transition:width .34s cubic-bezier(.23,1.05,.36,1),opacity .28s; }
 @media (prefers-reduced-motion:no-preference) {
   .slide-confirm__track--glass:not(.slide-confirm__track--ready,.slide-confirm__track--disabled) .slide-confirm__label {
@@ -194,5 +374,49 @@ onBeforeUnmount(() => events.abort())
   .slide-confirm__spinner { animation:slide-confirm-spin .8s linear infinite; }
 }
 @keyframes slide-confirm-spin { to { transform:rotate(360deg); } }
+/* #endif */
+/* #ifdef H5 */
+.slide-confirm__track.slide-lens {
+  --height:52px; --glyph:20px; --base:rgb(0 0 0 / 6%); --dim:#a1a1a1; --lit:black; --ink:#171717;
+  position:relative; isolation:isolate; display:block; width:100%; height:var(--height); min-height:0; border-radius:999px;
+  background:transparent; box-shadow:none; font-weight:500; font-size:15px; line-height:1.5;
+  color:var(--ink); white-space:nowrap; cursor:grab;
+  /* Keep the vertical shadow. The wide lens canvas must never widen the page. */
+  overflow-x:clip; overflow-y:visible; overflow-clip-margin:var(--slide-bleed,12px); -webkit-tap-highlight-color:transparent;
+}
+.slide-confirm__track.slide-lens--xl { --height:96px; --glyph:32px; font-size:20px; }
+.mobile-appearance-dark .slide-confirm__track.slide-lens { --base:rgb(255 255 255 / 10%); --dim:#737373; --lit:white; --ink:white; }
+.slide-lens[data-state="idle"][aria-disabled="true"] { opacity:.4; cursor:not-allowed; }
+.slide-lens span { box-sizing:border-box; pointer-events:none; }
+.slide-lens svg { width:var(--glyph); height:var(--glyph); fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; }
+.slide-lens [data-glass-slide="track"] { position:absolute; inset:0; }
+.slide-lens [data-glass-slide="bed"] { position:absolute; inset:-8px 0; border-radius:999px; background:var(--base); clip-path:inset(8px 0 round 999px); }
+.slide-lens [data-glass-slide="done"],.slide-lens [data-glass-slide="fill"] {
+  position:absolute; border-radius:999px; background:var(--mobile-workspace-accent,#3291ff); color:var(--mobile-workspace-on-accent,#fff);
+}
+.slide-lens [data-glass-slide="done"] { inset:0; opacity:0; }
+.slide-lens [data-glass-slide="status"] { position:absolute; top:0; right:100%; display:flex; align-items:center; height:100%; padding-right:12px; opacity:0; }
+.slide-lens [data-glass-slide="label"],.slide-lens [data-glass-slide="copy"] {
+  position:absolute; display:flex; align-items:center; justify-content:center; overflow:hidden; padding:0 8px;
+}
+.slide-lens [data-glass-slide="label"] { inset:0 0 0 var(--height); }
+.slide-lens__text { position:relative; color:var(--dim); }
+.slide-lens [data-glass-slide="band"] { position:absolute; inset:0; color:var(--lit); transform:translateX(-75%); }
+.slide-lens [data-glass-slide="band"] > span { position:absolute; inset:0; transform:translateX(75%); }
+.slide-lens [data-glass-slide="fill"] { top:-4px; left:4px; overflow:hidden; height:calc(var(--height) + 8px); width:calc(var(--height) - 8px); clip-path:inset(8px 0 round 999px); }
+.slide-lens [data-glass-slide="copy"] { top:4px; left:calc(var(--height) - 4px); height:var(--height); }
+.slide-lens [data-glass-slide="thumb"] {
+  position:absolute; top:4px; left:4px; z-index:40; display:flex; align-items:center; justify-content:center;
+  width:calc(var(--height) - 8px); height:calc(var(--height) - 8px); color:#171717; transition:color .15s;
+}
+.slide-lens[data-glass-traveling] [data-glass-slide="thumb"] { color:var(--glass-slide-ink); }
+.slide-lens--bare[data-glass-traveling] [data-glass-slide="thumb"] { color:var(--ink); }
+.slide-lens [data-glass-slide="disc"] { position:absolute; inset:0; border-radius:50%; background:white; box-shadow:0 1px 2px #0002,0 3px 8px #0002; }
+.slide-lens[data-glass-moving] [data-glass-slide="disc"] { opacity:0; }
+.slide-lens [data-glass-slide="mark"],.slide-lens [data-glass-slide="glyph"] { position:relative;display:flex; }
+.slide-lens [data-glass-slide="spinner"],.slide-lens [data-glass-slide="check"] { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; opacity:0; }
+.slide-lens [data-glass-slide="check"] { color:var(--glass-slide-ink); }
+.slide-lens [data-glass-slide="spinner"] svg { animation:slide-busy .75s linear infinite; }
+@keyframes slide-busy { to {transform:rotate(360deg)} }
 /* #endif */
 </style>

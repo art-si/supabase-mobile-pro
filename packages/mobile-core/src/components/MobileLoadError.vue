@@ -34,7 +34,7 @@ function retry() {
 </script>
 
 <template>
-  <view class="mobile-load-error" :class="{ 'mobile-load-error--inline': inline }">
+  <view class="mobile-load-error" :class="{ 'mobile-load-error--inline': inline, 'mobile-load-error--panel': !inline }">
     <view v-if="!inline" class="mobile-icon-box mobile-load-error__icon" aria-hidden="true"><MobileIcon name="notice" size="20px" color="var(--tms-orange-strong, var(--smis-orange-strong))" /></view>
     <view class="mobile-load-error__body" :class="{ 'mobile-load-error__body--inline': inline }">
       <view class="mobile-load-error__copy" :class="{ 'mobile-load-error__copy--inline': inline }" :style="copyStyle" role="alert">

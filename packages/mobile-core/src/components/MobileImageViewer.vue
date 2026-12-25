@@ -69,13 +69,24 @@ function start(event: TouchEvent) {
   const finger = event.touches[0]
   touch = !zoomed.value && event.touches.length === 1 && finger ? { x: finger.clientX, y: finger.clientY } : undefined
 }
+// This stage owns horizontal page turns, not native scrolling or zoom.
+// Otherwise Chrome can treat the swipe as a fling and suppress the next
+// deliberate tap on a *different* control (for example Magnify).
+function horizontal(finger: Touch | undefined, threshold: number) {
+  if (!touch || !finger) return 0
+  const dx = finger.clientX - touch.x
+  return Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(finger.clientY - touch.y) * 1.4 ? dx : 0
+}
+function move(event: TouchEvent) {
+  if (event.touches.length !== 1) { touch = undefined; return }
+  if (horizontal(event.touches[0], 8) && event.cancelable) event.preventDefault()
+}
 function end(event: TouchEvent) {
-  const finger = event.changedTouches[0]
-  if (touch && finger) {
-    const x = finger.clientX - touch.x
-    if (Math.abs(x) > 48 && Math.abs(x) > Math.abs(finger.clientY - touch.y) * 1.4) step(x < 0 ? 1 : -1)
-  }
+  const dx = horizontal(event.changedTouches[0], 48)
   touch = undefined
+  if (!dx) return
+  if (event.cancelable) event.preventDefault()
+  step(dx < 0 ? 1 : -1)
 }
 </script>
 
@@ -93,7 +104,7 @@ function end(event: TouchEvent) {
         </MobileAction>
       </header>
       <div ref="stage" tabindex="-1" class="mobile-image-viewer__stage" :class="{ 'mobile-image-viewer__stage--zoomed': zoomed }"
-        @touchstart.passive="start" @touchend.passive="end" @touchcancel="touch = undefined">
+        @touchstart.passive="start" @touchmove="move" @touchend="end" @touchcancel="touch = undefined">
         <img v-if="!failed" :key="attempt" :src="url" :alt="`第 ${index + 1} 张${label}`"
           :class="{ 'mobile-image-viewer__loaded': loaded }" draggable="false"
           @load="loaded = true" @error="failed = true">
@@ -105,12 +116,12 @@ function end(event: TouchEvent) {
         <span v-else-if="!loaded" class="mobile-image-viewer__feedback" role="status">正在载入…</span>
       </div>
       <footer class="mobile-image-viewer__bar mobile-image-viewer__footer">
-        <MobileAction v-if="images.length > 1" variant="icon" class="mobile-image-viewer__control" aria-label="上一张" @click="step(-1)">
+        <MobileAction v-if="images.length > 1" native-button-keys variant="icon" class="mobile-image-viewer__control" aria-label="上一张" @click="step(-1)">
           <span class="mobile-image-viewer__previous"><MobileIcon name="chevron" size="20px" /></span>
         </MobileAction>
-        <MobileAction class="mobile-image-viewer__control mobile-image-viewer__text-action" :disabled="!loaded || failed"
+        <MobileAction native-button-keys class="mobile-image-viewer__control mobile-image-viewer__text-action" :disabled="!loaded || failed"
           @click="zoomed = !zoomed">{{ zoomed ? '恢复原始大小' : '放大图片' }}</MobileAction>
-        <MobileAction v-if="images.length > 1" variant="icon" class="mobile-image-viewer__control" aria-label="下一张" @click="step(1)">
+        <MobileAction v-if="images.length > 1" native-button-keys variant="icon" class="mobile-image-viewer__control" aria-label="下一张" @click="step(1)">
           <MobileIcon name="chevron" size="20px" />
         </MobileAction>
       </footer>

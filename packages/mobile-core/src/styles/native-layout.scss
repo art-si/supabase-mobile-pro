@@ -12,6 +12,9 @@
 // by MobileWorkspace from the actual device.
 @mixin sheet-content-insets($top: 8px, $bottom: 20px, $inline: 16px) {
   padding: $top max($inline, var(--mobile-safe-right, 0px)) $bottom max($inline, var(--mobile-safe-left, 0px));
+  /* #ifdef H5 */
+  padding-inline: var(--sheet-left, max(#{$inline}, var(--mobile-safe-left, 0px))) var(--sheet-right, max(#{$inline}, var(--mobile-safe-right, 0px)));
+  /* #endif */
   /* #ifdef APP && VUE3-VAPOR */
   padding-top: $top;
   padding-right: var(--mobile-page-inset-right, #{$inline});

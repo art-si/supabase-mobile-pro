@@ -1,13 +1,9 @@
 import { computed } from 'vue'
 import { defineStore } from 'pinia'
 
-export const THEME_PRESETS = [
-  { id: 'indigo', name: '经典靛蓝', description: '沉稳清晰', color: '#5145bf' },
-  { id: 'ocean', name: '海洋蓝', description: '明快可靠', color: '#0066cc' },
-  { id: 'forest', name: '青松绿', description: '平和专注', color: '#127464' }
-] as const
+import { THEME_PRESETS, workspacePreset, type ThemePresetId } from './theme-presets'
+export { THEME_PRESETS, workspacePreset, type ThemePresetId } from './theme-presets'
 
-export type ThemePresetId = (typeof THEME_PRESETS)[number]['id']
 export type MobileStatusTone = 'blue' | 'green' | 'orange' | 'red' | 'gray'
 
 // Uni's native confirmation dialogs take a color value, matching the red-strong token.
@@ -29,14 +25,19 @@ function savedPreset(storageKey: string, fallback: ThemePresetId): ThemePresetId
 export function createThemeStore(storageKey: string, defaultPresetId: ThemePresetId = 'indigo') {
   const defaultPreset = themePreset(defaultPresetId)
   return defineStore('theme', {
-    state: () => ({ preset: savedPreset(storageKey, defaultPreset.id) }),
+    state: () => ({ localPreset: savedPreset(storageKey, defaultPreset.id) }),
     getters: {
+      preset: (state): ThemePresetId => workspacePreset.value ?? state.localPreset,
       // Native map polylines need a hex color.
-      mapColor: (state) => THEME_PRESETS.find((preset) => preset.id === state.preset)?.color ?? defaultPreset.color
+      mapColor(): string { return themePreset(this.preset).color }
     },
     actions: {
       selectPreset(preset: ThemePresetId): boolean {
-        this.preset = preset
+        if (workspacePreset.value) {
+          workspacePreset.value = preset
+          return true
+        }
+        this.localPreset = preset
         try {
           uni.setStorageSync(storageKey, preset)
           return true

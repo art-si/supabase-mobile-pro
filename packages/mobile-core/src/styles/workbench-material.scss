@@ -220,8 +220,8 @@
       height: auto;
       aspect-ratio: 3 / 2;
       mask-image: linear-gradient(115deg, transparent 5%, black 72%);
-      @media (max-width: 360px), (max-height: 480px) {
-        mask-image: linear-gradient(black, transparent 55%);
+      @media (max-height: 480px) {
+        mask-image: linear-gradient(black, transparent 85%);
       }
     }
 
@@ -279,10 +279,6 @@
           .mobile-sheet { --mobile-sheet-surface: transparent; }
         }
 
-        // Keep the form opaque and preserve the preset's foreground contrast.
-        .login-page.login-page--workbench {
-          background-image: radial-gradient(ellipse 90% 320px at 85% 0%, var(--mobile-directory-active-fill), transparent);
-        }
         :is(.login-form__workbench-submit.mobile-action, .mobile-action--primary, .mobile-confirm__submit--normal, .#{$theme-prefix}-primary-action):not(
           .is-disabled, .wd-button--disabled, .mobile-action--disabled, .mobile-action--busy,
           .mobile-confirm__button--disabled, [aria-disabled="true"], [aria-busy="true"], :disabled, [disabled]:not([disabled="false"])

@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+// #ifdef APP && VUE3-VAPOR
+import MobileNativeReel from './MobileNativeReel.vue'
+// #endif
 // #ifdef H5
 import MobileWebWheelColumn from './MobileWebWheelColumn.vue'
 // #endif
@@ -13,6 +16,33 @@ const pickerValue = ref([0, 0])
 const visualReady = ref(false)
 const hours = Array.from({ length: 24 }, (_, index) => String(index).padStart(2, '0'))
 const minutes = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, '0'))
+// #ifdef H5
+// #ifndef VUE3-VAPOR
+import { defineAsyncComponent } from 'vue'
+import { useControlGlass } from '../display-settings'
+const glass = useControlGlass()
+const useReel = ref(!matchMedia('(prefers-reduced-motion:reduce),(forced-colors:active)').matches)
+const VueTimeReel = defineAsyncComponent({
+  loader: () => import('../web-glass-vue').then(module => module.GlassDateReel),
+  onError(_error, _retry, fail) { useReel.value = false; fail() },
+})
+const timeText = computed(() => hours[selection.value[0]] + ':' + minutes[selection.value[1]])
+function selectTime(next: string | null | undefined) {
+  if (!next || !/^([01]\d|2[0-3]):[0-5]\d/.test(next)) return
+  selection.value = next.slice(0, 5).split(':').map(Number)
+}
+// #endif
+// #endif
+const showReel = computed(() => {
+  // #ifdef H5
+  // #ifndef VUE3-VAPOR
+  return glass.value && useReel.value
+  // #endif
+  // #endif
+  // Vapor H5 can leave the lazy Vue reel's mount point empty.
+  // Keep hour and minute selection on the shared plain scroll wheels there.
+  return false
+})
 let ready = false
 let disposed = false
 let activeColumn: 0 | 1 | undefined
@@ -62,8 +92,18 @@ function key(event: KeyboardEvent, column: number) {
 </script>
 
 <template>
-  <view class="mobile-time-wheel" :class="{ 'mobile-time-wheel--compact': compact, 'mobile-time-wheel--initializing': !visualReady }">
+  <!-- #ifdef H5 -->
+  <!-- #ifndef VUE3-VAPOR -->
+  <view v-if="showReel" class="mobile-time-reel">
+    <VueTimeReel mode="time" label="选择时间" locale="zh-CN" :hour-cycle="24" :minute-step="1"
+      :intro="false" :model-value="timeText" @update:model-value="selectTime" />
+  </view>
+  <!-- #endif -->
+  <!-- #endif -->
+  <view v-if="!showReel" class="mobile-time-wheel" :class="{ 'mobile-time-wheel--compact': compact, 'mobile-time-wheel--initializing': !visualReady }">
+    <!-- #ifndef APP && VUE3-VAPOR -->
     <view class="mobile-time-wheel__labels" aria-hidden="true"><text class="mobile-time-wheel__label" :class="{ 'mobile-time-wheel__label--initializing': !visualReady }">小时</text><text class="mobile-time-wheel__label" :class="{ 'mobile-time-wheel__label--initializing': !visualReady }">分钟</text></view>
+    <!-- #endif -->
     <!-- #ifdef H5 -->
     <view class="mobile-time__wheel mobile-time-wheel__web" :style="{ height: (compact ? 132 : 240) + 'px' }">
       <MobileWebWheelColumn :options="hours" :value="selection[0]" label="小时" :row-height="rowHeight" :height="compact ? 132 : 240" @change="selection = [$event, selection[1]]" />
@@ -71,6 +111,10 @@ function key(event: KeyboardEvent, column: number) {
     </view>
     <!-- #endif -->
     <!-- #ifndef H5 -->
+    <!-- #ifdef APP && VUE3-VAPOR -->
+    <MobileNativeReel :columns="[hours,minutes]" :labels="['小时','分钟']" :values="selection" :compact="compact" @change="selection=$event" />
+    <!-- #endif -->
+    <!-- #ifndef APP && VUE3-VAPOR -->
     <picker-view class="mobile-time__wheel mobile-time-wheel__picker" :value="pickerValue" @change="change"
       :class="{ 'mobile-time-wheel__picker--compact': compact, 'mobile-time-wheel__picker--initializing': !visualReady }"
       :indicator-style="`height:${rowHeight}px;box-shadow:inset 0 1px var(--mobile-workspace-line),inset 0 -1px var(--mobile-workspace-line);`"
@@ -85,6 +129,7 @@ function key(event: KeyboardEvent, column: number) {
       </picker-view-column>
     </picker-view>
     <!-- #endif -->
+    <!-- #endif -->
   </view>
 </template>
 
@@ -97,6 +142,7 @@ function key(event: KeyboardEvent, column: number) {
 .mobile-time-wheel__picker { height: 240px; font-size: var(--mobile-type-subtitle, max(18px, 1.125rem)); background: var(--mobile-workspace-surface, var(--tms-surface, var(--smis-surface))); }
 .mobile-time-wheel__picker--compact { height: 132px; }
 /* #ifdef H5 */
+.mobile-time-reel { display: flex; align-items: center; justify-content: center; min-height: 240px; }
 .mobile-time-wheel__web { display: flex; flex-direction: row; background: var(--mobile-workspace-surface, var(--tms-surface, var(--smis-surface))); }
 /* #endif */
 .mobile-time-wheel__option { display: flex; justify-content: center; align-items: center; height: var(--mobile-time-row-height); font-variant-numeric: tabular-nums; }

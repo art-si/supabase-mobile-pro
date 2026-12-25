@@ -5,8 +5,19 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { linkMobileDesign } from '../mobile-design.mjs'
+import { scaffoldMobileApp } from '../mobile-scaffold.mjs'
 
 const platform = resolve(import.meta.dirname, '../..')
+test('new mobile apps get shared glass controls with independent storage', t => {
+  const root = mkdtempSync(join(tmpdir(), 'mobile-glass-starter-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  for (const name of ['first-app', 'second-app']) {
+    const dir = scaffoldMobileApp(platform, join(root, name), 'file:../local-pro.tgz')
+    const entry = readFileSync(join(dir, 'src/main.ts'), 'utf8')
+    assert.ok(entry.includes("glassStorage: '" + name + ".display.v1'"))
+    assert.equal(JSON.parse(readFileSync(join(dir, 'mobile-x.json'), 'utf8')).nativeGlass, true)
+  }
+})
 const files = [
   'scripts/mobile-cli.mjs',
   'scripts/consumer.mjs',

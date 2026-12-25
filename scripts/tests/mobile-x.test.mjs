@@ -66,6 +66,30 @@ test('native line limits leave explicit values and unrelated text intact', () =>
   assert.equal(prepareNativeTemplate(source, 'Labels.vue'), source.replace('<text ', '<text :max-lines="2" '))
 })
 
+test('Vapor derives the same primary and secondary materials as web without overriding explicit choices', () => {
+  const input = '<template><MobileAction class="primary compact">Save</MobileAction>' +
+    '<mobile-action class="acme-secondary-action">Retry</mobile-action>' +
+    '<MobileAction class="primary" :glass-material="material" />' +
+    '<MobileAction class="secondary" v-bind="options" />' +
+    '<MobileAction class="primary" tone="danger" />' +
+    '<MobileAction class="secondary" variant="row" />' +
+    '<MobileAction class="primary" data-glass-skip />' +
+    '<MobileAction class="secondary" :tone="tone" /></template>'
+  const output = prepareNativeTemplate(input, 'Material.vue')
+  assert.match(output, /glass-material="tinted" class="primary compact"/)
+  assert.match(output, /glass-material="clear" class="acme-secondary-action"/)
+  assert.equal(output.match(/ glass-material=/g).length, 2)
+})
+
+test('Vapor follows reactive primary and secondary classes on compound buttons', () => {
+  const input = `<template><MobileAction class="grow" :class="following ? 'secondary' : 'primary'"><text>Follow</text></MobileAction></template>`
+  const output = prepareNativeTemplate(input, 'Follow.vue')
+  assert.match(output, /nativeActionMaterial as __mobileProActionMaterial/)
+  assert.ok(output.includes(`:glass-material="__mobileProActionMaterial([&quot;grow&quot;, (following ? 'secondary' : 'primary')])"`))
+  const explicit = prepareNativeTemplate(input.replace('class="grow"', 'glass-material="clear"'), 'Explicit.vue')
+  assert.doesNotMatch(explicit, /__mobileProActionMaterial/)
+})
+
 test('Vapor action text follows static and bound tone props', () => {
   const input = '<script setup lang="ts">const tone = "danger"</script><template>' +
     '<MobileAction variant="auth" tone="primary">Submit</MobileAction>' +
@@ -193,6 +217,12 @@ test('a native release contains bytecode for every referenced view', (t) => {
   assert.throws(() => verifyOutput('app-android', dir), /Home\.kt\.bytes/)
   writeFileSync(join(dir, 'bytes/Home.kt.bytes'), 'payload')
   assert.deepEqual(verifyOutput('app-android', dir), { target: 'bytecode', bundles: 2 })
+  const glass = join(dir, 'uni_modules/mobile-pro-glass/utssdk/app-android/src')
+  mkdirSync(glass, { recursive: true })
+  for (const name of ['index.kt', 'GlassEffect.java']) writeFileSync(join(glass, name), 'source')
+  assert.throws(() => verifyOutput('app-android', dir, ['mobile-pro-glass']), /GlassWave\.java/)
+  writeFileSync(join(glass, 'GlassWave.java'), 'source')
+  assert.doesNotThrow(() => verifyOutput('app-android', dir, ['mobile-pro-glass']))
   assert.throws(() => verifyOutput('app-ios', dir), /Login\.bytes/)
   for (const key of ['Login', 'Home']) writeFileSync(join(dir, 'bytes', key + '.bytes'), 'iOS view')
   assert.deepEqual(verifyOutput('app-ios', dir), { target: 'bytecode', bundles: 2 })
@@ -282,6 +312,8 @@ test('app sources, public Pages output, and production WeChat identity are prese
   )
   for (const testMiniProgram of [false, true]) {
     const project = prepareXProject(root, 'mp-weixin', { testMiniProgram })
+    assert.equal(existsSync(join(project, '_mobile-core/vendor/liquid-glass/engine.ts')), false)
+    assert.equal(existsSync(join(project, '_mobile-core/web-glass-track-2d.ts')), false)
     assert.equal(existsSync(join(project, '.vapor')), false)
     const manifest = JSON.parse(readFileSync(join(project, 'manifest.json'), 'utf8'))
     assert.equal(manifest['uni-app-x'].vapor, true)
@@ -306,9 +338,29 @@ test('app sources, public Pages output, and production WeChat identity are prese
   assert.match(dialog, /<MobileProWdPopup\b/)
   const native = prepareXProject(root, 'app-android')
   const harmony = prepareXProject(root, 'app-harmony')
+  for (const project of [web, native, harmony]) {
+    const wave = join(project, '_mobile-core/vendor/liquid-glass')
+    assert.equal(existsSync(join(wave, 'glass-wave-model.ts')), true)
+    assert.equal(existsSync(join(wave, 'LICENSE')), true)
+    assert.equal(existsSync(join(wave, 'glass-wave-renderer.ts')), project === web)
+    const tabModel = join(wave, 'glass-tab-bar-motion.ts')
+    assert.equal(existsSync(tabModel), project !== native)
+    if (project === harmony) {
+      const source = readFileSync(tabModel, 'utf8')
+      assert.match(source, /from '..\/..\/native-dock-spring'/)
+      assert.doesNotMatch(source, /from '.\/engine'/)
+    }
+  }
+  for (const file of ['web-glass.ts', 'web-glass-track.ts', 'web-glass-track-2d.ts', 'web-glass-popup.ts', 'web-glass-provider.ts', 'web-glass-carousel.ts', 'vendor/liquid-glass/glass-accordion.ts', 'vendor/liquid-glass/glass-carousel.ts', 'vendor/liquid-glass/glass-counter.ts', 'vendor/liquid-glass/glass-popup.ts', 'vendor/liquid-glass/controls/glass/runtime.ts', 'vendor/liquid-glass/glass-sweep.ts', 'vendor/liquid-glass/engine.ts']) {
+    for (const dir of [web, native, harmony]) {
+      assert.equal(existsSync(join(dir, '_mobile-core', file)), dir === web, file)
+    }
+  }
   const bridge = '_mobile-core/glass-bridge.ts'
   const lens = 'uni_modules/mobile-pro-glass/utssdk/app-android/GlassEffect.java'
   assert.ok(existsSync(join(native, lens)))
+  assert.ok(existsSync(join(native, lens.replace('GlassEffect.java', 'GlassWave.java'))))
+  assert.match(readFileSync(join(native, bridge), 'utf8'), /updateGlassWave/)
   assert.match(readFileSync(join(native, bridge), 'utf8'), /from '@\/uni_modules\/mobile-pro-glass'/)
   for (const target of [web, harmony]) {
     assert.equal(existsSync(join(target, lens)), false)

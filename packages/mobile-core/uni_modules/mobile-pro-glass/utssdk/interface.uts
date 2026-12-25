@@ -1,1 +1,3 @@
 export type BindGlass = (railId: string, lensId: string, enabled: boolean) => number
+
+export type UpdateGlassWave = (host: string, width: number, x: number, y: number, spine: number, radius: number, squash: number, time: number, swell: number, tilt: number, hold: number, amplitude: number, lensWidth: number, gravity: number, aberration: number, blur: number) => number

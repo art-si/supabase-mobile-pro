@@ -61,6 +61,18 @@ export const inset = (trackHeight - knob.h) / 2
 export const travel = trackWidth - knob.w - 2 * inset
 export const heights = { sm:22, md:28, lg:36 }
 
+export type SwitchFinger = { identifier?:number; clientX:number; clientY:number }
+
+// Native touch lists can be reordered as fingers land and lift. Only the
+// initiating finger owns the drag. On renderers without IDs keep single touch.
+export function switchFinger(touches:ArrayLike<SwitchFinger>, id:number | undefined) {
+  if (id === undefined) return touches.length === 1 ? touches[0] : undefined
+  for (let i=0; i<touches.length; i++) {
+    if (touches[i].identifier === id) return touches[i]
+  }
+  return undefined
+}
+
 export function switchGesture(x:number, t:number, on:boolean) {
   const trail = [{x,t}]
   let dragged:number | undefined
@@ -87,7 +99,10 @@ export function stepSwitch(position:Spring, press:Spring, target:number, down:bo
   const goal = dragged ?? target
   if (reduced) {
     position.x = goal
-    press.x = down ? 1 : 0
+    // The upstream reduced-motion runtime relights the resting lens on
+    // contact without redrawing its geometry. Software canvases repaint
+    // every frame, so explicitly keep the same size there as well.
+    press.x = 0
     position.v = press.v = 0
     return false
   }

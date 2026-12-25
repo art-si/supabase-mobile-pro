@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { inject, ref } from 'vue'
+import { createThemeStore } from '@mobile-core/theme'
 import MobileAction from '@mobile-core/components/MobileAction.vue'
 import MobileLoadingStatus from '@mobile-core/components/MobileLoadingStatus.vue'
-import MobileAppearanceMode from '@mobile-core/components/MobileAppearanceMode.vue'
+import MobileAppearanceSettings from '@mobile-core/components/MobileAppearanceSettings.vue'
 import MobileTopBar from '@mobile-core/components/MobileTopBar.vue'
 import MobileWorkspace from '@mobile-core/components/MobileWorkspace.vue'
 
+const theme = createThemeStore(inject('mobile-display-storage', 'mobile-starter.display.v1') + '.preset')()
 const refreshed = ref(false)
 function showExample() {
   refreshed.value = !refreshed.value
@@ -13,13 +15,13 @@ function showExample() {
 </script>
 
 <template>
-  <MobileWorkspace :container-class="['mobile-page', 'appearance-host', 'appearance-indigo']" scroll-body-id="home-body" protect-weixin-capsule>
+  <MobileWorkspace :workbench-preset="theme.preset" :container-class="['mobile-page', 'appearance-host', 'appearance-' + theme.preset]" scroll-body-id="home-body" protect-weixin-capsule>
     <template #header>
       <MobileTopBar title="移动端起步模板" />
     </template>
     <view class="starter-content">
       <text class="starter-copy">此页面只演示公共布局和控件，不连接任何业务服务。</text>
-      <MobileAppearanceMode />
+      <MobileAppearanceSettings show-mode show-preview :show-hint="false" :model-value="theme.preset" :persist-preset="theme.selectPreset" />
       <MobileAction tone="primary" :aria-pressed="refreshed" @click="showExample">
         {{ refreshed ? '隐藏加载示例' : '显示加载示例' }}
       </MobileAction>

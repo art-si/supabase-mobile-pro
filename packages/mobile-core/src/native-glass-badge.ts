@@ -1,0 +1,143 @@
+// GlassBadge at eb79ea7 (MIT). The only sampled pixels are this control's
+// own paint, never the contents of the card or the screen underneath it.
+import { getCurrentInstance, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onHide, onShow } from '@dcloudio/uni-app'
+import { badgeInk, badgeMotion } from './glass-badge-model'
+import { beginTrack, openTrackCanvas } from './native-glass-tracks'
+import { paintTrackLens } from './glass-track-raster'
+import { glassTokens } from './vendor/liquid-glass/controls/glass/tokens'
+import { bindGlass } from './glass-binding'
+import { createFrameScheduler } from './frame-scheduler'
+import { systemInsetsKey } from './system-insets'
+
+type Badge = {
+  label:string; speed?:number; tint?:number; dotColor?:string
+  paint?:string; ink?:string; width?:number
+}
+type Palette = Record<string,string> | undefined
+type Context = CanvasRenderingContext2D
+const height = 22, unit = height / 80
+const pad = 6, top = 8, bottom = Math.round(height * .9 + pad)
+const color = (css:string | undefined, palette:Palette, fallback:string) => {
+  const token = css?.match(/^var\((--[\w-]+)\)$/)
+  const value = token ? palette?.[token[1]] : css
+  return value && !value.startsWith('var(') ? value : fallback
+}
+
+export function paintBadge(ctx:Context, props:Badge, width:number, palette:Palette, phase:number, still:boolean) {
+  const w = width + pad * 2, h = height + top + bottom
+  const d = beginTrack(ctx,w,h,1)
+  if (!d || !ctx.measureText || !ctx.fillText || !props.label) return false
+  const dark = palette?.['--mobile-glass-track'] === '#34353b'
+  const colors = glassTokens[dark ? 'dark' : 'light']
+  const surface = color(palette?.['--mobile-workspace-surface'],palette,dark ? '#262626' : '#fff')
+  const paint = color(props.paint,palette,color(palette?.['--mobile-workspace-accent'],palette,'#3291ff'))
+  const ink = color(props.ink,palette,color(palette?.['--mobile-workspace-on-accent'],palette,'#fff'))
+  ctx.save()
+  try {
+    ctx.scale(d,d)
+    ctx.fillStyle = surface
+    ctx.fillRect(0,0,w,h)
+    ctx.fillStyle = paint
+    ctx.globalAlpha = Math.min(1,Math.max(0,props.tint ?? .82))
+    ctx.fillRect(0,0,w,h)
+    ctx.globalAlpha = 1
+    ctx.translate(pad,top)
+    // Retain a single-family font if this host rejects a CSS font stack.
+    ctx.font = '600 12px sans-serif'
+    try {
+      ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif'
+    } catch { /* system sans-serif */ }
+    if (!(ctx.measureText(props.label).width > 0)) return false
+    badgeInk(ctx,props.label,ink,color(props.dotColor,palette,ink),width,height,phase,still)
+  } finally {
+    ctx.restore()
+  }
+  paintTrackLens(ctx,{
+    x:(pad + width/2)/unit, y:(top + height/2)/unit, hx:width/2/unit, hy:40,
+    radius:999, stretchX:1, stretchY:1, shiftX:0, bevel:33.6,
+    refract:19.8, mag:.1, disp:.12, blurCenter:0, blurEdge:2.2,
+    frost:0, rim:.55, caustic:.08, inner:.1, topRefl:.3,
+    shadowOpacity:.1, shadowSoftness:27, shadowOffset:10.8,
+  },d*unit,colors,surface,{x:0,y:0,span:1,strength:0,aim:-Math.PI/2,mix:0},true)
+  return true
+}
+
+export function useNativeBadge(props:Badge, enabled:()=>boolean, width:()=>number) {
+  const owner = getCurrentInstance()!
+  const id = 'glass-badge-' + owner.uid, canvasId = id + '-canvas'
+  const palette = inject(systemInsetsKey,null)
+  const motion = badgeMotion()
+  const painted = ref(false)
+  const frames = createFrameScheduler(draw)
+  let ctx:Context | undefined
+  let paused = false, disposed = false, reduced = false
+  let last = 0, nextCheck = 0, generation = 0
+  let timer:ReturnType<typeof setTimeout> | undefined
+
+  function stop() {
+    frames.cancel()
+    if (timer !== undefined) clearTimeout(timer)
+    timer = undefined
+    last = nextCheck = 0
+  }
+  function visible() {
+    const api = uni as unknown as {getElementById?:(id:string)=>{
+      getBoundingClientRect:()=>{left:number;top:number;width:number;height:number}
+    } | null}
+    const r = api.getElementById?.(id)?.getBoundingClientRect()
+    if (!r) return true
+    const vw = parseFloat(palette?.value['--mobile-window-width'] || '') || Infinity
+    const vh = parseFloat(palette?.value['--mobile-window-height'] || '') || Infinity
+    return r.width > 0 && r.height > 0 && r.top < vh && r.left < vw &&
+      r.top + r.height > 0 && r.left + r.width > 0
+  }
+  function draw() {
+    if (disposed || paused || !enabled() || !ctx) return
+    const now = Date.now()
+    if (now >= nextCheck) {
+      if (!visible()) {
+        last = 0
+        timer = setTimeout(draw,250)
+        return
+      }
+      nextCheck = now + 200
+    }
+    // GlassEngine advances on its first visible frame, even after sleep.
+    const dt = last ? Math.min(Math.max(0,now-last)/1000,1/30) : 1/60
+    if (!reduced) motion.advance(dt,props.speed ?? .4,false)
+    last = now
+    try {
+      painted.value = paintBadge(ctx,props,width(),palette?.value,motion.phase,reduced)
+    } catch {
+      painted.value = false
+    }
+    if (painted.value && !reduced && props.speed !== 0) frames.schedule()
+  }
+  function refresh() {
+    stop()
+    if (paused || !ctx || !enabled()) return
+    reduced = bindGlass(id,canvasId,false) === 0
+    frames.schedule()
+  }
+  function mount() {
+    const ticket = ++generation
+    stop()
+    ctx = undefined
+    painted.value = false
+    if (!enabled() || disposed) return
+    openTrackCanvas(canvasId,owner.proxy,context=>{
+      if (disposed || ticket !== generation) return
+      ctx = context
+      refresh()
+    })
+  }
+  onMounted(mount)
+  watch(enabled,mount,{flush:'post'})
+  watch([() => palette?.value, width, () => props.label, () => props.paint,
+    () => props.ink, () => props.tint, () => props.dotColor, () => props.speed],refresh,{flush:'post'})
+  onHide(()=>{ paused = true; stop() })
+  onShow(()=>{ paused = false; refresh() })
+  onBeforeUnmount(()=>{ disposed = true; stop(); ctx = undefined })
+  return {id,canvasId,painted}
+}

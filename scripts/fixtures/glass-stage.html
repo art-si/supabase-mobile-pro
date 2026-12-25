@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="kit.css">
+<style>body{background:#f1f1f3}#root{width:100%;min-height:560px;display:flex;align-items:center;justify-content:center;padding:20px} @media(prefers-color-scheme:dark){body{background:#121315;color:white}}</style>
+<main id="root">
+</main>
+<script>
+const dark=matchMedia('(prefers-color-scheme: dark)')
+function syncTheme(){document.documentElement.classList.toggle('dark',dark.matches)}
+dark.addEventListener('change',syncTheme)
+syncTheme()
+</script>
+<script src="./examples.js">
+</script>

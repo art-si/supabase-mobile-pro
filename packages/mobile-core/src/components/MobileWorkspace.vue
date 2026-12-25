@@ -2,20 +2,28 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 // #ifdef H5
 import { watchEffect } from 'vue'
+import { activeSheetSurface } from '../overlay-focus'
 import { onPageShow as onWebShow, onPageHide as onWebHide } from '@dcloudio/uni-app'
 import { mountGlassControls } from '../web-glass-provider'
+import { receiveWorkspaceDisplay } from '../workspace-display'
 import { revealGlassPage, takeGlassTab } from '../glass-sweep'
 // #endif
 // #ifdef APP && VUE3-VAPOR || MP-WEIXIN
 import { watch } from 'vue'
 // #ifdef APP && VUE3-VAPOR
 import { nativeWorkbenchMetrics } from '../native-style-tokens'
+import { onResize } from '@dcloudio/uni-app'
+import { nativeSweepKey } from '../glass-sweep'
+import type { NativeSweep } from '../native-glass-wave'
+import MobileGlassWaveLayer from './MobileGlassWaveLayer.vue'
 // #endif
 import { onPageHide, onPageShow } from '@dcloudio/uni-app'
 // #endif
 import { nativeOverlayHostKey, nextWorkspaceOverlayId } from '../overlay-identity'
 // #ifdef APP-HARMONY && VUE3-VAPOR
 import { harmonyBackHint, resetRootBack } from '../root-back'
+import MobilePageReveal from './MobilePageReveal.vue'
+import MobileWorkspaceWash from './MobileWorkspaceWash.vue'
 import { workspaceScrollBodyKey } from '../form-focus'
 import { compactTypeTokens } from '../display-settings'
 onPageHide(resetRootBack)
@@ -23,7 +31,9 @@ onPageHide(resetRootBack)
 import { createNativeOverlayStack } from '../native-overlay-stack'
 import { useAppearancePreference, usesManagedWorkspaceAppearance } from '../appearance-preference'
 import { displayTokens, useControlGlass, useDisplaySettings } from '../display-settings'
-import type { ThemePresetId } from '../theme'
+import { THEME_PRESETS, workspacePreset, type ThemePresetId } from '../theme-presets'
+import MobileGlassToast from './MobileGlassToast.vue'
+import { usePageNotices } from '../mobile-notice'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
 // #ifndef APP && VUE3-VAPOR
 import MobileLoadingStatus from './MobileLoadingStatus.vue'
@@ -31,19 +41,35 @@ import MobileLoadingStatus from './MobileLoadingStatus.vue'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 // Mini Program class attributes on the component host don't reach this view.
-const props = defineProps<{ containerClass: string | string[]; scrollBodyId?: string; protectWeixinCapsule?: boolean; appearanceManaged?: boolean; workbenchPreset?: ThemePresetId; nativeStyle?: Record<string, string>; refreshable?: boolean; refreshing?: boolean; refreshDisabled?: boolean; reserveBottomNav?: boolean }>()
+const props = defineProps<{ containerClass: string | string[]; scrollBodyId?: string; protectWeixinCapsule?: boolean; appearanceManaged?: boolean; brandDisplay?: boolean; workbenchPreset?: ThemePresetId; nativeStyle?: Record<string, string>; refreshable?: boolean; refreshing?: boolean; refreshDisabled?: boolean; reserveBottomNav?: boolean }>()
 const emit = defineEmits<{ refresh: []; more: [] }>()
 function requestRefresh() {
   if (!props.refreshing && !props.refreshDisabled) emit('refresh')
 }
-const appearance = (props.appearanceManaged || usesManagedWorkspaceAppearance()) ? useAppearancePreference() : undefined
+const workspaceAppearance = usesManagedWorkspaceAppearance()
+const appearance = (props.appearanceManaged || workspaceAppearance) ? useAppearancePreference() : undefined
 const display = useDisplaySettings()
+// #ifdef H5
+if (display && workspaceAppearance) receiveWorkspaceDisplay(display)
+// #endif
+const displayPreset = computed(() => {
+  if (props.workbenchPreset) return props.workbenchPreset
+  // An app can share light/dark mode while owning its entire brand palette.
+  // Only workspace-managed shells encode a Pro preset in the class suffix.
+  if (!workspaceAppearance || !display) return
+  if (workspacePreset.value) return workspacePreset.value
+  // createUsePageTheme exposes the current preset as a prefixed class on older shells.
+  const classes = String(props.containerClass).split(/[ ,]+/)
+  return THEME_PRESETS.find(option => classes.some(name => name.endsWith('-' + option.id)))?.id
+})
 const controlGlass = useControlGlass()
+const { message: noticeMessage, notice } = usePageNotices(controlGlass)
 const displayClass = computed(() => {
   if (!display) return ''
-  if (!props.workbenchPreset) return display.settings.glass === '无' ? 'mobile-glass-off' : ''
+  if (!displayPreset.value && !props.brandDisplay) return display.settings.glass === '无' ? 'mobile-glass-off' : ''
   const s = display.settings
   return [
+    'mobile-display-options',
     s.glass === '无' ? 'mobile-glass-off' : s.glass === '极致' ? 'mobile-glass-ultra' : 'mobile-glass-standard',
     s.motion === '滑动' ? 'mobile-tab-slide' : 'mobile-tab-fade',
     s.icons === '填充' ? 'mobile-leading-filled' : '',
@@ -88,7 +114,13 @@ const layoutStyles = computed<Record<string, string>>(() => {
   if (props.protectWeixinCapsule) styles['--mobile-protected-capsule-top'] = styles['--mobile-capsule-top']
   // #endif
   // #ifdef APP && VUE3-VAPOR
-  const classes = Array.isArray(props.containerClass) ? props.containerClass : props.containerClass.split(' ')
+  // A consumer may group several class names in one array entry.
+  const classes = String(props.containerClass).split(/[ ,]+/)
+  // App-owned shells may supply their own appearance class without a workbench preset.
+  const dark = classes.includes('mobile-appearance-dark') || (!classes.includes('mobile-appearance-light') && appearance?.isDark.value)
+  if (controlGlass.value && !props.workbenchPreset && !styles['--mobile-glass-track']) {
+    styles['--mobile-glass-track'] = dark ? '#34353b' : '#c6c5c9'
+  }
   if (props.workbenchPreset) {
     // Do not put a var() alias in a native custom property. It prevents
     // Vapor from using the role's value and is not a valid fallback.
@@ -115,20 +147,35 @@ const layoutStyles = computed<Record<string, string>>(() => {
   // #endif
   return styles
 })
-const providedStyles = computed(() => {
-  if (!props.workbenchPreset) return layoutStyles.value
+const themedStyles = computed<Record<string, string>>(() => {
+  const preset = displayPreset.value
+  if (!preset) return layoutStyles.value
   const classes = String(props.containerClass).split(/[ ,]+/)
   const account = classes.includes('mobile-business-account')
   // #ifdef APP-HARMONY && VUE3-VAPOR
   const scale = Number(layoutStyles.value['--mobile-text-scale'])
   if (classes.includes('mobile-compact') && Number.isFinite(scale) && scale > 0) {
-    const palette = display ? displayTokens(display.settings, props.workbenchPreset, !!appearance?.isDark.value, account) : {}
+    const palette: Record<string, string> = display ? displayTokens(display.settings, preset, !!appearance?.isDark.value, account) : {}
     const type = compactTypeTokens(display?.settings.scale || scale * 100, account)
+    // Vapor binds the resolved workspace palette to each header. Set the
+    // compact metrics here so a theme class cannot restore the 44px placeholder.
+    type['--mobile-header-content-height'] = '0px'
+    type['--mobile-header-placeholder'] = '0px'
+    type['--mobile-header-padding-bottom'] = '4px'
+    if (classes.includes('mobile-workbench-auth')) {
+      type['--mobile-auth-title-size'] = type['--mobile-type-title']
+      type['--mobile-auth-workspace-material'] = controlGlass.value ? '1' : '0'
+      const height = parseFloat(layoutStyles.value['--mobile-window-height'] || '0')
+      const safe = parseFloat(layoutStyles.value['--mobile-safe-top'] || '0') + parseFloat(layoutStyles.value['--mobile-safe-bottom'] || '0')
+      type['--mobile-login-block-gap'] = Math.min(32, Math.max(20, (height - safe) * .035)) + 'px'
+      type['--mobile-auth-password-gap'] = '16px'
+      type['--mobile-auth-label-ink'] = palette['--mobile-workspace-ink'] || layoutStyles.value['--mobile-workspace-ink']
+    }
     return { ...layoutStyles.value, ...palette, ...type, '--mobile-action-text-size': type['--mobile-type-action'] }
   }
   // #endif
   if (!display) return layoutStyles.value
-  const tokens = displayTokens(display.settings, props.workbenchPreset, !!appearance?.isDark.value, account)
+  const tokens = displayTokens(display.settings, preset, !!appearance?.isDark.value, account)
   // #ifdef APP-ANDROID && VUE3-VAPOR
   Object.assign(tokens, {
     '--mobile-group-radius': '24px', '--mobile-workspace-card-radius': '24px',
@@ -141,16 +188,81 @@ const providedStyles = computed(() => {
   // #endif
   return { ...layoutStyles.value, ...tokens }
 })
+// Resolve the brand and the workbench palette before deriving native materials.
+const providedStyles = computed<Record<string, string>>(() => {
+  let styles = themedStyles.value
+  // #ifdef APP && VUE3-VAPOR
+  styles = { ...styles }
+  const classes = String(props.containerClass).split(/[ ,]+/)
+  const dark = classes.includes('mobile-appearance-dark') || (!classes.includes('mobile-appearance-light') && appearance?.isDark.value)
+  // #ifdef APP-HARMONY
+  const accent = styles['--mobile-workspace-accent']
+  if (controlGlass.value && accent) {
+    styles['--mobile-header-background'] = 'transparent'
+    styles['--mobile-header-accessory-background'] = dark ? 'rgba(40,40,40,.53)' : 'rgba(255,255,255,.68)'
+  }
+  styles['--mobile-header-accessory-shadow'] = controlGlass.value
+    ? (dark ? '0 3px 8px rgba(0,0,0,.24)' : '0 2px 6px rgba(18,27,48,.08)')
+    : 'none'
+  styles['--mobile-glass-indicator'] = controlGlass.value && accent && /^#[0-9a-f]{6}$/i.test(accent)
+    ? accent + (dark ? '28' : '1a') : styles['--mobile-directory-active-fill'] || 'transparent'
+  if (controlGlass.value && accent && /^#[0-9a-f]{6}$/i.test(accent)) {
+    // Vapor spreads the last stop over the diagonal. Compensate for its
+    // falloff at the H5 highlight centre, without washing out the labels.
+    const opacity = display?.settings.style === '单色' ? '06' : dark ? '12' : '14'
+    styles['--mobile-glass-corner'] = 'linear-gradient(to top right,' + accent + '00,' + accent + '00,' + accent + '00,' + accent + opacity + ')'
+  } else {
+    styles['--mobile-glass-corner'] = 'none'
+  }
+  // #endif
+  // Vapor can retain the light class's fill when switching a mounted page to dark.
+  if (controlGlass.value || styles['--mobile-glass-track'] || styles['--mobile-workspace-accent']) {
+    styles['--glass-option-highlight'] = dark ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.08)'
+    // The native bottom bar reads this palette directly, outside the CSS cascade.
+    const surface = styles['--mobile-workspace-surface'] || (dark ? '#2c2c2e' : '#ffffff')
+    styles['--mobile-workspace-surface'] = surface
+    styles['--mobile-glass-panel-fill'] = controlGlass.value
+      ? (dark ? 'rgba(40,40,40,0.53)' : 'rgba(255,255,255,0.68)')
+      : surface
+    styles['--mobile-glass-panel-edge'] = !controlGlass.value ? styles['--mobile-workspace-line'] || 'transparent'
+      : dark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.52)'
+    // #ifdef APP-HARMONY
+    styles['--mobile-glass-field-fill'] = controlGlass.value && dark ? surface : styles['--mobile-glass-panel-fill']
+    styles['--mobile-glass-field-edge'] = styles['--mobile-workspace-line'] || styles['--mobile-glass-panel-edge']
+    // #endif
+    styles['--mobile-glass-card-highlight'] = !controlGlass.value ? 'transparent'
+      : dark ? 'rgba(255,255,255,0.16)' : '#ffffff'
+    styles['--mobile-glass-control-edge'] = dark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.36)'
+    styles['--mobile-glass-control-reflection'] = dark ? 'rgba(255,255,255,0.17)' : 'rgba(255,255,255,0.52)'
+    styles['--mobile-glass-card-elevation'] = !controlGlass.value ? 'none'
+      : dark ? '0 2px 8px rgba(0,0,0,0.16)' : '0 2px 8px rgba(18,27,48,0.05)'
+  }
+  // #endif
+  return styles
+})
 const rootStyles = computed(() => {
-  if (!display || !props.workbenchPreset) return providedStyles.value
+  if (!display || !displayPreset.value) return providedStyles.value
   return { ...providedStyles.value, backgroundColor: providedStyles.value['--mobile-workspace-canvas'] }
 })
 provide(systemInsetsKey, providedStyles)
 // #ifdef APP-HARMONY && VUE3-VAPOR
+const pageGlass = computed(() => {
+  const styles: Record<string, string> = providedStyles.value
+  const classes = String(props.containerClass).split(/[ ,]+/)
+  if (!controlGlass.value || !styles['--mobile-workspace-accent']) return
+  return {
+    accent:styles['--mobile-workspace-accent'],
+    dark:styles['--mobile-glass-track'] === '#34353b',
+    tabbed:!!props.reserveBottomNav || classes.includes('mobile-scene-feed'),
+    width:parseFloat(styles['--mobile-window-width'] || '360'),
+    height:parseFloat(styles['--mobile-window-height'] || '800')
+  }
+})
 provide(workspaceScrollBodyKey, () => props.scrollBodyId)
 // #endif
 const overlayHostId = nextWorkspaceOverlayId()
 // #ifdef H5
+const noticeSurface = computed(() => notice.value && activeSheetSurface())
 let leave: (() => void) | undefined
 let returning = false
 function reveal(direction: number) {
@@ -174,6 +286,25 @@ onMounted(() => {
 })
 // #endif
 // #ifdef APP && VUE3-VAPOR
+const sweep = ref<NativeSweep>()
+let sweepSequence = 0
+function cancelSweep() { sweep.value = undefined }
+onPageHide(cancelSweep)
+onResize(cancelSweep)
+watch(controlGlass, enabled => { if (!enabled) cancelSweep() })
+provide(nativeSweepKey, (id, from, colors) => {
+  if (!controlGlass.value) return
+  const { windowWidth: width, windowHeight: height } = uni.getWindowInfo()
+  if (!(width > 0 && height > 0)) return
+  const native = uni as typeof uni & {
+    getElementById?: (id: string) => { getBoundingClientRect(): { left: number; top: number; width: number; height: number } } | null
+  }
+  const box = from === 'center' ? native.getElementById?.(id)?.getBoundingClientRect() : undefined
+  sweep.value = {
+    sequence: ++sweepSequence, host: overlayHostId, dark: !!appearance?.isDark.value, from, colors, width, height,
+    trigger: box && { x: box.left, y: box.top, w: box.width, h: box.height }
+  }
+})
 const overlayReady = ref(false)
 provide(nativeOverlayHostKey, { selector: '#' + overlayHostId, ready: overlayReady, stack: createNativeOverlayStack() })
 onMounted(async () => {
@@ -191,6 +322,9 @@ onBeforeUnmount(() => { overlayReady.value = false })
     <!-- #endif -->
     <!-- #ifdef MP-WEIXIN -->
     <view v-if="protectWeixinCapsule" class="mobile-workspace__capsule-cover" aria-hidden="true" />
+    <!-- #endif -->
+    <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
+    <MobileWorkspaceWash v-if="pageGlass && providedStyles['--mobile-workspace-canvas'] !== '#000000'" :accent="pageGlass.accent" :dark="pageGlass.dark" :tabbed="pageGlass.tabbed" :width="pageGlass.width" :height="pageGlass.height" />
     <!-- #endif -->
     <slot name="header" />
     <!-- #ifdef APP && VUE3-VAPOR -->
@@ -216,7 +350,21 @@ onBeforeUnmount(() => { overlayReady.value = false })
     </scroll-view>
     <slot v-else />
     <!-- #endif -->
+    <!-- #ifdef APP && VUE3-VAPOR -->
+    <MobileGlassWaveLayer v-if="sweep" :key="sweep.sequence" :request="sweep" @done="cancelSweep" />
+    <!-- #endif -->
+    <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
+    <MobilePageReveal v-if="pageGlass" :feed="pageGlass.tabbed" />
+    <!-- #endif -->
     <slot name="overlay" />
+    <!-- #ifdef H5 -->
+    <teleport v-if="notice" :to="noticeSurface || 'body'" :disabled="!noticeSurface">
+    <!-- #endif -->
+    <MobileGlassToast v-if="notice" v-model="noticeMessage" title="通知"
+      :kind="notice.kind" :duration="notice.duration" :sequence="notice.sequence" />
+    <!-- #ifdef H5 -->
+    </teleport>
+    <!-- #endif -->
     <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
     <view v-if="harmonyBackHint" class="mobile-workspace__back-hint" role="status" aria-live="polite">
       <text class="mobile-workspace__back-label">{{ harmonyBackHint }}</text>
@@ -225,7 +373,8 @@ onBeforeUnmount(() => { overlayReady.value = false })
   </view>
 </template>
 
-<style>
+<style lang="scss">
+@use '../styles/display-options.scss';
 /* #ifndef APP && VUE3-VAPOR */
 .mobile-workspace--refreshable {
   display: flex;

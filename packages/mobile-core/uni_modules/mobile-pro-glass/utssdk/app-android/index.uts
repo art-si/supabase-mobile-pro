@@ -1,4 +1,4 @@
-import { BindGlass } from '../interface.uts'
+import { BindGlass, UpdateGlassWave } from '../interface.uts'
 
 // -1 means the renderer has not mounted the two views yet.
 export const bindGlass: BindGlass = (railId, lensId, enabled) => {
@@ -6,4 +6,12 @@ export const bindGlass: BindGlass = (railId, lensId, enabled) => {
   const lens = uni.getElementById(lensId)?.getAndroidView()
   if (rail == null || lens == null) return -1
   return GlassEffect.bind(rail, lens, enabled).toDouble()
+}
+
+export const updateGlassWave: UpdateGlassWave = (host, width, x, y, spine, radius, squash, time, swell, tilt, hold, amplitude, lensWidth, gravity, aberration, blur) => {
+  const view = uni.getElementById(host)?.getAndroidView()
+  if (view == null) return -1
+  return GlassWave.update(view,
+    width.toFloat(), x.toFloat(), y.toFloat(), spine.toFloat(), radius.toFloat(), squash.toFloat(), time.toFloat(),
+    swell.toFloat(), tilt.toFloat(), hold.toFloat(), amplitude.toFloat(), lensWidth.toFloat(), gravity.toFloat(), aberration.toFloat(), blur.toFloat()).toDouble()
 }

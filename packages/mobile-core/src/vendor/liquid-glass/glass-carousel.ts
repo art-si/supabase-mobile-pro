@@ -526,3 +526,4 @@ export function createBend(frame: HTMLElement, viewport: HTMLElement, canvases: 
     },
   }
 }
+

@@ -1,6 +1,5 @@
 <script setup lang="ts" generic="Value extends string">
 // #ifdef APP && VUE3-VAPOR
-import MobileAction from "./MobileAction.vue"
 import { inject } from 'vue'
 import { systemInsetsKey } from '../system-insets'
 // #endif
@@ -8,21 +7,31 @@ import { systemInsetsKey } from '../system-insets'
 import MobileGlassIcon from './MobileGlassIcon.vue'
 import type { GlassGlyph } from '../glass-glyphs'
 import type { MobileIconName } from '../icons'
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { fitsTabRow, contentTabWidths } from '../glass-tab-model'
 import { useControlGlass } from '../display-settings'
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 import { elementOf, type ElementTarget } from '../form-focus'
+
+// #ifdef APP && VUE3-VAPOR
+import MobileGlassRim from './MobileGlassRim.vue'
+// #endif
+import { useNativeGlassTabs } from '../native-glass-tabs'
 
 defineOptions({ options: { styleIsolation: 'shared' } })
 
 const props = defineProps<{
   label: string
   modelValue: Value
-  options: readonly { value: Value; label: string; icon?: MobileIconName; glyph?: GlassGlyph }[]
+  options: readonly { value: Value; label: string; actionLabel?: string; icon?: MobileIconName; glyph?: GlassGlyph }[]
   disabled?: boolean
   singleRow?: boolean
   fit?: boolean
+  contentWidth?: boolean
   vertical?: boolean
+  // Explicitly opt untinted business filters into the official H5 hybrid surface.
+  surface?: 'hybrid'
+  keyboardActivation?: 'automatic' | 'manual'
 }>()
 
 const emit = defineEmits<{ 'update:modelValue': [value: Value] }>()
@@ -31,10 +40,23 @@ const glass = useControlGlass()
 const focused = ref<number>()
 const selected = computed(() => Math.max(0, props.options.findIndex(option => option.value === props.modelValue)))
 
+// Dictionary-driven groups can grow or wrap when the locale, text size
+// or available space changes. The decision must not depend on the grid
+// it activates, otherwise shrinking the window can lock a row in place.
+const autoRow = ref(false)
+const linear = computed(() => props.singleRow || props.vertical || autoRow.value)
+const selectedOption = computed(() => props.options.some(option => option.value === props.modelValue))
+const adaptive = computed(() => glass.value && !props.singleRow && !props.vertical
+  && props.options.length >= 2 && props.options.length <= 5 && selectedOption.value)
+
 // #ifdef APP && VUE3-VAPOR
 const insets = inject(systemInsetsKey, null)
+// #ifdef APP-HARMONY
+const fixedLabels = computed(() => props.singleRow && !props.vertical && props.options.length >= 2
+  && props.options.length <= 3 && props.options.every(item => !item.icon))
+// #endif
 const balanceFive = computed(() => {
-  if (props.singleRow || props.options.length !== 5 || !insets) return false
+  if (linear.value || props.contentWidth || props.options.length !== 5 || !insets) return false
   const styles = insets.value
   const width = parseFloat(styles['--mobile-window-width'])
   const inset = parseFloat(styles['--mobile-workspace-inset'])
@@ -43,6 +65,21 @@ const balanceFive = computed(() => {
   const columns = Math.floor((width - 2 * inset - 4) / (basis + 4))
   return columns === 4
 })
+const optionWidths = computed(() => {
+  if (!props.contentWidth || props.vertical) return []
+  const font = parseFloat(insets?.value['--mobile-type-name'] || '') || 14
+  const width = tabs.width() || (parseFloat(insets?.value['--mobile-window-width'] || '') || 320)
+    - 2 * (parseFloat(insets?.value['--mobile-workspace-inset'] || '') || 16)
+  // Allow one whole control to wrap, while exceptionally long dictionary
+  // labels are still allowed to use two lines inside the full host width.
+  return contentTabWidths(width, font, props.options)
+})
+function optionLayout(option: (typeof props.options)[number], index: number) {
+  const paint = tabs.itemStyle(option.value === props.modelValue)
+  const basis = optionWidths.value[index]
+  if (!basis) return paint
+  return { ...paint, minWidth: basis + 'px', flexBasis: basis + 'px', flexShrink: 0 }
+}
 // #endif
 
 function select(value: Value) {
@@ -71,7 +108,13 @@ function onKeyDown(event: KeyboardEvent, index: number) {
   const count = props.options.length
   if (!count) return
   let next: number
-  const key = props.vertical ? ({ArrowUp:'ArrowLeft',ArrowDown:'ArrowRight'} as Record<string,string>)[event.key] ?? event.key : event.key
+  // An explicit interaction policy is independent of the visual treatment.
+  // Unspecified consumers retain their existing behavior during migration.
+  const legacyImmediate = props.keyboardActivation === undefined && glass.value && linear.value
+  const immediate = props.keyboardActivation === 'automatic' || legacyImmediate
+  const key = (legacyImmediate || props.vertical)
+    ? ({ ArrowUp: 'ArrowLeft', ArrowDown: 'ArrowRight' } as Record<string, string>)[event.key] ?? event.key
+    : event.key
   switch (key) {
     case 'Home': next = 0; break
     case 'End': next = count - 1; break
@@ -80,6 +123,7 @@ function onKeyDown(event: KeyboardEvent, index: number) {
     default: return
   }
   event.preventDefault()
+  if (immediate && key.startsWith('Arrow')) select(props.options[next].value)
   elementOf(group.value)?.querySelectorAll<HTMLElement>('.mobile-segmented__option')[next]?.focus()
   // #endif
 }
@@ -87,27 +131,104 @@ function onKeyDown(event: KeyboardEvent, index: number) {
 function onKeyUp(event: KeyboardEvent, value: Value) {
   if (!event.isComposing) activateActionKey(event, () => select(value))
 }
+const tabs = useNativeGlassTabs(
+  () => glass.value && !props.disabled && !!linear.value,
+  () => props.options.findIndex(option => option.value === props.modelValue),
+  () => props.options.length, () => !!props.vertical, index => select(props.options[index].value),
+  index => ({...props.options[index], size:14, sizeToken:'--mobile-type-name'}),
+)
+
+// #ifdef H5
+let resize: ResizeObserver | undefined
+function updateRow() {
+  const host = elementOf(group.value)
+  autoRow.value = !!host && adaptive.value && fitsTabRow(
+    host.clientWidth, parseFloat(getComputedStyle(host).fontSize), props.options)
+}
+function observeRow() {
+  resize?.disconnect()
+  const host = elementOf(group.value)
+  updateRow()
+  if (!host || !adaptive.value || typeof ResizeObserver === 'undefined') return
+  resize ??= new ResizeObserver(updateRow)
+  resize.observe(host)
+}
+onMounted(observeRow)
+watch([adaptive, () => props.options], observeRow, { flush: 'post', deep: true })
+onBeforeUnmount(() => resize?.disconnect())
+// #endif
+// #ifdef APP && VUE3-VAPOR
+function updateNativeRow() {
+  const font = parseFloat(insets?.value['--mobile-type-name'] || '') || 14
+  const width = tabs.width()
+  autoRow.value = adaptive.value && (props.contentWidth
+    ? width > 0 && contentTabWidths(width, font, props.options).reduce((sum, n) => sum + n + 4, 4) <= width
+    : fitsTabRow(width, font, props.options))
+}
+onMounted(updateNativeRow)
+watch([adaptive, () => props.options, () => insets?.value], updateNativeRow, { flush: 'post', deep: true })
+// #endif
 </script>
 
 <template>
-  <view ref="group" class="mobile-segmented" :class="{ 'mobile-segmented--enabled': !disabled, 'mobile-segmented--single-row': singleRow || vertical, 'mobile-segmented--fit': (fit && singleRow) || vertical, 'mobile-segmented--vertical':vertical }" role="group"
+  <view ref="group" :id="tabs.id" :style="tabs.trackStyle" @touchstart="tabs.down" @touchmove="tabs.move" @touchend="tabs.end" @touchcancel="tabs.cancel" class="mobile-segmented" :data-surface="surface" :class="{ 'mobile-segmented--enabled': !disabled, 'mobile-segmented--single-row': linear, 'mobile-segmented--fit': (fit && singleRow) || vertical, 'mobile-segmented--vertical':vertical }" role="group"
     :aria-label="label" @focusout="leave">
     <!-- #ifdef APP && VUE3-VAPOR -->
-    <MobileAction
+    <canvas v-if="tabs.enabled" :id="tabs.canvasId" type="2d" class="mobile-tabs__lens" aria-hidden="true" :style="tabs.style" />
+    <view v-if="tabs.liveStyle" :style="tabs.liveStyle" aria-hidden="true"><MobileGlassRim traveling :style="tabs.edgeStyle" /></view>
+    <!-- #endif -->
+    <!-- #ifdef APP && VUE3-VAPOR -->
+    <!-- #ifdef APP-HARMONY -->
+    <!-- Vapor can retain stale styles on recycled loop children during a palette swap. -->
+    <template v-if="fixedLabels">
+      <view :id="tabs.itemId(0)" :style="tabs.itemStyle(modelValue === options[0].value)"
+        class="mobile-action mobile-segmented__option mobile-segmented__option--single-row"
+        :class="{ 'mobile-segmented__option--selected': !tabs.enabled && modelValue === options[0].value }"
+        role="button" :aria-pressed="modelValue === options[0].value" :aria-disabled="disabled || undefined" :tabindex="tabIndex(0)"
+        :hover-class="tabs.enabled || disabled ? 'none' : 'mobile-action--pressed'" @click="tabs.tap(0)"
+        @keydown="onKeyDown($event, 0)" @keyup="onKeyUp($event, options[0].value)">
+        <text :id="tabs.labelId(0)" :style="tabs.textStyle(modelValue === options[0].value, 0)" class="mobile-segmented__label"
+          :class="{ 'mobile-segmented__label--selected': !tabs.enabled && modelValue === options[0].value }">{{ options[0].label }}</text>
+      </view>
+      <view :id="tabs.itemId(1)" :style="tabs.itemStyle(modelValue === options[1].value)"
+        class="mobile-action mobile-segmented__option mobile-segmented__option--single-row"
+        :class="{ 'mobile-segmented__option--selected': !tabs.enabled && modelValue === options[1].value }"
+        role="button" :aria-pressed="modelValue === options[1].value" :aria-disabled="disabled || undefined" :tabindex="tabIndex(1)"
+        :hover-class="tabs.enabled || disabled ? 'none' : 'mobile-action--pressed'" @click="tabs.tap(1)"
+        @keydown="onKeyDown($event, 1)" @keyup="onKeyUp($event, options[1].value)">
+        <text :id="tabs.labelId(1)" :style="tabs.textStyle(modelValue === options[1].value, 1)" class="mobile-segmented__label"
+          :class="{ 'mobile-segmented__label--selected': !tabs.enabled && modelValue === options[1].value }">{{ options[1].label }}</text>
+      </view>
+      <view v-if="options.length === 3" :id="tabs.itemId(2)" :style="tabs.itemStyle(modelValue === options[2].value)"
+        class="mobile-action mobile-segmented__option mobile-segmented__option--single-row"
+        :class="{ 'mobile-segmented__option--selected': !tabs.enabled && modelValue === options[2].value }"
+        role="button" :aria-pressed="modelValue === options[2].value" :aria-disabled="disabled || undefined" :tabindex="tabIndex(2)"
+        :hover-class="tabs.enabled || disabled ? 'none' : 'mobile-action--pressed'" @click="tabs.tap(2)"
+        @keydown="onKeyDown($event, 2)" @keyup="onKeyUp($event, options[2].value)">
+        <text :id="tabs.labelId(2)" :style="tabs.textStyle(modelValue === options[2].value, 2)" class="mobile-segmented__label"
+          :class="{ 'mobile-segmented__label--selected': !tabs.enabled && modelValue === options[2].value }">{{ options[2].label }}</text>
+      </view>
+    </template>
+    <template v-else>
+    <!-- #endif -->
+    <view
       v-for="(option, index) in options"
-      :key="option.value"
+      :key="option.value + (option.value === modelValue ? ':selected' : ':idle')" :id="tabs.itemId(index)" :style="optionLayout(option, index)"
       class="mobile-action mobile-segmented__option"
-      :class="{ 'mobile-segmented__option--selected': option.value === modelValue, 'mobile-segmented__option--glass': glass && singleRow && option.value === modelValue, 'mobile-segmented__option--single-row': singleRow, 'mobile-segmented__option--balanced': balanceFive, 'mobile-segmented__option--vertical': vertical }"
+      :class="{ 'mobile-segmented__option--selected': option.value === modelValue, 'mobile-segmented__option--single-row': linear, 'mobile-segmented__option--balanced': balanceFive, 'mobile-segmented__option--vertical': vertical }"
       role="button"
       :aria-pressed="option.value === modelValue"
-      :disabled="disabled"
       :aria-disabled="disabled || undefined"
       :tabindex="tabIndex(index)"
-      hover-class="mobile-action--pressed"
+      :hover-class="tabs.enabled || disabled ? 'none' : 'mobile-action--pressed'"
       @focus="focused = index"
-      @click="select(option.value)"
+      @click="tabs.tap(index)"
       @keydown="onKeyDown($event, index)"
-    ><MobileGlassIcon v-if="option.icon" :glyph="option.glyph" :name="option.icon" size="16px" aria-hidden="true" /><text class="mobile-segmented__label" :class="{ 'mobile-segmented__label--selected': option.value === modelValue }">{{ option.label }}</text></MobileAction>
+      @keyup="onKeyUp($event, option.value)"
+    ><MobileGlassIcon v-if="option.icon" :glyph="option.glyph" :name="option.icon" size="16px" :color="tabs.textStyle(option.value === modelValue,index)?.color" aria-hidden="true" /><text :id="tabs.labelId(index)" :style="tabs.textStyle(option.value === modelValue,index)" class="mobile-segmented__label" :class="{ 'mobile-segmented__label--selected': option.value === modelValue, 'mobile-segmented__label--beside-icon': !!option.icon }">{{ option.label }}</text></view>
+    <!-- #ifdef APP-HARMONY -->
+    </template>
+    <!-- #endif -->
 <!-- #endif -->
 <!-- #ifndef APP && VUE3-VAPOR -->
 <button
@@ -117,6 +238,7 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
       :class="{ 'mobile-segmented__option--selected': option.value === modelValue }"
       role="button"
       :aria-pressed="option.value === modelValue"
+      :aria-label="option.value !== modelValue ? option.actionLabel : undefined"
       :disabled="disabled"
       :aria-disabled="disabled || undefined"
       :tabindex="tabIndex(index)"
@@ -195,6 +317,7 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
   background-color: var(--mobile-segmented-background, #e6e8ee);
 }
 .mobile-segmented__option {
+  flex-direction: row;
   flex-grow: 1;
   flex-shrink: 1;
   flex-basis: var(--mobile-segmented-option-basis, 50px);
@@ -210,10 +333,8 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
   background-color: var(--mobile-directory-active-fill, var(--mobile-segmented-selection, #ffffff));
   box-shadow: 0 1px 3px rgba(21, 32, 51, 0.12);
 }
-.mobile-segmented__option--glass {
-  border-radius: 22px; border-width: 1px; border-style: solid; border-color: rgba(255,255,255,0.45);
-  box-shadow: 0 2px 5px rgba(20,25,50,0.13);
-}
+
+.mobile-segmented__label--beside-icon { margin-left:8px; }
 .mobile-segmented__label { font-size: var(--mobile-type-name, 14px); font-weight: 600; color: var(--mobile-workspace-muted, #566174); }
 .mobile-segmented__label--selected { font-weight: 700; color: var(--mobile-workspace-accent, #0f6b5b); }
 /* #endif */
@@ -235,5 +356,8 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
 /* #ifdef H5 */
 .mobile-segmented .mobile-segmented__option { gap:8px; }
 .mobile-segmented--vertical .mobile-segmented__option { width:100%; }
+/* #endif */
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-tabs__lens { position:absolute; left:-16px; pointer-events:none; }
 /* #endif */
 </style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { showMobileNotice } from '../mobile-notice'
 import { computed, getCurrentInstance, nextTick, onMounted, ref, watch, watchPostEffect } from 'vue'
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 import { formatConversationText } from '../conversation-format'
@@ -179,7 +180,7 @@ watch(
 
 function copy(content: string) {
   const data = props.replyAttribution ? `${props.replyAttribution}\n${content}` : content
-  uni.setClipboardData({ data, fail: () => uni.showToast({ title: '暂时无法复制', icon: 'none' }) })
+  uni.setClipboardData({ data, fail: () => showMobileNotice({ title: '暂时无法复制', icon: 'none' }) })
 }
 </script>
 
@@ -275,7 +276,7 @@ function copy(content: string) {
       <MobileAction v-if="!following && turns.length" class="conversation__jump" @click="toLatest">
         <text>查看最新</text>
       </MobileAction>
-      <view class="conversation__composer" :class="{ 'conversation__composer--focused': composerFocused }">
+      <view class="conversation__composer">
         <view class="conversation__editor">
           <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
           <input
@@ -628,12 +629,6 @@ function copy(content: string) {
   border-radius: 20px;
   background: var(--mobile-workspace-canvas, #f2f3f6);
 }
-/* #ifdef APP && VUE3-VAPOR */
-.conversation__composer--focused { border-color: var(--conversation-accent); }
-/* #endif */
-/* #ifndef APP && VUE3-VAPOR */
-.conversation__composer:focus-within { border-color: var(--conversation-accent); }
-/* #endif */
 .conversation__editor {
   position: relative;
   display: flex;
@@ -754,7 +749,6 @@ function copy(content: string) {
   border-style: solid;
   border-color: var(--mobile-workspace-line, #e4e7eb);
 }
-.conversation__composer--focused { border-color: var(--mobile-workspace-accent, #126f64); }
 .conversation__footer { padding: 8px 16px 12px; }
 .conversation__editor { flex-direction: row; align-items: center; margin-right: 8px; }
 .conversation__input { flex: 1; height: 44px; margin-right: 0; font-size: 16px; }

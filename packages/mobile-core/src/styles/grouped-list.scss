@@ -23,9 +23,13 @@
     font-weight: 600;
   }
   .mobile-appearance-mode__label { font-size: var(--mobile-type-name, 14px); }
-  .mobile-row__icon { width: 22px; flex-basis: 22px; }
+  .mobile-row__icon {
+    width: var(--mobile-list-icon-size, 22px);
+    height: var(--mobile-list-icon-size, 22px);
+    flex-basis: var(--mobile-list-icon-size, 22px);
+  }
   .mobile-group > .mobile-business-account__row + .mobile-business-account__row::before {
-    left: calc(var(--mobile-row-inset) + 34px);
+    left: calc(var(--mobile-row-inset) + var(--mobile-list-icon-size, 22px) + 12px);
   }
   .mobile-business-account__summary .mobile-account-identity.mobile-row {
     padding-block: 16px;
@@ -117,7 +121,9 @@
     border-radius: 0;
     color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong)));
     background: transparent;
+    /* #ifndef APP */
     font: inherit;
+    /* #endif */
     line-height: 1.4;
     text-align: start;
   }
@@ -298,7 +304,7 @@
   /* #endif */
 
   /* #ifdef APP && VUE3-VAPOR */
-  .mobile-group-section { display: flex; flex-direction: column; margin-bottom: 16px; }
+  .mobile-group-section { display: flex; flex-direction: column; margin-bottom: var(--mobile-group-section-gap, 16px); }
   .mobile-group { border-radius: var(--mobile-group-radius, 16px); background-color: var(--mobile-workspace-surface, #fff); }
   .mobile-row { display: flex; flex-direction: row; align-items: center; min-height: var(--mobile-list-row-height, 48px); padding: 10px 16px; }
   .mobile-row--divided { border-top: 1px solid var(--mobile-workspace-line, #d1d1d6); }

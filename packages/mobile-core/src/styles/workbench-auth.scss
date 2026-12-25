@@ -58,7 +58,7 @@ $form-width: 356px;
   @media (max-width: 360px) { width: 162px; height: 108px; }
   /* #endif */
   /* #ifdef H5 */
-  .mobile-appearance-dark & { opacity: .42; }
+  .mobile-appearance-dark & { opacity: .64; }
   @media (orientation: landscape) and (max-height: 30em) { width: 180px; height: 120px; }
   /* #endif */
 }
@@ -131,17 +131,24 @@ $form-width: 356px;
     line-height: 1.25;
     letter-spacing: 0;
   }
-  .login-wb-form { margin-top: var(--mobile-space-6); }
+  .login-wb-form {
+    margin-top: var(--mobile-space-6);
+    /* #ifdef H5 */
+    // A short shadow keeps the next field's label clear.
+    --glass-inset-field: 1;
+    /* #endif */
+  }
   /* #ifdef MP-WEIXIN */
   .login-wb-title, .login-wb-form { margin-top: var(--mobile-login-block-gap, 32px); }
   .login-wb-title { font-size: var(--mobile-auth-title-size, 26px); }
   /* #endif */
   .login-wb-label {
-    color: var(--mobile-workspace-muted);
+    color: var(--mobile-workspace-ink);
+    font-weight: var(--mobile-font-semibold, 600);
     font-size: var(--mobile-type-name);
     margin-bottom: var(--mobile-space-2);
   }
-  .login-form__control.login-wb-password { margin-top: var(--mobile-space-3); }
+  .login-form__control.login-wb-password { margin-top: var(--mobile-space-4); }
   .login-wb-options {
     min-height: var(--mobile-touch-min);
     margin-top: var(--mobile-space-2);
@@ -161,10 +168,6 @@ $form-width: 356px;
     /* #ifndef APP */
     gap: var(--mobile-space-2);
     /* #endif */
-  }
-  .login-form__field.login-wb-field-focused {
-    border-color: var(--mobile-workspace-focus);
-    background-color: var(--login-field-bg);
   }
   .login-form__field.login-wb-field-error { border-color: var(--tms-red-strong); }
   .login-wb-form .login-form__error {
@@ -207,10 +210,6 @@ $form-width: 356px;
     outline: 2px solid var(--mobile-workspace-focus);
     outline-offset: -4px;
   }
-  .login-wb-field.login-form__field:focus-within {
-    border-color: var(--mobile-workspace-focus);
-    background-color: var(--login-field-bg);
-  }
   .login-wb-field.login-wb-field-error:focus-within { border-color: var(--tms-red-strong); }
   // The H5 native button preset paints its own disabled fill. Secondary
   // controls keep their original geometry without those pale rectangles.
@@ -222,11 +221,6 @@ $form-width: 356px;
   .login-wb-options :deep(.mobile-action[aria-disabled="true"]) .login-wb-remember-label,
   .login-wb-options :deep(.mobile-action[aria-disabled="true"]) .login-wb-recover {
     color: var(--mobile-workspace-muted);
-  }
-  .login-wb-input :deep(input:is(:autofill, :-webkit-autofill)) {
-    -webkit-text-fill-color: var(--mobile-workspace-ink);
-    box-shadow: 0 0 0 1000px var(--login-field-bg) inset !important;
-    caret-color: var(--mobile-workspace-ink);
   }
   /* #endif */
 }
@@ -262,11 +256,11 @@ $form-width: 356px;
   }
   .login-wb-label { font-weight: var(--mobile-auth-label-weight, 600); }
   /* #endif */
-  .login-wb-password { margin-top: 12px; }
+  .login-wb-password { margin-top: var(--mobile-auth-password-gap, 12px); }
   .login-form__workbench-submit { height: $submit-height; min-height: $submit-height; }
   .login-form__workbench-submit-label { font-size: var(--mobile-type-body, 16px); font-weight: 700; color: var(--mobile-workspace-on-accent, #fff); }
   .login-wb-title { font-size: var(--mobile-auth-title-size, 26px); line-height: 1.25; color: var(--mobile-workspace-ink, #172033); }
-  .login-wb-label { color: var(--mobile-workspace-muted, #566174); }
+  .login-wb-label { color: var(--mobile-auth-label-ink, var(--mobile-workspace-muted, #566174)); }
   .login-wb-field {
     padding-left: 16px;
     border-radius: $field-radius;
@@ -274,12 +268,6 @@ $form-width: 356px;
     border-color: var(--mobile-auth-field-line, #7b7b84);
   }
   .login-wb-lens { box-shadow: 0 2px 6px rgba(20,25,50,0.10); }
-  .login-wb-field-focused {
-    border-color: var(--mobile-workspace-accent, #127464);
-    /* #ifdef APP-HARMONY */
-    box-shadow: 0 0 4px var(--mobile-directory-active-fill, rgba(40, 46, 66, .15));
-    /* #endif */
-  }
   .login-wb-field-error { border-color: var(--tms-red-strong, #c52228); }
   .login-wb-input { margin-left: 8px; color: var(--mobile-workspace-ink, #172033); }
   .login-wb-affordance { width: 44px; height: 44px; }

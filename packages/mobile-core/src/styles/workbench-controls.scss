@@ -7,13 +7,13 @@
 
   /* #ifdef H5 */
   // Keep keyboard and touch focus visible without a second, offset frame.
-  #{$root}#{$shell} .mobile-search:focus-within {
+  #{$root}#{$shell} .mobile-search:not(:where(.mobile-search--caret-focus)):focus-within {
     border-color: var(--mobile-workspace-focus);
     outline: 2px solid var(--mobile-workspace-focus);
     outline-offset: -2px;
   }
   @media (forced-colors: active) {
-    #{$root}#{$shell} .mobile-search:focus-within {
+    #{$root}#{$shell} .mobile-search:not(:where(.mobile-search--caret-focus)):focus-within {
       border-color: Highlight;
       outline-color: Highlight;
     }

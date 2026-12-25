@@ -1,3 +1,14 @@
+// Vapor draws a single shadow. Keep the focus ring concentric with the frame.
+$glass-input-radius: 24px;
+$glass-textarea-radius: 20px;
+
+@mixin native-glass-frame($radius: $glass-input-radius) {
+  border-radius: $radius;
+  border-color: var(--mobile-glass-field-edge, var(--mobile-glass-panel-edge, var(--mobile-workspace-line, #dedee3)));
+  background-color: var(--mobile-glass-field-fill, var(--mobile-glass-panel-fill, var(--mobile-workspace-surface, #fff)));
+  box-shadow: 0 2px 6px rgba(20, 24, 36, .055);
+}
+
 @mixin control {
   box-sizing: border-box;
   width: 100%;

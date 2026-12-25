@@ -1,10 +1,81 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { compileString } from 'sass'
 import ts from 'typescript'
-const source = readFileSync(new URL('../../packages/mobile-core/src/native-style-tokens.ts', import.meta.url), 'utf8')
-const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
-const { resolveNativeStyleAliases, nativeWorkbenchMetrics } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'))
+async function loadNativeModule(name) {
+  const source = readFileSync(new URL('../../packages/mobile-core/src/' + name + '.ts', import.meta.url), 'utf8')
+  const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
+  return import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'))
+}
+const { resolveNativeStyleAliases, nativeWorkbenchMetrics, nativeReadingMetrics, nativeReadingStyle } = await loadNativeModule('native-style-tokens')
+const { nativeActionMaterial, nativeActionLabelClasses } = await loadNativeModule('native-action-label')
+
+test('bound action classes switch lens and label together without styling destructive actions', () => {
+  for (const [tone, material] of [['primary', 'tinted'], ['secondary', 'clear'], ['danger', undefined]]) {
+    const classes = ['grow', [{ [tone]: true, disabled: false }, 'stack']]
+    assert.equal(nativeActionMaterial(classes), material)
+    assert.deepEqual(nativeActionLabelClasses(classes), ['mobile-action__label--' + tone])
+  }
+  assert.equal(nativeActionMaterial({ primary: false, 'save-secondary-action': true }), 'clear')
+  assert.equal(nativeActionMaterial(['primary', { danger: true }]), undefined)
+  assert.equal(nativeActionMaterial(['row', 'primary-link']), undefined)
+})
+
+test('reading screens keep H5 typography, responsive card geometry and accessible controls', () => {
+  const normal = nativeReadingMetrics({ '--mobile-window-width': '361px' }, false)
+  const roles = readFileSync(new URL('../../packages/mobile-core/src/styles/typography.scss', import.meta.url), 'utf8')
+    .split('$reading-roles: (')[1].split(');')[0]
+  for (const role of ['title', 'subtitle', 'heading', 'body', 'action', 'nav']) {
+    const size = roles.match(new RegExp(role + ': [(]([0-9]+),'))[1]
+    assert.equal(normal['--mobile-type-' + role], size + 'px')
+  }
+  assert.equal(normal['--mobile-header-title-size'], '16px')
+  assert.equal(normal['--mobile-workspace-card-padding'], '14.44px')
+  assert.equal(normal['--mobile-workspace-card-radius'], '28px')
+  assert.equal(normal['--tms-control-height'], '48px')
+  const large = nativeReadingMetrics({ '--mobile-text-scale': '1.5', '--mobile-window-width': '320px' }, true)
+  assert.equal(large['--mobile-header-title-size'], '27px')
+  assert.equal(large['--mobile-type-body'], '21px')
+  assert.equal(large['--mobile-workspace-card-padding'], '14px')
+  assert.equal(large['--tms-control-height'], '51px')
+  assert.equal(nativeReadingMetrics({ '--mobile-window-width': '430px' }, false)['--mobile-workspace-card-padding'], '16px')
+})
+
+test('reading preset shares brand, group shape and header geometry with the stylesheet', () => {
+  const palette = {
+    canvas: '#101010', surface: '#212121', subtle: '#333333', ink: '#fafafa', muted: '#eeeeee', line: '#343434',
+    accent: '#8877dd', accentRgb: '136,119,221', accentSurface: '#412389', onAccent: '#ffffff',
+    warning: '#fb9888', warningSurface: '#ee9875', danger: '#ff8989'
+  }
+  const css = compileString(`@use 'reading'; .page {
+    @include reading.tokens('example', ${Object.values(palette).map(v => JSON.stringify(v)).join(',')});
+  }`, {
+    loadPaths: [fileURLToPath(new URL('../../packages/mobile-core/src/styles/', import.meta.url))],
+    silenceDeprecations: ['if-function']
+  }).css
+  const values = Object.fromEntries([...css.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(m => [m[1],m[2]]))
+  const style = nativeReadingStyle({
+    '--mobile-safe-top': '35px', '--mobile-page-inset-left': '20px', '--mobile-page-inset-right': '17px',
+    '--mobile-multiline-content-height': '124px'
+  }, false, palette)
+  assert.equal(values['--mobile-group-radius'], 'var(--example-card-radius)')
+  assert.equal(style['--mobile-group-radius'], values['--example-card-radius'])
+  for (const role of ['workspace-ink', 'workspace-accent', 'workspace-accent-surface', 'workspace-line',
+    'workspace-canvas', 'workspace-surface', 'header-content-height', 'segmented-radius', 'header-accessory-size']) {
+    const key = '--mobile-' + role
+    assert.ok(values[key], key)
+    assert.equal(style[key], values[key], key)
+  }
+  assert.equal(style['--mobile-header-padding-top'], '41px')
+  assert.equal(style['--mobile-header-padding-left'], '20px')
+  assert.equal(style['--mobile-header-padding-right'], '17px')
+  assert.equal(style['--mobile-field-grouped-textarea-height'], '124px')
+  assert.equal(style['--mobile-header-accessory-background'], palette.surface)
+  assert.equal(nativeReadingStyle({}, true, palette)['--mobile-header-accessory-background'], palette.accentSurface)
+  assert.ok(Object.values(style).every(value => !value.includes('var(')))
+})
 
 test('native aliases follow the shared text scale and safe inset without nested CSS var values', () => {
   const aliases = { '--app-caption': '--mobile-type-caption', '--header-caption': '--app-caption', '--header-left': '--safe-left' }

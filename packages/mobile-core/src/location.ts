@@ -136,11 +136,11 @@ export function captureBrowserGcj02(): Promise<LocationCoordinates> {
   })
 }
 
-export function nativeLocationPermission(): 'granted' | 'denied' | 'prompt' | 'unavailable' {
+export function nativeLocationPermission(): 'granted' | 'denied' | 'prompt' | 'unavailable' | 'service-off' {
   try {
     // #ifdef APP-HARMONY && VUE3-VAPOR
     const coarse = harmonyApproximateLocationState()
-    if (coarse === 'granted' || coarse === 'prompt' || coarse === 'denied' || coarse === 'unavailable') return coarse
+    if (coarse === 'granted' || coarse === 'prompt' || coarse === 'denied' || coarse === 'unavailable' || coarse === 'service-off') return coarse
     // #endif
     const state = uni.getAppAuthorizeSetting().locationAuthorized
     if (state === 'authorized') return 'granted'

@@ -22,33 +22,64 @@ SOFTWARE.
  */
 // H5 adapter for bilalgursen/liquid-glass. See vendor/liquid-glass/LICENSE.
 // Only the control's own labels, icons and colors enter the two textures.
+import { glassField, glassSearch, glassBrand, glassBevel, paintCardLight } from './glass-surface'
+import { TAB_BAR } from './vendor/liquid-glass/glass-tab-bar-motion'
+import { bindGlassLens } from './vendor/liquid-glass/glass-lens'
 import { drawAround, drawDom } from './vendor/liquid-glass/dom-snapshot'
 import { bindTrack } from './web-glass-track'
+import { inActiveOverlay } from './overlay-focus'
+import { carouselArrival } from './web-glass-carousel-arrival'
+import { searchDroplets } from './web-glass-search'
 import { bindPopupTrigger } from './web-glass-popup'
 import { createMorph, popupCSS } from './vendor/liquid-glass/glass-popup'
-import { getGlassEngine, lerp, SPRINGS, stepSpring, surfaceColorOf, type GlassEngine, type GlassView, type Rgb } from './vendor/liquid-glass/engine'
+import { bindGlassMotion, glassGrowth } from './web-glass-motion'
+import { badgeInk, badgeMotion } from './glass-badge-model'
+import { createAdapting, readLevels } from './vendor/liquid-glass/glass-adapt'
+import { faceOf, FROSTED } from './vendor/liquid-glass/glass-surface'
+import { getGlassEngine, GLOW, lerp, SPRINGS, stepSpring, surfaceColorOf, type GlassEngine, type GlassView, type Rgb } from './vendor/liquid-glass/engine'
 
 const segments = '.mobile-native-directory-tabs:not(.tabs--inline),.mobile-segmented--single-row.mobile-segmented--enabled,.mobile-appearance-mode__choices'
 const dock = '.bottom-nav__bar--spring'
-const clearAction = '.mobile-action[data-material="clear"],.mobile-calendar__action--cancel,.mobile-time__button--first,.mobile-evidence__add:not(.mobile-evidence__add--solid),.mobile-action[class*="-secondary-action"]'
-const button = '.mobile-action[data-material="tinted"],.mobile-calendar__action--confirm,.mobile-action--primary,.login-form__workbench-submit,.mobile-action[class*="-primary-action"]'
-const choices = ':scope > [aria-pressed]'
+const clearAction = '.top-bar__icon.mobile-action,.mobile-action.secondary,.mobile-action[data-material="clear"],.mobile-calendar__action--cancel,.mobile-time__button--first,.mobile-evidence__add:not(.mobile-evidence__add--solid),.mobile-action[class*="-secondary-action"]'
+const button = '.mobile-action.primary,.mobile-action[data-material="tinted"],.mobile-calendar__action--confirm,.mobile-action--primary,.login-form__workbench-submit,.mobile-action[class*="-primary-action"]'
 const disabled = '[aria-disabled="true"],[aria-busy="true"],:disabled,.mobile-action--disabled'
-const tracks = '.glass-range,.mobile-checkbox__indicator:has(.mobile-checkbox__circle,.mobile-checkbox__square)'
+const tracks = '.glass-range,.mobile-selection-mark--multiple,.mobile-checkbox__indicator:has(.mobile-checkbox__circle,.mobile-checkbox__square)'
 const badge = '.glass-badge--flow'
 const action = '.glass-action--on'
-const field = '.mobile-field--grouped .mobile-field__textarea-wrap--framed:not(.mobile-field__input-wrap--surface),.login-wb-field.login-wb-lens,.mobile-field--grouped .mobile-field__input-wrap--single:not(.mobile-field__input-wrap--surface,.mobile-field__input-wrap--secret),.mobile-field__input-wrap--single.mobile-field__input-wrap--clearable,.mobile-search.mobile-search--liquid'
-const popup = '[data-mobile-popup],.mobile-field--grouped .mobile-picker-trigger:not(.mobile-picker-trigger--compact,.mobile-picker-trigger--icon-only)'
+const field = '.mobile-field--grouped .mobile-field__textarea-wrap--framed:not(.mobile-field__input-wrap--surface),.login-wb-field.login-wb-lens,.mobile-field--grouped .mobile-field__input-wrap--single:not(.mobile-field__input-wrap--surface),.mobile-field__input-wrap--single.mobile-field__input-wrap--clearable,.mobile-search.mobile-search--liquid'
+const popup = '[data-mobile-popup],.mobile-picker-trigger:not(.mobile-picker-trigger--compact,.mobile-picker-trigger--icon-only)'
 const clear = '.mobile-field__clear,.mobile-search__clear,.login-wb-affordance[aria-label="清除账号"]'
 const group = '.glass-buttons--lit,.glass-carousel--lit .glass-carousel__dots,.glass-carousel--lit .glass-carousel__play'
-const card = '.glass-card--lit[data-backdrop]'
-const slide = '.slide-confirm__track--glass:has(.slide-confirm__thumb)'
+const accordion = '.glass-fold--lit [data-glass-accordion-item]'
 // Only explicit, aria-hidden decoration can be read into the lens. Never
 // sample a form, its labels, business data or other page siblings.
 function decoration(host:HTMLElement) {
   return host.closest('[data-glass-scene]')?.querySelector<HTMLElement>(':scope > [data-glass-decor][aria-hidden="true"]')
 }
-const candidates = [segments, button, clearAction, dock, tracks, badge, action, group, card, field, slide, popup].join(',')
+// A clear button can mirror the pigment of another glass button in its row.
+// Read only box geometry and a solid CSS colour. No DOM snapshot, canvas,
+// user text, icons, images or contents of adjacent controls enter this pass.
+const pigment = ':is(.mobile-action:is([data-material="tinted"],.primary,.mobile-action--primary):not([data-glass-skip]),.glass-buttons--lit:not([data-material="clear"]),.glass-menu[data-glass-fill])'
+function mirrorPigment(ctx:CanvasRenderingContext2D, peers:HTMLElement[], box:DOMRect, pad:number, reach:number) {
+  for (const peer of peers) {
+    const r = peer.getBoundingClientRect()
+    if (!r.width || !r.height || r.left > box.right + reach || r.right < box.left - reach ||
+        r.top > box.bottom + reach || r.bottom < box.top - reach) continue
+    const style = getComputedStyle(peer)
+    if (style.visibility !== 'visible') continue
+    const radius = Math.min(parseFloat(style.borderTopLeftRadius) || 0,r.width/2,r.height/2)
+    ctx.save()
+    ctx.globalAlpha = Number(style.opacity)
+    // Painted group hosts have a transparent background once the lens is ready.
+    ctx.fillStyle = peer.matches('.glass-buttons--lit,.glass-menu')
+      ? style.getPropertyValue('--glass-group-fill').trim() || '#fff'
+      : style.backgroundColor
+    ctx.beginPath()
+    ctx.roundRect(r.left-box.left+pad,r.top-box.top+16,r.width,r.height,radius)
+    ctx.fill()
+    ctx.restore()
+  }
+}
 const spring = () => ({ x: 0, v: 0 })
 const limit = (x: number, max = 1) => Math.min(max, Math.max(0, x))
 const rgb = (engine: GlassEngine, css: string): Rgb => {
@@ -56,91 +87,194 @@ const rgb = (engine: GlassEngine, css: string): Rgb => {
   return [r, g, b]
 }
 
-function bind(host: HTMLElement, engine: GlassEngine) {
-  const confirm = host.matches(slide)
+// GlassLayer.followGlass (eb79ea7). A label can move its neighbours without
+// resizing them. Measure on the same engine tick, including the return trip.
+const following = new WeakSet<HTMLElement>()
+function followToolbar(root:HTMLElement,engine:GlassEngine) {
+  if (following.has(root)) return
+  following.add(root)
+  const placed = new Map<Element,string>()
+  let still = 0
+  engine.drive(dt => {
+    let moved = false
+    const hosts = root.querySelectorAll('[data-glass-host]')
+    for (const el of root.matches('[data-glass-host]') ? [root,...hosts] : hosts) {
+      const box = el.getBoundingClientRect()
+      const at = [box.left,box.top,box.width,box.height].map(n=>n.toFixed(2)).join('|')
+      if (placed.get(el) === at) continue
+      placed.set(el,at)
+      el.dispatchEvent(new Event('glass-measure'))
+      moved = true
+    }
+    still = moved ? 0 : still + dt
+    if (still < .25 && root.isConnected) return true
+    following.delete(root)
+    return false
+  })
+}
+
+function isClearAction(host: HTMLElement) {
+  return host.matches(clearAction) || (host.dataset.material === 'clear' && host.matches(group))
+}
+
+function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card: string) {
+  if (host.matches(segments)) return bindGlassLens(host, engine)
   const flow = host.matches(badge)
   const merge = host.matches(action)
   const input = host.matches(field)
+  const businessSearch = input && host.hasAttribute('data-mobile-search-results')
+  const scopes = input && (businessSearch || host.closest('.glass-search')) ? searchDroplets(host, businessSearch) : undefined
   const multiline = input && host.classList.contains('mobile-field__textarea-wrap')
   let insetField = false
   let separated = input && Boolean(host.querySelector(clear))
-  const frosted = host.matches(card)
-  const decor = frosted || input || flow || (confirm && host.dataset.mirror) || host.dataset.material === 'clear' ? decoration(host) : null
+  const fold = host.matches(accordion)
+  const frosted = fold || host.matches(card)
+  const tile = fold && host.classList.contains('glass-fold__tile')
+  let corners: [number,number,number,number] | undefined
+  const decor = frosted || input || flow || host.dataset.material === 'clear' ? decoration(host) : null
   const shared = host.matches(group)
   const carousel = shared ? host.closest('.glass-carousel--lit') : null
-  const clearButton = !!carousel || host.matches(clearAction)
-  const interactive = !carousel && (host.matches(button) || merge || shared || clearButton)
+  const clearButton = !!carousel || isClearAction(host)
+  const staticButton = !carousel && (host.matches(button) || clearButton)
+  // A sustained touch on a brand button otherwise combines both white
+  // pointer light and the full GLOW flash behind small, light labels.
+  const brandAction = staticButton && !clearButton && !host.closest('.paired')
+  let pressX = 0, pressY = 0
+  const borderBox = staticButton || frosted || !!carousel
+  let peers:HTMLElement[] = []
+  const interactive = !carousel && (staticButton || merge || shared)
+  // Disabled buttons keep the same lens at rest. They cannot pull, grow
+  // or fuse with the neighbouring controls.
+  let locked = staticButton && (staticOnly || host.matches(disabled))
   const joined = spring()
+  // GlassLayer pulse and droplet nod. Only action buttons opt in.
+  let actionState = host.dataset.state
+  let pulse = 0, nod = 0, nodDue = false, bend = 0, even = 0
+  if (merge) joined.x = Number(host.classList.contains('glass-action--merged'))
   // GlassLayer scales the host (including its text) and compensates the
   // lens inside the canvas. Limit growth to six CSS pixels per side.
   const scale = { x:1, v:0 }
-  const growth = (amount:number) => 1 + Math.min(amount, 12 / Math.max(width,1))
-  let phase = 0, rate = 1, speed = .4, tint = .82, dot = '', corner = 999
+  const marquee = flow ? badgeMotion() : undefined
+  let speed = .4, tint = .82, dot = '', corner = 999
+  let stationary = false
+  const badgeBackdrop = flow && decor ? document.createElement('canvas') : null
+  let backdropTime = -Infinity
   const rail = host.matches(dock)
-  const tabs = rail || host.matches(segments)
-  const vertical = tabs && host.classList.contains('mobile-segmented--vertical')
   const stacked = shared && (host.classList.contains('glass-buttons--vertical') || (host.classList.contains('glass-carousel__dots') && !!host.closest('.glass-carousel--vertical')))
-  const axis = (e:PointerEvent) => vertical ? e.clientY : e.clientX
-  const origin = () => vertical ? host.getBoundingClientRect().top : host.getBoundingClientRect().left
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
   if (!ctx) return
+  const arrival = carousel && !staticOnly ? carouselArrival(host, () => {
+    view.dirty = true
+    engine.wake()
+  }) : undefined
   canvas.setAttribute('aria-hidden', 'true')
-  canvas.style.cssText = 'position:absolute;pointer-events:none;max-width:none;width:0;height:0;z-index:' + (confirm ? 2 : tabs || flow ? 5 : -1)
+  canvas.style.cssText = 'position:absolute;pointer-events:none;max-width:none;width:0;height:0;z-index:' + (rail || flow ? 5 : -1)
+  if (businessSearch) canvas.style.opacity = '0'
   const events = new AbortController()
   const listen = { signal: events.signal }
   const x = spring(), lift = spring(), hoverX = spring(), hoverY = spring()
-  let width = 0, height = 0, cell = 0, goal = 0, selected = -1
-  let pointer = -1, start = 0, dragging = false, hovering = false, active = false
-  let hold = 0, blockClick = false
+  let width = 0, height = 0, cell = 0, selected = -1
+  let pointer = -1, hovering = false, active = false
   let color: Rgb = [1, 1, 1], surface: Rgb = [1, 1, 1]
   let options: HTMLElement[] = []
+  const railInk = rail ? document.createElement('canvas') : null
+  let railInkDirty = true
+  let railFrame: {up:number; size:number; w:number; h:number} | undefined
   let track = '', ink = ''
+  // Only explicitly frosted cards adapt to their decoration. Hybrid uses
+  // the stock face on light pages and the kit's liquid card on dark ones.
+  const frostedCard = frosted && !fold && host.dataset.surface === 'frosted'
+  let adaptive: ReturnType<typeof createAdapting> | undefined
+  let nextReading = 0
+  let darkSurface = false
   let darkCard = false
+  let cardEdge = .45
   const reset = () => {
     active = false
+    railFrame = undefined
+    railInkDirty = true
+    if (rail || businessSearch) canvas.style.opacity = '0'
     delete host.dataset.glassMoving
     delete host.dataset.glassPaint
     ctx.clearRect(0, 0, canvas.width, canvas.height)
   }
-  // GlassLens measures item centres. Equal-width app rails keep the
-  // inexpensive arithmetic path; fitted tabs interpolate their real widths.
-  let fitted: {center:number; width:number}[] = []
-  const center = (i: number) => fitted[i]?.center ?? 4 + cell * (i + .5)
-  const clampToTrack = (local:number) => Math.max(center(0), Math.min(center(options.length-1), local))
-  function tabWidth(local:number) {
-    if (!fitted.length) return cell
-    const right = fitted.findIndex(item => item.center >= local)
-    if (right <= 0) return fitted[right === 0 ? 0 : fitted.length-1].width
-    const a = fitted[right-1], b = fitted[right]
-    return lerp(a.width,b.width,(local-a.center)/Math.max(1,b.center-a.center))
-  }
   function measure(animate: boolean) {
-    width = host.clientWidth
-    height = host.clientHeight
+    if (rail) railInkDirty = true
+    // GlassLayer covers a button’s entire border box. Absolute positioning
+    // below starts at the padding box, so compensate once for its border.
+    width = borderBox ? host.offsetWidth : host.clientWidth
+    height = borderBox ? host.offsetHeight : host.clientHeight
     if (!width || !height) return
+    arrival?.measure()
+    if (merge && actionState !== host.dataset.state) {
+      nodDue = (actionState === 'idle') !== (host.dataset.state === 'idle')
+      actionState = host.dataset.state
+      const length = Array.from(host.getAttribute('aria-label') || '').length
+      pulse = actionState === 'success' ? Math.max(.54, .25 + .01 * (length - 1)) + .6 : 0
+      if (pulse && hovering) { hoverX.v += 24; hoverY.v += 20 }
+    }
     const css = getComputedStyle(host)
     surface = rgb(engine, surfaceColorOf(host.parentElement))
     if (interactive) {
-      view.pull = host.dataset.pull !== 'off'
+      locked = staticButton && (staticOnly || host.matches(disabled))
+      view.pull = !locked && host.dataset.pull !== 'off'
       corner = parseFloat(css.borderTopLeftRadius) || 999
     }
-    if (confirm) {
-      goal = Number(host.dataset.slideOffset || 0)
-      color = rgb(engine, '#ffffff')
-    } else if (merge || shared || frosted || input || clearButton) {
+    if (merge || shared || frosted || input || clearButton) {
       if (input) {
-        insetField = css.getPropertyValue('--glass-inset-field').trim() === '1' || multiline
-        separated = !multiline && Boolean(host.querySelector(clear))
+        scopes?.measure()
+        // Command surfaces wear Search's fine neutral edge rather than the form inset.
+        insetField = !businessSearch && (css.getPropertyValue('--glass-inset-field').trim() === '1' || multiline)
+        // A compact amount field needs room for digits. A native suffix
+        // (such as location) also occupies the end of the field.
+        const inline = host.classList.contains('mobile-field__input-wrap--dual') ||
+          (host.classList.contains('mobile-field__input-wrap--single') && width < 200)
+        host.toggleAttribute('data-inline-clear',inline)
+        separated = !scopes && !multiline && !inline && Boolean(host.querySelector(clear))
         if (!animate && !host.hasAttribute('data-glass-paint')) joined.x = Number(separated)
       }
       color = rgb(engine, css.getPropertyValue(merge ? '--mobile-workspace-accent' : '--mobile-workspace-surface').trim() || '#fff')
-      if (input || clearButton) color = .2126 * surface[0] + .7152 * surface[1] + .0722 * surface[2] > .5 ? [1,1,1] : [0,0,0]
+      if (input || clearButton || frosted) {
+        const dark = css.colorScheme === 'dark' || Boolean(host.closest('.mobile-appearance-dark'))
+        if (frostedCard && decor && (!adaptive || dark !== darkSurface)) adaptive = createAdapting(false, dark)
+        darkSurface = dark
+        darkCard = frosted && dark
+        if (frosted && !fold) host.toggleAttribute('data-glass-face', frostedCard || (!dark && host.dataset.surface !== 'liquid'))
+        if (darkCard) {
+          const alpha = Number.parseFloat(css.getPropertyValue('--mobile-glass-card-edge-alpha'))
+          cardEdge = !decor && !host.closest('.paired') && Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : .45
+        }
+        // The parent may still be transitioning from the previous light theme
+        // when the renderer caches the backdrop for the next frame.
+        if (dark && !decor && !fold && !host.hasAttribute('data-backdrop')
+          && .2126 * surface[0] + .7152 * surface[1] + .0722 * surface[2] > .5) {
+          surface = rgb(engine, css.getPropertyValue('--mobile-workspace-canvas').trim() || '#181818')
+        }
+      }
+      if (input || clearButton) {
+        // Keep the consumer's raised surface in dark mode. A fixed black
+        // frost cuts a hole through tinted night themes and loses their hue.
+        const light = .2126 * surface[0] + .7152 * surface[1] + .0722 * surface[2] > .5
+        if (light) color = [1,1,1]
+        else if (host.closest('.paired')) color = [0,0,0]
+      }
       if (frosted) {
-        darkCard = Boolean(host.closest('.mobile-appearance-dark'))
-        color = darkCard ? rgb(engine, '#282828') : [1, 1, 1]
+        const warning = tile && host.dataset.accordionTone === 'warning' ? css.getPropertyValue('--fold-warning-fill').trim() : ''
+        color = warning ? rgb(engine, warning) : darkCard ? rgb(engine, fold ? '#000' : '#282828') : [1, 1, 1]
+        if (warning) surface = color
+        ink = css.getPropertyValue('--mobile-workspace-accent').trim()
+        corner = parseFloat(css.borderTopLeftRadius) || 0
+        if (tile) {
+          // Adjacent tiles only round the two exposed corners. The upstream
+          // spring updates the top and bottom radii independently.
+          const bottom = parseFloat(css.borderBottomLeftRadius) || 0
+          corners = [corner,corner,bottom,bottom]
+          corner = Math.max(corner,bottom)
+        }
       }
     } else if (flow) {
+      backdropTime = -Infinity
       const painted = host.hasAttribute('data-glass-moving')
       if (painted) delete host.dataset.glassMoving
       track = css.backgroundColor
@@ -149,135 +283,150 @@ function bind(host: HTMLElement, engine: GlassEngine) {
       speed = Number(host.dataset.speed ?? .4)
       tint = limit(Number(host.dataset.tint ?? .82))
       if (painted) host.dataset.glassMoving = ''
-    } else if (tabs) {
-      options = Array.from(host.querySelectorAll<HTMLElement>(rail ? ':scope > .bottom-nav__item' : choices))
-      const next = options.findIndex(el => rail ? el.hasAttribute('aria-current') : el.getAttribute('aria-pressed') === 'true')
-      if (next < 0 || options.length < 2 || options.length > 5 || (!rail && css.display !== 'grid')) {
-        selected = -1
+    } else if (rail) {
+      darkSurface = css.colorScheme === 'dark' || !!host.closest('.mobile-appearance-dark')
+      options = Array.from(host.querySelectorAll<HTMLElement>(':scope > .bottom-nav__item'))
+      selected = options.findIndex(el => el.hasAttribute('aria-current'))
+      if (selected < 0 || options.length < 2 || options.length > 5) {
         reset()
         return
       }
-      cell = ((vertical ? height : width) - 8) / options.length
-      fitted = []
-      if (host.classList.contains('mobile-segmented--fit')) {
-        const from = origin()
-        fitted = options.map(el => {
-          const rect = el.getBoundingClientRect()
-          const size = vertical ? rect.height : rect.width
-          return {center:(vertical ? rect.top : rect.left)-from+size/2, width:size}
-        })
-      }
-      if (!rail) host.style.setProperty('--segment-count', String(options.length))
-      ink = (!rail && css.getPropertyValue('--lens-selected-ink').trim()) || css.getPropertyValue('--mobile-workspace-accent').trim() || getComputedStyle(options[next]).color
+      cell = (width - 8) / options.length
+      ink = css.getPropertyValue('--mobile-workspace-accent').trim() || getComputedStyle(options[selected]).color
       track = css.backgroundColor
       color = rgb(engine, css.getPropertyValue('--mobile-workspace-surface').trim() || '#fff')
-      if (!rail && animate && selected >= 0 && selected !== next) active = true
-      goal = center(next)
-      if (!active) { x.x = goal; x.v = 0 }
-      selected = next
+      if (!active) { x.x = 4 + cell * (selected + .5); x.v = 0 }
     } else {
-      color = rgb(engine, css.backgroundColor)
+      // Portal styles clear the backing fill once the lens is painted.
+      // A resize must retain the original tint of its primary action.
+      const primary = host.matches('.mobile-calendar__action--confirm,.mobile-time__button.mobile-action--primary')
+      const fill = css.backgroundColor
+      const transparent = fill === 'transparent' || fill === 'rgba(0, 0, 0, 0)'
+      // Resizing a painted sheet (keyboard, snap or reopen) can clear the CSS
+      // fill. The transparent colour's RGB components are black, not its tint.
+      const themeAction = transparent && host.matches('.mobile-action--primary,.primary,[class*="-primary-action"]')
+      const tint = (primary || themeAction) && css.getPropertyValue('--mobile-workspace-accent').trim()
+      if (tint || !transparent) color = rgb(engine, tint || fill)
     }
     view.dirty = true
     engine.wake()
   }
-  // Same back/front split as GlassLens. Range measures the actual font run,
-  // including the wrapper tags Uni adds around text in H5.
-  function paint(back: CanvasRenderingContext2D, front: CanvasRenderingContext2D) {
-    const box = host.getBoundingClientRect()
+  // GlassTabBar's optical inputs are disjoint. Putting a glyph on the
+  // backdrop as well as on the foreground creates a second, unmagnified row.
+  // Capture only the dock artwork (including a consumer's layered brand mark).
+  function paintDock(back: CanvasRenderingContext2D, front: CanvasRenderingContext2D) {
     back.fillStyle = 'rgb(' + surface.map(v => Math.round(v * 255)).join(',') + ')'
     back.fillRect(0, 0, width + 40, height + 64)
     back.fillStyle = track
     back.beginPath()
-    back.roundRect(20, 16, width, height, vertical ? 24 : height / 2)
+    back.roundRect(20, 16, width, height, height / 2)
     back.fill()
-    for (const option of options) {
-      if (rail) {
-        const mark = option.querySelector<HTMLElement>('.ai-mark')
-        if (mark) {
-          const image = mark.querySelector('img')
-          const rect = mark.getBoundingClientRect()
-          const left = 20 + rect.left - box.left, top = 16 + rect.top - box.top
-          for (const layer of [back, front]) {
-            layer.fillStyle = getComputedStyle(mark).backgroundColor
-            layer.beginPath()
-            layer.arc(left + rect.width / 2, top + rect.height / 2, rect.width / 2, 0, 2 * Math.PI)
-            layer.fill()
-            if (image?.naturalWidth && new URL(image.src, location.href).origin === location.origin) {
-              layer.drawImage(image, left + rect.width * .12, top + rect.height * .12, rect.width * .76, rect.height * .76)
-            }
+    if (!railInk) return
+    const dpr=Math.min(window.devicePixelRatio || 1,2)
+    const iw=Math.max(1,Math.round(width*dpr)), ih=Math.max(1,Math.round(height*dpr))
+    if (railInk.width!==iw || railInk.height!==ih || railInkDirty) {
+      railInkDirty=false
+      railInk.width=iw;railInk.height=ih
+      const layer=railInk.getContext('2d')
+      if (!layer) return
+      layer.setTransform(dpr,0,0,dpr,0,0)
+      // A press uses one unstretched label snapshot, like GlassTabBar. Do
+      // not reflow or rasterize the four labels on every spring frame.
+      const originalTransform=host.style.transform
+      host.style.transform='none'
+      try {
+        const box=host.getBoundingClientRect()
+        for (const option of options) {
+          const icon = option.querySelector<HTMLElement>('.bottom-nav__icon-box')
+          if (icon) drawDom(layer,icon,{origin:box,skip:el => el instanceof HTMLCanvasElement, onStale: () => { railInkDirty=true; view.repaint=true; engine.wake() }})
+          const label = option.querySelector<HTMLElement>('.bottom-nav__label')
+          if (!label) continue
+          const walker = document.createTreeWalker(label,NodeFilter.SHOW_TEXT)
+          while (walker.nextNode()) {
+            const n=walker.currentNode, text=n.textContent?.trim()
+            if (!text) continue
+            const range=document.createRange(); range.selectNodeContents(n)
+            const r=range.getBoundingClientRect(), st=getComputedStyle(n.parentElement ?? label)
+            if (!r.width) continue
+            layer.font=st.fontStyle+' '+st.fontWeight+' '+st.fontSize+' '+st.fontFamily
+            layer.letterSpacing=st.letterSpacing==='normal'?'0px':st.letterSpacing
+            layer.fillStyle=ink; layer.textAlign='left'; layer.textBaseline='alphabetic'
+            const m=layer.measureText(text)
+            layer.fillText(text,r.left-box.left,r.top-box.top+(r.height-m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2+m.fontBoundingBoxAscent)
           }
         }
-        option.querySelectorAll('.mobile-icon__glyph,.bottom-nav__label').forEach(drawLabel)
-      } else {
-        option.querySelectorAll('.mobile-icon__glyph').forEach(drawLabel)
-        const path = option.querySelector<SVGPathElement>('.glass-glyph path')
-        if (path?.ownerSVGElement) {
-          const bounds = path.ownerSVGElement.getBoundingClientRect()
-          for (const layer of [back,front]) {
-            layer.save()
-            layer.translate(20+bounds.left-box.left,16+bounds.top-box.top)
-            layer.scale(bounds.width/24,bounds.height/24)
-            layer.strokeStyle = ink
-            layer.lineWidth = 1.5
-            layer.lineJoin = layer.lineCap = 'round'
-            layer.stroke(new Path2D(path.getAttribute('d') || ''))
-            layer.restore()
-          }
-        }
-        drawLabel(option.querySelector('.mobile-segmented__label') || option.querySelector('uni-text') || option)
-      }
+      } finally { host.style.transform=originalTransform }
     }
-    function drawLabel(label: Element) {
-      const range = document.createRange()
-      range.selectNodeContents(label)
-      const bounds = range.getBoundingClientRect()
-      const text = label.textContent?.trim()
-      if (!text || !bounds.width) return
-      const style = getComputedStyle(label)
-      for (const layer of [back, front]) {
-        layer.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily
-        layer.fillStyle = ink
-        layer.textAlign = 'center'
-        const metrics = layer.measureText(text)
-        const baseline = (metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2 || parseFloat(style.fontSize) * .34
-        layer.fillText(text, 20 + bounds.left - box.left + bounds.width / 2, 16 + bounds.top - box.top + bounds.height / 2 + baseline)
-      }
-    }
+    front.drawImage(railInk,20,16,width,height)
   }
   const view: GlassView = {
-    canvas, ctx, dirty: true, visible: false, button:interactive, pull:interactive,
+    canvas, ctx, dirty: true, visible: false, pull:interactive,
+    // COHESION uses screen positions. Never fuse a drawer action with a
+    // button on the page behind the scrim, even if their pixels overlap.
+    get button() { return interactive && !locked && inActiveOverlay(host) },
     step(dt, still) {
-      if (interactive && (still || !view.visible)) {
+      if (flow && stationary !== still) {
+        stationary = still
+        view.repaint = true
+      }
+      if (interactive && (locked || still || !view.visible)) {
+        if (merge) {
+          joined.x = Number(host.classList.contains('glass-action--merged'))
+          pulse = nod = bend = even = joined.v = 0
+          nodDue = false
+          host.style.removeProperty('--glass-bend')
+        }
         scale.x = view.grow = 1
         scale.v = lift.x = lift.v = hoverX.x = hoverX.v = hoverY.x = hoverY.v = 0
       }
-      if (!view.visible || still || !width || (tabs && !active)) return false
-      if (frosted && decor && host.dataset.backdrop === 'live') {
+      const adapting = adaptive?.step(dt,still)
+      if (adapting) view.repaint = true
+      const arriving = arrival?.step(dt, still)
+      const budding = scopes?.step(dt,still || !view.visible)
+      if (!view.visible || still || locked || !width || (rail && !active)) return false
+      if (!staticOnly && frosted && decor && host.dataset.backdrop === 'live') {
         view.repaint = true
         return true
       }
       if (flow) {
-        rate += ((hovering ? 3.5 : 1) - rate) * Math.min(1, dt * 1.6)
-        phase = (phase + dt * speed * rate) % 1
+        marquee?.advance(dt, speed, hovering)
         view.repaint = true
         return true
       }
-      const merging = (merge || input) && stepSpring(joined, input ? Number(separated) : Number(host.classList.contains('glass-action--merged')), SPRINGS.slide, dt)
-      const moving = (confirm || (tabs && !rail)) && stepSpring(x, goal, dragging || (confirm && pointer >= 0) ? SPRINGS.drag : SPRINGS.slide, dt)
-      const open = rail ? active : !input && !frosted && (pointer >= 0 || (interactive && view.held === true) || (moving && Math.abs(goal - x.x) > 1))
+      const pressed = pointer >= 0 || (interactive && view.held === true)
+      const joinedNow = merge && (host.classList.contains('glass-action--merged') || pressed)
+      const merging = (merge || input) && stepSpring(joined, input ? Number(separated) : Number(joinedNow),
+        input ? SPRINGS.slide : joinedNow ? SPRINGS.dropletIn : SPRINGS.dropletOut, dt)
+      if (nodDue && (!joinedNow || joined.x > .85)) {
+        nodDue = false
+        nod = .16
+      }
+      const greeting = pulse > 0
+      const swellAction = hovering || greeting || nod > 0
+      pulse = Math.max(0, pulse - dt)
+      nod = Math.max(0, nod - dt)
+      if (rail) return false // motion and release are owned by the business dock, not a second spring
+      const open = !input && !frosted && (pressed || greeting)
       const rising = stepSpring(lift, open ? 1 : 0, SPRINGS.press, dt)
-      const a = stepSpring(hoverX, hovering ? 1 : 0, SPRINGS.hoverX, dt)
-      const b = stepSpring(hoverY, hovering ? 1 : 0, SPRINGS.hoverY, dt)
-      const scaling = interactive && stepSpring(scale, open ? growth(.08) : hovering ? growth(.04) : 1, SPRINGS.press, dt)
+      const a = stepSpring(hoverX, swellAction ? 1 : 0, SPRINGS.hoverX, dt)
+      const b = stepSpring(hoverY, swellAction ? 1 : 0, SPRINGS.hoverY, dt)
+      const scaling = interactive && stepSpring(scale, open ? glassGrowth(width, true) : swellAction ? glassGrowth(width, false) : 1, SPRINGS.press, dt)
+      if (merge && (greeting || bend > 0)) {
+        bend += (Number(greeting) - bend) * Math.min(1, dt * (greeting ? 30 : 5))
+        if (!greeting && bend < .004) bend = 0
+        even += (Number(swellAction) - even) * Math.min(1, dt * (swellAction ? 4 : 12))
+        const by = bend * .08
+        if (bend) host.style.setProperty('--glass-bend', (1 + by * (hoverX.x - even) * height / width).toFixed(4) + ' ' + (1 + by * (hoverY.x - even)).toFixed(4))
+        else host.style.removeProperty('--glass-bend')
+      }
       if (interactive) view.grow = scale.x
-      if (tabs && !moving && !rising && !open) reset()
-      return moving || rising || merging || a || b || scaling
+
+      return adapting || arriving || budding || greeting || nod > 0 || bend > 0 || rising || merging || a || b || scaling
     },
     lens() {
-      if (!width || !height || (tabs ? !active || selected < 0 : !merge && host.matches(disabled))) return null
+      if (!width || !height || (rail ? !active || selected < 0 : !staticButton && !merge && host.matches(disabled))) return null
       const bounds = host.getBoundingClientRect()
-      const p = limit(lift.x), swell = limit(lift.x, 1.15)
+      const p = rail ? railFrame?.up ?? 0 : limit(lift.x), swell = rail ? railFrame?.size ?? 0 : limit(lift.x, 1.15)
       if (flow) {
         // GlassBadge uses the same 80-unit lens as a tab, with its own
         // narrow paint margins. Only explicit decoration may show through.
@@ -301,70 +450,62 @@ function bind(host: HTMLElement, engine: GlassEngine) {
               back.translate(6,8)
               back.fillStyle = 'rgb(' + surface.map(v => Math.round(v * 255)).join(',') + ')'
               back.fillRect(-6,-8,width+12,height+8+bottom)
-              if (decor) drawDom(back,decor,{origin:bounds})
+              // GlassBadge blurs its backdrop at quarter resolution. Restrict
+              // the cached layer to explicit decoration, omitting all labels.
+              if (badgeBackdrop && decor) {
+                const w = back.canvas.width, h = back.canvas.height
+                const now = performance.now()
+                const sw = Math.max(1,Math.round(w/4)), sh = Math.max(1,Math.round(h/4))
+                if (badgeBackdrop.width !== sw || badgeBackdrop.height !== sh || now - backdropTime > 500) {
+                  badgeBackdrop.width = sw
+                  badgeBackdrop.height = sh
+                  const small = badgeBackdrop.getContext('2d')
+                  if (small) {
+                    const d = back.getTransform().a / 4
+                    small.setTransform(d,0,0,d,6*d,8*d)
+                    small.fillStyle = back.fillStyle
+                    small.fillRect(-6,-8,w,h)
+                    drawDom(small,decor,{origin:bounds,onStale:() => {
+                      backdropTime = -Infinity
+                      view.dirty = true
+                      engine.wake()
+                    }})
+                    backdropTime = now
+                  }
+                }
+                back.save()
+                back.setTransform(1,0,0,1,0,0)
+                back.imageSmoothingQuality = 'high'
+                back.drawImage(badgeBackdrop,0,0,w,h)
+                back.restore()
+              }
               back.globalAlpha = tint
               back.fillStyle = track
               back.fillRect(-6,-8,width+12,height+8+bottom)
               back.globalAlpha = 1
               back.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily
-              back.textAlign = 'left'
-              back.textBaseline = 'middle'
-              const title = label.textContent || ''
-              const period = back.measureText(title).width + 12
-              for (let dx = -phase*period-period; dx < width+period; dx += period) {
-                back.fillStyle = ink
-                back.fillText(title,dx+6,height/2+.5)
-                back.fillStyle = dot
-                back.fillRect(dx-2,height/2-1.5,4,4)
-              }
+              badgeInk(back,label.textContent || '',ink,dot,width,height,marquee?.phase ?? 0,stationary)
             },
             refract:19.8, magnify:.1, dispersion:.12, blurCenter:0, blurEdge:2.2, frost:0
           }
         }
       }
-      if (confirm) {
-        const thumb = host.querySelector<HTMLElement>('.slide-confirm__thumb')
-        if (!thumb) return null
-        const d = thumb.offsetWidth
-        const speed = limit(Math.abs(x.v) / 1350)
-        const center = thumb.getBoundingClientRect().left - bounds.left + d / 2
-        const r = d / 2 * (1 + .12 * swell)
-        return {
-          left:-20, top:-16, width:width+40, height:height+64, unit:d/80,
-          cx:20+center, cy:16+height/2, hx:r*(1+.2*speed), hy:r*(1-.12*speed), radius:999,
-          bodyX:0, bevel:lerp(33.6,55.8,p), shadow:.12*lerp(.55,1,p),
-          shadowSoftness:30.6*lerp(.6,1,p), shadowOffset:19.8*lerp(.5,1,p),
-          strength:1, color, surface, edgeClear:0, cursorLight:true, pointerLight:true,
-          screenX:bounds.left+center, screenY:bounds.top+height/2,
-          reflection:decor ? { height:d, paint(around,reach) {
-            drawAround(around,decor,{left:bounds.left-20,top:bounds.top-16,width:width+40,height:height+64},reach,{})
-          }} : undefined,
-          refraction:{
-            paint(back) {
-              back.translate(20,16)
-              drawDom(back,host,{origin:bounds,skip:node => node===thumb || node===canvas})
-            },
-            refract:lerp(6,37,p)*.9*lerp(.06,1,p), magnify:.12*p, dispersion:.12*p,
-            blurCenter:lerp(4,.35,p), blurEdge:lerp(4,2.2,p), frost:1-p
-          }
-        }
-      }
       const split = input ? limit(joined.x) : merge ? 1 - limit(joined.x) : 0
-      const gap = height * 1.25 * split
-      const h = vertical ? tabWidth(x.x) : tabs ? height - 8 : height
-      const cx = tabs && !vertical ? x.x : width / 2
-      const cy = vertical ? x.x : height / 2
+      const gap = (scopes?.pull ?? 0) + height * 1.25 * split
+      const h = rail ? height - 8 : (scopes?.height ?? height)
+      const cx = rail ? x.x : width / 2
+      const cy = height / 2
       const size = Math.max(.5,scale.x)
-      const zoom = lerp(1,growth(.08),Math.max(-.12,Math.min(1.15,lift.x))) / size
+      const zoom = lerp(1,glassGrowth(width, true),Math.max(-.12,Math.min(1.15,lift.x))) / size
       const hover = h * .08 / size
-      const hx = interactive ? width / 2 * zoom + hover * hoverX.x : input || frosted ? width / 2 : tabs ? (vertical ? width - 8 : tabWidth(x.x)) / 2 * (1 + .12 * swell) : width / 2 + 2 * hoverX.x + 3 * swell
-      const hy = interactive ? h / 2 * zoom + hover * hoverY.x : input || frosted ? h / 2 : h / 2 * (1 + (tabs ? (rail ? .22 : .35) * swell : .1 * swell + .07 * hoverY.x))
+      const hx = interactive ? width / 2 * zoom + hover * hoverX.x : input || frosted ? width / 2 : rail ? (railFrame?.w ?? cell) / 2 : width / 2 + 2 * hoverX.x + 3 * swell
+      const hy = interactive ? h / 2 * zoom + hover * hoverY.x : input || frosted ? h / 2 : rail ? (railFrame?.h ?? h) / 2 : h / 2 * (1 + .1 * swell + .07 * hoverY.x)
       // GlassInput and GlassSearch use the same clear, non-swelling GlassLayer.
       // Keep its cast shadow outside the field and away from the caret layer.
       if (input) {
         // Keep the 48px rim on an extended multiline field. GlassInput
         // borrows Card's full shadow only when it stands on its own.
-        const unit = (multiline ? 48 : h) / 120
+        const unit = (multiline || scopes ? 48 : h) / 120
         const softness = 34 * .6 * (insetField ? 1 : 4.17)
         const offset = 22 * .5 * (insetField ? 1 : 1.82)
         const spread = Math.ceil(unit * softness * 1.5) + 8
@@ -375,12 +516,17 @@ function bind(host: HTMLElement, engine: GlassEngine) {
         const scene = host.parentElement
         return {
           left: -side, top: -top, width: width + 2 * side, height: h + top + bottom,
-          cx: cx + side, cy: h / 2 + top, hx: hx - gap / 2, hy, radius: multiline ? 24 : 999, bodyX: -gap / 2,
+          cx: cx + side, cy: h / 2 + top, hx: hx - gap / 2, hy, radius: multiline || scopes ? 24 : 999, bodyX: -gap / 2,
+          face: insetField ? undefined : faceOf('hybrid', width, h, darkSurface),
+          droplets: scopes?.paint(width),
           droplet: split > .001 ? { x: width / 2 - h / 2, r: hy, k: h * split * (.18 + .32 * (1 - split)) } : undefined,
-          unit, bevel: 120 * .42, shadow: .12 * .55 * (insetField ? 1 : 1.74), shadowSoftness: softness,
+          unit, bevel: glassBevel, shadow: .12 * .55 * (insetField ? 1 : 1.74), shadowSoftness: softness,
           shadowOffset: offset, shadowFlush: !insetField, strength: 1,
-          // Fields in a mixed form use the resting GlassPopup lens, including Date and Select.
-          tune: insetField ? { frostEdge: 1.15, bendCurve: 1.6 } : { inner: .25, reflection: .25, caustic: .25, rim: .75, mirror: .25, saturation: 2 },
+          // Retain the compact shadow in a form, but reduce the inner shade so
+          // the edge stays translucent over a tinted or dark page.
+          tune: insetField
+            ? glassField
+            : glassSearch,
           outline: insetField ? undefined : { color: [0, 0, 0], alpha: .13, width: .85 },
           color, surface, edgeClear: .2,
           pointerLight: true, cursorLight: true, screenX: bounds.left + cx, screenY: bounds.top + h / 2,
@@ -394,145 +540,264 @@ function bind(host: HTMLElement, engine: GlassEngine) {
                 origin: { left: bounds.left - side, top: bounds.top - top }, skip: node => node !== scene,
               })
             },
-            refract: 44, magnify: 0, dispersion: .12, blurCenter: .35, blurEdge: 2.2, frost: insetField ? .6 : .74, blur: insetField ? 0 : 3.5,
+            refract: 44, magnify: 0, dispersion: .12, blurCenter: .35, blurEdge: 2.2, frost: insetField ? .6 : 0, blur: insetField ? 0 : FROSTED.frost,
           },
         }
       }
       // Keep the cast shadow below full-width controls without creating a
       // horizontal scroll range. Textured controls use a fixed paint origin.
-      const side = tabs || frosted ? 20
+      const floatingBar = host.classList.contains('tab-bar')
+      const side = floatingBar ? 64 : frosted && !fold && !decor ? 0 : rail || (frosted && !fold) ? 20
         : Math.max(0, Math.floor(Math.min(20, bounds.left, document.documentElement.clientWidth - bounds.right)))
+      const hybrid = (frosted && !fold && !darkCard && host.dataset.surface !== 'liquid') || (clearButton && !host.hasAttribute('data-tint') && !host.hasAttribute('data-liquid'))
+      const face = rail ? faceOf('frosted', hx * 2, hy * 2, darkSurface)
+        : frostedCard ? faceOf('frosted',width,height,darkSurface)
+        : hybrid ? faceOf('hybrid',width,height,darkSurface,floatingBar) : undefined
+      if (face && frostedCard) {
+        face.squircle = true
+        adaptive?.apply(face)
+      }
+      const bud = arrival?.geometry(width, height)
+      const left = side + (bud?.left ?? 0), top = (floatingBar ? 64 : 16) + (bud?.top ?? 0)
+      const rise = bud?.rise ?? 0, aside = bud?.aside ?? 0
       return {
-        left: -side, top: -16, width: width + 2 * side, height: height + 64,
-        cx: cx + side, cy: cy + 16, hx: hx - gap/2, hy, radius: frosted ? 28 : stacked ? 24 : corner, bodyX: -gap/2,
+        left: -left - (borderBox ? host.clientLeft : 0),
+        top: -top - (borderBox ? host.clientTop : 0),
+        width: width + left + side, height: height + top + (floatingBar ? 80 : 48),
+        face,
+        cx: cx + left, cy: cy + top - rise/2, hx: hx + (aside - gap)/2, hy: hy + rise/2,
+        radius: stacked ? width/2 : corner, corners, bodyX: -(gap + aside)/2, droplets: bud?.droplets,
         droplet: split > .01 ? { x: width/2 - h/2, r: h/2, k: h * split * (.18 + .32*(1-split)) } : undefined,
-        unit: (stacked ? width : h) / (tabs ? 80 : 120),
-        bevel: frosted ? Math.min(50.4, 28 * 120 / h * 1.2) : tabs ? lerp(33.6, 55.8, p) : lerp(50.4, 62, p),
+        unit: (stacked ? width : h) / (rail ? 80 : 120),
+        bevel: frosted ? Math.min(50.4, corner * 120 / h * 1.2) : rail ? 55.8 : lerp(50.4, 62, p),
         band: frosted ? 50.4 * .35 * .7 : undefined,
-        shadow: frosted ? 0 : .12 * lerp(.55, 1, p), shadowSoftness: (tabs ? 30.6 : stacked ? 11.9 : 34) * lerp(.6, 1, p),
-        shadowOffset: (tabs ? 19.8 : stacked ? 7.7 : 22) * lerp(.5, 1, p), strength: tabs ? p : frosted ? .0001 : 1,
-        color, surface, edgeClear: tabs ? 0 : .2, pointerLight: true, cursorLight: !frosted,
-        tune: frosted ? { frostEdge:1, saturation:1.5, bendDepth:.7, bendCurve:12 } : undefined,
-        border: frosted && darkCard ? [1,1,1] : undefined, borderAlpha:.45, borderWidth:.95,
-        outline: frosted && darkCard ? { color:[0,0,0], width:.1, alpha:.17 } : undefined,
-        screenX: bounds.left + cx, screenY: bounds.top + cy,
+        shadow: frosted ? 0 : rail ? .12 : .12 * lerp(.55, 1, p), shadowSoftness: rail ? 30.6 : (stacked ? 11.9 : 34) * lerp(.6, 1, p),
+        shadowOffset: rail ? 19.8 : (stacked ? 7.7 : 22) * lerp(.5, 1, p), strength: rail ? p : frosted ? .0001 : 1,
+        color, surface, edgeClear: rail ? 0 : .2, pointerLight: !locked && !frosted && !brandAction, cursorLight: !locked && !frosted,
+        glow: brandAction ? {
+          x: pressX, y: pressY, r: h * (GLOW.reach + GLOW.spread * p), amount: .16 * p,
+        } : undefined,
+        tune: frosted ? { frostEdge:fold ? 1.15 : 1, saturation:1.5, bendDepth:.7, bendCurve:12 }
+          : brandAction ? glassBrand : undefined,
+        border: frosted && darkCard ? [1,1,1] : fold ? [0,0,0] : undefined,
+        borderAlpha:fold ? (darkCard ? .79 : .08) : darkCard ? cardEdge : 0, borderWidth:fold ? .3 : .95,
+        outline: frosted && !fold && darkCard ? { color:[0,0,0], width:.1, alpha:.17 } : undefined,
+        // Use the screen centre after growth and ancestor transforms, as GlassLayer does.
+        screenX: bounds.left + (interactive ? bounds.width / 2 : cx),
+        screenY: bounds.top + (interactive ? bounds.height / 2 : cy) - rise/2,
+        scale: interactive ? bounds.width / width : undefined,
         // Bend is explicitly opted into for non-sensitive slides only.
         reflection: carousel && carousel.hasAttribute('data-glass-carousel-bent') ? {
           height:stacked ? width : height, live:true,
           paint(around,reach) {
             const face=carousel.querySelector('.glass-carousel__face--current')
             if (face && !face.querySelector('input,textarea,video,[contenteditable]')) {
-              drawAround(around,face,{left:bounds.left-side,top:bounds.top-16,width:width+side*2,height:height+64},reach,{})
+              drawAround(around,face,{left:bounds.left-left,top:bounds.top-top,width:width+left+side,height:height+top+48},reach,{})
             }
           }
-        } : clearButton && decor ? {
+        } : clearButton && (decor || peers.length) ? {
           height:h,
           paint(around,reach) {
-            // Keep the same mirror geometry as GlassLayer, restricted to
-            // the explicit decoration. Never walk a form or its siblings.
-            drawAround(around,decor,{left:bounds.left-side,top:bounds.top-16,width:width+side*2,height:height+64},reach,{})
+            if (decor) drawAround(around,decor,{left:bounds.left-side,top:bounds.top-16,width:width+side*2,height:height+64},reach,{})
+            mirrorPigment(around,peers,bounds,side,reach)
           }
         } : undefined,
         refraction: frosted ? {
           paint(back) {
             const scene = host.parentElement
             if (!scene) return
-            if (decor) {
+            if (decor || fold || !host.hasAttribute('data-backdrop')) {
               back.fillStyle = 'rgb(' + surface.map(v => Math.round(v * 255)).join(',') + ')'
-              back.fillRect(0,0,width+40,height+64)
-              drawDom(back, decor, {origin:{left:bounds.left-20,top:bounds.top-16}})
+              back.fillRect(0,0,width+side*2,height+64)
+              if (decor) drawDom(back, decor, {origin:{left:bounds.left-side,top:bounds.top-16}})
+              if (adaptive && performance.now() >= nextReading) {
+                // Sample only the opted-in decoration already painted above.
+                nextReading = performance.now() + 120
+                const { a, d, e, f } = back.getTransform()
+                const levels = readLevels(back.canvas, { x:e+side*a, y:f+16*d, w:width*a, h:height*d }, a, '#fff')
+                if (levels && adaptive.read(levels)) {
+                  adaptive.step(0, staticOnly)
+                  view.dirty = true
+                  engine.wake()
+                }
+              }
+              if (!decor && !fold) paintCardLight(back, width, height, side, ink, darkCard)
               return
             }
             // The decorated background belongs to the direct parent only. Skip
             // every child, including the card and all of its business content.
-            drawDom(back, scene, { origin:{left:bounds.left-20,top:bounds.top-16}, skip: node => node !== scene })
+            drawDom(back, scene, { origin:{left:bounds.left-side,top:bounds.top-16}, skip: node => node !== scene })
           },
-          radial:.065, blur:3, blurMix:1, refract:0, magnify:0, dispersion:0, blurCenter:0, blurEdge:0, frost:darkCard ? .62 : .85,
+          radial:.065, blur:face ? FROSTED.frost : fold ? 10.25 : 3, blurMix:fold ? .89 : 1, refract:44,
+          magnify:0, dispersion:0, blurCenter:.35, blurEdge:2.2, frost:face ? 0 : fold ? .6 : darkCard ? .62 : .85,
         } : clearButton ? {
           paint(back) {
             back.fillStyle = 'rgb(' + surface.map(v => Math.round(v * 255)).join(',') + ')'
-            back.fillRect(0, 0, width + 2 * side, height + 64)
+            back.fillRect(0, 0, width + left + side, height + top + (floatingBar ? 80 : 48))
             if (decor) drawDom(back,decor,{origin:{left:bounds.left-side,top:bounds.top-16}})
           },
           refract:lerp(44,37,p), magnify:0, dispersion:.12, blurCenter:.35, blurEdge:2.2,
-          frost:limit(Number(host.dataset.tint ?? .6)),
-        } : tabs ? {
-          paint, refract: lerp(6, rail ? 22 : 37, p) * .9 * lerp(.06, 1, p),
-          magnify: .12 * p, dispersion: .12 * p, blurCenter: lerp(4, .15, p),
-          blurEdge: lerp(4, 2.2, p), frost: 1 - p,
+          frost:face ? 0 : limit(Number(host.dataset.tint ?? .6)), blur:face ? FROSTED.frost : 0,
+        } : rail ? {
+          paint: paintDock, refract: 0, magnify: 0, dispersion: 0, blurCenter: 0, blurEdge: 0, frost: 0,
+          tab: { lift: Math.max(p,.0001), size: swell, zoom: 1 + TAB_BAR.magnify * swell, dark: darkSurface },
         } : undefined,
       }
     },
     drawn() {
-      if (flow || (tabs && active)) host.dataset.glassMoving = ''
-      else if (!tabs) host.dataset.glassPaint = ''
+      if (rail && active) {
+        const up=railFrame?.up ?? 0
+        host.toggleAttribute('data-glass-moving',up >= .25)
+        canvas.style.opacity=String(Math.min(1,up/.25))
+      } else if (flow) host.dataset.glassMoving = ''
+      else if (!rail) {
+        host.dataset.glassPaint = ''
+        if (businessSearch) canvas.style.opacity = '1'
+      }
     },
-    lost() { events.abort(); clearTimeout(hold); reset(); delete host.dataset.glassHost },
+    lost() { events.abort(); arrival?.dispose(); reset(); delete host.dataset.glassHost },
   }
   function release(e?: PointerEvent) {
     if (pointer < 0 || (e && pointer !== e.pointerId)) return
-    clearTimeout(hold)
     pointer = -1
-    if (tabs && dragging && e?.type === 'pointerup') {
-      const idx = options.reduce((near,_,i) =>
-        Math.abs(goal-center(i)) < Math.abs(goal-center(near)) ? i : near, 0)
-      const dest = options[idx]
-      if (dest && idx !== selected && !dest.matches(disabled)) dest.click()
-      blockClick = true
-    }
-    dragging = false
-    if (tabs) goal = center(selected)
+    view.dirty = true
     engine.wake()
   }
-  host.addEventListener('click', e => {
-    if (blockClick && e.detail > 0) { e.preventDefault(); e.stopImmediatePropagation() }
-    blockClick = false
-  }, { capture: true, signal: events.signal })
   host.addEventListener('pointerdown', e => {
-    if (rail || !e.isPrimary || e.button !== 0 || host.matches(disabled) || (tabs && selected < 0)) return
-    blockClick = false
+    if (staticOnly || rail || !e.isPrimary || e.button !== 0 || host.matches(disabled)) return
+    if (brandAction) {
+      const rect = host.getBoundingClientRect()
+      pressX = (e.clientX - rect.left - rect.width / 2) / scale.x
+      pressY = (e.clientY - rect.top - rect.height / 2) / scale.x
+    }
     pointer = e.pointerId
-    start = axis(e)
-    const local = start - origin()
-    if (tabs && Math.abs(local - goal) > tabWidth(goal) / 2) {
-      hold = window.setTimeout(() => {
-        active = true
-        goal = clampToTrack(local)
-        engine.wake()
-      }, 100)
-    } else active = true
+    view.dirty = true
+    active = true
     engine.wake()
   }, listen)
   const hoverTarget = flow ? host.offsetParent as HTMLElement || host : host
-  hoverTarget.addEventListener('pointerenter', e => { hovering = !tabs && e.pointerType === 'mouse'; engine.wake() }, listen)
-  hoverTarget.addEventListener('pointerleave', () => { hovering = false; engine.wake() }, listen)
-  window.addEventListener('pointermove', e => {
-    if (!tabs || pointer !== e.pointerId || (!dragging && Math.abs(axis(e) - start) < 4)) return
-    clearTimeout(hold)
-    dragging = active = true
-    goal = clampToTrack(axis(e) - origin())
+  const enter = (e: PointerEvent) => {
+    if (hovering || rail || locked || e.pointerType !== 'mouse' || host.matches(disabled)) return
+    hovering = view.dirty = true
     engine.wake()
-  }, listen)
+  }
+  const leave = () => {
+    release()
+    if (!hovering) return
+    hovering = false
+    view.dirty = true
+    engine.wake()
+  }
+  hoverTarget.addEventListener('pointerenter', enter, listen)
+  // Lazy mounting or enabling under a stationary cursor can miss pointerenter.
+  if (interactive) hoverTarget.addEventListener('pointermove', enter, listen)
+  hoverTarget.addEventListener('pointerleave', leave, listen)
   window.addEventListener('pointerup', release, listen)
   window.addEventListener('pointercancel', release, listen)
-  window.addEventListener('blur', () => release(), listen)
+  window.addEventListener('blur', leave, listen)
+  // A transformed ancestor moves the lens without firing ResizeObserver.
+  // Recompute proximity at rest, also after an interrupted drawer transition.
+  if (interactive) {
+    const panel = host.closest('.mobile-sheet-frame__surface')
+    const refresh = (event:Event) => {
+      if (event.target !== panel) return
+      view.dirty = true
+      engine.wake()
+    }
+    panel?.addEventListener('transitionend', refresh, listen)
+    panel?.addEventListener('transitioncancel', refresh, listen)
+  }
   const resize = new ResizeObserver(() => measure(false))
-  const changes = new MutationObserver(() => {
-    if (!merge && host.matches(disabled)) reset()
+  // A flex row can reflow or change colour without resizing the clear
+  // button. Rebuild its small list only on sibling changes, never per frame.
+  const row = clearButton && staticButton ? host.parentElement : null
+  const refreshPeers = () => {
+    if (!row) return
+    peers = Array.from(row.querySelectorAll<HTMLElement>(':scope > ' + pigment))
+      .filter(peer => peer !== host && !peer.matches(clearAction))
+    view.dirty = true
+    engine.wake()
+  }
+  const neighbors = row && new MutationObserver(records => {
+    if (records.some(record => {
+      if (record.type === 'childList') return record.target === row
+      const peer = record.target as HTMLElement
+      return peer !== host && peer.parentElement === row && (peers.includes(peer) || peer.matches(pigment))
+    })) refreshPeers()
+  })
+  if (row && neighbors) {
+    refreshPeers()
+    resize.observe(row)
+    neighbors.observe(row,{childList:true, subtree:true, attributes:true,
+      attributeFilter:['style','class','hidden','data-material','data-glass-skip','data-glass-fill']})
+  }
+  const changes = new MutationObserver(records => {
+    // An icon's accessible name can change with the active page. Only the
+    // merging action uses label length for painting. ResizeObserver handles
+    // any actual change in the button's bounds.
+    if (staticButton && !merge && records.every(record => record.attributeName === 'aria-label')) return
+    // Switching panels can invalidate the entire feed. The selection and
+    // icon can change without changing the rail's measured cells.
+    if (rail && cell > 0 && records.every(record => record.attributeName === 'aria-current' ||
+        (record.type === 'childList' && record.target !== host))) {
+      railInkDirty = true
+      selected = options.findIndex(el => el.hasAttribute('aria-current'))
+      if (selected < 0) { reset(); return }
+      if (!active) { x.x = 4 + cell * (selected + .5); x.v = 0 }
+      view.dirty = true
+      engine.wake()
+      return
+    }
+    if (records.every(r => r.attributeName === 'class') &&
+        (!records.some(r => r.target === host) || locked === (staticOnly || host.matches(disabled)))) return
+    if (!merge && host.matches(disabled)) {
+      if (staticButton) {
+        hovering = false
+        release()
+      } else reset()
+    }
     measure(true)
   })
-  const visibility = new IntersectionObserver(([entry]) => {
-    view.visible = entry.isIntersecting
+  const visibility = new IntersectionObserver(entries => {
+    view.visible = entries[entries.length - 1].isIntersecting
     if (view.visible) measure(false)
-    else { release(); reset() }
+    else {
+      release()
+      hovering = false
+      // GlassLayer retains the last paint while clipped. Clearing the canvas
+      // alone desynchronises it from the engine's identical-frame cache.
+      if (rail) reset()
+    }
   })
-  host.dataset.glassHost = confirm ? 'slide' : input ? 'input' : frosted ? 'card' : shared ? 'group' : merge ? 'action' : flow ? 'badge' : rail ? 'dock' : tabs ? 'tabs' : 'button'
+  host.dataset.glassHost = input ? 'input' : fold ? 'accordion' : frosted ? 'card' : shared ? 'group' : merge ? 'action' : flow ? 'badge' : rail ? 'dock' : 'button'
   canvas.dataset.glassLens = ''
-  host.append(canvas)
+  // GlassCard puts the lens first. A trailing canvas breaks :last-child
+  // dividers on grouped settings and list rows.
+  if (frosted && !fold) host.prepend(canvas)
+  else host.append(canvas)
   engine.add(view)
+  // bindAccordion dispatches this after all pill/tile positions are written,
+  // including when only margins or corners changed and ResizeObserver is silent.
+  const toolbar = shared && !carousel ? host.closest<HTMLElement>('[role="toolbar"]') : null
+  if (toolbar) host.addEventListener('glass-follow',() => followToolbar(toolbar,engine),listen)
+  if (fold || toolbar) {
+    host.addEventListener('glass-measure', () => {
+      measure(false)
+      view.repaint = true
+    }, listen)
+  }
+  if (fold) {
+    host.addEventListener('glass-accordion-light', () => {
+      engine.light(view)
+      view.repaint = true
+    }, listen)
+  }
   resize.observe(host)
+  if (scopes) resize.observe(scopes.panel)
+  if (businessSearch) host.addEventListener('glass-search-measure', () => measure(false), listen)
+  if (flow && hoverTarget !== host) resize.observe(hoverTarget)
   visibility.observe(host)
-  changes.observe(host, { childList: true, attributes: true, subtree: true, attributeFilter: ['aria-pressed', 'aria-current', 'aria-disabled', 'aria-busy','data-slide-offset','data-speed','data-tint','data-dot','data-pull'] })
+  changes.observe(host, { childList: true, characterData: flow, attributes: true, subtree: true, attributeFilter: ['aria-label','aria-pressed', 'aria-current', 'aria-disabled', 'aria-busy','disabled', ...(staticButton ? ['class'] : []),'data-state','data-speed','data-tint','data-dot','data-pull','data-apart','data-accordion-tone'] })
   // The dock already owns selection, drag, action-only entries and velocity.
   // Track its real indicator instead of installing a second gesture handler.
   const follow = new MutationObserver(records => {
@@ -540,45 +805,85 @@ function bind(host: HTMLElement, engine: GlassEngine) {
     if (!records.some(r => r.target instanceof Element && r.target.classList.contains('bottom-nav__indicator'))) return
     const indicator = host.querySelector<HTMLElement>('.bottom-nav__indicator--travel')
     if (!indicator) { reset(); return }
-    const rect = indicator.getBoundingClientRect()
-    x.x = rect.left + rect.width / 2 - host.getBoundingClientRect().left
-    if (!active) lift.x = .5
+    const center = Number.parseFloat(indicator.style.getPropertyValue('--mobile-dock-center'))
+    if (Number.isFinite(center)) x.x = center
+    else {
+      const rect = indicator.getBoundingClientRect()
+      x.x = rect.left + rect.width / 2 - host.getBoundingClientRect().left
+    }
+    const prop=(name: string) => Number.parseFloat(indicator.style.getPropertyValue('--mobile-dock-'+name))
+    const w=prop('width'), h=prop('height'), up=prop('up'), size=prop('size')
+    if (![w,h,up,size].every(Number.isFinite) || up < .002) { reset(); return }
+    railFrame={w,h,up,size}
     active = true
     view.dirty = true
     engine.wake()
   })
-  if (merge || (frosted && host.parentElement)) follow.observe(merge ? host : host.parentElement!, {attributes:true, attributeFilter:['class']})
+  if (merge || (frosted && !fold && host.parentElement)) follow.observe(merge ? host : host.parentElement!, {attributes:true, attributeFilter:['class']})
+  if (rail) document.fonts?.addEventListener('loadingdone', () => { railInkDirty=true;view.repaint=true;engine.wake() }, listen)
   if (rail) follow.observe(host, { attributes: true, subtree: true, attributeFilter: ['style', 'class'] })
   return {
     refresh: () => measure(false),
     remove() {
       events.abort()
-      clearTimeout(hold)
+      if (merge) host.style.removeProperty('--glass-bend')
       resize.disconnect()
       changes.disconnect()
+      scopes?.dispose()
+      arrival?.dispose()
+      neighbors?.disconnect()
       follow.disconnect()
       visibility.disconnect()
       engine.remove(view)
       reset()
       canvas.remove()
-      host.style.removeProperty('--segment-count')
+      delete host.dataset.glassFace
+      delete host.dataset.inlineClear
       delete host.dataset.glassHost
     }
   }
 }
 
-export function attachWebGlass(root: HTMLElement) {
-  if (!CanvasRenderingContext2D.prototype.roundRect || !CSS.supports('selector(:has(*))')) return
-  const engine = getGlassEngine()
-  if (!engine) return
-  const controls = new Map<HTMLElement, NonNullable<ReturnType<typeof bind>>>()
+export function attachWebGlass(root: HTMLElement, staticOnly = false) {
+  const supported = !!window.CanvasRenderingContext2D?.prototype.roundRect && CSS.supports('selector(:has(*))')
+  let engine = !supported || staticOnly ? null : getGlassEngine()
+  // Tracks own a Canvas 2D renderer even when the shared WebGL engine
+  // is unavailable. The other controls keep their CSS treatment.
+  // Tracks read the motion preference on each frame and snap to the pointer.
+  // Popup morphs and travelling decorations stay on the static CSS path.
+  // The theme supplies the same selector used by its fallback, including
+  // prefixed business cards. Standalone component previews have no theme.
+  const card = getComputedStyle(root).getPropertyValue('--mobile-glass-cards').trim()
+    || '.glass-card--lit,.mobile-native-directory-grid,.mobile-card-surface,.mobile-group'
+  const candidates = [segments, button, clearAction, dock, tracks, badge, action, group, card, accordion, field, popup].join(',')
+  const fallback = [button, clearAction, popup, action, group].join(',')
+  const materials = !supported ? (staticOnly ? '' : fallback) : staticOnly
+    ? `${tracks},${card},:is(${badge},${button},${clearAction}):not(${popup},[data-glass-skip])`
+    : engine ? candidates : tracks + ',' + fallback
+  if (!materials) return
+  // A GlassDialog trigger may swell. Its footer is a flat set of actions
+  // even when consumers supply a custom primary or secondary button.
+  const activeSelectors = `:is(${materials}):not(.mobile-confirm__actions *)`
+  const controls = new Map<HTMLElement, NonNullable<ReturnType<typeof bind>> & { clear?: boolean; surface?: string }>()
+  // Vue can reuse one button for both primary and secondary actions. The
+  // lens captures its material when bound, even if both classes match.
+  function changed(el: HTMLElement) {
+    const mounted = controls.get(el)
+    if (!mounted) return el.matches(activeSelectors)
+    return !el.matches(activeSelectors) || (mounted.clear !== undefined && (mounted.clear !== isClearAction(el) || mounted.surface !== el.dataset.surface))
+  }
   function update() {
-    for (const [el, binding] of controls) if (!root.contains(el) || !el.matches(candidates)) {
+    for (const [el, binding] of controls) if (!root.contains(el) || changed(el)) {
       binding.remove()
       controls.delete(el)
     }
-    root.querySelectorAll<HTMLElement>(candidates).forEach(el => {
+    root.querySelectorAll<HTMLElement>(activeSelectors).forEach(el => {
       if (controls.has(el)) return
+      if (staticOnly && !engine && !el.matches(tracks)) engine = getGlassEngine()
+      if (!engine && !staticOnly && el.matches(fallback)) {
+        controls.set(el, bindGlassMotion(el, disabled))
+        return
+      }
       if (el.matches(popup)) {
         const mode = el.dataset.mobilePopup
         const opening = mode === 'grow' || mode === 'morph' ? mode : 'stretch'
@@ -588,19 +893,19 @@ export function attachWebGlass(root: HTMLElement) {
         controls.set(el, bindPopupTrigger(el, morph, popupCSS))
         return
       }
-      const binding = el.matches(tracks) ? bindTrack(el) : bind(el, engine!)
-      if (binding) controls.set(el, binding)
+      const binding = el.matches(tracks) ? bindTrack(el) : engine && bind(el, engine, staticOnly, card)
+      if (binding) controls.set(el, { ...binding, clear: isClearAction(el), surface:el.dataset.surface })
     })
   }
   update()
   const tree = new MutationObserver(records => {
     if (records.some(({ type, target, addedNodes, removedNodes }) =>
       type === 'attributes'
-        ? target instanceof HTMLElement && controls.has(target) !== target.matches(candidates)
+        ? target instanceof HTMLElement && changed(target)
         : [...addedNodes, ...removedNodes].some(n => n instanceof HTMLElement && n.tagName !== 'CANVAS')
     )) update()
   })
-  tree.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class','data-mobile-popup'] })
+  tree.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class','data-mobile-popup','data-material','data-surface'] })
   const theme = new MutationObserver(() => controls.forEach(c => c.refresh()))
   theme.observe(root, { attributes: true, attributeFilter: ['class', 'style'] })
   return () => {

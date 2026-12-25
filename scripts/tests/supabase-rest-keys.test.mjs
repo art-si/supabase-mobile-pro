@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
-import { keysToCamel, keysToSnake } from '../../packages/mobile-core/src/supabase-rest.ts'
+import { createSupabaseRest, keysToCamel, keysToSnake } from '../../packages/mobile-core/src/supabase-rest.ts'
 
 test('maps dictionary rows returned by a different JavaScript realm', () => {
   const rows = runInNewContext('[{ type_id: "vehicle", dict_type: { node_type: "dictionary" } }]')
@@ -21,4 +21,35 @@ test('converts bridged and null-prototype JSON without traversing application ob
     assert.equal(keysToCamel(item), item)
     assert.equal(keysToSnake(item), item)
   }
+})
+
+test('maps nested RPC rows with unknown native bridge prototypes', async (t) => {
+  class NativeRecord {
+    constructor(fields) { Object.assign(this, fields) }
+  }
+  const row = new NativeRecord({
+    waybill_no: 'WB-1',
+    status: 'accepted',
+    vehicle_info: new NativeRecord({ plate_number: 'TEST' }),
+    cargo_items: [new NativeRecord({ cargo_name: 'Steel' })],
+    remark: null
+  })
+  const previous = globalThis.uni
+  t.after(() => {
+    if (previous === undefined) delete globalThis.uni
+    else globalThis.uni = previous
+  })
+  globalThis.uni = {
+    request: ({ success }) => success({ statusCode: 200, data: [row] })
+  }
+  const client = createSupabaseRest('https://example.invalid', 'test')
+  assert.deepEqual(await client.rpc('test', 'list_records'), [{
+    waybillNo: 'WB-1',
+    status: 'accepted',
+    vehicleInfo: { plateNumber: 'TEST' },
+    cargoItems: [{ cargoName: 'Steel' }],
+    remark: null
+  }])
+  assert.equal(row.waybill_no, 'WB-1')
+  assert.equal(keysToCamel(row), row)
 })

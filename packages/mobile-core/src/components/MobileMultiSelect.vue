@@ -19,7 +19,7 @@ watch(opened,open=>{if(!open){query.value='';keyboard.value=0}})
 </script>
 <template>
   <MobilePickerTrigger :id="field" :value="caption" :label="label" :placeholder="'请选择'+label" :expanded="opened" :disabled="disabled" @click="opened=true" />
-  <MobileBottomSheet v-model="opened" :title="label" :close-label="'关闭'+label" :trigger-id="field" :keyboard-height="keyboard" root-portal tall glass-controls>
+  <MobileBottomSheet picker v-model="opened" :title="label" :close-label="'关闭'+label" :trigger-id="field" :keyboard-height="keyboard" root-portal :tall="nodes.length>7" :body-height="nodes.length>7 ? undefined : Math.max(nodes.length,1)*56 + 4" glass-controls>
     <template #toolbar>
       <MobileSearch v-model="query" :name="field+'-search'" :label="'搜索'+label" :placeholder="'搜索'+label" liquid live fit-keyboard @keyboard="keyboard=$event" />
     </template>
@@ -27,8 +27,14 @@ watch(opened,open=>{if(!open){query.value='';keyboard.value=0}})
       <template #empty><MobileEmptyState icon="search" title="没有匹配的选项" density="compact" /></template>
     </MobileTree>
     <template #footer>
-      <MobileAction variant="link" :disabled="disabled||!model.length" @click="model=[]">清空</MobileAction>
-      <MobileAction tone="primary" @click="opened=false">完成（{{ model.length }}）</MobileAction>
+      <view class="mobile-multi-select__actions">
+        <MobileAction variant="link" :disabled="disabled||!model.length" @click="model=[]">清空</MobileAction>
+        <MobileAction class="mobile-multi-select__done" tone="primary" @click="opened=false">完成（{{ model.length }}）</MobileAction>
+      </view>
     </template>
   </MobileBottomSheet>
 </template>
+<style scoped>
+.mobile-multi-select__actions { display:flex; flex-direction:row; align-items:center; --mobile-action-primary-radius:24px; }
+.mobile-multi-select__done { flex:1; margin-left:12px; }
+</style>

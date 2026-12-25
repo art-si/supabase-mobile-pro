@@ -1,0 +1,243 @@
+.mobile-vue-example {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 22px;
+  margin: 18px -14px 0;
+  padding: 0 14px 20px;
+  overflow-x: clip;
+  color: var(--mobile-workspace-ink);
+  font-size: 16px;
+}
+.mobile-vue-example > * { min-width: 0; max-width: 100%; }
+.mobile-vue-example > [data-reel-intro], .mobile-vue-example > .inline-flex.select-none { align-self: center; }
+.mobile-vue-example > .w-64 { width: 100%; }
+.mobile-vue-example *, .glass-sheet-frame * { box-sizing: border-box; }
+.mobile-vue-example .glass-native, .glass-sheet-frame .glass-native { -webkit-tap-highlight-color: transparent; }
+.mobile-vue-scene {
+  border-radius: 32px;
+  padding: 16px;
+  background: radial-gradient(ellipse at 80% 0, #3bd8c4aa, transparent 68%), linear-gradient(135deg,#4f6fef66,#b889e466);
+}
+.mobile-vue-row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* Uni owns list momentum and keyboard focus. The kit owns the outer spring,
+   snap heights, handle, scrim, close control and the sheet's optical surface. */
+.mobile-sheet.glass-sheet.mobile-sheet--vue {
+  display: block;
+  max-height: none;
+  background: transparent;
+  --mobile-sheet-content-fill: transparent;
+  --glass-inset-field: 1;
+}
+/* The portal may be under a light body even on a dark app page.
+   Tint only the sheet lens. Nested controls choose their own material. */
+.mobile-sheet--vue .glass-sheet-surface {
+  /* The lens overscans by 8px. Clip only its paint layer, leaving the
+     top reflection, the sheet shadow and nested menus free to extend. */
+  overflow-x: clip;
+  --glass-tint: var(--mobile-sheet-tint, var(--mobile-workspace-surface));
+}
+.mobile-sheet--vue .glass-sheet-frame {
+  padding-bottom: max(var(--sheet-keyboard, 0px), env(safe-area-inset-bottom, 0px));
+}
+/* Programmatic changes to snap points can retain the kit's inline entry
+   height. Follow its live visible fraction until the drawer starts closing. */
+.mobile-sheet--vue.mobile-sheet--refit[data-open] .glass-sheet-frame {
+  height: calc(100% * var(--sheet-visible)) !important;
+}
+.mobile-sheet--vue .glass-sheet-heading {
+  padding-inline: var(--sheet-left) calc(var(--sheet-right) - 4px);
+}
+.mobile-sheet--vue .glass-sheet-body {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.mobile-sheet--vue .glass-sheet-body:has(+ .glass-sheet-footer) { padding-bottom: 0; }
+.mobile-sheet--vue .mobile-sheet__viewport { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.mobile-sheet--vue .mobile-sheet__body {
+  flex: 1;
+  height: 0;
+  min-height: 0;
+}
+/* Keep the tinted page dock from showing through the gaps between actions. */
+.mobile-sheet--vue .glass-sheet-footer {
+  position: relative;
+  padding: 0;
+  border-top: 0;
+  background: color-mix(in srgb, var(--mobile-sheet-tint, Canvas) 76%, transparent);
+}
+.mobile-sheet--vue .glass-sheet-footer::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--sheet-right) auto var(--sheet-left);
+  height: 1px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+/* The kit puts the close control beside its title, outside the scroll area.
+   Let a slotted heading share that row without taking half the body height. */
+.mobile-sheet--vue .glass-sheet-close {
+  width: 44px;
+  height: 44px;
+}
+.mobile-sheet--vue.mobile-sheet--custom .glass-sheet-title { position: absolute; clip-path: inset(100%); }
+.mobile-sheet--vue.mobile-sheet--custom .glass-sheet-heading {
+  z-index: 1;
+  height: 0;
+  padding-block: 0;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.mobile-sheet--vue.mobile-sheet--custom .glass-sheet-close {
+  align-self: flex-start;
+  pointer-events: auto;
+}
+.mobile-sheet--vue.mobile-sheet--custom .mobile-sheet__viewport > .mobile-sheet__heading {
+  flex: none;
+  min-height: 44px;
+  padding-inline: var(--sheet-left) calc(var(--sheet-right) + 56px);
+}
+.mobile-sheet--vue .mobile-sheet__toolbar { padding-block: 0 10px; }
+.mobile-sheet--vue .mobile-sheet__footer { padding-block: 12px 18px; }
+.mobile-sheet--vue .glass-sheet-body:has(:focus-within) { scroll-padding-bottom: 12px; }
+@media (max-height: 560px) {
+  .mobile-sheet--vue .glass-sheet-heading { padding-bottom: 6px; }
+  .mobile-sheet--vue .mobile-sheet__footer { padding-block: 6px 8px; }
+}
+@media (max-height: 560px) and (min-width: 540px) {
+  /* Keep a complete option in view beside the custom entry on short screens. */
+  .mobile-sheet--vue .mobile-multi-choice__footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+  .mobile-sheet--vue .mobile-multi-choice__custom { min-width: 0; }
+  .mobile-sheet--vue .mobile-multi-choice__error { grid-row: 2; grid-column: 1 / -1; }
+  .mobile-sheet--vue .mobile-multi-choice__confirm.mobile-action { width: auto; min-width: 88px; }
+}
+
+/* When Drawer locks html, Uni's overflow-x:hidden otherwise turns body
+   into a second vertical scroller and resets the page behind the sheet. */
+body:has(.glass-sheet) { overflow: clip visible; }
+.mobile-sheet--vue .mobile-sheet__footer :is(.mobile-time__button,.mobile-calendar__action).mobile-action {
+  border-radius: 999px;
+  min-height: 48px;
+}
+.mobile-sheet--vue .mobile-time__actions { padding-block: 0; }
+.mobile-sheet--vue .mobile-time-reel { padding-block: 6px; }
+.mobile-sheet--vue .mobile-time-reel .glass-native { outline-offset: -2px; }
+.mobile-sheet--vue .glass-sheet-frame:has(> [data-glass-tone="dark"]) .mobile-time-reel .text-neutral-900 { color: white; }
+.mobile-sheet--vue .glass-sheet-frame:has(> [data-glass-tone="dark"]) .mobile-time-reel .text-neutral-500 { color: #b6b6ba; }
+.mobile-sheet--vue .glass-sheet-frame:has(> [data-glass-tone="dark"]) .mobile-time-reel .rounded-xl[aria-hidden] { background-color: rgb(255 255 255 / .1); }
+
+/* LiquidGlass-Vue catalog stage and compact weather sample, src/site/site.css. */
+.lg-catalog.mobile-vue-example {
+  --lg-stage: #f6f6f7;
+  --lg-grid: rgb(20 20 22 / 7%);
+  --lg-line: #c7c9d1;
+  margin: 14px -8px 0;
+  padding-inline: 8px;
+  gap: 16px;
+  color: var(--mobile-workspace-ink, #151516);
+}
+.mobile-appearance-dark .lg-catalog {
+  --lg-stage: #1c1e23;
+  --lg-grid: rgb(255 255 255 / 9%);
+  --lg-line: #494b53;
+}
+.lg-example {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  border-radius: 22px;
+  border: 1px solid var(--lg-line);
+  padding: 8px;
+  background: var(--mobile-workspace-surface,canvas);
+}
+.lg-example header { display: grid; gap: 4px; padding: 8px 12px 14px; font-size: 17px; }
+.lg-example code { color: var(--mobile-workspace-muted); font: 13px/1.4 ui-monospace,monospace; }
+.lg-stage {
+  --grid-size: 30px;
+  display: grid;
+  place-items: center;
+  grid-template-columns: minmax(0,1fr);
+  min-height: 196px;
+  position: relative;
+  isolation: isolate;
+  padding: 12px 16px;
+  border: 1px solid var(--lg-grid);
+  border-radius: 15px;
+  background: var(--lg-stage);
+}
+.lg-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: radial-gradient(ellipse closest-side, transparent 10%, var(--lg-stage) 100%),
+    repeating-linear-gradient(90deg,transparent 0 29px,var(--lg-grid) 29px 30px),
+    repeating-linear-gradient(0deg,transparent 0 29px,var(--lg-grid) 29px 30px);
+}
+.lg-example[data-demo="GlassCard"] .lg-backdrop {
+  background:
+    linear-gradient(115deg, #438de5 0 26%, #e79a62 26% 47%, #6fbeaf 47% 70%, #9d83dd 70%) center 39% / 100% 25px no-repeat,
+    linear-gradient(115deg, #9d83dd 0 22%, #75baef 22% 48%, #e68698 48% 68%, #eac275 68%) center 63% / 100% 25px no-repeat;
+}
+.mobile-appearance-dark .lg-example[data-demo="GlassCard"] .lg-backdrop { opacity: .7; }
+@media (prefers-reduced-motion: no-preference) {
+  .lg-example[data-demo="GlassCard"] .lg-backdrop {
+    background-size: 155% 25px;
+    animation: lg-drift 9s ease-in-out infinite alternate;
+  }
+}
+@keyframes lg-drift {
+  from { background-position: 10% 39%,90% 63%; }
+  to { background-position: 90% 39%,10% 63%; }
+}
+.lg-content { display: grid; justify-items: center; align-items: center; gap: 8px; width: 100%; grid-template-columns: minmax(0,1fr); font-size: 14px; }
+.lg-content > * { min-width: 0; max-width: 100%; }
+.lg-weather { display: grid; gap: 5px; font-size: 13px; line-height: 1.25; padding: 12px 16px; }
+.lg-weather strong { font-size: 14px; }
+.lg-weather a { font-size: 11px; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.lg-degrees { font-size: 30px; line-height: .98; letter-spacing: -.075em; }
+.lg-news { position: relative; padding: 20px 16px 14px; }
+.lg-news p { margin: 8px 0 0; line-height: 1.6; }
+.lg-state,.lg-reset { color: var(--mobile-workspace-muted); background: var(--mobile-workspace-surface); border-radius: 999px; padding: 4px 9px; }
+.lg-reset { min-height: 44px; border: 1px solid var(--lg-line); }
+.lg-switch { display:flex; align-items:center; gap:11px; }
+.lg-example[data-demo="GlassDateReel"] .lg-content > div { zoom: .72; }
+.lg-example[data-demo="GlassSlideToConfirm"] .lg-stage { overflow-x: clip; }
+@media(max-width:360px) {
+  .lg-stage { padding-inline: 8px; min-height:184px; }
+  .lg-example[data-demo="GlassDateReel"] .lg-content > div { zoom: .66; }
+}
+
+/* Vue Drawer portals render outside the Uni scoped sheet wrapper. */
+.glass-sheet.mobile-sheet--vue.mobile-sheet--portal-glass :is(.mobile-sheet__toolbar,.mobile-sheet__footer) {
+  background: transparent;
+  backdrop-filter: none;
+  border: 0;
+}
+.mobile-sheet--vue .mobile-sheet__toolbar .mobile-search.mobile-search--liquid {
+  --mobile-search-height:48px;
+  position:relative;
+  isolation:isolate;
+  min-height:48px;
+  border-radius:999px;
+  border-width:0;
+}
+.mobile-sheet--vue .mobile-sheet__footer :is(.mobile-multi-choice__add,.mobile-action--primary,.mobile-multi-select__done).mobile-action {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  overflow-clip-margin: 14px;
+  min-height: 48px;
+  border-radius: 999px;
+}
+.mobile-sheet--vue.mobile-sheet--portal-glass :is(.mobile-action,.mobile-search,.mobile-field__input-wrap)[data-glass-paint] {
+  background: transparent;
+  box-shadow: none;
+}
+.mobile-sheet--vue .mobile-multi-choice__input .mobile-field__input-wrap { border-radius: 999px; }

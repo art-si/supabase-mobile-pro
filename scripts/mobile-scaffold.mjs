@@ -18,6 +18,8 @@ export function scaffoldMobileApp(platformRoot, target, source) {
   for (const entry of readdirSync(input)) {
     cpSync(join(input, entry), join(directory, entry), { recursive: true, force: false, errorOnExist: true })
   }
+  const entry = join(directory, 'src/main.ts')
+  writeFileSync(entry, readFileSync(entry, 'utf8').replace('mobile-starter.display.v1', name + '.display.v1'))
   writeFileSync(join(directory, '.gitignore'), 'node_modules/\ndist/\n.agents/skills/\nsrc/_mobile-core/\nsrc/static/fonts/\n.env.local\n.env.*.local\n')
   writeFileSync(join(directory, 'package.json'), JSON.stringify({
     name,

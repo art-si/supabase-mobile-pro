@@ -17,6 +17,8 @@ function load(name, platform, uni, dependencies = {}, browser) {
   })
   const exports = {}
   function dependency(id) {
+    if (id === './location-error') return load('location-error', platform, uni)
+    if (id === './runtime-failure') return load('runtime-failure', platform, uni)
     assert.ok(Object.hasOwn(dependencies, id), 'Unexpected import ' + id)
     return dependencies[id]
   }
@@ -155,7 +157,7 @@ test('Harmony precise location waits for permission and reports refusal and disa
     ['LOCATION_PRECISE_DENIED', /精确位置/],
     ['LOCATION_SERVICE_OFF', /系统定位服务/]
   ]) {
-    outcome = new Error(code)
+    outcome = Object.assign(new Error('changed vendor text'), { code })
     await assert.rejects(location.captureNativeGcj02({ requirePrecise: true }), message)
   }
   outcome = { ...fix, reducedAccuracy: true }
@@ -184,4 +186,13 @@ test('the same square avatar crop stays covered after dragging, zooming and rota
   assert.deepEqual(wide, { x: 192, y: 0, centerX: 768, centerY: 384, width: 1536, height: 768 })
   const quarterTurn = avatarCropFrame(1200, 600, 768, 384, 90, 2, -900, 1000)
   assert.deepEqual(quarterTurn, { x: -192, y: 576, centerX: 0, centerY: 1536, width: 3072, height: 1536 })
+})
+
+test('location recovery prefers bridge and browser codes and isolates native-only diagnostics', () => {
+  const { locationFailure } = load('location-error', android, {})
+  assert.equal(locationFailure({ code: 1, message: 'wait' }), 'denied')
+  assert.equal(locationFailure({ code: 3, errMsg: 'auth deny' }), 'timeout')
+  assert.equal(locationFailure({ code: 'unmapped', errMsg: 'auth deny' }), 'unavailable')
+  assert.equal(locationFailure({ errMsg: 'getFuzzyLocation:fail auth deny' }), 'denied')
+  assert.equal(locationFailure(new Error('LOCATION_SERVICE_OFF')), 'unavailable')
 })

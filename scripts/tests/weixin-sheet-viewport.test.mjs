@@ -27,6 +27,9 @@ test('an open WeChat sheet uses the resized viewport and avoids the keyboard onc
   }
   const dependencies = {
     vue,
+    '../display-settings': { useControlGlass: () => vue.ref(false) },
+    '../sheet-stops': { useSheetStops: () => ({ points: vue.ref([.6]), selected: vue.ref(.6), drag: vue.ref(0) }) },
+    '../sheet-pull': { useSheetPull: () => ({ transform: vue.ref(''), shade: vue.ref({}) }) },
     '../overlay-identity': { sheetVisibilityKey: Symbol() },
     '../overlay-focus': { useOverlayFocus: () => {} },
     '../system-insets': { systemInsetsKey: Symbol(), useSystemInsets: () => vue.shallowRef({}) },

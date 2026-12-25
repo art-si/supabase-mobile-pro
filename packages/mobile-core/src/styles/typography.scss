@@ -17,6 +17,16 @@ $roles: (
 );
 $narrow-width: 360px;
 
+// Feed and detail pages use a smaller reading scale than the workbench.
+// The input stays at 16px so focusing a field does not zoom the page.
+$reading-roles: (
+  title: (16, 16, 8), subtitle: (15, 15, 8), heading: (15, 15, 8),
+  body: (14, 14, 10), action: (14, 14, 8), nav: (11, 11, 6)
+);
+@mixin reading-type() {
+  @include role-sizes(1, $reading-roles);
+}
+
 // Keep navigation aligned with the other transport tabs. The account
 // details retain their more relaxed reading sizes.
 @mixin account-type() {

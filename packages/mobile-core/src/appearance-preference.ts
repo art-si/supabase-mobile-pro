@@ -35,8 +35,13 @@ function persist(key: string, value: AppearanceMode) {
 }
 
 const mode = ref<AppearanceMode>('auto')
+const hostedMode = ref<AppearanceMode>()
+const effectiveMode = computed(() => hostedMode.value ?? mode.value)
+export function inheritAppearanceMode(value: AppearanceMode) {
+  hostedMode.value = value
+}
 const systemDark = ref(false)
-const isDark = computed(() => mode.value === 'auto' ? systemDark.value : mode.value === 'dark')
+const isDark = computed(() => effectiveMode.value === 'auto' ? systemDark.value : effectiveMode.value === 'dark')
 const modeClass = computed(() => isDark.value ? 'mobile-appearance-dark' : 'mobile-appearance-light')
 let started = false
 let managedWorkspace = false
@@ -114,6 +119,10 @@ export function connectAppearanceAccount(account: AccountTransport | null) {
 
 export async function selectAppearanceMode(value: AppearanceMode): Promise<boolean> {
   if (!parseAppearanceMode(value)) return false
+  if (hostedMode.value) {
+    hostedMode.value = value
+    return true
+  }
   mode.value = value
   const revision = ++edits
   const account = binding
@@ -146,5 +155,5 @@ export function usesManagedWorkspaceAppearance() { return managedWorkspace }
 
 export function useAppearancePreference() {
   startAppearancePreference()
-  return { mode: readonly(mode), isDark, modeClass, selectMode: selectAppearanceMode, refreshAppearance }
+  return { mode: readonly(effectiveMode), isDark, modeClass, selectMode: selectAppearanceMode, refreshAppearance }
 }

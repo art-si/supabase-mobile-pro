@@ -148,7 +148,7 @@ watch(() => props.disabled, disabled => { if (disabled) open.value = false })
       </MobileAction>
     </view>
 
-    <MobileBottomSheet v-model="open" :trigger-id="triggerId" :dialog-id="dialogId" title="选择图标" close-label="关闭图标选择"
+    <MobileBottomSheet picker v-model="open" :trigger-id="triggerId" :dialog-id="dialogId" title="选择图标" close-label="关闭图标选择"
       :body-id="bodyId" :keyboard-height="keyboard" :z-index="180" root-portal compact-title glass-controls tall>
       <template #toolbar>
         <MobileSearch v-if="open" v-model="query" :name="triggerId + '-search'" label="搜索图标名称" placeholder="搜索图标名称"

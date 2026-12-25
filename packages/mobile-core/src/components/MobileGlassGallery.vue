@@ -17,13 +17,30 @@ import MobileGlassToast from './MobileGlassToast.vue'
 import MobileSlideConfirm from './MobileSlideConfirm.vue'
 import MobileCheckbox from './MobileCheckbox.vue'
 import MobileSegmented from './MobileSegmented.vue'
+import MobileMultiSelect from './MobileMultiSelect.vue'
+import MobileMultiChoice from './MobileMultiChoice.vue'
 import MobileSelect from './MobileSelect.vue'
 import MobileField from './MobileField.vue'
 import MobileConfirmDialog from './MobileConfirmDialog.vue'
-import { changeWithSweep } from '../glass-sweep'
+import { useGlassSweep } from '../glass-sweep'
 
+const changeWithSweep = useGlassSweep()
 const page = ref('actions')
+// #ifdef APP-HARMONY
+const harmonyCatalog = ref('card')
+import MobileHarmonyExamples from './MobileHarmonyExamples.vue'
+const harmonyModes = [{ value: 'card', label: 'React 示例' }, { value: 'mobile', label: '移动场景' }]
+// #endif
 const pages = [{value:'actions',label:'操作'},{value:'fields',label:'输入'},{value:'popup',label:'弹层'},{value:'motion',label:'动效'}]
+// #ifdef H5
+import { defineAsyncComponent } from 'vue'
+const catalog = ref('react')
+const catalogModes = [{value:'react',label:'React 示例'},{value:'mobile',label:'移动场景'},{value:'vue',label:'Vue 参考'}]
+const ReactExamples = defineAsyncComponent(() => import('../web-glass-react.vue'))
+const SupplementExamples = defineAsyncComponent(() => import('../web-glass-catalog'))
+const VueGlassExamples = defineAsyncComponent(() => import('../web-glass-showcase'))
+pages.push({value:'vue',label:'Vue'})
+// #endif
 const periods = [
   {value:'d',label:'日',distance:'8.4'}, {value:'w',label:'周',distance:'52.1'},
   {value:'m',label:'月',distance:'214'}, {value:'y',label:'年',distance:'2,480'}
@@ -34,21 +51,29 @@ const pending = ref(false)
 const saved = ref(false)
 const slid = ref(false)
 const toast = ref('')
+const sequence = ref(0)
+function announce(text:string) {
+  sequence.value++
+  toast.value = text
+}
 const dialog = ref(false)
 const level = ref(60)
 const remind = ref(true)
 const repeat = ref(false)
 const city = ref('')
+const stops = ref<string[]>([])
+const luggage = ref('')
+const essentials = [{id:'card',name:'证件'}, {id:'coat',name:'外套'}, {id:'charger',name:'充电器'}]
 const cities = [{id:'hz',name:'杭州'},{id:'wh',name:'武汉'},{id:'nj',name:'南京'}]
 const name = ref('')
 const query = ref('')
 const layers = [
-  {id:'location', label:'城市', items:cities.map(c => ({id:c.id,label:c.name}))},
-  {id:'station', label:'站点', items:[{id:'east',label:'杭州东站'}, {id:'south',label:'南京南站'}, {id:'west',label:'武汉西站'}]}
+  {id:'location', label:'城市', glyph:'MapsLocation01' as const, items:cities.map(c => ({id:c.id,label:c.name}))},
+  {id:'station', label:'站点', glyph:'Bus01' as const, items:[{id:'east',label:'杭州东站'}, {id:'south',label:'南京南站'}, {id:'west',label:'武汉西站'}]}
 ]
 const destinations = [...cities, { id:'paused', name:'暂停配送', disabled:true }]
 const actions = [{id:'copy', label:'创建副本', icon:'files',glyph:'Copy'}, {id:'archive',label:'移入归档',icon:'folder2',glyph:'Archive'}] as const
-const presets = [5,15,30].map(minutes => ({id:String(minutes),label:'提前 ' + minutes + ' 分钟',icon:'clock' as const}))
+const presets = [5,15,30].map(minutes => ({id:String(minutes),label:'提前 ' + minutes + ' 分钟',icon:'clock' as const,glyph:'AlarmClock' as const}))
 const preset = ref('')
 function setReminder(id:string) {
   preset.value = id
@@ -109,7 +134,7 @@ function notify(id:string) {
   if (id === 'repeat') { repeat.value = !repeat.value; return }
   const match = cities.find(c => c.id === id)
   if (match) { city.value = id; return }
-  toast.value = id === 'copy' ? '已创建演示副本' : '演示行程已归档'
+  announce(id === 'copy' ? '已创建演示副本' : '演示行程已归档')
 }
 function turn() {
   void changeWithSweep('glass-turn',() => { alternate.value = !alternate.value })
@@ -117,27 +142,41 @@ function turn() {
 </script>
 <template>
   <view class="glass-examples">
+    <!-- #ifdef APP-HARMONY -->
+    <MobileSegmented v-model="harmonyCatalog" label="体验方式" :options="harmonyModes" single-row />
+    <MobileHarmonyExamples v-if="harmonyCatalog === 'card'" />
+    <view v-else class="glass-examples__mobile">
+    <!-- #endif -->
+    <!-- #ifdef H5 -->
+    <MobileSegmented v-model="catalog" label="体验方式" :options="catalogModes" single-row />
+    <ReactExamples v-if="catalog === 'react'" />
+    <SupplementExamples v-else-if="catalog === 'vue'" />
+    <view v-else class="glass-examples__mobile">
+    <!-- #endif -->
     <view class="glass-examples__hero">
       <MobileGlassCounter :value="stat.distance" unit="km" />
       <text class="glass-examples__caption">{{ stat.label === '日' ? '今日' : '本' + stat.label }}里程</text>
       <MobileSegmented v-model="period" fit single-row label="里程范围" :options="periods" />
     </view>
     <MobileSegmented v-model="page" single-row label="组件分类" :options="pages" />
+    <!-- #ifdef H5 -->
+    <VueGlassExamples v-if="page === 'vue'" />
+    <!-- #endif -->
     <view v-if="page === 'actions'" class="glass-examples__section">
       <text class="glass-examples__heading">行程卡片</text>
       <view class="glass-examples__scene">
         <MobileGlassCard backdrop>
           <MobileGlassBadge label="新行程" flow />
           <text class="glass-examples__route">武汉 → 杭州</text>
-          <text class="glass-examples__copy">{{ date }}　{{ time }} 出发</text>
+          <text class="glass-examples__copy">{{ date && time ? date + '　' + time + ' 出发' : '请选择出发时间' }}</text>
         </MobileGlassCard>
       </view>
       <text class="glass-examples__heading">同行人数　{{ count }} 人</text>
-      <MobileGlassButtonGroup :items="group" label="同行人数" @action="count = $event === 'reset' ? 1 : count + ($event === 'plus' ? 1 : -1)" />
+      <MobileGlassButtonGroup class="glass-examples__party" :items="group" label="同行人数" size="lg" @action="count = $event === 'reset' ? 1 : count + ($event === 'plus' ? 1 : -1)" />
       <text class="glass-examples__heading">操作与确认</text>
       <MobileGlassActionButton label="保存行程" :pending="pending" :success="saved" success-label="已保存" @action="save" />
       <view class="glass-examples__space" />
-      <MobileSlideConfirm track-id="glass-slide-example" label="确认行程" :busy="false" :disabled="slid" :done="slid" @confirm="slid = true" />
+      <MobileSlideConfirm direct track-id="glass-slide-example" label="确认行程" :busy="false" :disabled="slid" :done="slid" @confirm="slid = true" />
       <MobileAction variant="link" block :disabled="pending" @click="slid = saved = false">重新体验</MobileAction>
     </view>
     <view v-if="page === 'fields'" class="glass-examples__section">
@@ -149,38 +188,52 @@ function turn() {
           :error="name && name.trim().length < 2 ? '请至少输入两个字' : ''" />
         <MobileField field="glass-city" label="目的地">
           <MobileSelect field="glass-city" label="目的地" anchored pill :options="destinations" v-model="city"
-            placeholder="选择目的地" :clearable="false" />
+            placeholder="选择目的地" clear-label="清除目的地" />
         </MobileField>
         <MobileGlassSwitch label="出发提醒" v-model="remind" />
-        <MobileCheckbox shape="square" indicator-size="22px" aria-label="重复提醒" v-model="repeat">
+        <MobileCheckbox shape="circle" indicator-size="22px" aria-label="重复提醒" v-model="repeat">
           <text class="glass-examples__copy">重复提醒</text>
         </MobileCheckbox>
+        <!-- #ifdef H5 -->
+        <view class="glass-examples__heading glass-examples__range-label">
+          <text>提前提醒（分钟）</text>
+          <MobileGlassCounter :value="String(level)" follow />
+        </view>
+        <!-- #endif -->
+        <!-- #ifndef H5 -->
         <text class="glass-examples__heading">提前 {{ level }} 分钟</text>
+        <!-- #endif -->
         <MobileGlassSlider label="提前提醒" v-model="level" :min="5" :max="120" :step="5" :disabled="!remind" />
+      </MobileGlassCard>
+      <text class="glass-examples__heading">多选</text>
+      <MobileGlassCard>
+        <MobileField field="glass-stops" label="途经城市">
+          <MobileMultiSelect field="glass-stops" label="途经城市" :options="cities" v-model="stops" />
+        </MobileField>
+        <MobileMultiChoice field="glass-luggage" label="随身物品" :options="essentials" v-model="luggage" no-bottom-space />
       </MobileGlassCard>
       <text class="glass-examples__heading">出发时间</text>
       <MobileGlassDateReel v-model:date="date" v-model:time="time" :minute-step="5" />
       <view class="glass-examples__times">
-        <MobileAction tone="primary" class="glass-examples__quick glass-examples__quick--hour" @click="quickTime('hour')">下一整点</MobileAction>
-        <MobileAction class="glass-examples__quick" @click="quickTime('tomorrow')">明天 9:00</MobileAction>
-        <MobileAction tone="primary" class="glass-examples__quick glass-examples__quick--monday" @click="quickTime('monday')">周一 9:00</MobileAction>
+        <MobileAction tone="primary" glass-material="tinted" class="glass-examples__quick glass-examples__quick--hour" @click="quickTime('hour')">下一整点</MobileAction>
+        <MobileAction glass-material="clear" class="glass-examples__quick" @click="quickTime('tomorrow')">明天 9:00</MobileAction>
+        <MobileAction tone="primary" glass-material="tinted" class="glass-examples__quick glass-examples__quick--monday" @click="quickTime('monday')">周一 9:00</MobileAction>
       </view>
-      <text aria-live="polite" class="glass-examples__caption">{{ date }}　{{ time }}</text>
+      <text aria-live="polite" class="glass-examples__caption">{{ date && time ? date + '　' + time : '' }}</text>
     </view>
     <view v-if="page === 'popup'" class="glass-examples__section">
       <text class="glass-examples__heading">下拉菜单</text>
       <MobileGlassMenu trigger-id="glass-drop" mode="dropdown" over="center" label="管理行程" :items="actions" @select="notify" />
       <text class="glass-examples__heading">浮层</text>
-      <MobileGlassMenu trigger-id="glass-pop" mode="popover" :label="preset && remind ? '提前 ' + level + ' 分钟' : '提醒详情'" :items="presets" @select="setReminder">
-        <text class="glass-examples__copy">{{ remind ? '出发前 ' + level + ' 分钟提醒' : '出发提醒已关闭' }}</text>
-      </MobileGlassMenu>
+      <MobileGlassMenu trigger-id="glass-pop" mode="popover" :label="preset && remind ? '提前 ' + level + ' 分钟' : '提醒详情'" :items="presets" panel-title="提醒详情"
+        :description="remind ? '出发前 ' + level + ' 分钟提醒' : '出发提醒已关闭'" @select="setReminder" />
       <text class="glass-examples__heading">多级菜单</text>
       <MobileGlassMenu trigger-id="glass-menu" mode="menu" label="更多选项" :items="menu" @select="notify" />
       <text class="glass-examples__heading">对话框与通知</text>
       <MobileAction tone="primary" class="glass-examples__button" block @click="dialog = true"><text class="glass-examples__primary">预览对话框</text></MobileAction>
-      <MobileAction variant="link" block @click="toast = '行程提醒已更新'">显示通知</MobileAction>
+      <MobileAction variant="link" block @click="announce('行程提醒已更新')">显示通知</MobileAction>
       <MobileConfirmDialog v-model="dialog" title="更新行程提醒？" message="仅预览确认效果，不会发送真实通知。"
-        :destructive="false" confirm-text="确认更新" @confirm="toast = '行程提醒已更新'" />
+        :destructive="false" confirm-text="确认更新" @confirm="announce('行程提醒已更新')" />
     </view>
     <view v-if="page === 'motion'" class="glass-examples__section">
       <text class="glass-examples__heading">轮播</text>
@@ -215,10 +268,17 @@ function turn() {
       </view>
     </view>
     <text class="glass-examples__foot">仅供体验，行程和提醒不会保存或发送。</text>
-    <MobileGlassToast v-model="toast" :description="toast === '行程提醒已更新' ? '已保存本次行程的出发提醒' : undefined" action-label="知道了" />
+    <MobileGlassToast v-model="toast" :sequence="sequence" title="通知" :description="toast === '行程提醒已更新' ? '已保存本次行程的出发提醒' : undefined" action-label="知道了" />
+    <!-- #ifdef H5 || APP-HARMONY -->
+    </view>
+    <!-- #endif -->
   </view>
 </template>
 <style scoped>
+/* #ifdef APP-HARMONY */
+.glass-examples__party { width: 100%; max-width: 206px; }
+/* #endif */
+.glass-examples__mobile { margin-top:16px; }
 .glass-examples,.glass-examples__hero,.glass-examples__section { display:flex; flex-direction:column; min-width:0; }
 .glass-examples__hero { background-color:var(--mobile-workspace-surface); border-radius:26px; padding:24px 16px 16px; margin-bottom:18px; }
 .glass-examples__caption { text-align:center; margin:4px 0 20px; color:var(--mobile-workspace-muted); font-size:15px; }
@@ -228,6 +288,10 @@ function turn() {
 .glass-examples__foot { margin:18px 0 14px; font-size:13px; color:var(--mobile-workspace-muted); text-align:center; }
 .glass-examples__scene { padding:14px; border-radius:26px; background-color:var(--mobile-workspace-accent); }
 .glass-examples__scene--alternate { background-color:#196a6e; }
+/* #ifdef APP-HARMONY */
+.glass-examples__scene { background-image:linear-gradient(to bottom right, #408c80, #107063, #379e9e, #29597e); }
+.glass-examples__scene--alternate { background-image:linear-gradient(to bottom right, #1f776c, #416ea8, #69a8aa); }
+/* #endif */
 .glass-examples__primary { color:var(--mobile-workspace-on-accent,#fff); font-size:var(--mobile-type-body,16px); font-weight:650; }
 .glass-examples__times { display:flex; flex-wrap:wrap; flex-direction:row; justify-content:center; }
 .glass-examples__quick.mobile-action { display:flex; align-items:center; justify-content:center; padding:0 12px; min-height:44px; border-radius:22px; font-size:14px; font-weight:600; background-color:var(--mobile-workspace-surface); color:var(--mobile-workspace-ink); }
@@ -258,6 +322,14 @@ function turn() {
 .glass-fruit__note { display:block; font-size:12px; color:var(--mobile-workspace-muted); margin-left:4px; }
 .glass-examples__space { height:12px; }
 /* #ifdef H5 */
+/* Same preset colours as the reference. Keep larger touch targets and
+   preserve the high contrast fallback when the glass renderer is off. */
+@media (prefers-contrast:no-preference) and (forced-colors:none) {
+  .glass-examples__quick--hour.mobile-action[data-glass-host] { background-color:#ff6900; }
+  .glass-examples__quick--monday.mobile-action[data-glass-host] { background-color:#9810fa; }
+}
+.glass-examples__range-label { display:flex; align-items:center; justify-content:space-between; margin:16px 12px 1px; font-size:13px; line-height:19.5px; font-weight:500; color:var(--mobile-workspace-ink); }
+.glass-examples__range-label :deep(.glass-counter__drums),.glass-examples__range-label :deep(.glass-counter__digit) { font-size:inherit; line-height:inherit; font-weight:inherit; color:var(--mobile-workspace-muted); }
 .glass-examples__section :deep(.glass-carousel) { margin-top:14px; }
 .glass-examples__section :deep(.glass-carousel--vertical .glass-fruit) { aspect-ratio:auto; height:calc(100% - 52px); }
 .glass-examples__scene { background-image:linear-gradient(117deg,#ffffff40,transparent 32%,#44d5c48c 64%,#452ea470); }

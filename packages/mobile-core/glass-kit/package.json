@@ -1,0 +1,78 @@
+{
+  "id": "art-liquidglass",
+  "displayName": "Liquid Glass 液态玻璃组件",
+  "version": "0.1.1",
+  "description": "31 个液态玻璃组件，包含卡片、分段选择、滑块、开关、下拉菜单和底部导航，提供 Vue 3 H5 与 uni-app x Vapor 两套入口。",
+  "keywords": [
+    "液态玻璃",
+    "Vapor",
+    "按钮",
+    "选择器",
+    "导航栏"
+  ],
+  "engines": {
+    "HBuilderX": ">=5.38.0",
+    "uni-app": ">=5.38.0",
+    "uni-app-x": ">=5.38.0"
+  },
+  "dcloudext": {
+    "type": "component-vue",
+    "declaration": {
+      "ads": "无",
+      "data": "组件本地保存显示偏好，不上传用户数据。",
+      "permissions": "无"
+    },
+    "darkmode": "-",
+    "i18n": "x",
+    "widescreen": "-",
+    "vapor": "√",
+    "sale": {
+      "regular": {
+        "price": "0.00"
+      },
+      "sourcecode": {
+        "price": "0.00"
+      }
+    }
+  },
+  "uni_modules": {
+    "dependencies": [],
+    "encrypt": [],
+    "platforms": {
+      "client": {
+        "uni-app": {
+          "vue": {
+            "vue2": "x",
+            "vue3": "√"
+          },
+          "web": {
+            "chrome": "√",
+            "safari": "-"
+          }
+        },
+        "uni-app-x": {
+          "web": {
+            "chrome": "-",
+            "safari": "-"
+          },
+          "app": {
+            "android": "-",
+            "ios": "-",
+            "harmony": "-"
+          },
+          "mp": {
+            "weixin": "-"
+          }
+        }
+      }
+    }
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  },
+  "author": "art",
+  "dependencies": {
+    "@thegw/liquidglass-vue": "0.7.1",
+    "@wot-ui/ui": "2.6.0"
+  }
+}

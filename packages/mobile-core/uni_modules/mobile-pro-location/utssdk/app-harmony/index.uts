@@ -3,16 +3,27 @@ import { deviceInfo } from '@kit.BasicServicesKit'
 import { geoLocationManager } from '@kit.LocationKit'
 import { HarmonyLocationFix } from '../interface.uts'
 
+class HarmonyLocationError extends Error {
+  code: string
+
+  constructor(code: string) {
+    super(code)
+    this.code = code
+  }
+}
+
 export function harmonyApproximateLocationState(): string {
   const context = UTSHarmony.getUIAbilityContext()
   if (context == null) return 'unavailable'
   const permission: Permissions = 'ohos.permission.APPROXIMATELY_LOCATION'
   const manager = abilityAccessCtrl.createAtManager()
-  if (manager.checkAccessTokenSync(context.applicationInfo.accessTokenId, permission) == abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED) return 'granted'
+  if (manager.checkAccessTokenSync(context.applicationInfo.accessTokenId, permission) == abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED) {
+    return geoLocationManager.isLocationEnabled() ? 'granted' : 'service-off'
+  }
   if (deviceInfo.sdkApiVersion < 20) return 'prompt'
   const status = manager.getSelfPermissionStatus(permission)
   switch (status) {
-    case abilityAccessCtrl.PermissionStatus.GRANTED: return 'granted'
+    case abilityAccessCtrl.PermissionStatus.GRANTED: return geoLocationManager.isLocationEnabled() ? 'granted' : 'service-off'
     case abilityAccessCtrl.PermissionStatus.NOT_DETERMINED: return 'prompt'
     case abilityAccessCtrl.PermissionStatus.DENIED: return 'denied'
     default: return 'unavailable'
@@ -31,7 +42,7 @@ export function hasPreciseHarmonyLocation(): boolean {
 
 async function getHarmonyLocation(requestLocationService: boolean, requirePrecise: boolean): Promise<HarmonyLocationFix> {
   const context = UTSHarmony.getUIAbilityContext()
-  if (context == null) throw new Error('LOCATION_UNAVAILABLE')
+  if (context == null) throw new HarmonyLocationError('LOCATION_UNAVAILABLE')
   const manager = abilityAccessCtrl.createAtManager()
   const permission: Permissions = 'ohos.permission.APPROXIMATELY_LOCATION'
   const precisePermission: Permissions = 'ohos.permission.LOCATION'
@@ -42,17 +53,17 @@ async function getHarmonyLocation(requestLocationService: boolean, requirePrecis
   if (!coarseGranted || (requirePrecise && !preciseGranted)) {
     const permissions: Array<Permissions> = requirePrecise ? [permission, precisePermission] : [permission]
     await manager.requestPermissionsFromUser(context, permissions)
-    if (manager.checkAccessTokenSync(token, permission) != granted) throw new Error('LOCATION_DENIED')
-    if (requirePrecise && manager.checkAccessTokenSync(token, precisePermission) != granted) throw new Error('LOCATION_PRECISE_DENIED')
+    if (manager.checkAccessTokenSync(token, permission) != granted) throw new HarmonyLocationError('LOCATION_DENIED')
+    if (requirePrecise && manager.checkAccessTokenSync(token, precisePermission) != granted) throw new HarmonyLocationError('LOCATION_PRECISE_DENIED')
   }
   if (!geoLocationManager.isLocationEnabled()) {
-    if (!requestLocationService) throw new Error('LOCATION_SERVICE_OFF')
+    if (!requestLocationService) throw new HarmonyLocationError('LOCATION_SERVICE_OFF')
     try {
       await manager.requestGlobalSwitch(context, abilityAccessCtrl.SwitchType.LOCATION)
     } catch (error) {
-      if (!geoLocationManager.isLocationEnabled()) throw new Error('LOCATION_SERVICE_OFF')
+      if (!geoLocationManager.isLocationEnabled()) throw new HarmonyLocationError('LOCATION_SERVICE_OFF')
     }
-    if (!geoLocationManager.isLocationEnabled()) throw new Error('LOCATION_SERVICE_OFF')
+    if (!geoLocationManager.isLocationEnabled()) throw new HarmonyLocationError('LOCATION_SERVICE_OFF')
   }
   const request: geoLocationManager.SingleLocationRequest = {
     locatingPriority: requirePrecise ? geoLocationManager.LocatingPriority.PRIORITY_ACCURACY : geoLocationManager.LocatingPriority.PRIORITY_LOCATING_SPEED,

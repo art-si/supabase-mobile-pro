@@ -1,0 +1,22 @@
+@use './lib/styles/icons';
+@use './lib/styles/actions';
+@use './lib/styles/spacing';
+@use './lib/styles/workspace';
+@use './lib/styles/grouped-list' as groups;
+@include icons.embed();
+@include actions.apply('lg');
+@include workspace.apply('lg', 'lg');
+@include groups.styles();
+@include workspace.glass-panels('lg');
+/* #ifdef H5 */
+.lg-page .bottom-nav__bar { box-sizing:border-box; }
+/* #endif */
+.lg-page {
+  @include spacing.tokens();
+  --lg-control-height:48px;
+  --lg-primary:var(--mobile-workspace-accent,#156859);
+  --lg-text-strong:var(--mobile-workspace-ink,#182623);
+  --lg-surface:var(--mobile-workspace-surface,#fff);
+  --lg-bg:var(--mobile-workspace-canvas,#f2f5f4);
+  --lg-text-secondary:var(--mobile-workspace-muted,#53665f);
+}

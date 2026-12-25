@@ -1,0 +1,227 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import ts from 'typescript'
+
+function load(name,harmony) {
+  const raw=readFileSync(new URL('../../packages/mobile-core/src/'+name+'.ts',import.meta.url),'utf8')
+  const code=raw.replace(/\/\/ #(ifdef|ifndef) APP-HARMONY([\s\S]*?)\/\/ #endif/g,
+    (_,kind,body)=>harmony===(kind==='ifdef')?body:'')
+  const {outputText}=ts.transpileModule(code,{compilerOptions:{
+    module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,
+  }})
+  const api={}
+  Function('exports','require',outputText)(api,key=>load(key,harmony))
+  return api
+}
+
+// Capture the image actually sent to the host, with the same local coordinates
+// as getImageData. Do not use CSS geometry of the hidden fallback thumb.
+function surface(unit,w=257,h=240) {
+  const width=Math.round(w*unit),height=Math.round(h*unit)
+  const bytes=new Uint8ClampedArray(4*width*height)
+  const fills=[]
+  let reads=0
+  const ctx={
+    canvas:{width,height},globalAlpha:1,
+    clearRect(){bytes.fill(0)},
+    beginPath(){},roundRect(){},arc(){},closePath(){},
+    fill(){fills.push([this.fillStyle,this.globalAlpha])},
+    getImageData(x,y,w,h){
+      assert.ok(x>=0&&y>=0&&x+w<=width&&y+h<=height)
+      reads++
+      return {width:w,height:h,data:new Uint8ClampedArray(4*w*h)}
+    },
+    putImageData({width:w,height:h,data},x,y){
+      for(let j=0;j<h;j++)bytes.set(data.subarray(4*j*w,4*(j+1)*w),4*((y+j)*width+x))
+    },
+  }
+  return {ctx,fills,reads:()=>reads,at(x,y){
+    const start=4*(Math.floor(x)+Math.floor(y)*width)
+    return [...bytes.subarray(start,start+4)]
+  }}
+}
+test('Harmony accepts logical truncation on either axis but rejects stale surfaces',()=>{
+  const {beginTrack}=load('native-glass-tracks',true)
+  const ctx={canvas:{width:357,height:336},clearRect(){}}
+  assert.equal(beginTrack(ctx,257,240,28/60),3*28/60)
+  ctx.canvas={width:117,height:171}
+  assert.equal(beginTrack(ctx,180,260,.22),3*.22)
+  ctx.canvas={width:357,height:240}
+  assert.equal(beginTrack(ctx,257,240,28/60),0)
+  ctx.canvas={width:0,height:0}
+  assert.equal(beginTrack(ctx,257,240,28/60),0)
+})
+
+test('Harmony draws the entire rail even with a throwing roundRect stub',()=>{
+  const {trackRect}=load('glass-track-optics',true)
+  const path=[]
+  trackRect({
+    beginPath(){path.push('start')},
+    roundRect(){throw Error('Not implemented')},
+    arc(x,y,r){path.push([x,y,r])},
+    closePath(){path.push('end')},
+  },16,19,329,52,24)
+  assert.deepEqual(path,['start',[40,43,24],[321,43,24],[321,47,24],[40,47,24],'end'])
+})
+for(const density of [1,2]){
+  const {paintSwitch,paintCheck,trackLight}=load('native-glass-tracks',density===2)
+  test('glass checkbox keeps the theme stroke through press and release at '+density+'x',()=>{
+    const unit=.22
+    const {ctx}=surface(unit*density,180,260)
+    const strokes=[]
+    Object.assign(ctx,{save(){},restore(){},moveTo(){},lineTo(){},stroke(){strokes.push(this.strokeStyle)}})
+    const palette={'--mobile-glass-track':'#34353b','--mobile-workspace-accent':'#72c6ba','--mobile-workspace-on-accent':'#10221b'}
+    for(const progress of [0,.4,1]){
+      assert.ok(paintCheck(ctx,unit,progress,1-progress,false,'',palette,trackLight()))
+    }
+    assert.ok(paintCheck(ctx,unit,1,0,false,'#103075',palette,trackLight()))
+    assert.deepEqual(strokes,['#10221b','#10221b','#fff'])
+  })
+  test('switch rail covers fractional rows and composites both fills at '+density+'x',()=>{
+    for(const height of [22,28,36]){
+      const unit=height/60,u=density*unit
+      const {ctx,at,reads,fills}=surface(u)
+      const light=trackLight()
+      for(const position of [0,1,.5]){
+        assert.ok(paintSwitch(ctx,unit,position,0,1.55,26,'#f90',false,'#fff',light))
+        const x=128.5*u,top=50*u,bottom=110*u
+        // At the centre of the straight spans the edge covers exactly
+        // the fractional part of a row. The second pass is source-over.
+        for(const [row,f] of [[Math.floor(top),1-(top-Math.floor(top))],[Math.ceil(bottom)-1,bottom-(Math.ceil(bottom)-1)]]){
+          const a=at(x,row)[3]
+          const expected=255*(f+(1-f)*position*f)
+          assert.ok(Math.abs(a-expected)<1,JSON.stringify({height,position,row,a,expected}))
+        }
+        assert.equal(at(x,Math.floor(top)-1)[3],0)
+        assert.equal(at(x,Math.ceil(bottom))[3],0)
+        if(position!==.5){
+          assert.deepEqual(at((position?90:167)*u,80*u),position?[255,153,0,255]:[198,197,201,255])
+        }
+      }
+      assert.equal(reads(),3)
+      assert.deepEqual(fills,[])
+    }
+  })
+  test('platform colour parsing stays available for translucent accents at '+density+'x',()=>{
+    const unit=28/60
+    const {ctx,fills}=surface(density*unit)
+    for(const color of ['rgba(20, 60, 80, .3)','#1234','#143c5055','tomato']){
+      fills.length=0
+      assert.ok(paintSwitch(ctx,unit,.4,0,1.55,26,color,true,'#222',trackLight()))
+      assert.deepEqual(fills,[['#34353b',1],[color,.4]])
+      assert.equal(ctx.globalAlpha,1)
+    }
+  })
+}
+
+// Harmony Vapor throws for roundRect and can spend over a second on
+// one pixel-readback frame. Exercise the drawing path at device resolution.
+function vectorSurface(unit,w,h) {
+  const {ctx}=surface(unit,w,h)
+  const gradient={addColorStop(){}}
+  const draws=[],transforms=[],tilts=[],lights=[]
+  let balance=0
+  Object.assign(ctx,{
+    save(){balance++},restore(){balance--},rect(){},clip(){},translate(){},scale(x,y){transforms.push([x,y])},
+    roundRect(){throw Error('Not implemented')},
+    getImageData(){throw Error('pixel readback in animation')},
+    putImageData(){throw Error('pixel upload in animation')},
+    createLinearGradient:()=>gradient,createRadialGradient:(...args)=>{lights.push(args);return gradient},
+    transform(a,b,c){tilts.push(c)},
+    measureText:s=>({width:s.length*42}),
+    fillText(s){draws.push([s,this.fillStyle])},stroke(){},fillRect(){},moveTo(){},lineTo(){},
+  })
+  return {ctx,draws,transforms,tilts,lights,balanced:()=>assert.equal(balance,0)}
+}
+
+test('Harmony draws only intersecting labels, using current theme ink and no bitmap',()=>{
+  const {paintTabs,trackLight}=load('native-glass-tracks',true)
+  const {tabInkLayer}=load('native-glass-tab-ink',true)
+  const {ctx,draws,transforms,tilts,balanced}=vectorSurface(3,361,127)
+  const labels=tabInkLayer()
+  labels.layout(['推荐','关注','同城'].map((label,i)=>({x:56+108*i,y:26,size:14,width:28,label})))
+  const shape={x:56,y:26,hx:58.24,hy:29.7,unit:.55,strength:1,glow:.1,spread:.3}
+  const draw=dark=>paintTabs(ctx,329,52,19,56,shape,{'--mobile-glass-track':dark?'#34353b':'#ddd'},trackLight(),labels)
+  assert.equal(draw(false),'overlay')
+  assert.deepEqual(draws,[['推荐','#171717']])
+  assert.ok(transforms.every(([x])=>x>0))
+  draws.length=transforms.length=0
+  shape.x=110
+  assert.equal(draw(true),'overlay')
+  assert.deepEqual([...new Set(draws.map(pair=>pair[0]))],['推荐','关注'])
+  for (const name of ['推荐','关注']) {
+    const colors=new Set(draws.filter(([s])=>s===name).map(([,color])=>color))
+    assert.ok(colors.has('#fff'))
+    assert.equal(colors.size,3)
+  }
+  assert.equal(tilts.length,4)
+  assert.ok(tilts[0]<0 && tilts[0]===-tilts[1])
+  assert.ok(tilts[2]>0 && tilts[2]===-tilts[3])
+  // Near both curved ends the lookup reverses, but it must never
+  // invert vertically or stretch the ink into tall stripes.
+  const ends=transforms.filter(([x])=>x<0)
+  assert.equal(ends.length,4)
+  assert.ok(ends.every(([,y])=>y>1 && y<1.4))
+  labels.layout([])
+  assert.equal(draw(false),false)
+  balanced()
+})
+
+test('Harmony separates the landing flash from an off-centre touch and keeps rest ink sharp',()=>{
+  const {paintTabs}=load('native-glass-tracks',true)
+  const {tabInkLayer}=load('native-glass-tab-ink',true)
+  const {ctx,draws,tilts,lights,balanced}=vectorSurface(3,361,127)
+  const labels=tabInkLayer()
+  labels.layout([{x:56,y:26,size:14,width:28,label:'推荐'}])
+  const shape={x:56,y:26,hx:52,hy:22,unit:.55,strength:.65,glow:.5,spread:.3}
+  const light={x:11,y:-6,strength:1,record(){}}
+  assert.equal(paintTabs(ctx,329,52,19,56,shape,{},light,labels),'overlay')
+  assert.equal(lights.length,2)
+  // The choice light is relative to the lens box. Pointer light is in
+  // track coordinates and uses the contact offset, not the flash radius.
+  assert.deepEqual(lights[0].slice(0,2).map(Math.round),[156,66])
+  assert.deepEqual(lights[1].slice(0,2).map(Math.round),[249,117])
+  assert.equal(Math.round(lights[1][5]),281)
+  draws.length=lights.length=tilts.length=0
+  shape.strength=shape.glow=0
+  shape.x=100
+  assert.equal(paintTabs(ctx,329,52,19,56,shape,{},light,labels),'overlay')
+  assert.equal(lights.length,0)
+  assert.equal(tilts.length,0)
+  assert.ok(draws.length && draws.every(([,color])=>color==='#171717'))
+  balanced()
+})
+
+test('Harmony slide renders the label and lens through drag and release without reading pixels',()=>{
+  const {paintSlide,slidePad,slideHeight}=load('native-slide-paint',true)
+  const {slideMotion}=load('glass-slide-model',true)
+  const width=328, height=52
+  const {ctx,draws,balanced}=vectorSurface(2,width+2*slidePad(height),slideHeight(height))
+  ctx.bezierCurveTo=()=>{}
+  ctx.measureText=text=>({width:text.length*15})
+  const motion=slideMotion()
+  for(const [offset,held] of [[0,false],[94,true],[0,false]]){
+    const frame=motion.step(1/60,height,width-height,offset,held,false,false,false)
+    assert.ok(paintSlide(ctx,width,height,frame,{},'滑动确认回场','',true,.5,0,0,0,0,{}))
+    balanced()
+  }
+  assert.ok(draws.some(([label])=>label==='滑动确认回场'))
+})
+
+test('Harmony switch, checkbox and range lens render without roundRect or pixel readback',()=>{
+  const {paintSwitch,paintCheck,paintRange,trackLight}=load('native-glass-tracks',true)
+  const unit=28/60
+  const rail=vectorSurface(unit*3,257,240)
+  const check=vectorSurface(.66,180,260)
+  for (const p of [0,.5,1]) {
+    assert.ok(paintSwitch(rail.ctx,unit,p,p,1.55,26,'#106858',false,'#fff',trackLight()))
+    assert.ok(paintCheck(check.ctx,.22,p,p,false,'',{},trackLight()))
+  }
+  rail.balanced()
+  check.balanced()
+  const {rangeUnit}=load('glass-slider-model',true)
+  const range=vectorSurface(3*rangeUnit,240/rangeUnit+160,300)
+  assert.ok(paintRange(range.ctx,240,.5,.8,0,{},trackLight()))
+  range.balanced()
+})

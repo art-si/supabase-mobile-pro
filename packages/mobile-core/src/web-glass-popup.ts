@@ -12,6 +12,12 @@ function layer() {
   return canvas
 }
 
+// Grouped menu items share the full padded lens (GlassMenuTrigger asChild).
+// Keep the inner button as the keyboard, pointer and portal identity.
+function lensHost(trigger: HTMLElement) {
+  return trigger.closest<HTMLElement>('.glass-toolbar > .glass-menu') ?? trigger
+}
+
 export function bindPopupTrigger(el: HTMLElement, popup: GlassPopup, css: string) {
   if (!document.getElementById('mobile-glass-popup-styles')) {
     const style = document.createElement('style')
@@ -20,15 +26,31 @@ export function bindPopupTrigger(el: HTMLElement, popup: GlassPopup, css: string
     document.head.appendChild(style)
   }
   const canvas = layer()
-  el.prepend(canvas)
+  const host = lensHost(el)
+  if (host !== el && el.hasAttribute('data-glass-fill')) host.dataset.glassFill = ''
+  // Match dark date/select fields to the same raised colour as GlassInput.
+  // GlassPopup reads its optional fill before making the trigger transparent.
+  const field = host === el && el.matches('.mobile-picker-trigger,[data-mobile-popup="select"]') &&
+    !el.closest('.paired') && !el.hasAttribute('data-glass-fill')
+  const syncFill = () => {
+    if (!field) return
+    const dark = !!el.closest('.mobile-appearance-dark') || getComputedStyle(el).colorScheme === 'dark'
+    el.toggleAttribute('data-glass-fill', dark)
+  }
+  syncFill()
+  host.prepend(canvas)
   triggers.set(el, popup)
   const detach = popup.setTrigger(canvas)
   return {
-    refresh: popup.refresh,
+    refresh() {
+      syncFill()
+      popup.refresh()
+    },
     remove() {
       triggers.delete(el)
       surfaces.get(popup)?.()
       detach()
+      if (host !== el || field) delete host.dataset.glassFill
       canvas.remove()
     },
   }
@@ -36,8 +58,11 @@ export function bindPopupTrigger(el: HTMLElement, popup: GlassPopup, css: string
 
 export function showPopup(trigger: HTMLElement, panel: HTMLElement) {
   const popup = triggers.get(trigger)
-  const list = panel.querySelector<HTMLElement>('.mobile-sheet')
-  if (!popup || !list || !trigger.hasAttribute('data-glass-ready')) return
+  // Measure the rows inside the 6px surface inset. Including that padding
+  // forces fitIn() to shrink the text a second time near rounded corners.
+  const list = panel.querySelector<HTMLElement>('.glass-menu__list:not(.glass-menu__list--popover)') ??
+    panel.querySelector<HTMLElement>('.mobile-sheet')
+  if (!popup || !list || !lensHost(trigger).hasAttribute('data-glass-ready')) return
   surfaces.get(popup)?.()
   const canvas = layer()
   const hold = document.createElement('span')

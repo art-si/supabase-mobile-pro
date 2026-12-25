@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject } from 'vue'
+import { computed, inject } from 'vue'
 // #ifdef APP && VUE3-VAPOR
 import { nextTick } from 'vue'
 import { onBackPress } from '@dcloudio/uni-app'
@@ -7,6 +7,8 @@ import { nativeOverlayHostKey } from '../overlay-identity'
 import MobileAction from './MobileAction.vue'
 // #endif
 // #ifndef APP && VUE3-VAPOR
+import { useWechatGlassPress } from '../wechat-glass-press'
+import { useControlGlass } from '../display-settings'
 import { preventActionKey, activateButtonKey } from '../action-keyboard'
 // #endif
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
@@ -42,7 +44,23 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{ menu: [] }>()
+// #ifndef APP && VUE3-VAPOR
+const glass = useControlGlass()
+const leading = useWechatGlassPress('.top-bar__icon--leading', () => !!props.showBack && glass.value)
+const trailing = useWechatGlassPress('.top-bar__icon--trailing', () => !!props.showMenu && glass.value)
+// #endif
 const systemInsets = inject(systemInsetsKey, useSystemInsets, true)
+const headerStyle = computed(() => {
+  const styles = systemInsets.value
+  // #ifdef APP-HARMONY && VUE3-VAPOR
+  // The workspace also provides its opaque root fill. It must not cover
+  // the page gradient when the header requests a transparent surface.
+  if (styles['--mobile-header-background'] === 'transparent') {
+    return { ...styles, backgroundColor: 'transparent' }
+  }
+  // #endif
+  return styles
+})
 
 // #ifdef APP && VUE3-VAPOR
 if (props.guardSystemBack) {
@@ -75,7 +93,7 @@ function menu() {
 <template>
   <view
     class="top-bar"
-    :style="systemInsets"
+    :style="headerStyle"
     :class="{
       'top-bar--capsule-row': capsule !== 'none' && !!systemInsets['--mobile-capsule-row-top'],
       'top-bar--with-meta': capsule === 'with-meta' && (eyebrow || subtitle),
@@ -87,6 +105,7 @@ function menu() {
     <MobileAction
       v-if="showBack"
       class="mobile-action mobile-action--icon top-bar__icon top-bar__icon--leading"
+      variant="icon" glass-material="clear"
       :aria-label="backLabel"
       hover-class="top-bar__icon--pressed"
       role="button"
@@ -102,7 +121,9 @@ function menu() {
       class="mobile-action mobile-action--icon top-bar__icon top-bar__icon--leading"
       :data-mobile-guard-back="guardSystemBack ? 'true' : undefined"
       :aria-label="backLabel"
-      hover-class="top-bar__icon--pressed"
+      :hover-class="leading.active ? 'none' : 'top-bar__icon--pressed'"
+      :style="leading.style"
+      @touchstart="leading.start" @touchmove="leading.move" @touchend="leading.end" @touchcancel="leading.cancel"
       role="button"
       tabindex="0"
       @click="back"
@@ -128,6 +149,7 @@ function menu() {
     <MobileAction
       v-if="showMenu"
       class="mobile-action mobile-action--icon top-bar__icon top-bar__icon--trailing"
+      variant="icon" glass-material="clear"
       :aria-label="menuLabel"
       hover-class="top-bar__icon--pressed"
       role="button"
@@ -142,7 +164,9 @@ function menu() {
       v-if="showMenu"
       class="mobile-action mobile-action--icon top-bar__icon top-bar__icon--trailing"
       :aria-label="menuLabel"
-      hover-class="top-bar__icon--pressed"
+      :hover-class="trailing.active ? 'none' : 'top-bar__icon--pressed'"
+      :style="trailing.style"
+      @touchstart="trailing.start" @touchmove="trailing.move" @touchend="trailing.end" @touchcancel="trailing.cancel"
       role="button"
       tabindex="0"
       @click="menu"
@@ -365,7 +389,7 @@ function menu() {
   border: 1px solid var(--mobile-header-accessory-border, transparent);
   box-shadow: var(--mobile-header-elevation, 0 0 0 transparent);
   /* #ifdef APP-HARMONY */
-  border-color: var(--mobile-workspace-line, #d1d1d6);
+  border-color: var(--mobile-glass-panel-edge, var(--mobile-workspace-line, #d1d1d6));
   /* #endif */
   align-items: center;
   justify-content: center;

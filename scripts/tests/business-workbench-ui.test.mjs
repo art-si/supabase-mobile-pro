@@ -16,6 +16,31 @@ function cssFor(args) {
   ).css
 }
 
+test('the shared workspace scopes glass controls to the consumer theme and honors accessibility preferences', () => {
+  const css = compileString(
+    "@use 'workspace'; @include workspace.apply('example', 'sample', 'example-page');",
+    { loadPaths, quietDeps: true, silenceDeprecations: ['if-function'] }
+  ).css
+  assert.ok(css.includes('.example-page.mobile-workspace.mobile-glass-controls'))
+  assert.ok(css.includes('.example-page.mobile-workspace.mobile-glass-off'))
+  assert.ok(css.includes('.example-page .mobile-equal-actions'))
+  assert.match(css, /--glass-accent:\s*var\(--sample-primary-rgb,/)
+  assert.match(css, /\.mobile-scene-feed\.mobile-glass-controls \.bottom-nav__bar\.bottom-nav__bar--liquid\s*\{[^}]*backdrop-filter:\s*blur\(14px\)/)
+  assert.doesNotMatch(css, /var\(--(?:lake|reed|paper)\)/)
+  const wash = css.match(/--mobile-canvas-wash:\s*([^;]+);/)?.[1] ?? ''
+  assert.match(wash, /var\(--mobile-workspace-accent\)/)
+  assert.match(wash, /var\(--mobile-canvas-foot\)/)
+  assert.ok(css.includes('background-image: var(--mobile-canvas-wash)'))
+  assert.ok(css.includes('forced-colors: active'))
+  assert.match(css, /mobile-appearance-dark \.top-bar__brand-mark:has\(\[src\*=.*app-icons/)
+  assert.match(css, /\.uni-input-input:is\(:autofill, :-webkit-autofill\)\s*\{[^}]*background-clip: text/)
+  assert.match(css, /\[data-glass-fill\]\s*\{\s*transition-property:\s*opacity, color, border-color;/)
+  assert.ok(css.includes('.sample-primary-action'))
+  assert.ok(css.includes('.sample-secondary-action'))
+  assert.ok(css.includes('prefers-reduced-transparency: reduce'))
+  assert.ok(css.includes('prefers-reduced-motion: no-preference'))
+})
+
 test('workbench flex tiles reserve the H5 grid gutters inside their column widths', () => {
   const css = compileString(
     "@use 'workbench-directory' as directory; @include directory.apply();",
@@ -59,6 +84,19 @@ test('workbench business presentation adopts shared metrics and light/dark surfa
   assert.match(css, /prefers-reduced-transparency: reduce[^}]*\.page-shell\.mobile-workspace \.bottom-nav__bar[^}]*backdrop-filter: none;/)
   assert.match(css, /prefers-reduced-motion: no-preference/)
   assert.match(css, /var\(--smis-apple-duration-fast\)/)
+})
+
+test('login artwork clears the status bar and keeps native and WeChat offsets', () => {
+  const css = compileString(
+    "@use 'workbench-auth' as auth; @include auth.login(); @include auth.native-login();",
+    { loadPaths }
+  ).css
+  const tops = Array.from(css.matchAll(/\.login-wb-backdrop \{[^}]*?\btop: ([^;]+);/g), match => match[1])
+  assert.deepEqual(tops, [
+    'var(--mobile-safe-top, 0px)',
+    'var(--mobile-capsule-top, 48px)',
+    'var(--mobile-auth-art-top, var(--mobile-safe-top, 0px))'
+  ])
 })
 
 test('native workbench login links remain readable without recoloring the submit button', () => {

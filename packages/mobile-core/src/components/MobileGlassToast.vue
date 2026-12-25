@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { watch, onBeforeUnmount } from 'vue'
+import { computed, ref } from 'vue'
+import { useGlassToasts, type GlassNotice } from '../glass-toasts'
+// #ifdef H5
+import { bindToastRegion } from '../web-glass-toast'
+import { watch, watchPostEffect } from 'vue'
+import { elementOf, type ElementTarget } from '../form-focus'
+// #endif
 import MobileAction from './MobileAction.vue'
 import MobileIcon from './MobileIcon.vue'
 import { useControlGlass } from '../display-settings'
@@ -12,55 +18,204 @@ const marks = {
 }
 // #endif
 const message = defineModel<string>({ required:true })
-const props = withDefaults(defineProps<{ duration?:number; actionLabel?:string; description?:string
-  side?:'bottom'|'top'; align?:'center'|'end'; kind?:'success'|'info'|'warning'|'error'|'loading' }>(), { duration:3600 })
-const emit = defineEmits<{ action:[] }>()
+const props = defineProps<GlassNotice & {
+  side?:'bottom'|'top'; align?:'center'|'end'; title?:string; lessLabel?:string; clearLabel?:string
+}>()
+const emit = defineEmits<{ action:[text:string] }>()
 const glass = useControlGlass()
-let timer: ReturnType<typeof setTimeout> | undefined
+const { cards, listed, hold, dismiss } = useGlassToasts(message, props)
+const clearing = ref(false)
+const drag = ref({ id:0, x:0, y:0 })
 let startX = 0
-function pause() { clearTimeout(timer) }
-function resume() {
-  pause()
-  if (message.value && props.duration > 0) timer = setTimeout(() => { message.value = '' },props.duration)
+let startY = 0
+let last = 0
+let time = 0
+let speed = 0
+let axis = ''
+let moved = false
+function begin(id:number, x:number, y:number) {
+  startX = x
+  startY = y
+  moved = false
+  last = speed = 0
+  time = Date.now()
+  axis = ''
+  drag.value = { id, x:0, y:0 }
+  hold('touch',true)
 }
-function swipe(x:number) {
-  if (Math.abs(x - startX) > 60) message.value = ''
-  resume()
+function move(x:number,y:number) {
+  if (!drag.value.id) return
+  const dx = x - startX
+  const dy = y - startY
+  if (!axis && Math.hypot(dx,dy) < 8) return
+  moved = true
+  if (!axis) axis = Math.abs(dx)>Math.abs(dy) ? 'x' : 'y'
+  if (axis === 'x' && props.align !== 'end') return
+  const distance = axis === 'x' ? dx : props.side === 'bottom' ? dy : -dy
+  const now = Date.now()
+  speed = (distance-last) / Math.max(1,now-time)
+  last = distance
+  time = now
+  // Opposite directions stretch and return, never dismiss the notice.
+  const offset = distance >= 0 ? distance : -4 * Math.log1p(-distance/4)
+  drag.value.x = axis === 'x' ? offset : 0
+  drag.value.y = axis === 'y' ? (props.side === 'bottom' ? offset : -offset) : 0
 }
-function act() { message.value = ''; emit('action') }
-watch(message, resume, { immediate:true })
-onBeforeUnmount(pause)
+function finish(cancel = false) {
+  const id = drag.value.id
+  drag.value = { id:0, x:0, y:0 }
+  if (!cancel && id && (last >= 40 || (last > 8 && speed >= .3))) dismiss(id)
+  hold('touch',false)
+}
+function pointerDown(id:number, event:PointerEvent) {
+  // #ifdef H5
+  if (event.pointerType === 'touch' || event.button !== 0) return
+  const target = document.elementFromPoint(event.clientX,event.clientY)
+  const card = target?.closest<HTMLElement>('[data-toast-id]')
+  if (!card || target?.closest('.mobile-action')) return
+  begin(id,event.clientX,event.clientY)
+  card.setPointerCapture(event.pointerId)
+  // #endif
+}
+function pointerMove(event:PointerEvent) {
+  if (event.pointerType !== 'touch') move(event.clientX,event.clientY)
+}
+function pointerUp(event:PointerEvent, cancel:boolean) {
+  if (event.pointerType !== 'touch') finish(cancel)
+}
+function expand() {
+  if (!moved && cards.value.length > 1) listed.value = true
+  moved = false
+}
+function act(id:number, text:string) { moved = true; dismiss(id); emit('action',text) }
+function fold() { listed.value = false; clearing.value = false }
+
+// These sizes follow GlassToaster's bottom-origin placement (MIT). Observe
+// the content, never the animated host, so wrapped copy cannot feed back.
+const heights = ref<number[]>([])
+const leaving = ref(false)
+const sizes = computed(() => cards.value.map((item,i) => heights.value[i] || (item.description ? 70.5 : 56)))
+const head = computed(() => listed.value ? 54 : 0)
+const stackHeight = computed(() => !cards.value.length ? 0 : listed.value
+  ? head.value + sizes.value.reduce((sum,h) => sum+h+10,-10)
+  : sizes.value[0] + 10*(cards.value.length-1))
+function placement(id:number, i:number) {
+  const active = drag.value.id === id
+  const y = listed.value ? head.value + sizes.value.slice(0,i).reduce((sum,h) => sum+h+10,0) : i*10
+  const scale = listed.value ? 1 : 1-i*.05
+  const h = listed.value ? sizes.value[i] : sizes.value[0]
+  return { height:h+'px', zIndex:100-i,
+    transform:'translate('+ (active ? drag.value.x : 0) +'px,'+(y+(active ? drag.value.y : 0))+'px) scale('+scale+')' }
+}
+// #ifdef H5
+const region = ref<ElementTarget>()
+watch(() => cards.value.length,(count,previous,cleanup) => {
+  leaving.value = !count && !!previous && glass.value && !matchMedia('(prefers-reduced-motion:reduce)').matches
+  if (!leaving.value) return
+  const timer = setTimeout(() => { leaving.value = false },170)
+  cleanup(() => clearTimeout(timer))
+})
+watch(region,(target,_,cleanup) => {
+  const root = elementOf(target)
+  if (root) cleanup(bindToastRegion(root,hold,dismiss,() => { listed.value = cards.value.length > 1 }))
+},{flush:'post'})
+watchPostEffect(cleanup => {
+  const count = cards.value.length
+  const root = elementOf(region.value)
+  if (!count || !root) return
+  const bodies = Array.from(root.querySelectorAll<HTMLElement>('.glass-toast:not(.notice-leave-active) > .glass-toast__body'))
+  const measure = () => {
+    const values = bodies.map(el => parseFloat(getComputedStyle(el).height) + 2)
+    if (values.every(h => h > 0) && values.some((h,i) => h !== heights.value[i])) heights.value = values
+  }
+  measure()
+  if (typeof ResizeObserver === 'undefined') return
+  const observer = new ResizeObserver(measure)
+  bodies.forEach(el => observer.observe(el))
+  cleanup(() => observer.disconnect())
+})
+// #endif
+function focus() {
+  // #ifdef H5
+  hold('focus',true)
+  if (cards.value.length > 1 && document.activeElement?.matches(':focus-visible')) listed.value = true
+  // #endif
+}
+function hover(e:PointerEvent, entered:boolean) {
+  if (e.pointerType === 'mouse') hold('mouse',entered)
+}
 </script>
 <template>
-  <view v-if="message" class="glass-toast" :class="{ 'glass-toast--lit':glass, 'glass-toast--bottom':side==='bottom', 'glass-toast--end':align==='end' }"
-    :role="kind==='error'?'alert':'status'" :aria-live="kind==='error'?'assertive':'polite'"
-    @touchstart="startX=$event.touches[0].clientX;pause()" @touchend="swipe($event.changedTouches[0].clientX)"
-    @touchcancel="resume" @mouseenter="pause" @mouseleave="resume" @focusin="pause" @focusout="resume">
-    <slot name="icon">
-      <view v-if="kind" class="glass-toast__icon" :class="'glass-toast__icon--'+kind">
-        <!-- #ifdef H5 -->
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path v-if="kind==='warning'" d="M12 4.5l8.5 14.5h-17z" opacity=".35"/>
-          <circle v-else cx="12" cy="12" r="9" :opacity="kind==='loading' ? .2 : .35"/>
-          <path :d="marks[kind]"/>
-        </svg>
-        <!-- #endif -->
-        <!-- #ifndef H5 -->
-        <MobileIcon :name="kind==='success'?'check-circle-fill':kind==='warning'||kind==='error'?'warning':kind==='loading'?'refresh':'info'" size="20px" />
-        <!-- #endif -->
-      </view>
-    </slot>
-    <view class="glass-toast__copy">
-      <text class="glass-toast__label">{{ message }}</text>
-      <text v-if="description" class="glass-toast__description">{{ description }}</text>
+  <view v-if="cards.length || leaving" ref="region" class="glass-toaster" data-drawer-no-drag=""
+    :class="{ 'glass-toaster--bottom':side==='bottom', 'glass-toaster--end':align==='end' }"
+    :style="{ height:stackHeight+'px' }" :data-listed="listed ? 'true' : undefined"
+    @pointerenter="hover($event,true)" @pointerleave="hover($event,false)"
+    @focusin="focus" @focusout="hold('focus',false)">
+    <view v-if="listed" class="glass-toaster__head">
+      <text class="glass-toaster__title">{{ title }}</text>
+      <MobileAction class="glass-toaster__pill" :aria-label="lessLabel || '收起'" glass-material="clear" @click="fold">
+        <MobileIcon v-if="clearing" :name="side==='bottom'?'chevron-down':'chevron-up'" size="12px" />
+        <text v-else>{{ lessLabel || '收起' }}</text>
+      </MobileAction>
+      <MobileAction class="glass-toaster__pill" :aria-label="clearLabel || '全部清除'" glass-material="clear"
+        @mouseenter="clearing=true" @mouseleave="clearing=false" @focus="clearing=true" @blur="clearing=false"
+        @click="fold(); dismiss()">
+        <text v-if="clearing">{{ clearLabel || '全部清除' }}</text>
+        <MobileIcon v-else name="close" size="12px" />
+      </MobileAction>
     </view>
-    <MobileAction v-if="actionLabel" class="glass-toast__action" variant="link" @click="act">{{ actionLabel }}</MobileAction>
-    <MobileAction :class="{ 'glass-toast__corner':actionLabel || kind }" variant="icon" aria-label="关闭提示" @click="message = ''"><MobileIcon name="close" tone="muted" :size="actionLabel || kind ? '10px' : '18px'" /></MobileAction>
+    <!-- #ifdef H5 -->
+    <TransitionGroup name="notice" :duration="{enter:0,leave:150}">
+    <!-- #endif -->
+    <view v-for="(card,i) in cards" :key="card.id" class="glass-toast"
+      :class="{ 'glass-toast--lit':glass, 'glass-toast--behind':i>0 && !listed, 'glass-toast--drag':card.id===drag.id }"
+      :style="placement(card.id,i)" :data-front="i===0 ? 'true' : undefined"
+      :role="card.kind==='error'?'alert':'status'" :aria-live="card.kind==='error'?'assertive':'polite'"
+      :aria-hidden="i>0 && !listed" :inert="i>0 && !listed ? true : undefined"
+      :data-toast-id="card.id" tabindex="-1"
+      @pointerdown="pointerDown(card.id,$event)" @pointermove="pointerMove" @pointerup="pointerUp($event,false)" @pointercancel="pointerUp($event,true)"
+      @touchstart="$event.touches.length===1 ? begin(card.id,$event.touches[0].clientX,$event.touches[0].clientY) : finish(true)"
+      @touchmove="$event.touches.length===1 && move($event.touches[0].clientX,$event.touches[0].clientY)" @touchcancel="finish(true)" @touchend="finish()">
+      <view class="glass-toast__body" :class="{ 'glass-toast__covered': i>0 && !listed }" @click="expand">
+        <slot name="icon" :text="card.text">
+          <view v-if="card.kind" class="glass-toast__icon" :class="'glass-toast__icon--'+card.kind">
+            <!-- #ifdef H5 -->
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path v-if="card.kind==='warning'" d="M12 4.5l8.5 14.5h-17z" opacity=".35"/>
+              <circle v-else cx="12" cy="12" r="9" :opacity="card.kind==='loading' ? .2 : .35"/>
+              <path :d="marks[card.kind]"/>
+            </svg>
+            <!-- #endif -->
+            <!-- #ifndef H5 -->
+            <MobileIcon :name="card.kind==='success'?'check-circle-fill':card.kind==='warning'||card.kind==='error'?'warning':card.kind==='loading'?'refresh':'info'" size="20px" />
+            <!-- #endif -->
+          </view>
+        </slot>
+        <view class="glass-toast__copy">
+          <text class="glass-toast__label">{{ card.text }}</text>
+          <text v-if="card.description" class="glass-toast__description">{{ card.description }}</text>
+        </view>
+        <MobileAction v-if="card.actionLabel" class="glass-toast__action" variant="link" @click="act(card.id,card.text)">{{ card.actionLabel }}</MobileAction>
+      </view>
+      <MobileAction class="glass-toast__corner" :class="{ 'glass-toast__covered': i>0 && !listed }" variant="icon" aria-label="关闭提示" @click="dismiss(card.id)">
+        <MobileIcon name="close" tone="muted" size="10px" />
+      </MobileAction>
+    </view>
+    <!-- #ifdef H5 -->
+    </TransitionGroup>
+    <!-- #endif -->
   </view>
 </template>
 <style scoped>
-.glass-toast { position:fixed; z-index:340; top:calc(var(--mobile-safe-top,0px) + 14px); left:16px; right:16px; display:flex; flex-direction:row; align-items:center; border-radius:26px; padding:4px 4px 4px 16px; background-color:var(--mobile-workspace-surface); box-shadow:0 8px 28px rgba(0,0,0,.18); }
-.glass-toast--bottom { top:auto; bottom:calc(var(--mobile-safe-bottom,0px) + 16px); }
+.glass-toaster { position:fixed; z-index:340; top:calc(var(--mobile-safe-top,0px) + 16px); left:16px; right:16px; }
+.glass-toaster--bottom { top:auto; bottom:calc(var(--mobile-safe-bottom,0px) + 16px); }
+.glass-toaster__head { display:flex; flex-direction:row; align-items:center; height:44px; padding:0 6px 0 16px; }
+.glass-toaster__title { flex:1; color:var(--mobile-workspace-ink); font-size:15px; font-weight:600; }
+.glass-toaster__pill.mobile-action { min-height:32px; min-width:36px; padding:0 14px; border-radius:16px; margin-left:8px; font-size:13px; font-weight:600; }
+.glass-toast { position:absolute; top:0; left:0; right:0; transform-origin:center bottom; border-radius:22px; background-color:var(--mobile-workspace-surface); box-shadow:0 10px 30px rgba(0,0,0,.1); }
+.glass-toast__body { display:flex; flex-direction:row; align-items:center; padding:12px 12px 12px 16px; min-height:56px; }
+.glass-toast__covered { opacity:0; }
+.glass-toast__corner.mobile-action { position:absolute; top:-6px; left:-6px; width:22px; height:22px; min-height:22px; min-width:22px; border-radius:11px; padding:0; background-color:var(--mobile-workspace-surface); }
 .glass-toast__icon { margin-right:12px; color:#0088ff; }
 .glass-toast__icon--success { color:#16a34a; }
 .glass-toast__icon--warning { color:#d97706; }
@@ -72,31 +227,59 @@ onBeforeUnmount(pause)
 /* #ifdef H5 */
 .glass-toast__label,.glass-toast__description { font-size:max(14px,var(--mobile-type-label,14px)); line-height:20px; }
 .glass-toast__description { font-weight:400; }
-.glass-toast { top:calc(var(--mobile-safe-top,0px) + 16px); min-height:70px; width:min(360px,calc(100% - 32px)); margin:auto; box-sizing:border-box; border-radius:22px; gap:12px; padding:12px 12px 12px 16px; }
-.glass-toast.glass-toast--bottom { top:auto; min-height:56px; padding:12px 16px; }
+
+.glass-toaster { width:min(360px,calc(100vw - 32px)); margin-inline:auto; max-height:calc(100dvh - 32px); }
+.mobile-sheet .glass-toaster { position:absolute; top:24px; left:20px; right:20px; width:auto; max-width:360px; }
+.glass-toaster--end { margin-right:0; }
+.glass-toaster--bottom { bottom:calc(var(--keyboard-inset,0px) + var(--mobile-safe-bottom,0px) + 16px); }
+.glass-toaster__head { position:relative; box-sizing:border-box; }
+.glass-toaster__head::before { content:""; position:absolute; inset:-16px -16px -10px; backdrop-filter:blur(6px); mask-image:linear-gradient(#000 60%,transparent); pointer-events:none; }
+.glass-toaster__title { position:relative; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.glass-toaster__pill.mobile-action { height:32px; border:1px solid transparent; background:var(--mobile-workspace-surface); color:var(--mobile-workspace-ink); box-shadow:0 2px 5px #0001,inset 0 1px 3px #0002,inset 0 -1px 2px #fff5; }
+.glass-toaster__pill.mobile-action:has(.mobile-icon) { padding:0 9px; }
+.glass-toast { touch-action:none; user-select:none; border:1px solid transparent; box-sizing:border-box; }
+.glass-toast__body { box-sizing:border-box; gap:12px; border-radius:inherit; }
+.glass-toast--behind { pointer-events:none; }
+.glass-toast:focus { outline:none; }
+.glass-toast:focus-visible { outline:2px solid #3291ff; outline-offset:2px; }
+.glass-toast__label,.glass-toast__description { line-height:1.375; }
 .glass-toast .glass-toast__icon { display:flex; flex:none; margin:0; color:var(--mobile-workspace-ink); }
-.glass-toast__copy { text-align:left; }
-.glass-toast--end { margin-right:0; }
-.glass-toast__copy { min-width:0; overflow-wrap:anywhere; padding-block:2px; }
+.glass-toast__copy { min-width:0; text-align:left; overflow-wrap:anywhere; padding-block:2px; }
 .glass-toast__action.mobile-action {
-  font-size:13px; font-weight:600; border-radius:16px; padding:0 14px; min-height:32px;
+  font-size:13px; font-weight:600; border-radius:16px; padding:0 14px; height:32px; min-height:32px;
   background:color-mix(in srgb,currentColor 10%,transparent); color:var(--mobile-workspace-ink);
 }
-.glass-toast__corner.mobile-action {
-  position:absolute; top:-6px; left:-6px; width:22px; height:22px; min-height:22px; min-width:22px;
-  border-radius:50%; padding:0; background:var(--mobile-workspace-surface); box-shadow:0 0 0 .5px #0002;
+.glass-toast__corner.mobile-action { box-shadow:0 0 0 .5px #0002,0 2px 6px #0002; }
+/* uni-button clips overflow. Let the transparent touch area extend past
+   the 22px glyph and 32px pills without resizing the toast stack. */
+.glass-toast__corner.mobile-action,
+.glass-toaster__pill.mobile-action,
+.glass-toast__action.mobile-action { overflow:visible; }
+@media (any-pointer:coarse) {
+  .glass-toast__corner.mobile-action::before,
+  .glass-toaster__pill.mobile-action::before,
+  .glass-toast__action.mobile-action::before {
+    content:""; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:max(100%,44px); height:max(100%,44px);
+  }
 }
-.glass-toast__corner.mobile-action::before { content:""; position:absolute; inset:-11px; }
+@media (hover:hover) {
+  .glass-toast:not(:hover,:focus-within) .glass-toast__corner { opacity:0; }
+}
+.notice-leave-active { pointer-events:none; }
 @media (prefers-reduced-motion:no-preference) {
-  .glass-toast--lit { animation:toast-arrive .45s cubic-bezier(.22,1,.36,1); }
-  .glass-toast--bottom.glass-toast--lit { animation-name:toast-rise; }
+  .glass-toast--lit.notice-leave-active:not(.glass-toast--drag) { animation:none; transition:opacity .15s ease-out,scale .15s ease-out,filter .15s ease-out; }
+  .glass-toast--lit.notice-leave-to { opacity:0; filter:blur(10px); scale:1.03; }
+  .glass-toast--lit { animation:toast-arrive .647s linear(0,.078,.256,.469,.672,.839,.962,1.041,1.082,1.095,1.089,1.072,1.052,1.033,1.017,1.005,.997,.992,.991,.991,.993,.995,.997,.998,1) .228s backwards; }
+  .glass-toast--lit:not(.glass-toast--drag),.glass-toaster { transition:transform .45s cubic-bezier(.22,1,.36,1),height .45s cubic-bezier(.22,1,.36,1); }
+  .glass-toast__body { transition:opacity .2s; }
+  .glass-toast--behind .glass-toast__body { transition-delay:.3s; }
   .glass-toast__icon--loading { animation:toast-spin 1s linear infinite; }
   @keyframes toast-spin { to { rotate:360deg; } }
-  @keyframes toast-rise { from { transform:translateY(22px) scale(.86); opacity:0; } }
-  @keyframes toast-arrive { from { transform:translateY(-22px) scale(.86); opacity:0; } }
+  @keyframes toast-arrive { from { scale:.8; opacity:0; } }
 }
 @media not ((prefers-reduced-transparency:reduce) or (prefers-contrast:more) or (forced-colors:active)) {
-  .glass-toast--lit { background:color-mix(in srgb,var(--mobile-workspace-surface) 80%, transparent); backdrop-filter:blur(10.25px) saturate(140%); }
+  .glass-toast--lit { background:color-mix(in srgb,var(--mobile-workspace-surface) 72%, transparent); backdrop-filter:blur(10.25px) saturate(140%); }
 }
-/* #endif */
+ /* #endif */
 </style>

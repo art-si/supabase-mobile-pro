@@ -28,10 +28,90 @@
 // Shared inset workspace layout. The class prefix lets an app adopt it
 // without changing its route-specific selectors or its theme namespace.
 @mixin apply($class-prefix: 'mobile', $theme-prefix: 'tms', $page-class: '#{$class-prefix}-page') {
+  /* #ifdef MP-WEIXIN */
+  // A virtual-host button can lose flex sizing across a component boundary.
+  .#{$page-class} .mobile-equal-actions {
+    display:grid;
+    grid-auto-flow:column;
+    grid-auto-columns:minmax(0,1fr);
+  }
+  .mobile-equal-actions .mobile-action { width:100%; min-width:0; }
+  // WXSS uses the same theme and preference as the native material. No DOM renderer.
+  .#{$page-class}.mobile-workspace.mobile-glass-controls {
+    --glass-fill:rgba(255,255,255,.77);
+    --glass-edge:rgba(255,255,255,.52);
+    --glass-depth:0 7px 18px rgba(18,27,48,.1);
+    --glass-accent:var(--#{$theme-prefix}-primary-rgb, 18,100,120);
+    --glass-track:rgba(24,32,39,.07);
+    --glass-selected:#fff;
+    --glass-option-ink:#66666b;
+    --glass-selected-ink:#171717;
+    background-image:radial-gradient(ellipse 92% 48vh at 98% 0%,rgba(var(--glass-accent),.08),transparent);
+    &.mobile-appearance-dark {
+      --glass-fill:rgba(40,40,40,.53);
+      --glass-edge:rgba(255,255,255,.12);
+      --glass-depth:0 7px 18px rgba(0,0,0,.22);
+      --glass-track:#27272a;
+      --glass-selected:#404040;
+      --glass-option-ink:#b7b7bc;
+      --glass-selected-ink:#fff;
+    }
+    .top-bar { background:transparent; }
+    .glass-card--lit, .mobile-group, .mobile-list-card, .#{$class-prefix}-card, .panel, .mobile-card-surface {
+      background:radial-gradient(ellipse 52% 132px at 94% 0%,rgba(var(--glass-accent),.16),transparent) var(--glass-fill);
+      border-radius:var(--mobile-glass-card-radius,28px);
+      border-color:var(--glass-edge);
+      box-shadow:inset 0 1px var(--glass-edge),var(--glass-depth);
+    }
+    .bottom-nav__bar--liquid, .mobile-search--liquid, .top-bar__icon {
+      background:var(--glass-fill);
+      border-color:var(--glass-edge);
+      box-shadow:inset 0 1px 3px var(--glass-edge),var(--glass-depth);
+      backdrop-filter:blur(14px) saturate(150%);
+    }
+    // WeChat cannot use H5's :has() lens selector. The active button owns
+    // the fill so a tap still updates the selection without a second hit area.
+    .mobile-appearance-mode__choices, .mobile-segmented.mobile-segmented--single-row {
+      background:var(--glass-track);
+      border-radius:999px;
+      padding:4px;
+      gap:0;
+    }
+    .mobile-appearance-mode__item.mobile-action,
+    .mobile-segmented--single-row .mobile-segmented__option.mobile-action {
+      border-radius:999px;
+      min-height:44px;
+      box-shadow:none;
+    }
+    .mobile-appearance-mode__item--selected.mobile-action,
+    .mobile-segmented--single-row .mobile-segmented__option--selected.mobile-action {
+      background:var(--glass-selected);
+    }
+    .mobile-appearance-mode__label, .mobile-segmented--single-row .mobile-segmented__label {
+      color:var(--glass-option-ink);
+    }
+    .mobile-appearance-mode__label--selected, .mobile-segmented--single-row .mobile-segmented__label--selected {
+      color:var(--glass-selected-ink);
+      font-weight:600;
+    }
+    .mobile-action--primary {
+      box-shadow:inset 0 1px 3px rgba(255,255,255,.55),inset 0 -1px 3px rgba(0,0,0,.14),0 3px 8px rgba(18,27,48,.12);
+    }
+  }
+  /* #endif */
   @include glass.controls('.#{$page-class}', $theme-prefix, $class-prefix);
   /* #ifdef APP && VUE3-VAPOR */
   // Put this on each visible item after the first in a vertical flex stack.
   .mobile-stack-item { margin-top: var(--mobile-stack-gap, 16px); }
+  /* #ifdef APP-HARMONY */
+  // Preserve the card shadow across the intermediate flex item on Vapor.
+  .mobile-card-stack-item,
+  .mobile-action-pair, .mobile-action-pair__column,
+  .mobile-control-row, .mobile-control-row__flow, .mobile-control-row__column {
+    overflow: visible;
+  }
+  /* #endif */
+  .mobile-inline-item--tight { margin-left: var(--mobile-inline-pair-gap, 8px); }
   .mobile-stack-item--tight { margin-top: var(--mobile-stack-gap-tight, 8px); }
   /* #endif */
   .#{$page-class} {
@@ -101,6 +181,122 @@
     background: var(--mobile-workspace-canvas);
     /* #endif */
   }
+
+  /* #ifdef H5 */
+  // The floating bar has its own hit area. Drags beside it still scroll the page.
+  .mobile-scene-feed .bottom-nav.bottom-nav--liquid {
+    --mobile-rail-muted: var(--mobile-workspace-muted);
+    background: transparent;
+    border: none;
+    overflow: visible;
+    height: calc(var(--mobile-nav-height) + 8px);
+    padding: 4px max(12px, var(--mobile-safe-right, 0px)) calc(10px + var(--mobile-safe-bottom, 0px))
+      max(12px, var(--mobile-safe-left, 0px));
+    pointer-events: none;
+  }
+  .mobile-scene-feed .bottom-nav__bar.bottom-nav__bar--liquid {
+    pointer-events: auto;
+    background: var(--mobile-workspace-surface);
+    border: 1px solid var(--mobile-workspace-line);
+    border-radius: 40px;
+    padding: 3px;
+    box-shadow: 0 4px 18px rgba(12, 42, 35, .12);
+  }
+  // Capacitor and mobile browsers share the same floating surface and lens.
+  @supports (backdrop-filter: blur(14px)) {
+    @media not ((prefers-reduced-transparency: reduce) or (prefers-contrast: more) or (forced-colors: active)) {
+      .mobile-scene-feed.mobile-glass-controls .bottom-nav__bar.bottom-nav__bar--liquid {
+        background: var(--lens-panel, var(--mobile-workspace-surface));
+        // Keep small labels readable as dark or bright photos cross the rail.
+        background: color-mix(in srgb, var(--lens-panel) 75%, var(--mobile-workspace-surface));
+        --mobile-workspace-muted: color-mix(in srgb, var(--mobile-workspace-ink) 85%, var(--mobile-rail-muted));
+        border-color: color-mix(in srgb, var(--mobile-workspace-ink) 12%, transparent);
+        box-shadow: var(--lens-rim), var(--mobile-glass-shadow, 0 4px 18px rgba(12, 42, 35, .12));
+        backdrop-filter: blur(14px) saturate(160%);
+      }
+    }
+  }
+  .mobile-scene-feed .bottom-nav__bar--liquid .bottom-nav__item {
+    border-radius: 36px;
+    min-height: 48px;
+    touch-action: pan-y pinch-zoom;
+  }
+  .mobile-scene-feed .bottom-nav__bar--liquid .bottom-nav__item--active {
+    background: var(--mobile-workspace-accent-surface);
+  }
+  .mobile-scene-feed .bottom-nav__bar--liquid .bottom-nav__content {
+    justify-content: center;
+    padding: 0;
+    gap: 0;
+  }
+
+  // Glass canvases extend past their cards. Clip at the page edge without
+  // creating a scroll container for sticky controls or changing pull-to-refresh.
+  .#{$page-class}.mobile-workspace.mobile-glass-controls:not(.mobile-workspace--refreshable) {
+    overflow-x: clip;
+  }
+
+  .#{$page-class}.mobile-workspace.mobile-glass-controls:not(.mobile-glass-off) {
+    .mobile-search[data-glass-paint]:not(:where(.mobile-search--caret-focus)):has(:focus-visible) {
+      outline: 2px solid var(--mobile-workspace-focus);
+      outline-offset: 2px;
+    }
+  }
+
+  // The H5 directory ships black masks. Keep coloured logos and native
+  // preset assets intact when the workbench switches to dark mode.
+  .#{$page-class}.mobile-workspace.mobile-appearance-dark .top-bar__brand-mark:has([src*="/static/app-icons/"]) {
+    filter: brightness(0) invert(1);
+    opacity: .92;
+  }
+
+  // Target the real H5 input. Uni rewrites an input tag selector to uni-input.
+  // Clip the system fill to the text so it cannot cover the glass capsule.
+  @media not (forced-colors: active) {
+    .#{$page-class}.mobile-workspace :is(.login-form__field, .mobile-field__input-wrap, .login-fields)
+      .uni-input-input:is(:autofill, :-webkit-autofill) {
+      -webkit-background-clip: text !important;
+      background-clip: text !important;
+      -webkit-text-fill-color: var(--mobile-workspace-ink);
+      caret-color: var(--mobile-workspace-ink);
+    }
+  }
+
+  // The page paints the light once, behind the controls. Size the upper
+  // layers against the viewport so long lists never stretch the highlights.
+  @media not ((prefers-reduced-transparency: reduce) or (prefers-contrast: more) or (forced-colors: active)) {
+    @supports (color: color-mix(in srgb, white, transparent)) {
+      .#{$page-class}.mobile-workspace.mobile-glass-controls:not(.mobile-glass-off) {
+        --mobile-canvas-key: 3%;
+        --mobile-canvas-side: 1%;
+        --mobile-canvas-foot: 1%;
+        --mobile-canvas-highlight: rgb(255 255 255 / 78%);
+        &.mobile-appearance-dark {
+          --mobile-canvas-highlight: rgb(0 0 0 / 26%);
+        }
+        &:has(.bottom-nav) {
+          --mobile-canvas-key: 4%;
+          --mobile-canvas-foot: 2%;
+        }
+        // Give authentication more depth. Keep dense lists and forms quiet.
+        &.mobile-workbench-auth, &:has(.login-page, .mobile-recovery-form) {
+          --mobile-canvas-key: 12%;
+          --mobile-canvas-side: 6%;
+          --mobile-canvas-foot: 8%;
+          &.mobile-appearance-dark { --mobile-canvas-key: 16%; }
+        }
+        --mobile-canvas-wash:
+          radial-gradient(ellipse 92% min(48vh, 410px) at 98% 0%, color-mix(in srgb, var(--mobile-workspace-accent) var(--mobile-canvas-key), transparent), transparent 96%),
+          radial-gradient(ellipse 85% min(42vh, 360px) at 0% 0%, var(--mobile-canvas-highlight), transparent),
+          radial-gradient(ellipse 76% min(44vh, 380px) at 0% min(51vh, 440px), color-mix(in srgb, var(--mobile-workspace-accent) var(--mobile-canvas-side), transparent), transparent),
+          radial-gradient(ellipse 112% min(48vh, 400px) at 100% 100%, color-mix(in srgb, var(--mobile-workspace-accent) var(--mobile-canvas-foot), transparent), transparent);
+        background-image: var(--mobile-canvas-wash);
+
+        .top-bar, .login-page.login-page--workbench { background-color: transparent; }
+      }
+    }
+  }
+  /* #endif */
 
   .#{$class-prefix}-content {
     --mobile-skeleton-inline-padding: 0px;
@@ -381,4 +577,57 @@
     min-height: var(--mobile-workspace-action-height, 44px);
   }
   /* #endif */
+}
+
+// The three opt-in apps share the same panel material. Vapor only supports
+// single-class selectors, so the page carries the active material as variables.
+@mixin glass-panels($prefix: 'mobile', $surface: null) {
+  /* #ifdef APP && VUE3-VAPOR */
+  .mobile-glass-controls {
+    --mobile-glass-card-radius: 28px;
+    --mobile-glass-card-stroke: 1px;
+    --mobile-glass-card-elevation: 0 2px 8px rgba(18, 27, 48, 0.05);
+    --mobile-glass-panel-fill: rgba(255, 255, 255, 0.85);
+    --mobile-glass-panel-edge: rgba(255, 255, 255, 0.72);
+  }
+  .mobile-appearance-dark {
+    --mobile-glass-panel-fill: rgba(42, 44, 48, 0.85);
+    --mobile-glass-panel-edge: rgba(255, 255, 255, 0.12);
+  }
+  .mobile-glass-off {
+    --mobile-glass-panel-fill: var(--mobile-workspace-surface);
+  }
+  .mobile-group, .mobile-list-card, .mobile-account-card, .account-list, .guide-card {
+    @include native-panel(var(--mobile-group-radius, 16px));
+  }
+  .#{$prefix}-card {
+    @include native-panel();
+  }
+  .mobile-load-error--panel {
+    @include native-panel(var(--mobile-workspace-card-radius, 16px));
+  }
+  @if $surface {
+    #{$surface} { @include native-panel(); }
+  }
+  @if $prefix == 'mobile' {
+    .mobile-native-directory-grid {
+      @include native-panel(var(--mobile-workspace-card-radius, 16px));
+    }
+  }
+  // Transparent destructive rows must not cast a rectangular shadow.
+  .mobile-settings-danger-row { background-color: transparent; box-shadow: none; border-width: 0; }
+  /* #endif */
+}
+
+@mixin native-panel($radius: var(--mobile-workspace-card-radius, 20px)) {
+  /* #ifdef APP-HARMONY */
+  background-image: var(--mobile-glass-corner, none);
+  /* #endif */
+  border-radius: var(--mobile-glass-card-radius, $radius);
+  background-color: var(--mobile-glass-panel-fill, var(--mobile-workspace-surface, #ffffff));
+  border-width: var(--mobile-glass-card-stroke, 0px);
+  border-style: solid;
+  border-color: var(--mobile-glass-panel-edge, transparent);
+  border-top-color: var(--mobile-glass-card-highlight, transparent);
+  box-shadow: var(--mobile-glass-card-elevation, none);
 }

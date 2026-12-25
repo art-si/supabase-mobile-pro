@@ -25,6 +25,9 @@ const props = defineProps<{
   label: string
   full?: boolean
   compact?: boolean
+  collapseUnavailable?: boolean
+  /** Reserve the final tile geometry while private media URLs are being resolved. */
+  pending?: boolean
   busy?: boolean
   inactive?: boolean
   scope?: string | number
@@ -45,6 +48,13 @@ watch([insets, expanded, () => props.media.length], () => { void nextTick(measur
 const emit = defineEmits<{ retry: []; ready: [value: boolean] }>()
 const allowAction = useLongPressActionGuard()
 const failed = ref<string[]>([]), loaded = ref<string[]>([]), attempt = ref(0)
+// In a compact feed a failed batch needs one status, not a full row per file.
+// Keep the source list for retries, preview indices and mixed success states.
+const galleryItems = computed(() => {
+  const items = props.media
+  if (props.pending || !props.collapseUnavailable || props.full || items.length < 2) return items
+  return items.every(item => !item.url || failed.value.includes(item.id)) ? items.slice(0, 1) : items
+})
 const posters = ref<Record<string, string>>({})
 const posterPending = ref<string[]>([])
 const dimensions = ref<Record<string, { width: number; height: number }>>({})
@@ -112,7 +122,7 @@ const gridStyle = computed(() => {
 function tileStyle(asset: MobileGalleryMedia, index: number) {
   // #ifdef APP && VUE3-VAPOR
   const width = nativeWidth.value > 0 ? nativeWidth.value : 304
-  if (!asset.url || failed.value.includes(asset.id)) {
+  if (!props.pending && (!asset.url || failed.value.includes(asset.id))) {
     return { width: expanded.value ? '100%' : `${width}px`, minHeight: '96px', flexShrink: 0,
       margin: expanded.value ? '0px' : '4px',
       marginBottom: expanded.value ? (index < props.media.length - 1 ? '8px' : '0px') : '4px' }
@@ -133,6 +143,9 @@ function tileStyle(asset: MobileGalleryMedia, index: number) {
 }
 function imageLoaded(asset: MobileGalleryMedia, event: unknown) {
   if (!loaded.value.includes(asset.id)) loaded.value.push(asset.id)
+  // Thumbnails use the reserved frame even when a legacy upload has missing
+  // or incorrect dimensions. aspectFit preserves the whole single photo.
+  if (!props.full) return
   const detail = (event as { detail?: { width?: number; height?: number } } | null)?.detail
   const width = Number(detail?.width), height = Number(detail?.height)
   if (width > 0 && height > 0) dimensions.value[asset.id] = { width, height }
@@ -194,8 +207,14 @@ function retry(fromKeyboard = false) {
 </script>
 <template>
   <view class="mobile-media-gallery" data-longpress-ignore="true" @longpress.stop>
-    <view class="mobile-media-gallery__grid" :class="{ 'mobile-media-gallery__grid--expanded': expanded, 'mobile-media-gallery__grid--timed': timed && !expanded }" :style="gridStyle" :aria-label="label">
-      <view v-for="(asset,index) in media" :key="`${asset.id}-${asset.url || ''}-${attempt}`" class="mobile-media-gallery__item" :class="{ 'mobile-media-gallery__item--expanded': expanded, 'mobile-media-gallery__item--unavailable': !asset.url || failed.includes(asset.id) }" :style="tileStyle(asset,index)">
+    <view class="mobile-media-gallery__grid" :class="{ 'mobile-media-gallery__grid--expanded': expanded, 'mobile-media-gallery__grid--timed': timed && !expanded }" :style="gridStyle" :aria-label="label" :aria-busy="pending || undefined">
+      <view v-for="(asset,index) in galleryItems" :key="`${asset.id}-${asset.url || ''}-${attempt}`" class="mobile-media-gallery__item"
+        :class="{ 'mobile-media-gallery__item--expanded': expanded, 'mobile-media-gallery__item--unavailable': !pending && (!asset.url || failed.includes(asset.id)) }"
+        :style="tileStyle(asset,index)">
+        <view v-if="asset.kind !== 'video' && asset.url && !loaded.includes(asset.id) && !failed.includes(asset.id)"
+          class="mobile-media-gallery__poster-loading" aria-hidden="true">
+          <MobileIcon name="photo" size="24px" tone="muted" />
+        </view>
         <!-- #ifdef APP && VUE3-VAPOR -->
 <MobileAction v-if="asset.url && !failed.includes(asset.id)" class="mobile-action mobile-media-gallery__preview" :aria-label="asset.kind === 'video' ? `播放视频，第${index + 1}项${duration(asset.duration) ? '，时长' + duration(asset.duration) : ''}` : `${label}，查看大图，第${index + 1}项`" @click="open(asset)" role="button" tabindex="0" hover-class="mobile-action--pressed"  >
           <template v-if="asset.kind === 'video'">
@@ -222,15 +241,20 @@ function retry(fromKeyboard = false) {
           <image v-else class="mobile-media-gallery__image" :src="asset.url" :mode="full || (!compact && media.length === 1) ? 'aspectFit' : 'aspectFill'" lazy-load aria-hidden="true" @load="imageLoaded(asset,$event)" @error="failed.push(asset.id)" />
         </button>
 <!-- #endif -->
-        <view v-else class="mobile-media-gallery__unavailable" role="status"><MobileIcon name="photo" size="24px" tone="muted" /><text class="mobile-media-gallery__unavailable-label">{{ asset.kind === 'video' ? '视频暂不可用' : '照片暂不可用' }}</text></view>
+        <view v-else-if="pending" class="mobile-media-gallery__poster-loading" aria-hidden="true">
+          <MobileIcon :name="asset.kind === 'video' ? 'play' : 'photo'" size="24px" tone="muted" />
+        </view>
+        <view v-else class="mobile-media-gallery__unavailable" role="status"><MobileIcon name="photo" size="24px" tone="muted" /><text class="mobile-media-gallery__unavailable-label">{{ galleryItems.length < media.length ? media.length + ' 个附件暂不可用' : asset.kind === 'video' ? '视频暂不可用' : '照片暂不可用' }}</text></view>
       </view>
     </view>
+    <template v-if="!pending">
     <!-- #ifdef APP && VUE3-VAPOR -->
 <MobileAction v-if="failed.length || media.some(asset => !asset.url)" class="mobile-action mobile-media-gallery__retry mobile-media-gallery__retry--separate" :disabled="busy" @click="retry()" role="button" :tabindex="(busy) ? -1 : 0" :aria-disabled="(busy) || undefined" hover-class="mobile-action--pressed"  ><text class="mobile-media-gallery__retry-label">{{ busy ? '正在读取…' : '重新读取附件' }}</text></MobileAction>
 <!-- #endif -->
 <!-- #ifndef APP && VUE3-VAPOR -->
 <button v-if="failed.length || media.some(asset => !asset.url)" class="mobile-action mobile-media-gallery__retry mobile-media-gallery__retry--separate" :disabled="busy" @click="retry()" role="button" :tabindex="(busy) ? -1 : 0" :aria-disabled="(busy) || undefined" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateActionKey($event,()=>retry(true))"><text class="mobile-media-gallery__retry-label">{{ busy ? '正在读取…' : '重新读取附件' }}</text></button>
 <!-- #endif -->
+    </template>
     <MobileImagePreview ref="imageViewer" />
     <MobileVideoViewer v-model="videoOpen" :src="selected?.url || ''" :poster="selected ? posters[selected.id] : undefined" :trigger="trigger" :refresh-src="refreshVideoSrc ? refreshSelectedVideoSrc : undefined" />
   </view>

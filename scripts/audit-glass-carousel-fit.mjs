@@ -1,0 +1,138 @@
+// Mobile Chrome touch and responsive sizing checks for the standalone paired H5 fixture.
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+const out = join(import.meta.dirname,'../artifacts/glass-controls')
+const browser = await chromium.launch(process.env.GLASS_CHROME ? {channel:'chrome'} : {})
+const report = []
+try {
+  for (const vertical of [false,true]) {
+    const mode = vertical ? 'vertical' : 'basic'
+    const page = await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true,colorScheme:vertical?'dark':'light'})
+    const cdp = await page.context().newCDPSession(page)
+    const errors = []
+    page.on('pageerror',err=>errors.push(err.message))
+    page.setDefaultTimeout(70000)
+    await page.goto('http://127.0.0.1:18774/?component=carousel&example=glass-carousel-'+mode,{waitUntil:'domcontentloaded'})
+    const host = page.locator('.glass-carousel')
+    const steps = host.locator('.glass-carousel__step')
+    const window = host.locator('.glass-carousel__window')
+    await host.locator('.mobile-carousel-edge:visible').last().waitFor()
+    const selected = async () => steps.evaluateAll(nodes=>nodes.findIndex(n=>n.getAttribute('aria-pressed')==='true'))
+    const measure = async () => host.evaluate(el=>{
+      const box = selector => el.querySelector(selector).getBoundingClientRect()
+      const {width:w,height:h,x,y}=box('.glass-carousel__window')
+      const item=box('.glass-carousel__face--current .kit-fruit')
+      const cell=el.querySelector('.glass-carousel__face--current').parentElement
+      const axis=el.classList.contains('glass-carousel--vertical')?'height':'width'
+      const gap=cell.parentElement.getBoundingClientRect()[axis]-cell.getBoundingClientRect()[axis]
+      const root=el.getBoundingClientRect()
+      const size=s=>{const {width,height}=box(s);return [width,height]}
+      const tabs=Array.from(el.querySelectorAll('[role=tablist] [role=tab]'))
+      const pager=tabs.map(t=>[t.tabIndex,t.getAttribute('aria-selected'),
+        document.getElementById(t.getAttribute('aria-controls'))?.getAttribute('role')])
+      return {width:innerWidth,gap,container:root.width,w,h,pager,
+        pill:size('.glass-carousel__dots'),target:size('.glass-carousel__step[aria-pressed=true]'),
+        offset:item.x+item.width/2-x-w/2,artwork:[item.width,item.height],
+        edgeCount:el.querySelectorAll('.mobile-carousel-edge').length,overflow:document.documentElement.scrollWidth-innerWidth,
+        visible:box('.glass-carousel__controls').bottom<=innerHeight}
+    })
+    const swipe = async (direction,cancel=false)=>{
+      const b=await window.boundingBox()
+      const startX=b.x+b.width/2, startY=b.y+b.height/2
+      async function touch(type,distance){
+        const touchPoints=type==='touchCancel'||type==='touchEnd'?[]:[{
+          x:startX+(vertical ? 0 : distance*b.width),
+          y:startY+(vertical ? distance*b.height : 0)
+        }]
+        await cdp.send('Input.dispatchTouchEvent',{type,touchPoints})
+      }
+      await touch('touchStart',0)
+      for(let k=1;k<=9;k++){
+        await touch('touchMove',direction*k*(cancel ? .005 : .048))
+        await page.waitForTimeout(25)
+      }
+      await touch(cancel?'touchCancel':'touchEnd',0)
+      await page.waitForTimeout(820)
+    }
+    for (const width of [393,320,375,414,393]) {
+      await page.setViewportSize({width,height:width===320?660:852})
+      await page.waitForTimeout(950)
+      const m=await measure()
+      console.log(mode,JSON.stringify(m))
+      report.push({mode,...m})
+      assert.equal(m.width,width)
+      const compact=vertical?m.container<=340:m.container<340
+      assert.deepEqual(m.pill,vertical?(compact?[32,156]:[48,210]):(compact?[142,48]:[210,48]))
+      assert.deepEqual(m.target,vertical?(compact?[32,30]:[48,40]):(compact?[32,48]:[40,48]))
+      assert.deepEqual(m.pager,Array.from({length:7},(_,i)=>[i===1?0:-1,String(i===1),'tabpanel']))
+      assert.equal(m.overflow,0)
+      assert.equal(m.gap,16,'two half gutters match the official gap-4')
+      assert.equal(m.edgeCount,2)
+      assert.equal(m.visible,true)
+      assert.equal(await selected(),1)
+      assert.ok(Math.abs(m.offset)<1.25,'centred after resize')
+      if (!vertical) assert.ok(Math.abs(m.artwork[0]-Math.min(.72*m.container,308))<.15,'width must keep fractional margins')
+      await page.screenshot({path:join(out,'carousel-fit-'+mode+'-'+width+'.png')})
+    }
+    await swipe(-1,true)
+    assert.equal(await selected(),1,'cancel must keep current item')
+    await swipe(-1)
+    assert.equal(await selected(),2,'advance on swipe')
+    await swipe(1)
+    assert.equal(await selected(),1,'reverse swipe')
+    await steps.first().tap()
+    await page.waitForTimeout(720)
+    await steps.first().press(vertical?'ArrowUp':'ArrowLeft')
+    await page.waitForTimeout(720)
+    assert.equal(await selected(),0,'the reference stops on the first slide')
+    const arrows=host.locator('.glass-carousel__arrows .glass-carousel__play')
+    async function checkBoundary(index) {
+      const arrow=arrows.nth(index)
+      assert.equal(await arrow.getAttribute('aria-disabled'),'true')
+      assert.equal(await arrow.evaluate(el=>el.tabIndex),0)
+      assert.equal(await arrow.evaluate(el=>getComputedStyle(el).opacity),'0.4')
+      assert.equal(await arrows.nth(1-index).getAttribute('aria-disabled'),'false')
+    }
+    if (vertical) await checkBoundary(0)
+    await steps.first().press('End')
+    await page.waitForTimeout(650)
+    assert.equal(await selected(),6,'End selects last')
+    assert.deepEqual((await measure()).pager.map(t=>t[0]),[-1,-1,-1,-1,-1,-1,0])
+    assert.ok(await steps.last().evaluate(el=>el===document.activeElement))
+    assert.ok(await steps.last().evaluate(el=>el.matches(':focus-visible') && getComputedStyle(el).boxShadow.includes('rgb(50, 145, 255)')))
+    if (vertical) await checkBoundary(1)
+    await steps.last().press(vertical?'ArrowDown':'ArrowRight')
+    await page.waitForTimeout(720)
+    assert.equal(await selected(),6,'the reference stops on the last slide')
+    const play = host.locator('.glass-carousel__controls .glass-carousel__play')
+    await play.tap()
+    if (vertical) {
+      // Bypass Playwright's aria-disabled filter with an actual screen touch.
+      const box=await arrows.last().boundingBox()
+      await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2)
+      assert.equal(await play.getAttribute('aria-label'),'暂停轮播')
+    }
+    await steps.first().and(page.locator('[aria-pressed=true]')).waitFor({timeout:8000})
+    await play.tap()
+    // Consumers can still opt into a circular swiper.
+    await page.goto('http://127.0.0.1:18774/?component=carousel&example=glass-carousel-'+mode+'&loop',{waitUntil:'domcontentloaded'})
+    await host.locator('.mobile-carousel-edge:visible').last().waitFor()
+    await steps.first().tap()
+    await page.waitForTimeout(720)
+    await steps.first().press(vertical?'ArrowUp':'ArrowLeft')
+    await page.waitForTimeout(720)
+    assert.equal(await selected(),6,'previous wraps at first with loop')
+    if (vertical) assert.equal(await arrows.last().getAttribute('aria-disabled'),'false')
+    await steps.last().press(vertical?'ArrowDown':'ArrowRight')
+    await page.waitForTimeout(720)
+    assert.equal(await selected(),0,'next wraps at last with loop')
+    assert.deepEqual(errors,[])
+    console.log('PASS',mode,'5 sizes, cancelled touch, swipe both ways, limits and keyboard focus, autoplay wrap and optional loop')
+    await page.close()
+  }
+} finally {
+  writeFileSync(join(out,'carousel-fit.json'),JSON.stringify(report,null,2))
+  await browser.close()
+}

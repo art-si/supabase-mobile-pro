@@ -10,6 +10,10 @@ Work in the user's language. Follow the host's design system and platform constr
 
 ## Workflow
 
+按[23 项组件与动效映射](references/kit.md)选择公共入口和暗色验收用例。视觉、交互与动效以 bilalgursen/liquid-glass 的 React 源码和文档为准。H5「React 示例」与隔离对照共用同一份渲染组件。Vue 仅参考实现并补充抽屉等缺项，宿主继续使用 Vue 与平台组件。
+
+For Pro and its consumers, start with [the shared controls and acceptance checks](references/pro-controls.md). 主仓统一管理默认样式、勾形与动效，新子仓随起步模板接入。升级已有应用先核对外观存储键和各端的渲染能力。
+
 1. **Identify the task.** Distinguish a critique, a design proposal and an implementation. For review only, report findings without editing. Identify the main action, scroll owner, safe areas and supported targets. Preserve behavior, permissions and disclosures.
 2. **Choose the surface.** Keep reading, forms and rows stable. Give the floating control layer one shared surface. Identify what passes behind it. On flat backgrounds a fine rim and solid fill may suffice. Protect the label before tuning translucency.
 3. **Define the interaction.** Keep targets still. Move the selection, never the hit area. Account for cancellation, focus, keyboard input, slow responses and rapid reversal. Make the solid, static state usable first.
@@ -24,6 +28,7 @@ Work in the user's language. Follow the host's design system and platform constr
 
 ## Choose a reference · 按需阅读
 
+- [Official components · 官方组件对照](references/kit.md) — 移动端组件映射、逐项源码比对、交互验收和应用回归。修改具体组件时先核对官方实现和对应渲染层。
 - [Surfaces & layout · 材质与布局](references/materials.md) — decide where to use glass, size controls and handle platform fallbacks. 选择材质、字号、触控和平台回退。
 - [Interaction · 动效与操作](references/motion.md) — implement navigation, selection, press, sheets and loading. 处理切换、按下、弹层与等待。
 - [Review matrix · 验收清单](references/review.md) — reproduce visual and behavioral failures with evidence. 复现问题，记录证据。

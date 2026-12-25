@@ -8,3 +8,6 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - '@vue/language-core@3.4.2'
   - vue-tsc@3.4.2
+  - '@capacitor/app@9.0.3'
+  - '@capacitor/browser@9.0.3'
+  - '@wot-ui/ui@2.6.0'

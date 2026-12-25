@@ -1,0 +1,48 @@
+/* #ifdef H5 */
+.mobile-workspace.mobile-display-options {
+  // Keep stacked labels on the same baseline across system fonts.
+  .mobile-appearance-mode__title, .theme-picker__heading, .display-title {
+    line-height: 1.4;
+  }
+  &.mobile-font-serif { font-family: Georgia, 'Noto Serif CJK SC', SimSun, serif; }
+  &.mobile-font-mono { font-family: ui-monospace, Consolas, monospace; }
+  .display-section .mobile-segmented { border-radius: 26px; }
+  .bottom-nav.bottom-nav--fixed {
+    background: var(--mobile-workspace-surface);
+    border-top: 1px solid var(--mobile-workspace-line);
+    padding-inline: max(8px, var(--mobile-safe-left, 0px)) max(8px, var(--mobile-safe-right, 0px));
+    .bottom-nav__bar { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+  }
+  &.mobile-glass-off {
+    .top-bar__icon.mobile-action, .bottom-nav__bar, .mobile-search {
+      background: var(--mobile-workspace-surface);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      box-shadow: none;
+      border-color: var(--mobile-workspace-line);
+    }
+  }
+  @supports (backdrop-filter: blur(1px)) {
+    @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+      &.mobile-glass-ultra {
+        .top-bar__icon.mobile-action, .bottom-nav__bar--liquid, .mobile-search {
+          background: color-mix(in srgb, var(--mobile-workspace-surface) 72%, transparent);
+          -webkit-backdrop-filter: blur(22px) saturate(185%);
+          backdrop-filter: blur(22px) saturate(185%);
+          box-shadow: inset 0 1px 2px #ffffff80, 0 4px 16px #1018201a;
+        }
+      }
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &.mobile-tab-slide .mobile-tab-body { animation: mobile-content-slide 270ms cubic-bezier(.2,.8,.2,1); }
+    &.mobile-tab-fade .mobile-tab-body { animation: mobile-content-fade 220ms ease-in-out; }
+    .mobile-row.mobile-action { transition: background-color 140ms ease; }
+    .mobile-row.mobile-action:active { background-color: var(--mobile-workspace-accent-surface); transition-duration: 60ms; }
+    .mobile-shortcut-icon { transition: transform 180ms cubic-bezier(.25,1.5,.45,1); }
+    .mobile-action:active .mobile-shortcut-icon { transform: scale(.92); transition-duration: 70ms; }
+  }
+}
+@keyframes mobile-content-slide { from { translate: 16px 0; opacity: .5; } }
+@keyframes mobile-content-fade { from { opacity: .2; } }
+/* #endif */

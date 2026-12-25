@@ -24,10 +24,11 @@ test('a loading action ignores repeat pointer and keyboard activation and works 
 })
 
 test('H5 and native mark the busy state and keep the loading-only tab stop', () => {
-  for (const [start, end] of [['<view\n    class="mobile-action"', '</view>'], ['<button\n    class="mobile-action"', '</button>']]) {
-    const a = component.indexOf(start)
-    assert.ok(a >= 0)
-    const root = component.slice(a,component.indexOf(end,a))
+  for (const tag of ['view', 'button']) {
+    const start = component.indexOf('<' + tag + '\n')
+    assert.ok(start >= 0)
+    const root = component.slice(start, component.indexOf('>', start))
+    assert.match(root, /class="mobile-action"/)
     assert.match(root, /:aria-disabled="!!disabled \|\| !!loading"/)
     assert.match(root, /:aria-busy="loading \|\| ariaBusy"/)
     assert.match(root, /:tabindex="disabled \? -1 : 0"/)

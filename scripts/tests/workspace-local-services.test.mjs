@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
+import { Writable } from 'node:stream'
+import { finished } from 'node:stream/promises'
 import { clients, workspaceClientEnv } from '../workspace-clients.mjs'
 
 test('local and Pages clients receive only their own public API settings', () => {
@@ -63,8 +65,11 @@ test('a local service is available only on its prepared child origin', async t =
   async function request(host, url, method, headers = {}, remoteAddress = '127.0.0.1') {
     let status
     const req = { headers:{ host, ...headers }, url, method, socket:{ remoteAddress } }
-    const res = { setHeader(){}, writeHead(code){ status = code; return this }, end(){} }
+    const res = new Writable({ write(chunk, encoding, done) { done() } })
+    res.setHeader = () => {}
+    res.writeHead = code => { status = code; return res }
     await middleware(req, res, () => { status = 'pass' })
+    if (status !== 'pass') await finished(res)
     return status
   }
   const mount = '/__workspace-local/fishing/'
@@ -84,4 +89,20 @@ test('a local service is available only on its prepared child origin', async t =
   assert.equal(await request('note.' + hub, '/service', 'OPTIONS'), 404)
   assert.equal(await request('fishing.workspace.localhost:5177', '/service', 'OPTIONS'), 404)
   assert.equal(await request(app, '/service', 'OPTIONS', {}, '192.0.2.1'), 403)
+
+  const navigation = { 'sec-fetch-mode':'navigate', 'sec-fetch-site':'same-origin' }
+  const direct = { ...navigation, 'sec-fetch-site':'none' }
+  assert.equal(await request(app, '/', 'GET', direct), 200)
+  assert.equal(builds, 1)
+  writeFileSync(join(root, 'packages/mobile-core/src/MobileSelect.vue'), 'updated')
+  assert.equal(await request(app, '/', 'GET', { ...navigation, 'sec-fetch-site':'cross-site' }), 200)
+  assert.equal(await request(app, '/', 'HEAD', navigation), 200)
+  assert.equal(await request(app, '/asset.js', 'GET', navigation), 404)
+  assert.equal(await request('fishing.workspace.localhost:5177', '/', 'GET', direct), 404)
+  assert.equal(builds, 1)
+  assert.deepEqual(await Promise.all([request(app, mount, 'GET', navigation),
+    request(app, '/index.html', 'GET', direct)]), [200, 200])
+  assert.equal(builds, 2)
+  assert.equal(await request(app, '/', 'GET', navigation), 200)
+  assert.equal(builds, 2)
 })

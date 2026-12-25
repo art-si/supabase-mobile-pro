@@ -22,6 +22,8 @@
 
 ## 实施
 
+新增应用沿用主仓模板。已有应用通过 `installMobilePlugins(app, { glassStorage })` 按应用接入，复用 `workspace.apply` 自动引入的玻璃样式。按[公共控件映射与验收](../../mobile-liquid-glass/references/pro-controls.md)选择组件。没有接入的旧工程继续使用原有风格，时光记事保留自己的设计。
+
 在 Pro 的 packages/mobile-core/src/styles 维护共用规则。先查宿主 App.vue 是否已经调用 workbench.apply 和 workbench.interactions。后者传入实际根选择器，统一启用 workbench-material 和 workbench-motion。目录复用 workbench-directory.apply。不要复制到宿主、编辑生成目录或按品牌硬编码颜色。
 
 - H5 以支持检测启用背景模糊、饱和度、边缘高光和内阴影。暗色减弱高光。无支持时保留实色和选中状态。仅在支持相应选择器时启用滑块。

@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+// #ifdef APP && VUE3-VAPOR
+import MobileNativeReel from './MobileNativeReel.vue'
+// #endif
 // #ifdef H5
 import { ref, shallowRef, watch, onMounted } from 'vue'
 import { glassRenderer } from '../web-glass-provider'
@@ -8,17 +11,30 @@ import { useControlGlass } from '../display-settings'
 import MobileWebWheelColumn from './MobileWebWheelColumn.vue'
 // #endif
 const props = withDefaults(defineProps<{ mode?:'date'|'time'|'datetime'; startYear?:number; endYear?:number; minuteStep?:1|5|10|15|30 }>(),
-  { mode:'datetime', startYear:2000, endYear:2100, minuteStep:1 })
+  { mode:'datetime', startYear:() => new Date().getFullYear()-100, endYear:() => new Date().getFullYear()+20, minuteStep:1 })
 const date = defineModel<string>('date', { default:'' })
 const time = defineModel<string>('time', { default:'' })
 const now = new Date()
+now.setMinutes(Math.round(now.getMinutes() / props.minuteStep) * props.minuteStep,0,0)
 const pad = (n:number) => String(n).padStart(2,'0')
 const days = (year:number, month:number) => new Date(year,month,0).getDate()
 const bound = (x:number,max:number) => Math.max(0,Math.min(max,x))
 const years = computed(() => Array.from({ length:Math.max(1,props.endYear-props.startYear+1) },(_,i)=>String(props.startYear+i)))
 const months = Array.from({length:12},(_,i)=>(i+1)+'月')
+// #ifdef H5
+// Keep the untouched columns visible while a keyboard user replaces one
+// field. An incomplete ISO value is never sent to the parent.
+const erasedDate = ref<{at:number; prior:string}>()
+const erasedTime = ref<{at:number; prior:string}>()
+watch(date, value => { if (value) erasedDate.value = undefined })
+watch(time, value => { if (value) erasedTime.value = undefined })
+// #endif
 const indices = computed(() => {
-  const [y,m,d] = date.value.split('-').map(Number)
+  let source = date.value
+  // #ifdef H5
+  if (!source && erasedDate.value) source = erasedDate.value.prior
+  // #endif
+  const [y,m,d] = source.split('-').map(Number)
   const year = bound((y || now.getFullYear()) - props.startYear, years.value.length-1)
   const month = bound((m || now.getMonth()+1)-1,11)
   return [year,month,bound((d || now.getDate())-1,days(year + props.startYear, month+1)-1)]
@@ -31,22 +47,56 @@ function update(values:number[]) {
 }
 function change(i:number,n:number) { const v = [...indices.value]; v[i] = n; update(v) }
 const clock = computed({
-  get:() => { const [h,m] = time.value.split(':').map(Number); return [bound(h || 0,23),Math.floor(bound(m || 0,59) / props.minuteStep)] },
+  get:() => {
+    let source = time.value
+    // #ifdef H5
+    if (!source && erasedTime.value) source = erasedTime.value.prior
+    // #endif
+    const [h,m] = source ? source.split(':').map(Number) : [now.getHours(),now.getMinutes()]
+    return [bound(h || 0,23),Math.round(bound(m || 0,59) / props.minuteStep) % (60 / props.minuteStep)]
+  },
   set:(v:number[]) => { time.value = pad(v[0])+':'+pad(v[1] * props.minuteStep) }
 })
 const hours = Array.from({ length:24 }, (_, i) => pad(i))
 const minutes = computed(() => Array.from({length:60 / props.minuteStep},(_,i) => pad(i * props.minuteStep)))
 // #ifdef H5
-const reels = computed(() => [
-  ...(props.mode === 'time' ? [] : columns.value.map((options, i) =>
-    ({ options:i===2 ? options.map(n=>String(Number(n))) : options, kind:['year','month','day'][i], label:labels[i], value:indices.value[i], choose:(index:number) => change(i,index) }))),
-  ...(props.mode === 'date' ? [] : [hours, minutes.value].map((options, i) =>
-    ({ options, kind:i===0?'hour':'minute', label:i === 0 ? '时' : '分', value:clock.value[i], choose:(index:number) => {
-      const next = [...clock.value]
-      next[i] = index
-      clock.value = next
-    } })))
-])
+const reels = computed(() => {
+  const calendar = columns.value.map((column, i) => {
+    const options = i === 2 ? column.map(n => String(Number(n))) : column
+    const value = indices.value[i]
+    return {
+      options, kind:['year','month','day'][i], label:labels[i], value,
+      raw: !date.value && erasedDate.value?.at === i ? null : parseInt(options[value],10),
+      clear() {
+        erasedDate.value = { at:i, prior:date.value || erasedDate.value?.prior || '' }
+        date.value = ''
+      },
+      choose: (index:number) => change(i,index),
+    }
+  })
+  const hoursAndMinutes = [hours, minutes.value].map((options, i) => {
+    const value = clock.value[i]
+    const part = Number(time.value.split(':')[i])
+    const raw = i === 1 && Number.isInteger(part) && part >= 0 && part <= 59 ? part : Number(options[value])
+    return {
+      options, kind:i === 0 ? 'hour' : 'minute', label:i === 0 ? '小时' : '分钟', value,
+      raw: !time.value && erasedTime.value?.at === i ? null : raw,
+      clear() {
+        erasedTime.value = { at:i, prior:time.value || erasedTime.value?.prior || '' }
+        time.value = ''
+      },
+      choose(index:number) {
+        const next = [...clock.value]
+        next[i] = index
+        clock.value = next
+      },
+      typeMinute(minute:number) { time.value = pad(clock.value[0]) + ':' + pad(minute) },
+    }
+  })
+  if (props.mode === 'date') return calendar
+  if (props.mode === 'time') return hoursAndMinutes
+  return [...calendar,...hoursAndMinutes]
+})
 const body = ref<ElementTarget>()
 const glass = useControlGlass()
 const adapter = shallowRef<Awaited<ReturnType<typeof glassRenderer.dateReel>>>()
@@ -85,9 +135,10 @@ function pick(values:number[]) {
     <!-- #ifdef H5 -->
     <view v-if="glass && adapter" ref="body" :key="mode" class="glass-reel__drums">
       <view v-for="reel in reels" :key="reel.kind" :data-reel="reel.kind" class="glass-reel__segment"
-        role="spinbutton" tabindex="0" :aria-label="reel.label" :aria-valuetext="reel.options[reel.value]"
-        :aria-valuemin="parseInt(reel.options[0],10)" :aria-valuemax="parseInt(reel.options[reel.options.length-1],10)"
-        :aria-valuenow="parseInt(reel.options[reel.value],10)">
+        role="spinbutton" inputmode="none" tabindex="0" :aria-label="reel.label"
+        :aria-valuetext="reel.raw == null ? '' : pad(reel.raw)"
+        :aria-valuemin="parseInt(reel.options[0],10)" :aria-valuemax="reel.kind === 'minute' ? 59 : parseInt(reel.options[reel.options.length-1],10)"
+        :aria-valuenow="reel.raw ?? undefined">
         <view class="glass-reel__sizer" aria-hidden="true">{{ reel.kind==='year'?'0000':reel.kind==='month'?'12月':'00' }}</view>
         <view data-drum="" class="glass-reel__rows" aria-hidden="true">
           <view v-for="n in 11" :key="n" class="glass-reel__row" />
@@ -104,12 +155,19 @@ function pick(values:number[]) {
     <!-- #endif -->
     <!-- #ifndef H5 -->
     <view>
+      <!-- #ifndef APP && VUE3-VAPOR -->
       <view class="glass-reel__head"><text v-for="label in nativeLabels" :key="label" class="glass-reel__caption">{{ label }}</text></view>
+      <!-- #endif -->
+      <!-- #ifdef APP && VUE3-VAPOR -->
+      <MobileNativeReel :columns="nativeColumns" :labels="nativeLabels" :values="nativeIndices" :year-first="mode !== 'time'" @change="pick" />
+      <!-- #endif -->
+      <!-- #ifndef APP && VUE3-VAPOR -->
       <picker-view class="glass-reel__body" :value="nativeIndices" indicator-style="height:44px" @change="pick($event.detail.value)">
         <picker-view-column v-for="(choices,i) in nativeColumns" :key="i" :aria-label="nativeLabels[i]">
           <view v-for="choice in choices" :key="choice" class="glass-reel__cell"><text class="glass-reel__digit">{{ choice }}</text></view>
         </picker-view-column>
       </picker-view>
+      <!-- #endif -->
     </view>
     <!-- #endif -->
   </view>
@@ -125,7 +183,7 @@ function pick(values:number[]) {
 .glass-reel { background:transparent; padding:0; }
 .glass-reel__drums {
   display:flex; position:relative; width:max-content; max-width:100%; margin:auto;
-  color:var(--mobile-workspace-ink); font-size:18px; font-variant-numeric:tabular-nums;
+  color:var(--mobile-workspace-ink); font-size:18px; line-height:28px; font-variant-numeric:tabular-nums;
 }
 .glass-reel__drums::before {
   content:""; position:absolute; inset:calc(50% - 18px) 0; border-radius:12px;
@@ -137,20 +195,24 @@ function pick(values:number[]) {
   touch-action:none; cursor:grab; user-select:none; outline:none; border-radius:12px;
 }
 .glass-reel__segment[data-dragging] { cursor:grabbing; }
-.glass-reel__segment:focus-visible { box-shadow:0 0 0 2px #3291ff; }
+.glass-reel__segment:focus-visible:not([data-pressed])::after {
+  content:""; position:absolute; inset:0; z-index:3; pointer-events:none;
+  border-radius:inherit; box-shadow:0 0 0 2px #3291ff;
+}
 .glass-reel__sizer { font-weight:500; white-space:nowrap; visibility:hidden; }
 .glass-reel__rows { position:absolute; inset:0 8px; pointer-events:none; color:#737373; }
 .mobile-appearance-dark .glass-reel__rows { color:#a3a3a3; }
 .glass-reel__drums .glass-reel__window {
   top:calc(50% - 18px); height:36px; z-index:2; overflow:hidden;
-  font-weight:500; color:var(--mobile-workspace-ink);
+  font-weight:500; color:#171717;
 }
+.mobile-appearance-dark .glass-reel__drums .glass-reel__window { color:#fff; }
 .glass-reel__row {
   position:absolute; inset-inline:0; top:50%; height:36px; margin-top:-18px; line-height:36px;
   white-space:nowrap; text-align:center; opacity:0; will-change:transform;
 }
 @media (prefers-reduced-motion:no-preference) {
-  [data-reel-intro] .glass-reel__segment { opacity:0; }
+  [data-reel-intro] .glass-reel__rows { opacity:0; }
 }
 .glass-reel__body {
   height:280px; position:relative; margin:auto; max-width:350px;

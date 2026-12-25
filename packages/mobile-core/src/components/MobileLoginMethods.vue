@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { showMobileNotice } from '../mobile-notice'
 import { onMounted, onUnmounted, ref } from 'vue'
 import type { OAuthLoginMethods, OAuthLoginRow } from '../mobile-oauth'
 import MobileAction from './MobileAction.vue'
@@ -51,14 +52,14 @@ async function update(row?: OAuthLoginRow) {
   try {
     if (row.identity) {
       await props.methods.unlink(row, () => active)
-      if (active) uni.showToast({ title: row.channel.label + '已解绑', icon: 'none' })
+      if (active) showMobileNotice({ title: row.channel.label + '已解绑', icon: 'none' })
     } else {
       const result = await props.methods.link(row, () => active)
       if (result !== 'linked') return
-      if (active) uni.showToast({ title: row.channel.label + '已绑定', icon: 'none' })
+      if (active) showMobileNotice({ title: row.channel.label + '已绑定', icon: 'none' })
     }
   } catch (reason) {
-    if (active) uni.showToast({ title: message(reason), icon: 'none' })
+    if (active) showMobileNotice({ title: message(reason), icon: 'none' })
   } finally {
     if (active) busy.value = ''
   }

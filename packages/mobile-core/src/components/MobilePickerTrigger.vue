@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, getCurrentInstance, inject } from 'vue'
 import MobileIcon from './MobileIcon.vue'
+// #ifdef APP-HARMONY
+import MobileGlassRim from './MobileGlassRim.vue'
+// #endif
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 import { mobileFieldContext } from '../field-context'
 // #ifdef APP
@@ -48,9 +51,12 @@ function activate() {
     :aria-description="valueDescription" aria-haspopup="dialog" :aria-expanded="expanded" :aria-invalid="isInvalid"
     :aria-describedby="describedBy" :hover-class="disabled ? 'none' : 'mobile-action--pressed'" @click="activate"
     @keydown="preventActionKey" @keyup="activateActionKey($event, activate)">
+    <!-- #ifdef APP-HARMONY -->
+    <MobileGlassRim v-if="glass && !compact && !iconOnly && !disabled" field />
+    <!-- #endif -->
     <text v-if="!iconOnly" class="mobile-picker-trigger__value"
-      :class="{ 'mobile-picker-trigger__value--hint': (!glass && !value && !compact) || disabled, 'mobile-picker-trigger__value--frost': glass && !compact && !disabled, 'mobile-picker-trigger__value--compact': compact && !disabled, 'mobile-picker-trigger__value--reserved': indicator && trailingAction }">{{ value || placeholder }}</text>
-    <view v-if="indicator || !trailingAction" class="mobile-picker-trigger__caret" :class="{ 'mobile-picker-trigger__indicator': indicator }" aria-hidden="true">
+      :class="{ 'mobile-picker-trigger__value--hint': (!glass && !value && !compact) || disabled, 'mobile-picker-trigger__value--frost': glass && !compact && !disabled, 'mobile-picker-trigger__value--compact': compact && !disabled }">{{ value || placeholder }}</text>
+    <view v-if="!trailingAction" class="mobile-picker-trigger__caret" :class="{ 'mobile-picker-trigger__indicator': indicator }" aria-hidden="true">
       <MobileIcon :name="indicator || 'chevron'" :size="indicator ? '18px' : '12px'" :tone="!disabled && (indicator || compact) ? 'accent' : 'muted'" />
     </view>
     <text v-if="describedBy && valueDescription" :id="valueId" class="mobile-picker-trigger__description">{{ valueDescription }}</text>
@@ -85,7 +91,7 @@ function activate() {
   >
     <text v-if="!iconOnly" class="mobile-picker-trigger__value">{{ value || placeholder }}</text>
     <text v-if="describedBy && valueDescription" :id="valueId" hidden>{{ valueDescription }}</text>
-    <view v-if="indicator || !trailingAction" class="mobile-picker-trigger__chevron" :class="{ 'mobile-picker-trigger__indicator': indicator }" aria-hidden="true">
+    <view v-if="!trailingAction" class="mobile-picker-trigger__chevron" :class="{ 'mobile-picker-trigger__indicator': indicator }" aria-hidden="true">
       <MobileIcon :name="indicator || 'chevron'" :size="indicator ? '18px' : '12px'" />
     </view>
   </button>
@@ -147,7 +153,6 @@ function activate() {
 .mobile-picker-trigger__value { flex-shrink: 1; color: var(--mobile-workspace-ink, #172033); font-size: var(--mobile-type-body, 16px); line-height: 1.45; }
 .mobile-picker-trigger__value--frost { font-size:var(--mobile-type-action,15px); font-weight:500; }
 .mobile-picker-trigger__value--hint { color: var(--mobile-workspace-muted, #566174); }
-.mobile-picker-trigger__value--reserved { margin-right: var(--mobile-touch-min, 44px); }
 .mobile-picker-trigger__value--compact { color: var(--mobile-workspace-accent, #0f766e); font-size: var(--mobile-type-label, 13px); font-weight: 650; }
 .mobile-picker-trigger__caret { flex-shrink: 0; margin-left: 8px; transform: rotate(90deg); }
 .mobile-picker-trigger__description { position: absolute; width: 1px; height: 1px; opacity: 0; }
@@ -157,10 +162,14 @@ function activate() {
   padding-right: var(--mobile-touch-min, 44px);
 }
 .mobile-picker-trigger__indicator { transform: none; color: var(--mobile-workspace-accent); }
+/* The date/time glyph and the clear button share one trailing slot. */
 /* #ifndef APP */
-.mobile-picker-trigger--temporal.mobile-picker-trigger--trailing-action .mobile-picker-trigger__value { margin-right: var(--mobile-touch-min, 44px); }
+.mobile-picker-trigger--temporal .mobile-picker-trigger__value {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
 /* #endif */
-.mobile-picker-trigger--temporal.mobile-picker-trigger--trailing-action { padding-right: var(--mobile-space-3, 12px); }
 // Native H5/Uni button defaults can otherwise paint a disabled picker pale gray in dark mode.
 .mobile-picker-trigger.mobile-picker-trigger--disabled {
   opacity: 1;

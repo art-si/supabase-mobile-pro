@@ -4,6 +4,42 @@
 // their own surfaces because they cannot rely on a page ancestor.
 @mixin controls($host, $prefix, $class: mobile) {
   /* #ifdef H5 */
+  // Keep portal geometry independent of motion and texture preferences.
+  // The fallback frame skips the asynchronous Vue stylesheet entirely.
+  :is(.mobile-sheet--vue, .mobile-sheet-frame--picker .mobile-sheet) {
+    --sheet-gutter: 24px;
+    --sheet-left: max(var(--sheet-gutter), var(--mobile-safe-left, 0px), env(safe-area-inset-left, 0px));
+    --sheet-right: max(var(--sheet-gutter), var(--mobile-safe-right, 0px), env(safe-area-inset-right, 0px));
+    @media (max-width: 339px) { --sheet-gutter: 20px; }
+    .mobile-sheet__body { --mobile-workspace-inset: var(--sheet-gutter); }
+
+    // Pad content, not the scrollport. Calendars need all seven columns.
+    .mobile-sheet__body :is(
+      .mobile-multi-choice__list, .mobile-select__option-list:not(:where(.mobile-sheet-frame--menu *)), .mobile-tree--multi,
+      .mobile-city-picker__body, .mobile-time, .person-picker__body, .batch-list,
+      .mobile-action-menu, .application-choices, .mobile-icon-picker__grid
+    ) {
+      padding-inline: var(--sheet-left) var(--sheet-right);
+    }
+    .mobile-sheet__body :is(.mobile-multi-choice__list, .mobile-tree--multi) { padding-bottom: 8px; }
+    .mobile-select__option-list:not(:where(.mobile-sheet-frame--menu *)) {
+      --mobile-select-option-border-width: 0px;
+      padding-block: 4px 12px;
+    }
+    .mobile-action.mobile-select__option:not(:where(.mobile-sheet-frame--menu *)) {
+      min-height: max(48px, var(--mobile-touch-min, 44px));
+      padding-inline: 16px;
+      border-radius: 16px;
+      font-weight: 500;
+      color: var(--mobile-workspace-ink);
+      & + .mobile-select__option { margin-top: 4px; }
+      &:is(.mobile-select__option--selected, :active):not([disabled]) {
+        background-color: var(--glass-option-highlight, rgb(0 0 0 / 8%));
+      }
+      &.mobile-select__option--selected { font-weight: 600; }
+      &[disabled] { opacity: .4; }
+    }
+  }
   #{$host}.mobile-workspace.mobile-glass-off {
     .top-bar__icon.mobile-action, .bottom-nav__bar, .mobile-search {
       background: var(--mobile-workspace-surface);
@@ -14,50 +50,77 @@
     }
   }
   @media not ((prefers-reduced-transparency: reduce) or (prefers-contrast: more) or (forced-colors: active)) {
-    #{$host}.mobile-workspace.mobile-glass-controls:not(.mobile-glass-off) {
+    // A root-portal drawer is a sibling of the app. Keep its form controls
+    // on the same geometry and painted-surface rules as page fields.
+    $workspace: '#{$host}.mobile-workspace.mobile-glass-controls:not(.mobile-glass-off)';
+    $drawer: ':is(.wd-root-portal .mobile-sheet--portal-glass,.mobile-sheet--vue.mobile-sheet--portal-glass)';
+    #{$drawer} {
+      --lens-ink:var(--mobile-workspace-accent);
+      --lens-tint:color-mix(in srgb,var(--lens-ink) 12%,var(--mobile-workspace-surface));
+    }
+    #{$workspace} {
       --lens-ink: var(--mobile-workspace-accent);
       --lens-tint: color-mix(in srgb, var(--lens-ink) 12%, var(--mobile-workspace-surface));
       --lens-halo: color-mix(in srgb, var(--lens-ink) 16%, transparent);
       --lens-rim: inset 0 1px 1px var(--glass-light, #ffffffb0), inset 0 -1px 2px var(--glass-shade, #16173a1a);
       --lens-curve: cubic-bezier(.2, .88, .23, 1.14);
-      --lens-selected-ink:var(--mobile-workspace-ink);
+      --lens-selected-ink:var(--mobile-workspace-ink, #171717);
+      --mobile-glass-card-elevation:0 2px 8px rgb(18 27 48 / 5%);
+      --lens-option-ink:var(--mobile-workspace-muted, #505764);
       --lens-selection:#fff;
+      --mobile-tabs-hybrid-track:rgb(255 255 255 / 70%);
+      --mobile-tabs-hybrid-mark:rgb(0 0 0 / 7.5%);
+      --mobile-tabs-hybrid-ink:#171717;
       // GlassPopup, GlassToast and GlassAccordion share one surface.
       --lens-panel:rgb(255 255 255 / 60%);
       --lens-panel-line:rgb(0 0 0 / 8%);
+      --glass-option-highlight:rgb(0 0 0 / 8%);
       --lens-panel-shadow:0 20px 48px rgb(0 0 0 / 10.5%),0 3px 10px rgb(0 0 0 / 4.5%);
       --lens-track:color-mix(in srgb,var(--mobile-workspace-ink) 7%,transparent);
       &.mobile-appearance-dark {
-        --lens-selected-ink: #fafafa;
+        --lens-selected-ink:var(--mobile-workspace-ink, #fff);
+        --mobile-glass-card-elevation:0 2px 8px rgb(0 0 0 / 16%);
+        --lens-option-ink:var(--mobile-workspace-muted, #c4c7d0);
         --lens-panel:rgb(0 0 0 / 60%);
-        --lens-panel-line:rgb(255 255 255 / 79%);
+        --lens-panel-line:rgb(255 255 255 / 24%);
+        --mobile-glass-card-edge-alpha:.12;
+        --glass-option-highlight:rgb(255 255 255 / 12%);
         --lens-panel-shadow:0 22px 55px rgb(0 0 0 / 34%);
         --lens-track: #27272a;
         --lens-fit-track: rgb(255 255 255 / 8%);
         --lens-under: #ffffff0a;
-        --lens-selection: #444448;
+        --lens-selection:#404040;
+        --mobile-tabs-hybrid-track:rgb(38 38 38 / 70%);
+        --mobile-tabs-hybrid-mark:rgb(0 0 0 / 34%);
+        --mobile-tabs-hybrid-ink:#fff;
         --lens-rim: inset 0 1px 1px #ffffff24, inset 0 -1px 2px #0005;
         --lens-tint: color-mix(in srgb, var(--lens-ink) 10%, var(--mobile-workspace-surface));
         --lens-halo: color-mix(in srgb,var(--lens-ink) 22%,transparent);
       }
+
       &.mobile-appearance-dark .mobile-segmented.mobile-segmented--fit.mobile-segmented--single-row {
         background:rgb(255 255 255 / 8%);
       }
       [data-glass-host="dock"][data-glass-moving] .bottom-nav__indicator { opacity: 0; }
 
-      // GlassSelect and GlassInput use the same 48px baseline. A date or
-      // searchable picker still opens its dedicated sheet, with this same cap.
+      // GlassSelect, date/time and searchable pickers share the 48px trigger.
       .mobile-field--grouped { gap:8px; }
       .mobile-field--grouped .mobile-field__label {
         font-size:max(14px,var(--mobile-type-label,14px)); font-weight:500; line-height:20px;
       }
-      :is(.mobile-field--grouped .mobile-picker-trigger,[data-mobile-popup="select"]):not(.mobile-picker-trigger--compact,.mobile-picker-trigger--icon-only) {
+      :is(.mobile-action.mobile-picker-trigger,.mobile-field--grouped .mobile-picker-trigger,[data-mobile-popup="select"]):not(.mobile-picker-trigger--compact,.mobile-picker-trigger--icon-only) {
         box-sizing:border-box; min-height:48px; height:auto; padding:10px 16px 10px 20px;
         border-radius:999px; font-size:max(15px,var(--mobile-type-action,15px)); font-weight:500;
         line-height:1.5; color:var(--mobile-workspace-ink);
         &:not([data-glass-ready]) {
           background:var(--lens-panel); border:1px solid var(--mobile-workspace-line);
           box-shadow:var(--lens-rim),0 4px 9px #0001;
+        }
+        // GlassPopup samples the CSS fill synchronously with its canvas lifted.
+        // A background transition would still report transparent in that frame.
+        &[data-glass-fill] {
+          transition-property:opacity, color, border-color;
+          &:not([data-glass-ready]) { background-color:var(--mobile-workspace-surface); }
         }
         &[data-glass-anchor] { overflow:visible; }
         &.mobile-picker-trigger--trailing-action { padding-right:48px; }
@@ -80,14 +143,18 @@
       .mobile-field--grouped .mobile-select__clear:not(.mobile-select__clear--separate) {
         width:48px; min-height:48px; border-radius:50%; color:var(--mobile-workspace-ink); opacity:.65;
       }
+    }
+    #{$workspace}, #{$drawer} {
+      // A password keeps its native input and reveal control. Only the
+      // surrounding surface shares the regular input's lens and fallback.
       // Preserve the same cap and field fill when motion or WebGL is unavailable.
-      .mobile-field--grouped .mobile-field__input-wrap--single:not(.mobile-field__input-wrap--surface,.mobile-field__input-wrap--secret,.mobile-field__input-wrap--error,[data-glass-paint]) {
+      .mobile-field--grouped .mobile-field__input-wrap--single:not(.mobile-field__input-wrap--surface,.mobile-field__input-wrap--error,[data-glass-paint]) {
         background:var(--lens-panel);
         box-shadow:var(--lens-rim),inset 0 0 0 1px var(--mobile-workspace-line),0 4px 9px #0001;
         border:0;
         .mobile-field__control { background:transparent; box-shadow:none; border:0; }
       }
-      .mobile-field--grouped .mobile-field__input-wrap--single:not(.mobile-field__input-wrap--surface,.mobile-field__input-wrap--secret) {
+      .mobile-field--grouped .mobile-field__input-wrap--single:not(.mobile-field__input-wrap--surface) {
         min-height:48px; border-radius:999px;
         .mobile-field__control--single { min-height:48px; padding-left:20px; border-radius:inherit; }
       }
@@ -95,17 +162,25 @@
         border-radius:24px; background:var(--lens-panel); box-shadow:var(--lens-rim),0 4px 9px #0001;
         backdrop-filter:blur(3.5px) saturate(2);
         .mobile-field__control--textarea {
-          padding:14px 20px; box-sizing:border-box;
+          height:var(--mobile-field-grouped-textarea-height,calc(5.6em + 20px));
+          line-height:1.4; padding:10px 20px; box-sizing:border-box;
+          &.mobile-field__control--affordance { padding-right:48px; }
           background:transparent; border-radius:inherit; font-size:max(16px,var(--mobile-type-input,16px));
         }
       }
 
+    }
+    #{$workspace}, #{$drawer} {
       [data-glass-anchor] {
         position:relative;
         isolation:isolate;
         overflow:clip;
         overflow-clip-margin:15px;
-        &.glass-menu__trigger { overflow:visible; }
+        &.glass-menu__trigger, &.glass-menu { overflow:visible; }
+        &.glass-menu[data-glass-ready] > .glass-menu__trigger {
+          background:transparent !important;
+          box-shadow:none !important;
+        }
         &[data-glass-ready] {
           background:transparent !important;
           border-color:transparent !important;
@@ -115,17 +190,22 @@
       }
 
       [data-glass-host="tabs"] {
-        touch-action: pan-y;
-        user-select: none;
-        overflow: clip;
-        overflow-clip-margin: 12px;
-        &::before { transition: none !important; }
-        &[data-glass-moving]::before { opacity: 0; }
-        .glass-glyph { color:var(--mobile-workspace-muted); }
-        [aria-pressed="true"] .glass-glyph { color:var(--lens-selected-ink,var(--mobile-workspace-accent)); }
-        &[data-glass-moving] .glass-glyph { opacity:0; }
-        &[data-glass-moving] :is(.tab-label,.mobile-segmented__label,.mobile-appearance-mode__item) {
-          color: var(--mobile-workspace-muted);
+        position:relative;
+        isolation:isolate;
+        user-select:none;
+        overflow:clip;
+        overflow-clip-margin:24px;
+        &::before { content:none !important; }
+        > [data-glass-highlight] {
+          position:absolute;
+          pointer-events:none;
+          z-index:-1;
+          border-radius:999px;
+          background:var(--lens-selection);
+        }
+        &[data-glass-moving] > [data-glass-highlight] { opacity:0; }
+        &[data-glass-moving] :is(.mobile-segmented__option,.mobile-segmented__label,.tab-label,.mobile-appearance-mode__label) {
+          transition:none;
         }
       }
       :is([data-glass-host="action"],[data-glass-host="group"],[data-glass-host="card"]) {
@@ -134,39 +214,126 @@
           background:transparent; box-shadow:none; backdrop-filter:none;
         }
       }
+      // The shared canvas extends across the adjacent disc until separation.
+      [data-glass-carousel-arriving] [data-glass-host="group"] {
+        overflow:visible;
+        &[data-carousel-bud] > [data-glass-lens] { opacity:0; }
+      }
       .mobile-action[data-glass-host="button"] {
         isolation: isolate;
         position: relative;
         overflow: clip;
         overflow-clip-margin: 32px;
       }
+      // The lens samples the fill on a disabled/enabled change. A CSS colour
+      // transition would leave the old fill cached under the new label.
+      .mobile-action[data-glass-host="button"][data-glass-paint] {
+        transition-property: opacity, border-color, box-shadow !important;
+      }
+      // The lens supplies press feedback. Fading the entire action as well
+      // makes its label bleed into the light background under it.
+      .mobile-action[data-glass-host="button"][data-glass-paint]:is(:active,.mobile-action--pressed):not(:disabled,[aria-disabled="true"]) {
+        opacity: 1 !important;
+      }
+      .mobile-action[data-glass-host="button"]:is(:disabled,[aria-disabled="true"]):not([aria-busy="true"]) {
+        opacity:.4 !important;
+        cursor:not-allowed;
+      }
+      // Keep the primary button silhouette when a page supplies no local
+      // radius (including disabled recovery forms and portal footers).
+      // The reference stage exercises independent size and corner variants.
+      .mobile-action.mobile-action--primary:not(.paired *, .mobile-action--icon, [data-glass-skip]) {
+        --mobile-action-primary-radius: 999px;
+        min-height: 48px;
+        border-radius: 999px;
+      }
+      // The compact page shell otherwise shrinks sheet actions to 44px.
+      .mobile-sheet__footer .mobile-action.mobile-dock__action,
+      .mobile-sheet .mobile-action.mobile-evidence__add {
+        min-height:48px !important;
+        border-radius:999px !important;
+        font-size:max(15px,var(--mobile-type-action,15px));
+        font-weight:600;
+      }
       // A sheet, pair or sequence of fields shares one plane even without a card.
-      :is(.mobile-sheet,.mobile-sheet-frame,.mobile-form-pair__cell,.account-form,.mobile-recovery-form,uni-form,form),
+      :is(.mobile-sheet,.mobile-sheet-frame,.mobile-form-pair__cell,.account-form,.account-content,.login-fields,.mobile-recovery-form,uni-form,form),
       .mobile-field--grouped:has(~ .mobile-field--grouped),
-      .mobile-field--grouped ~ .mobile-field--grouped { --glass-inset-field:1; }
+      .mobile-field--grouped ~ .mobile-field--grouped,
+      .mobile-search.mobile-search--liquid:not(.paired *) { --glass-inset-field:1; }
+      // One contract for the renderer and fallback, including each app's
+      // class prefix. Components can opt in with mobile-card-surface.
+      // A group owns a single glass surface. Its rows only need separators,
+      // even when the same control is also used as a standalone theme card.
+      $cards: ':is(.glass-card--lit,.#{$class}-card,.mobile-group,.mobile-list-card,.mobile-account-card,.account-list,.mobile-native-directory-grid,.mobile-card-surface,.panel,.guide-card,.theme-picker__choice,:where(.workspace-hub,.fishing-page,.driver-page) .mobile-load-error--panel):not(.mobile-group > .mobile-row,.mobile-skeleton__card,.mobile-settings-danger-row,[data-glass-skip])';
+      --mobile-glass-cards: #{$cards};
       // GlassCard owns the cast shadow. In a form stack the fields sit in
       // that same plane, so their shadows must end before the next label.
-      :is(.glass-card--lit,.#{$class}-card,.mobile-group,.mobile-list-card,.mobile-account-card,.mobile-native-directory-grid,.mobile-card-surface) {
+      #{$cards} {
         --glass-inset-field:1;
-        --glass-card-shadow:0 16.5px 36px rgb(0 0 0 / 8%),0 26.4px 55.9px rgb(0 0 0 / 8%);
+        --glass-card-shadow:var(--mobile-glass-card-elevation, 0 16.5px 36px rgb(0 0 0 / 8%), 0 26.4px 55.9px rgb(0 0 0 / 8%));
         border-radius:28px;
         border-color:transparent;
         background-color:rgb(255 255 255 / 85%);
         backdrop-filter:blur(3px) saturate(150%);
         box-shadow:var(--glass-card-shadow);
       }
-      &.mobile-appearance-dark :is(.glass-card--lit,.#{$class}-card,.mobile-group,.mobile-list-card,.mobile-account-card,.mobile-native-directory-grid,.mobile-card-surface) {
+      &.mobile-appearance-dark #{$cards} {
         background-color:rgb(40 40 40 / 62%);
-        border-color:rgb(255 255 255 / 45%);
+        border-color:rgb(255 255 255 / var(--mobile-glass-card-edge-alpha));
       }
-      .glass-card--lit[data-glass-paint] {
+      #{$cards}[data-glass-host="card"][data-glass-paint] {
         box-shadow:var(--glass-card-shadow);
+        // The frosted shader already casts its own shadow.
+        &[data-glass-face] { box-shadow:none; }
         background:transparent;
         border-color:transparent;
         backdrop-filter:none;
       }
+      // A reading surface keeps a solid base. The canvas supplies one soft
+      // reflection. Explicit backdrops and gallery examples own their material.
+      #{$cards}:not([data-backdrop], [data-glass-scene] *, .paired *, .glass-card--lit) {
+        &, &[data-glass-host="card"][data-glass-paint] {
+          background-color:var(--mobile-workspace-surface);
+          box-shadow:var(--lens-rim),var(--glass-card-shadow);
+        }
+        &[data-glass-paint] > [data-glass-lens] { opacity:var(--mobile-glass-card-lens, .1); }
+      }
+      &.mobile-appearance-light .mobile-field--grouped:not(.paired *) {
+        :is(.mobile-picker-trigger, .mobile-field__input-wrap--single, .mobile-field__textarea-wrap--framed):not(.mobile-picker-trigger--compact,.mobile-picker-trigger--icon-only,.mobile-field__input-wrap--surface) {
+          &:not(.mobile-picker-trigger:focus-within, .mobile-picker-trigger--invalid, .mobile-field__input-wrap--error) {
+            outline:1px solid var(--mobile-workspace-line);
+            outline-offset:-1px;
+          }
+          > [data-glass-lens], &.mobile-picker-trigger > [aria-hidden="true"]:first-child { opacity:.55; }
+        }
+      }
+      .mobile-group[data-glass-host="card"] > [data-glass-lens] + .mobile-row:focus-visible {
+        border-top-left-radius: inherit;
+        border-top-right-radius: inherit;
+      }
+      // Compact cards keep a visible selection ring. Only a card that is
+      // itself a target reacts to press. A switch inside never scales its row.
+      .theme-picker__choice.mobile-action:not(.mobile-row) {
+        border-radius: 18px;
+        &.theme-picker__choice--selected {
+          outline: 2px solid var(--mobile-workspace-accent);
+          outline-offset: -2px;
+          &:focus-visible { outline-offset: 2px; }
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .mobile-action[data-glass-host="card"]:not([aria-disabled="true"],[aria-busy="true"],:disabled) {
+          transition: scale 230ms var(--lens-curve);
+          &:active { scale: .974; transition-duration: 75ms; }
+        }
+      }
       @supports (backdrop-filter:blur(1px)) {
-        :is(.glass-toast--lit,.mobile-confirm--glass) {
+        .glass-toast--lit {
+          background:var(--lens-panel);
+          backdrop-filter:blur(10.25px) saturate(150%);
+          box-shadow:inset 0 0 0 .3px var(--lens-panel-line),0 10px 30px rgb(0 0 0 / 10%);
+        }
+        .mobile-confirm--glass {
           background:var(--lens-panel);
           backdrop-filter:blur(10.25px) saturate(150%);
           box-shadow:inset 0 0 0 .3px var(--lens-panel-line),var(--lens-panel-shadow);
@@ -178,8 +345,13 @@
         background:rgb(255 255 255 / 92%);
         box-shadow:inset 0 0 0 .3px var(--lens-panel-line),0 22px 55px rgb(0 0 0 / 22%);
       }
-      .mobile-action[data-material="clear"][data-glass-paint] { background-color:transparent; }
-      .mobile-action[data-glass-paint]:not([aria-disabled="true"], [aria-busy="true"]) {
+      .mobile-action:is(.secondary,[data-material="clear"])[data-glass-paint] { background-color:transparent; }
+      .top-bar__icon.mobile-action[data-glass-paint] {
+        background-color: transparent;
+        border-color: transparent;
+        backdrop-filter: none;
+      }
+      .mobile-action[data-glass-paint] {
         background-image: none !important;
         box-shadow: none !important;
       }
@@ -188,6 +360,16 @@
       // buttons in place for keyboard focus and repeated taps.
       :is(.mobile-segmented--single-row.mobile-segmented--enabled, .mobile-native-directory-tabs:not(.tabs--inline), .mobile-appearance-mode__choices):has(> [aria-pressed="true"]):has(> [aria-pressed]:nth-child(2)):not(:has(> [aria-pressed]:nth-child(6))) {
         @include material.segments(5);
+        // The H5 lens appends a hidden canvas and highlight after the real options.
+        @for $index from 2 through 5 {
+          &:has(> :nth-child(#{$index} of [aria-pressed]):nth-last-child(1 of [aria-pressed])) {
+            --segment-count: #{$index};
+          }
+        }
+        .mobile-segmented__option:focus-visible { outline:2px solid #3291ff; outline-offset:0; }
+        .glass-glyph, [aria-pressed] :is(.mobile-segmented__label,.mobile-appearance-mode__label,.tab-label) {
+          color:var(--lens-option-ink);
+        }
         gap: 0;
         padding: 4px;
         border-radius: 999px;
@@ -214,8 +396,16 @@
             font-weight:600; line-height:1.5;
           }
           .mobile-segmented__label { font:inherit; }
-          &:not([data-glass-moving]) .mobile-segmented__option--selected {
+          &:not([data-glass-host]) .mobile-segmented__option--selected {
             background:var(--lens-selection);
+          }
+          // Expand into the 4px gap without changing the 40px lens or the vertical pitch.
+          @media (any-pointer: coarse) {
+            .mobile-segmented__option {
+              position: relative;
+              overflow: visible;
+              &::before { content: ''; position: absolute; inset: -2px 0; }
+            }
           }
           @media(max-width:359px) {
             .mobile-segmented__option { padding-inline:12px; font-size:max(12px,var(--mobile-type-label,12px)); }
@@ -227,11 +417,11 @@
           background: var(--lens-selection,linear-gradient(155deg, var(--mobile-workspace-surface), var(--lens-tint)));
           box-shadow:none;
         }
-        [aria-pressed="true"] :is(.mobile-segmented__label,.mobile-appearance-mode__label,.tab-label) {
+        [aria-pressed="true"] :is(.glass-glyph,.mobile-segmented__label,.mobile-appearance-mode__label,.tab-label) {
           color:var(--lens-selected-ink,var(--mobile-workspace-accent));
         }
-        &[data-glass-moving] [aria-pressed] :is(.mobile-segmented__label,.mobile-appearance-mode__label,.tab-label) {
-          color:var(--mobile-workspace-muted);
+        &[data-glass-traveling] [aria-pressed] :is(.glass-glyph,.mobile-segmented__label,.mobile-appearance-mode__label,.tab-label) {
+          color:var(--lens-option-ink);
         }
         .mobile-segmented__option--selected, .tab-inner--selected, .mobile-appearance-mode__item--selected {
           background: transparent;
@@ -240,6 +430,33 @@
         @media (prefers-reduced-motion: no-preference) {
           &::before { transition: transform 320ms var(--lens-curve), scale 160ms ease-out; }
           &:has(> [aria-pressed="true"]:active)::before { scale: 1.015 1.08; }
+        }
+      }
+
+      // The opt-in hybrid GlassTabs has a frosted rail and a translucent dark
+      // highlight. Tinted tracks and the non-glass/native fallbacks are separate.
+      .mobile-segmented[data-surface="hybrid"] {
+        --lens-track:var(--mobile-tabs-hybrid-track);
+        --lens-fit-track:var(--mobile-tabs-hybrid-track);
+        --lens-selection:var(--mobile-tabs-hybrid-mark);
+        --lens-option-ink:var(--mobile-tabs-hybrid-ink);
+        --lens-selected-ink:var(--mobile-tabs-hybrid-ink);
+        --mobile-segmented-ink:var(--mobile-tabs-hybrid-ink);
+        --mobile-segmented-selection-ink:var(--mobile-tabs-hybrid-ink);
+        --mobile-segmented-background:var(--mobile-tabs-hybrid-track);
+        --mobile-segmented-selection:var(--mobile-tabs-hybrid-mark);
+        background:var(--mobile-tabs-hybrid-track);
+        border-radius:var(--mobile-pill-radius,24px);
+        -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px);
+        // This span comes from the H5 lens, not Vue's template. Without deep
+        // the Vapor scoped selector is never matched by the generated element.
+        :deep(> [data-glass-highlight]) {
+          z-index:-1; border-radius:999px; background:var(--lens-selection);
+        }
+        &[data-glass-moving] :deep(> [data-glass-highlight]) { opacity:0; }
+        &:not(.mobile-segmented--single-row) .mobile-segmented__option {
+          border-radius:999px; box-shadow:none;
+          .mobile-segmented__label { color:var(--lens-option-ink); }
         }
       }
 
@@ -283,13 +500,17 @@
         border-radius:999px;
         @media (prefers-reduced-motion: no-preference) { transition: border-color 160ms, box-shadow 180ms; }
       }
-      :is(.mobile-search.mobile-search--liquid,.login-form__field.login-wb-lens,.mobile-field__input-wrap--clearable,.mobile-field--grouped .mobile-field__input-wrap--single:not(.mobile-field__input-wrap--secret,.mobile-field__input-wrap--surface)) {
+    }
+    #{$workspace}, #{$drawer} .mobile-field--grouped {
+      :is(.mobile-search.mobile-search--liquid,.login-form__field.login-wb-lens,.mobile-field__input-wrap--clearable,.mobile-field--grouped .mobile-field__input-wrap--single:not(.mobile-field__input-wrap--surface)) {
         min-height:48px;
         box-sizing:border-box;
         caret-color:var(--lens-ink);
         :is(.mobile-search__field,.mobile-field__control,.login-wb-input) { font-size:max(16px,var(--mobile-type-input,16px)); }
-        .mobile-search__icon { margin-left:17px; opacity:.8; }
-        input::placeholder { color:color-mix(in srgb,var(--mobile-workspace-ink) 57%,transparent); }
+        // Keep long identifiers legible beside the clear button. While editing,
+        // the browser scrolls the full value with the caret.
+        .uni-input-input:not(:focus):not([type="password"]) { text-overflow: ellipsis; }
+        input::placeholder { color:var(--mobile-workspace-muted); opacity:1; }
       }
       :is(.mobile-search__clear, .login-wb-affordance[aria-label="清除账号"]) {
         background: radial-gradient(circle closest-side, var(--lens-tint) 62%, transparent 68%);
@@ -319,9 +540,17 @@
           .mobile-field__control:focus-within { outline:none !important; }
           :is(.uni-input-placeholder,.uni-textarea-placeholder,.mobile-field__placeholder) {
             font-weight:400;
-            color:color-mix(in srgb,var(--mobile-workspace-ink) 50%,transparent) !important;
+            color:var(--mobile-workspace-muted) !important;
           }
-          &.mobile-field__input-wrap--single .mobile-field__control { font-weight:500; line-height:1.5; }
+          // Before the lens is ready the control is borderless. Keep that
+          // geometry on the first canvas frame so currentColor cannot flash
+          // through the field while the base border transitions to transparent.
+          &.mobile-field__input-wrap--single .mobile-field__control {
+            border:0 !important;
+            transition:none !important;
+            font-weight:500;
+            line-height:1.5;
+          }
           &.mobile-field__input-wrap--single:focus-within { border-radius:999px !important; }
           &.mobile-field__textarea-wrap--framed {
             border-radius:24px !important;
@@ -332,20 +561,24 @@
             border-radius:50%;
             color:var(--mobile-workspace-muted);
           }
-          &:has(.mobile-field__clear) .mobile-field__control { padding-right:68px; }
+          &.mobile-field__input-wrap--single:has(.mobile-field__clear):not([data-inline-clear]) .mobile-field__control { padding-right:68px; }
+          &[data-inline-clear]:has(.mobile-field__clear) .mobile-field__control { padding-right:48px; padding-left:14px; }
+          &.mobile-field__input-wrap--dual:has(.mobile-field__clear) .mobile-field__control { padding-right:100px; }
           &:has(.login-wb-affordance[aria-label="清除账号"]) .login-wb-input { padding-right:12px; }
           &:focus-within { outline:none; }
-          &:focus-visible, &:has(button:focus-visible,uni-button:focus-visible) { outline:2px solid var(--lens-ink); outline-offset:2px; }
+          &:focus-visible { outline:2px solid var(--lens-ink); outline-offset:2px; }
           &:is(.login-wb-field-error,.mobile-field__input-wrap--error) { outline:2px solid var(--mobile-field-error,#cf3a46); }
         }
       }
 
-      :is(.mobile-primary-action,.mobile-secondary-action,.mobile-calendar__action,.mobile-time__button,.mobile-dock__action).mobile-action {
+    }
+    #{$workspace}, #{$drawer} {
+      :is(.primary,.secondary,.mobile-primary-action,.mobile-secondary-action,.mobile-calendar__action,.mobile-time__button,.mobile-dock__action).mobile-action {
         border-radius:999px;
         min-height:48px;
       }
       .mobile-calendar__number--selected { border-radius:999px; box-shadow:var(--lens-rim); }
-      .mobile-secondary-action.mobile-action, .mobile-calendar__action--cancel.mobile-action, .mobile-time__button--first.mobile-action,
+      .secondary.mobile-action, .mobile-secondary-action.mobile-action, .mobile-calendar__action--cancel.mobile-action, .mobile-time__button--first.mobile-action,
       .mobile-action.mobile-evidence__add:not(.mobile-evidence__add--solid),
       .mobile-action.#{$prefix}-secondary-action {
         border-radius:999px;
@@ -362,13 +595,29 @@
         background-image: linear-gradient(160deg, var(--mobile-workspace-surface), var(--lens-tint));
         box-shadow: var(--lens-rim);
       }
-      :is(.mobile-primary-action, .mobile-calendar__action--confirm, .login-form__workbench-submit, .mobile-action--primary, .#{$prefix}-primary-action).mobile-action:not([aria-disabled="true"], [aria-busy="true"], .mobile-action--disabled, :disabled) {
+      :is(.primary, .mobile-primary-action, .mobile-calendar__action--confirm, .login-form__workbench-submit, .mobile-action--primary, .#{$prefix}-primary-action).mobile-action:not([aria-disabled="true"], [aria-busy="true"], .mobile-action--disabled, :disabled) {
         background-image: linear-gradient(174deg, #ffffff26, transparent 46%, #00000009 82%, #ffffff12);
         box-shadow: inset 0 1px 2px #ffffff85, inset 0 -2px 3px #0002, 0 4px 10px var(--lens-halo);
         &:active { box-shadow: inset 0 2px 4px #0003, inset 0 -1px 1px #ffffff55; }
       }
       @media (prefers-reduced-motion: no-preference) {
-        :is(.mobile-action--primary,.login-form__workbench-submit,.top-bar__icon,.#{$prefix}-primary-action,.#{$prefix}-secondary-action,.theme-picker__choice,.mobile-auth-providers .provider-icon).mobile-action:not([data-glass-host], [aria-disabled="true"], [aria-busy="true"], :disabled) {
+        // WebGL2 is optional. Motion still follows GlassLayer on the CSS surface.
+        [data-mobile-glass-motion] {
+          position:relative;
+          isolation:isolate;
+          transition-property:box-shadow, background-color, color !important;
+          &::before {
+            content:"";
+            position:absolute;
+            pointer-events:none;
+            inset:0;
+            border-radius:inherit;
+            z-index:-1;
+            box-shadow: inset 0 3px 6px #16173a1c, inset 0 -1px 2px #ffffff92;
+            background: radial-gradient(ellipse 55% 115% at var(--glass-light-point,-200% -200%), #ffffff38, transparent);
+          }
+        }
+        :is(.mobile-action--primary,.login-form__workbench-submit,.top-bar__icon,.#{$prefix}-primary-action,.#{$prefix}-secondary-action,.theme-picker__choice:not(.mobile-row),.mobile-auth-providers .provider-icon).mobile-action:not([data-glass-host], [data-mobile-glass-motion], [aria-disabled="true"], [aria-busy="true"], :disabled) {
           transition: scale 230ms var(--lens-curve), box-shadow 180ms;
           &:active { scale: .974; transition-duration: 75ms; }
         }

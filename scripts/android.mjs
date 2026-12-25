@@ -18,6 +18,7 @@ const applications = {
     module: 'supabase-mobile-tms-driver',
     appId: 'com.artsi.tms.driver.debug',
     appName: 'TMS 司机端',
+    launcher: 'driver-mark.png',
     locationAndCamera: true
   },
   shipper: {
@@ -75,6 +76,7 @@ function configureProject(platform, app, version) {
   const main = join(nativeApp, 'src', 'main')
   const resources = join(main, 'res')
   const shared = join(import.meta.dirname, 'android')
+  const launcher = app.workspace ? 'workspace_launcher' : app.launcher ? 'driver_launcher' : 'tms_launcher'
   const manifestPath = join(main, 'AndroidManifest.xml')
   const manifest = readFileSync(join(shared, 'AndroidManifest.xml'), 'utf8')
   const permissions = app.locationAndCamera ? `    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -89,7 +91,7 @@ function configureProject(platform, app, version) {
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="com.artsi.mobileworkspace" android:host="auth" android:path="/callback" />
             </intent-filter>` : '')
-    .replaceAll('@drawable/tms_launcher',app.workspace?'@drawable/workspace_launcher':'@drawable/tms_launcher'))
+    .replaceAll('@drawable/tms_launcher', '@drawable/' + launcher))
   copyFileSync(join(shared, 'file_paths.xml'), join(resources, 'xml', 'file_paths.xml'))
   if (app.workspace) {
     const java = join(main,'java',...app.appId.split('.'))
@@ -112,13 +114,19 @@ function configureProject(platform, app, version) {
       } else throw Error('无法自动注册应用链接，请检查 Android 主页面。')
     }
   } else {
-    copyFileSync(join(shared, 'tms_launcher.xml'), join(resources, 'drawable', 'tms_launcher.xml'))
+    if (app.launcher) {
+      copyFileSync(join(root, 'modules', app.module, 'src/static/brand', app.launcher), join(resources, 'drawable', launcher + '.png'))
+      const splash = readFileSync(join(shared, 'workspace_splash.xml'), 'utf8')
+      writeFileSync(join(resources, 'drawable', 'driver_splash.xml'), splash.replace('workspace_launcher', launcher))
+    } else {
+      copyFileSync(join(shared, 'tms_launcher.xml'), join(resources, 'drawable', 'tms_launcher.xml'))
+    }
     installWindowTheme(main, app.appId)
   }
   const theme = readFileSync(join(shared, 'styles.xml'), 'utf8')
   writeFileSync(join(resources, 'values', 'styles.xml'), app.workspace
     ? theme.replaceAll('@drawable/tms_launcher', '@drawable/workspace_splash')
-    : theme)
+    : app.launcher ? theme.replaceAll('@drawable/tms_launcher', '@drawable/driver_splash') : theme)
 
   const gradlePath = join(nativeApp, 'build.gradle')
   const gradle = readFileSync(gradlePath, 'utf8')

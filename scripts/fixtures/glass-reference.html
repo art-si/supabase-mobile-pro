@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liquid Glass · 组件交互对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5f8;color:#182032;font:15px/1.55 system-ui,sans-serif}
+main{max-width:914px;margin:auto;padding:24px 18px}header,nav,article h2{display:flex;flex-wrap:wrap;align-items:center;gap:10px}header{justify-content:space-between}
+h1{font-size:24px;letter-spacing:-.5px;margin:0}p{color:#50596b;margin:8px 0 16px}a{color:#5145bf;text-underline-offset:3px}
+select,button{cursor:pointer;border:1px solid #d7dbe3;background:#fff;color:inherit;font:inherit;border-radius:13px;padding:9px 12px;min-height:44px;max-width:100%}
+nav{position:sticky;top:0;padding:10px 0;z-index:5;background:#f4f5f8}#choose{min-width:185px}#demo{flex:1}button:hover{border-color:#5145bf}
+section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}article{min-width:0}article h2{font-size:15px;font-weight:600;justify-content:space-between}small{font-weight:400;color:#616b7c}
+iframe{display:block;width:min(393px,100%);height:clamp(560px,74vh,852px);margin:auto;border:0;border-radius:20px;background:white;box-shadow:0 0 0 1px #1b1c3412,0 10px 30px #131a3510}
+@media(max-width:800px){section{grid-template-columns:1fr}nav{position:static}#demo{flex-basis:100%}}
+@media(prefers-color-scheme:dark){body,nav{background:#141418;color:#eee}select,button,iframe{background:#212129;border-color:#424252}a{color:#bcb1ff}p,small{color:#bbbaca}}
+</style></head><body><main>
+<header><h1>液态玻璃 · 交互对照</h1><a href="http://127.0.0.1:18779/">亮暗色截图与验收记录</a></header>
+<p>两侧均可独立操作。左边运行本地官方示例，右边运行 Pro 组件体验页。基础示例按同一组数据展示。切换上游变体时，右侧可能展示对应业务控件。菜单会在切换焦点时收起，请分别操作。界面跟随系统外观。</p>
+<nav><select id="choose" aria-label="选择组件"></select><select id="demo" aria-label="选择官方示例"></select><button id="reset">重置</button><button id="next">下一项 →</button></nav>
+<section>
+<article><h2>官方 React <small><a id="src" target="_blank" rel="noopener">查看示例源码 ↗</a></small></h2><iframe id="left" title="官方示例"></iframe></article>
+<article><h2>Pro · uni-app <small><a id="app" target="_blank" rel="noopener">单独体验 ↗</a></small></h2><iframe id="right" title="Pro 体验"></iframe></article>
+</section><p id="activity"></p>
+</main><script>
+const rows=[
+  ["input","输入框","输入、校验、清空、显示密码"],
+  ["search","搜索","输入、筛选、点选和清除"],
+  ["switch","开关","点按、拖动、取消、键盘、重新开启"],
+  ["checkbox","勾选","点击勾选和取消，登录为圆形，体验页为方形"],
+  ["button","按钮","按下，松手后打开对话框"],
+  ["action-button","操作按钮","保存、等待、成功、重置"],
+  ["button-group","按钮组","增加、减少、重置和边界禁用"],
+  ["tab-bar","底部标签栏","拖动、边缘回弹、独立选择和两种镜片"],
+  ["tabs","分段切换","切换统计周期和体验页"],
+  ["range-slider","滑块","拖动、按 Home、关闭提醒后禁用"],
+  ["slide-to-confirm","滑动确认","中途松手、滑到末端、重置"],
+  ["badge","徽标","展示控件，观察滚动和文字边界"],
+  ["card","卡片","展示控件，观察背景折射和文字层"],
+  ["select","选择器","按城市或国家分组搜索、选中和清除"],
+  ["dropdown-menu","下拉菜单","创建副本、移入归档、关闭通知"],
+  ["menu","多级菜单","勾选、子菜单、返回上一级、关闭"],
+  ["popover","浮层","选择 5、15、30 分钟并回填，关闭及重新打开"],
+  ["dialog","对话框","取消、重新打开、确认，宿主使用确认型对话框"],
+  ["accordion","折叠面板","展开、收起、上一项、下一项"],
+  ["toast","轻提示","触发通知、按钮关闭"],
+  ["date-reel","时间滚轮","闰日跨年、5 分钟步长、下一整点、明天和周一预设"],
+  ["counter","数字滚轮","日周月年、反向打断、千分位与停止位置"],
+  ["carousel","轮播","七个分页、滑动、播放与暂停、方向键、首尾页"],
+  ["sweep","波纹转场","切换路线、结束、减少动态效果"]
+], files=__DEMOS__
+const el=id=>document.getElementById(id),choose=el('choose'),demo=el('demo')
+const fmt={counter:'glass-tabs-basic',button:'glass-button-tinted','slide-to-confirm':'glass-slide-to-confirm-compact'}
+rows.forEach(([id,label],i)=>choose.add(new Option(String(i+1).padStart(2,'0')+'　'+label,id)))
+const ids=rows.map(r=>r[0]).sort((a,b)=>b.length-a.length)
+function select(requested){
+ let id=choose.value, items=files.filter(f=>ids.find(k=>f===k||f.startsWith('glass-'+k+'-')||f.startsWith(k+'-'))===id)
+ if(id==='counter')items=['glass-tabs-basic']
+ demo.replaceChildren(...items.map(v=>new Option(v+'.tsx',v)))
+ const best=fmt[id]||'glass-'+id+'-basic'
+ if(items.includes(best))demo.value=best
+ if(items.includes(id))demo.value=id
+ if(items.includes(requested))demo.value=requested
+ load()
+}
+function load(){
+ const id=choose.value, file=demo.value, deep=file==='glass-accordion-tiles'?'tiles':id
+ const url=new URL(location.href)
+ url.searchParams.set('demo',file)
+ url.hash=id
+ history.replaceState(null,'',url)
+ el('src').href='https://github.com/bilalgursen/liquid-glass/blob/__REVISION__/src/docs/demos/'+file+'.tsx'
+ el('app').href='http://127.0.0.1:18774/?component='+deep+'&example='+file
+ el('left').src='upstream/examples.html?run='+Date.now()+'#'+file
+ el('right').src=el('app').href+'&run='+Date.now()
+ el('activity').textContent='Pro 操作建议　'+rows.find(r=>r[0]===id)[2]
+}
+choose.onchange=()=>select();demo.onchange=load;el('reset').onclick=load
+el('next').onclick=()=>{choose.selectedIndex=(choose.selectedIndex+1)%rows.length;select()}
+choose.value=ids.includes(location.hash.slice(1))?location.hash.slice(1):'select'; select(new URLSearchParams(location.search).get('demo'))
+</script></body></html>

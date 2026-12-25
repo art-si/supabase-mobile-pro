@@ -78,7 +78,10 @@ export function verifyOutput(platform, directory, nativePlugins = []) {
       if (plugin === 'mobile-pro-credentials')
         ensure(nativeSource + (platform === 'app-ios' ? 'SecureItems.swift' : 'SecureItems.java'))
       if (plugin === 'mobile-pro-links' && platform === 'app-ios') ensure(nativeSource + 'ExternalLinks.swift')
-      if (plugin === 'mobile-pro-glass') ensure(nativeSource + 'GlassEffect.java')
+      if (plugin === 'mobile-pro-glass') {
+        ensure(nativeSource + 'GlassEffect.java')
+        ensure(nativeSource + 'GlassWave.java')
+      }
     }
     return { target: 'bytecode', bundles: bundles.size }
   }

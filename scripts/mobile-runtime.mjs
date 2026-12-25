@@ -1,3 +1,5 @@
+import { mobileVueGlass } from '../packages/mobile-core/glass-kit/vite.mjs'
+export { shareGlassRenderer } from '../packages/mobile-core/glass-kit/vite.mjs'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { createRequire } from 'node:module'
@@ -21,7 +23,11 @@ function ensureLocalDirectory(path) {
 function writeIfChanged(from, to) {
   const stat = lstatSync(to, { throwIfNoEntry: false })
   if (stat && (!stat.isFile() || stat.nlink > 1)) throw new Error(`不会覆盖非普通文件：${to}`)
-  const contents = readFileSync(from)
+  // Resolve kit types and render helpers from the same pnpm peer tree. The
+  // consumer may be outside the checkout or pin a different Vue patch.
+  const contents = from === join(sourceDirectory, 'web-glass-vue.ts')
+    ? Buffer.from('export * from ' + JSON.stringify(relative(dirname(to), from.slice(0, -3)).split(sep).join('/')) + '\n')
+    : readFileSync(from)
   if (!existsSync(to) || !contents.equals(readFileSync(to))) writeFileSync(to, contents)
 }
 
@@ -140,6 +146,12 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
   }
   let parseView
   const alias = { '@mobile-core': mobileCore }
+  if (h5 || process.env.UNI_PLATFORM === 'web') {
+    // Staged consumer sources can be outside Pro's node_modules lookup path.
+    const css = createRequire(import.meta.url).resolve('@thegw/liquidglass-vue/style.css')
+    alias['@thegw/liquidglass-vue/style.css'] = 'virtual:mobile-glass-vue-style'
+    alias['@thegw/liquidglass-vue'] = join(dirname(css), 'liquidglass-vue.js')
+  }
   if (xProject) {
     // HBuilderX and the legacy CLI provide different uni plugins and Vue runtimes.
     const compiler = createRequire(join(process.env.UNI_CLI_CONTEXT, 'package.json'))
@@ -167,6 +179,7 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
     build: xProject ? {} : { rolldownOptions: { checks: { pluginTimings: false } } },
     plugins: [
       h5 && mobileDevPortPlugin(),
+      (h5 || process.env.UNI_PLATFORM === 'web') && mobileVueGlass(),
       h5 && !xProject && {
         name: 'mobile-boot-logo-source',
         apply: 'build',

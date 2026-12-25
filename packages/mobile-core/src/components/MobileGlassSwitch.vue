@@ -24,79 +24,160 @@ const thumbSize = computed(() => ({
 let ignoreClickUntil = 0
 function toggle() { if (!props.disabled && Date.now() >= ignoreClickUntil) enabled.value = !enabled.value }
 // #ifdef APP && VUE3-VAPOR
-import { getCurrentInstance, watch } from 'vue'
+import { getCurrentInstance, inject, onMounted as onNativeMounted, watch } from 'vue'
+import { systemInsetsKey } from '../system-insets'
+import { openTrackCanvas, paintSwitch, trackLight, trackAccent } from '../native-glass-tracks'
 import { createFrameScheduler } from '../frame-scheduler'
-import { stepSwitch, switchGesture } from '../glass-switch-model'
+import { stepSwitch, switchGesture, switchFinger, type SwitchFinger } from '../glass-switch-model'
 import { bindGlass } from '../glass-binding'
-const lensId = 'glass-switch-' + getCurrentInstance()?.uid
+import MobileGlassRim from './MobileGlassRim.vue'
+const instance = getCurrentInstance()!
+const palette = inject(systemInsetsKey, null)
+const lensId = 'glass-switch-' + instance.uid
+const canvasId = lensId + '-canvas'
+const canvasStyle = computed(() => ({
+  width:257 * unit.value + 'px', height:240 * unit.value + 'px',
+  left:(16 - 60 * unit.value) + 'px',
+  top:(Math.max(48, 90 * unit.value) / 2 - 80 * unit.value) + 'px',
+}))
+const painted = ref(false)
+const nativeMasterTrack = computed(() => {
+  // #ifdef APP-HARMONY
+  return !!props.master
+  // #endif
+  // #ifndef APP-HARMONY
+  return false
+  // #endif
+})
+// Harmony's track painter acknowledges commands, not a presented frame.
+// The appearance master stays usable through a route/graphics-surface change
+// without relying on the same Canvas it switches off.
+const showCanvas = computed(() => !nativeMasterTrack.value && painted.value)
+const light = trackLight()
+let canvas:CanvasRenderingContext2D | undefined
+let disposed = false
 const railId = lensId + '-rail'
 const position = { x:Number(enabled.value), v:0 }
 const press = { x:0, v:0 }
 const fraction = ref(position.x)
+const dragging = ref(false)
+const railPosition = computed(() => nativeMasterTrack.value && !dragging.value ? Number(enabled.value) : fraction.value)
 const lift = ref(0)
-const tint = computed(() => Math.min(1, Math.max(0, fraction.value)))
+const tint = computed(() => Math.min(1, Math.max(0, railPosition.value)))
 const zoom = computed(() => 1 + (scale.value - 1) * lift.value)
-const optics = computed(() => props.master || glass.value)
+const clear = computed(() => Math.min(1, Math.max(0, lift.value)))
+// The Harmony bridge does not report a reliable reduced-motion preference;
+// its master tracks a drag directly and does not spring after release.
+const optics = computed(() => !nativeMasterTrack.value && (props.master || glass.value))
 let gesture:ReturnType<typeof switchGesture> | undefined
 let dragged:number | undefined
 let startX = 0, startY = 0, lastX = 0
+let cadence = 1 / 60
 let lastFrame = 0, reduced = false, bound = false
 
-// Android's adapter attaches a lens only during motion. Other renderers
-// retain the same spring, translucent thumb and rim without a native shader.
+// Keep the view-based fallback interactive until the first successful paint.
+onNativeMounted(() => {
+  if (nativeMasterTrack.value) return
+  openTrackCanvas(canvasId, instance.proxy, context => {
+    if (disposed || nativeMasterTrack.value) return
+    canvas = context
+    // Query animation scale without attaching a second lens over the pixels.
+    refract(false)
+    wake()
+  })
+})
 function refract(active:boolean) {
   const mode = bindGlass(railId, lensId, active)
   reduced = mode === 0
-  bound = active && mode > 0
+  // Android queues the attachment before returning its motion preference.
+  // Even mode 0 needs a matching detach. Only -1 means not mounted.
+  bound = active && mode >= 0
 }
 const { schedule: wake, cancel } = createFrameScheduler(render)
 function render() {
   const now = Date.now()
-  const dt = lastFrame ? Math.min(1 / 30, (now - lastFrame) / 1000) : 1 / 60
-  if (optics.value && !bound) refract(true)
+  const dt = lastFrame ? Math.min(1 / 30, (now - lastFrame) / 1000) : cadence
+  // A held switch can sleep between events. Preserve the last frame interval
+  // while in contact so release uses the same spring clock as dragging.
+  if (gesture && dt > 0) cadence = dt
+  else if (!gesture) cadence = 1 / 60
+  if (optics.value && !canvas && !bound) refract(true)
   const moving = stepSwitch(position, press, Number(enabled.value), !!gesture, dragged,
     bounce.value, dt, reduced || !optics.value)
   fraction.value = position.x
   lift.value = reduced || !optics.value ? 0 : Math.min(1.15, Math.max(-.12, press.x))
-  lastFrame = moving ? now : 0
-  if (moving) wake()
-  if (bound && (!optics.value || (!moving && !gesture))) refract(false)
+  let glowing = false
+  if (canvas && optics.value) {
+    const colors = palette?.value
+    const dark = colors?.['--mobile-glass-track'] === '#34353b'
+    glowing = light.step(!!gesture, reduced, dt)
+    try {
+      painted.value = paintSwitch(canvas,unit.value,position.x,press.x,scale.value,
+        props.refraction ?? 26, trackAccent(props.color || '',colors),
+        dark, colors?.['--mobile-workspace-surface'] || '',light)
+    } catch {
+      // Some hosts expose Canvas2D without functional pixel readback.
+      canvas = undefined
+      painted.value = false
+    }
+  } else painted.value = false
+  lastFrame = moving || glowing ? now : 0
+  if (moving || glowing) wake()
+  if (bound && (reduced || !optics.value || (!moving && !gesture))) refract(false)
 }
-watch([enabled, optics], wake)
+watch([enabled, optics, unit, scale, () => props.refraction, () => props.color, () => palette?.value], wake)
 onBeforeUnmount(() => {
+  disposed = true
+  canvas = undefined
   if (bound) refract(false)
   cancel()
 })
 
-type Finger = {clientX:number; clientY:number}
-type Contact = { touches:ArrayLike<Finger>; changedTouches?:ArrayLike<Finger> }
+type Contact = { touches:ArrayLike<SwitchFinger>; changedTouches?:ArrayLike<SwitchFinger> }
+let fingerId:number | undefined
 function cancelTouch() {
   if (!gesture) return
   ignoreClickUntil = Date.now() + 350
+  light.release()
   gesture = undefined
+  if (nativeMasterTrack.value) dragging.value = false
+  fingerId = undefined
   dragged = undefined
   wake()
 }
+watch(() => props.disabled, disabled => { if (disabled) cancelTouch() })
 function startTouch(event:Contact) {
-  if (props.disabled || event.touches.length !== 1) return cancelTouch()
+  if (props.disabled || gesture || event.touches.length !== 1) return
+  if (canvas) refract(false)
   const finger = event.touches[0]
+  fingerId = finger.identifier
   startX = lastX = finger.clientX
   startY = finger.clientY
+  if (canvas) light.touch(canvasId,unit.value,startX,startY)
   gesture = switchGesture(startX, Date.now(), enabled.value)
+  if (nativeMasterTrack.value) dragging.value = true
   wake()
 }
 function moveTouch(event:Contact) {
-  if (!gesture || props.disabled || event.touches.length !== 1) return cancelTouch()
-  const finger = event.touches[0]
+  if (!gesture || props.disabled) return cancelTouch()
+  const finger = switchFinger(event.touches, fingerId)
+  if (!finger) return cancelTouch()
   lastX = finger.clientX
+  if (canvas) light.touch(canvasId,unit.value,lastX,finger.clientY)
   const dy = Math.abs(finger.clientY - startY)
   if (dragged === undefined && dy > 5 && dy > Math.abs(lastX - startX)) return cancelTouch()
   dragged = gesture.move(lastX, Date.now(), unit.value)
   wake()
 }
+function interruptTouch(event:Contact) {
+  if (fingerId !== undefined && switchFinger(event.touches, fingerId)) return
+  cancelTouch()
+}
 function finishTouch(event:Contact) {
   if (!gesture || props.disabled) return cancelTouch()
-  enabled.value = gesture.finish(event.changedTouches?.[0]?.clientX ?? lastX, Date.now())
+  if (fingerId !== undefined && switchFinger(event.touches, fingerId)) return
+  const finger = event.changedTouches && switchFinger(event.changedTouches, fingerId)
+  enabled.value = gesture.finish(finger?.clientX ?? lastX, Date.now())
   cancelTouch()
 }
 // #endif
@@ -109,7 +190,9 @@ let stop: (() => void) | undefined
 onMounted(() => {
   const host = elementOf(track.value)
   if (!host) return
-  const media = matchMedia('(prefers-reduced-motion:reduce),(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active)')
+  // The track renderer snaps to its pressed / resting state under reduced motion.
+  // Removing it would also remove pointer capture and drag-to-toggle.
+  const media = matchMedia('(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active)')
   stop = watchEffect(cleanup => {
     if (!props.master && !glass.value) return
     let binding: { remove: () => void } | undefined
@@ -139,22 +222,27 @@ onBeforeUnmount(() => stop?.())
 // #endif
 </script>
 <template>
-    <view class="glass-setting__row" :class="{ 'glass-setting__row--inline': labelSide === 'right' }" role="switch" :tabindex="disabled ? -1 : 0" :aria-label="label" :aria-disabled="disabled"
+    <view class="glass-setting__row" :class="{ 'glass-setting__row--inline': labelSide === 'right', 'glass-setting__row--master': master }" role="switch" :tabindex="disabled ? -1 : 0" :aria-label="label" :aria-disabled="disabled"
       :aria-checked="enabled" @click="toggle" @keydown="preventActionKey" @keyup="activateActionKey($event, toggle)">
       <view class="glass-setting__copy" :class="{ 'glass-setting__copy--inline': labelSide === 'right' }">
         <text class="glass-setting__title" :class="{ 'glass-setting__title--compact': labelSide === 'right' }">{{ label }}</text>
         <text v-if="description" class="glass-setting__description">{{ description }}</text>
       </view>
       <!-- #ifdef APP && VUE3-VAPOR -->
-      <view :id="railId" class="glass-setting__rail" :style="{width:(trackWidth * unit + 32) + 'px', height:Math.max(48, 90 * unit) + 'px'}"
-        aria-hidden="true" @touchstart="startTouch" @touchmove="moveTouch" @touchend="finishTouch" @touchcancel="cancelTouch">
-        <view class="glass-setting__track" :style="railSize">
+      <view :id="railId" class="glass-setting__rail" :class="{ 'glass-setting__rail--disabled': disabled }" :style="{width:(trackWidth * unit + 32) + 'px', height:Math.max(48, 90 * unit) + 'px'}"
+        aria-hidden="true" @touchstart="startTouch" @touchmove="moveTouch" @touchend="finishTouch" @touchcancel="interruptTouch">
+        <view class="glass-setting__track" :style="[railSize,{opacity:showCanvas ? 0 : 1}]">
           <view class="glass-setting__fill glass-setting__track--on" :style="{opacity:tint, backgroundColor:color}" />
           <view :id="lensId" class="glass-setting__thumb" :style="[thumbSize, {
-            transform:'translateX(' + (fraction * travel * unit) + 'px) scale(' + zoom + ')',
-            backgroundColor:'rgba(255,255,255,' + (1 - .87 * Math.min(1, Math.max(0, lift))) + ')'
-          }]" />
+            transform:'translateX(' + (railPosition * travel * unit) + 'px) scale(' + zoom + ')',
+            backgroundColor:'rgba(255,255,255,' + (1 - .87 * clear) + ')',
+            boxShadow:'0 ' + (2 + 3 * clear) + 'px ' + (4 + 4 * clear) + 'px rgba(0,0,0,.16)'
+          }]">
+            <MobileGlassRim v-if="optics && !showCanvas" traveling :style="{opacity:clear}" />
+          </view>
         </view>
+        <canvas v-if="!nativeMasterTrack" :id="canvasId" type="2d" class="glass-setting__canvas" aria-hidden="true"
+          :style="[canvasStyle,{opacity:showCanvas ? 1 : 0}]" />
       </view>
       <!-- #endif -->
       <!-- #ifndef APP && VUE3-VAPOR -->
@@ -177,21 +265,49 @@ onBeforeUnmount(() => stop?.())
 .glass-setting__row--inline { gap:12px; }
 /* #endif */
 .glass-setting__title--compact { font-size:13px; line-height:19.5px; font-weight:500; }
-.glass-setting__description { color:var(--mobile-workspace-muted,#737373); font-size:12px; line-height:18px; }
+.glass-setting__description { font-weight:400; color:var(--mobile-workspace-muted,#737373); font-size:12px; line-height:18px; }
 .glass-setting__track { position:relative; display:flex; flex-direction:column; flex-shrink:0; border-radius:999px; background-color:var(--mobile-workspace-line,#d8d8de); }
 .glass-setting__track--on { background-color:var(--mobile-workspace-accent,#5145bf); }
 .glass-setting__thumb { flex-shrink:0; border-radius:999px; background-color:#fff; box-shadow:0 3px 6px rgba(0,0,0,.2); }
 /* #ifdef APP && VUE3-VAPOR */
-.glass-setting__rail { display:flex; align-items:center; justify-content:center; margin-right:-16px; flex-shrink:0; }
+.glass-setting__canvas { position:absolute; pointer-events:none; }
+.glass-setting__rail--disabled { opacity:.4; }
+.glass-setting__rail { position:relative; overflow:visible; display:flex; align-items:center; justify-content:center; margin-right:-16px; flex-shrink:0; }
 .glass-setting__fill { position:absolute; left:0; right:0; top:0; bottom:0; border-radius:999px; }
-.glass-setting__track { overflow:visible; }
-.glass-setting__thumb { border:1px solid rgba(255,255,255,.8); box-sizing:border-box; }
+.glass-setting__track { overflow:visible; background-color:var(--mobile-glass-track,#c6c5c9); }
+.glass-setting__thumb { position:relative; box-sizing:border-box; }
+/* #endif */
+/* #ifdef APP-HARMONY */
+/* Vapor clips the expanded knob at the component bounds. Include the
+   settings card inset in those bounds while keeping the track in place. */
+.glass-setting__row { overflow:visible; }
+.glass-setting__row--master { margin:-8px -16px; padding:8px 16px; }
+/* #endif */
+/* #ifdef MP-WEIXIN */
+.glass-setting__thumb { transition:transform 280ms cubic-bezier(.22,1.35,.35,1); }
+.glass-setting__track { box-shadow:inset 0 1px 3px #0003; }
 /* #endif */
 /* #ifdef H5 */
 .glass-setting__row { cursor:pointer; border-radius:12px; user-select:none; }
 .glass-setting__track { touch-action:pan-y; }
+/* Give a fingertip the full row height without resizing the optical track. */
+@media (any-pointer:coarse) {
+  .glass-setting__track::before {
+    content:"";
+    position:absolute;
+    top:50%;
+    left:-8px;
+    right:-8px;
+    height:48px;
+    transform:translateY(-50%);
+  }
+}
+@supports not (overflow-clip-margin:23px) {
+  .glass-setting__track[data-glass-track] { overflow:visible; }
+}
 .glass-setting__track--on { background-color:var(--glass-checked,var(--mobile-workspace-accent,#5145bf)); }
-.glass-setting__row[aria-disabled="true"] { opacity:.5; cursor:default; }
+.glass-setting__row[aria-disabled="true"] { cursor:not-allowed; }
+.glass-setting__row[aria-disabled="true"] .glass-setting__track { opacity:.4; }
 .glass-setting__track[data-glass-track] { position:relative; overflow:clip; overflow-clip-margin:23px; background:transparent; box-shadow:none; }
 .glass-setting__track[data-glass-track] .glass-setting__thumb { opacity:0; }
 .glass-setting__row:focus-visible { outline: 2px solid var(--mobile-workspace-accent); }

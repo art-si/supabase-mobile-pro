@@ -45,7 +45,7 @@ const calendar = computed({
 </script>
 <template>
   <MobileField :field="field" :label="label" :error="error" :required="required" :no-bottom-space="noBottomSpace">
-    <MobileControlRow class="mobile-date-time" :field-basis="184" :field-grow="1" :action-grow="1" :action-basis="136" :gap="8" :has-action="!dateOnly">
+    <MobileControlRow class="mobile-date-time" :field-basis="164" :field-grow="1" :action-grow="1" :action-basis="124" :gap="8" :has-action="!dateOnly">
       <view class="mobile-date-time__part">
       <MobilePickerTrigger
         class="mobile-date-time__field"
@@ -100,10 +100,10 @@ const calendar = computed({
 .mobile-date-time__part { position:relative; min-width:0; display:flex; flex-direction:column; }
 .mobile-date-time__field { min-width:0; }
 .mobile-date-time__clear.mobile-action {
-  position:absolute; top:0; bottom:0; right:var(--mobile-touch-min,44px);
-  width:var(--mobile-touch-min,44px); min-width:var(--mobile-touch-min,44px);
+  position:absolute; top:0; bottom:0; right:0;
+  width:48px; min-width:48px;
   min-height:var(--mobile-touch-min,44px); margin:0; padding:0;
-  border-radius:var(--mobile-control-radius,12px);
+  border-radius:24px;
 }
 /* #ifndef APP && VUE3-VAPOR */
 .mobile-date-time picker {

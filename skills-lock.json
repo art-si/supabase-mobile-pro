@@ -290,6 +290,16 @@
       "canonicalOwner": "supabase-mobile-pro",
       "importedEntrySha256": "56ed20a054c0eb14d96c849f2eddba4e210cad648d9f668547ac81990b52bb61",
       "entrySha256": "e492c562c9ee7e7faf1833391d028c66e13d6171b1dde53f142b1869587ed071"
+    },
+    "liquid-glass": {
+      "source": "bilalgursen/liquid-glass",
+      "sourceType": "github",
+      "ref": "eb79ea775ff7f099145a2731c4468dc756337fbf",
+      "skillPath": "skills/liquid-glass/SKILL.md",
+      "installMode": "pro-adapted",
+      "canonicalOwner": "supabase-mobile-pro",
+      "importedEntrySha256": "5746f4a8ccf62c8c16718ae65c069412cec20ee1dca753e60bc958958b2cdbf9",
+      "entrySha256": "95ab8c81560a51b91d6e5fbbc44c6e9dbd6e5ecef05aca8c409f0af5eadd3f22"
     }
   },
   "entryHashNormalization": "LF"

@@ -70,9 +70,17 @@ Pro 仅管理 API 调用边界、超时和数据响应校验。应用自行维�
 
 ## 悬浮底栏与弹层手势
 
-司机端和钓友集在应用入口为 H5 和 Android Vapor 提供 `app.provide('mobile-fluid-motion', true)`，并在 `mobile-x.json` 开启 `"nativeGlass": true`。沿用 `MobileBottomNav` 的 `liquid` 属性、当前选项和导航事件。主入口优先使用 `in-place`，让底栏在切换内容时保持挂载。路由、权限和是否接受切换由业务应用决定。
+新应用由起步模板统一启用液态玻璃，`mobile-pro init` 根据项目目录名生成独立存储键。已有应用升级固定 Pro 依赖后，在 `main.ts` 使用 `installMobilePlugins(app, { glassStorage: 'my-app.display.v1' })`，已有外观设置应复用原键。沿用 `workspace.apply` 和 `MobileWorkspace`，无需单独引入样式。详见[控件映射及验收](../.agents/skills/mobile-liquid-glass/references/pro-controls.md)。
 
-Pro 在 Android 构建时引入 `mobile-pro-glass` UTS 插件。新增或升级此插件后须重建原生安装包。Android 13 及以上使用 AGSL 在底栏图层内折射图标与文字，H5 通过 SVG 位移滤镜处理相同区域。关闭玻璃或设备缺少所需渲染能力时仍可点击和拖动。H5 遵循减少透明度和减少动态效果的系统偏好。
+工作台和业务子应用使用 `MobileAppearanceSettings` 展示预览、显示模式、配色、图标、字号、底栏和玻璃强度。页面把 `theme.preset` 传给 `MobileWorkspace` 的 `workbench-preset`，并把 `theme.selectPreset` 传给设置组件。模板已按应用存储键隔离主题。
+
+从工作台进入时，受管 H5 子页面在当前页面内继承工作台外观。打包时设置 `VITE_MOBILE_WORKSPACE_ORIGIN` 为工作台来源，保留 `enableManagedWorkspaceAppearance()` 或 `useBusinessAppearance()`。内嵌页只接收指定父窗口和来源的消息。直接跳转的业务页面校验来源后读取一次显示参数并从地址栏移除。嵌入期间的调整不会覆盖独立启动的本机设置。钓友集和时光记事继续使用各自的外观方案。
+
+工作台和司机端由 Pro 统一启用 H5 与 Android Vapor 的 `travel` 动效，钓友集保留原模式。三者在 `mobile-x.json` 开启 `"nativeGlass": true`。沿用 `MobileBottomNav` 的 `liquid` 属性、当前选项和导航事件。主入口优先使用 `in-place`，让底栏在切换内容时保持挂载。路由、权限和是否接受切换由业务应用决定。
+
+`travel` 参考 [Liquid Glass UI 的 GlassLens](https://github.com/bilalgursen/liquid-glass/blob/38ed8b9b2792e80cc6878230f395318a9c1d4d61/src/components/liquid-glass/glass-lens.tsx) 的交互。镜片在按压和移动时放大，停下后恢复选中色。按钮热区保持不变，标记为 `action` 的入口只接受点按或键盘激活。移动端复用 Pro 的弹簧、滤镜和原生插件，无需安装 React 依赖。鸿蒙和微信沿用静态选中样式。
+
+Pro 在 Android 构建时引入 `mobile-pro-glass` UTS 插件。新增或升级此插件后须重建原生安装包。Android 13 及以上使用 AGSL 在底栏图层内折射图标与文字。H5 在开启玻璃且设备支持时按需加载上游 MIT 授权的 WebGL2 引擎，为单行分类、底栏和主操作绘制镜片。分类与底栏只重绘自身文字和图标。浏览器不支持时使用 CSS，底栏在可用时使用 SVG 位移。H5 尊重减少透明度、减少动态效果和高对比度偏好。「体验液态玻璃组件」只在 Pro 工作台（Workspace）的外观设置中提供。业务应用复用显示模式、主题和玻璃开关。参考[官方组件与 Pro 接口对照](../.agents/skills/mobile-liquid-glass/references/kit.md)。详见[公共控件与验收](../.agents/skills/mobile-liquid-glass/references/pro-controls.md)。
 
 横向拖动预览目标，松手后提交一次切换。普通底部弹层的标题区可以下拉，短拉回弹，长拉或快速下拉关闭。正文保留滚动，输入法占用视口时、忙碌状态、锚定菜单和全屏面板不启用下拉。验收时覆盖中途改向、拖到边界、系统取消、标题标签点击和关闭后列表继续滚动。
 

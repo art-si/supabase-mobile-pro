@@ -1,15 +1,25 @@
 <script setup lang="ts">
-import { inject } from 'vue'
+import { computed, inject } from 'vue'
+import { useControlGlass } from '../display-settings'
 import MobileCheckMark from './MobileCheckMark.vue'
 import { activateButtonKey, preventActionKey } from '../action-keyboard'
 // #ifdef APP && VUE3-VAPOR
 import MobileIcon from './MobileIcon.vue'
+import { getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { systemInsetsKey } from '../system-insets'
+import { bindGlass } from '../glass-binding'
+import { openTrackCanvas, paintCheck, trackLight } from '../native-glass-tracks'
+import { stepCheck } from '../glass-track-optics'
+import { switchFinger, type SwitchFinger } from '../glass-switch-model'
+import { createFrameScheduler } from '../frame-scheduler'
 // #endif
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
+  /** Native selection rows own the label, focus and activation. */
+  indicatorOnly?: boolean
   disabled?: boolean
   ariaLabel?: string
   ariaDescribedby?: string
@@ -21,38 +31,147 @@ const props = withDefaults(defineProps<{
   uncheckedColor?: string
 }>(), { shape: 'circle', indicatorSize: '18px', ariaInvalid: undefined })
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
+const glass = useControlGlass()
+const effectiveShape = computed(() => glass.value ? 'circle' : props.shape)
+const checkInk = computed(() => props.checkedColor ? '#ffffff' : 'var(--mobile-workspace-on-accent,#ffffff)')
 const centeredMarks = inject('mobile-glass-controls', false)
 
 function toggle() {
-  if (!props.disabled) emit('update:modelValue', !props.modelValue)
+  if (!props.indicatorOnly && !props.disabled) emit('update:modelValue', !props.modelValue)
 }
+// #ifndef APP && VUE3-VAPOR
+// H5 Vapor's UniButton already turns its Space/Enter lifecycle into a click.
+// A second authored handler would click twice, undoing the checkbox change.
+const uniOwnsCheckboxKeys =
+  // #ifdef H5 && VUE3-VAPOR
+  true
+  // #endif
+  // #ifndef H5 && VUE3-VAPOR
+  false
+  // #endif
+const checkboxKeydown = uniOwnsCheckboxKeys ? undefined : preventActionKey
+const checkboxKeyup = uniOwnsCheckboxKeys ? undefined : activateButtonKey
+// #endif
+// #ifdef APP && VUE3-VAPOR
+const instance = getCurrentInstance()
+const indicatorId = 'glass-check-' + instance?.uid
+const canvasId = indicatorId + '-canvas'
+const palette = inject(systemInsetsKey, null)
+const unit = computed(() => /^\d+(?:\.\d+)?px$/.test(props.indicatorSize) ? parseFloat(props.indicatorSize)/100 : 0)
+const active = computed(() => glass.value && unit.value > 0)
+const painted = ref(false)
+const fill = { x:Number(props.modelValue), v:0 }
+const pressure = { x:0, v:0 }
+const light = trackLight()
+const frames = createFrameScheduler(draw)
+let canvas:CanvasRenderingContext2D | undefined
+let held = false, reduced = false, last = 0, generation = 0
+let fingerId:number | undefined
+function draw() {
+  if (!canvas || !active.value) return
+  const now = Date.now()
+  const dt = last ? Math.max(0,Math.min(1/30,(now-last)/1000)) : 1/60
+  const moving = stepCheck(fill,pressure,Number(props.modelValue),held,dt,reduced || !!props.disabled)
+  const glowing = light.step(held,reduced || !!props.disabled,dt)
+  try {
+    painted.value = paintCheck(canvas,unit.value,fill.x,pressure.x,effectiveShape.value==='square',
+      props.checkedColor || '',palette?.value,light)
+  } catch {
+    painted.value = false
+    canvas = undefined
+    return
+  }
+  last = moving || glowing ? now : 0
+  if (last) frames.schedule()
+}
+function resetCanvas() {
+  generation++
+  frames.cancel()
+  canvas = undefined
+  painted.value = held = false
+  fingerId = undefined
+  last = 0
+  light.release()
+  light.step(false,true,0)
+}
+function mountCanvas() {
+  resetCanvas()
+  if (!active.value) return
+  const ticket = generation
+  openTrackCanvas(canvasId,instance?.proxy,ctx => {
+    if (ticket !== generation || !active.value) return
+    canvas = ctx
+    reduced = bindGlass(indicatorId,canvasId,false) === 0
+    stepCheck(fill,pressure,Number(props.modelValue),false,0,true)
+    frames.schedule()
+  })
+}
+onMounted(mountCanvas)
+onBeforeUnmount(resetCanvas)
+watch(active,mountCanvas,{flush:'post'})
+watch([() => props.modelValue,() => props.checkedColor,effectiveShape,unit,() => palette?.value],() => {
+  if (canvas) frames.schedule()
+},{flush:'post'})
+type Contact = { touches:ArrayLike<SwitchFinger> }
+function pressCheck(event:Contact) {
+  if (!canvas || held || props.disabled || event.touches.length !== 1) return
+  held = true
+  fingerId = event.touches[0].identifier
+  reduced = bindGlass(indicatorId,canvasId,false) === 0
+  moveCheck(event)
+}
+function moveCheck(event:Contact) {
+  if (!held) return
+  const finger = switchFinger(event.touches,fingerId)
+  if (!finger) return
+  light.touch(canvasId,unit.value,finger.clientX,finger.clientY)
+  frames.schedule()
+}
+function releaseCheck(event?:Contact) {
+  if (!held || (event && fingerId!==undefined && switchFinger(event.touches,fingerId))) return
+  held = false
+  fingerId = undefined
+  light.release()
+  frames.schedule()
+}
+watch(() => props.disabled, disabled => {
+  if (disabled) releaseCheck()
+  if (canvas) frames.schedule()
+})
+// #endif
 </script>
 
 <template>
   <!-- #ifdef APP && VUE3-VAPOR -->
   <view
-    class="mobile-action mobile-checkbox"
-    :class="{ 'mobile-action--disabled': disabled }"
-    role="checkbox"
+    :class="indicatorOnly ? 'mobile-checkbox__decoration' : disabled ? 'mobile-action mobile-checkbox mobile-action--disabled' : 'mobile-action mobile-checkbox'"
+    :aria-hidden="indicatorOnly || undefined"
+    :role="indicatorOnly ? undefined : 'checkbox'"
     :aria-label="ariaLabel"
-    :aria-checked="modelValue"
+    :aria-checked="indicatorOnly ? undefined : modelValue"
     :aria-describedby="ariaDescribedby"
     :aria-invalid="ariaInvalid"
-    :tabindex="disabled ? -1 : 0"
+    :tabindex="indicatorOnly ? undefined : disabled ? -1 : 0"
     :aria-disabled="disabled || undefined"
-    :hover-class="disabled ? 'none' : 'mobile-action--pressed'"
+    :hover-class="indicatorOnly || disabled ? 'none' : 'mobile-action--pressed'"
+    @touchstart="pressCheck" @touchmove="moveCheck" @touchend="releaseCheck" @touchcancel="releaseCheck"
     @click="toggle"
     @keydown="preventActionKey"
     @keyup="activateButtonKey"
   >
-    <view
-      class="mobile-checkbox__native-indicator"
-      :class="{ 'mobile-checkbox__native-indicator--checked': modelValue, 'mobile-checkbox__native-indicator--square': shape === 'square' }"
-      :style="{ width: indicatorSize, height: indicatorSize, backgroundColor: modelValue ? checkedColor : undefined, borderColor: modelValue ? checkedColor : uncheckedColor }"
-      aria-hidden="true"
-    >
-      <MobileCheckMark v-if="modelValue && centeredMarks" :size="iconSize || indicatorSize" color="#ffffff" />
-      <MobileIcon v-else-if="modelValue" name="check" :size="iconSize || indicatorSize" color="#ffffff" />
+    <view :id="indicatorId" class="mobile-checkbox__native-host" :class="{ 'mobile-checkbox__native-host--standalone': indicatorOnly }" aria-hidden="true"
+      :style="{width:indicatorSize,height:indicatorSize}">
+      <view
+        class="mobile-checkbox__native-indicator"
+        :class="{ 'mobile-checkbox__native-indicator--lens': glass && !modelValue && !painted, 'mobile-checkbox__native-indicator--checked': modelValue, 'mobile-checkbox__native-indicator--square': effectiveShape === 'square' }"
+        :style="{ width: indicatorSize, height: indicatorSize, opacity: painted ? 0 : 1, backgroundColor: modelValue ? checkedColor : undefined, borderColor: modelValue ? checkedColor : uncheckedColor }"
+        aria-hidden="true"
+      >
+        <MobileCheckMark v-if="modelValue && centeredMarks" :size="iconSize || indicatorSize" :color="checkInk" />
+        <MobileIcon v-else-if="modelValue" name="check" :size="iconSize || indicatorSize" :color="checkInk" />
+      </view>
+      <canvas v-if="active" :id="canvasId" type="2d" class="mobile-checkbox__canvas" aria-hidden="true"
+        :style="{width:180*unit+'px', height:260*unit+'px', left:-40*unit+'px', top:-40*unit+'px', opacity:painted ? 1 : 0}" />
     </view>
     <slot />
   </view>
@@ -70,18 +189,18 @@ function toggle() {
     :aria-disabled="disabled || undefined"
     hover-class="mobile-action--pressed"
     @click="toggle"
-    @keydown="preventActionKey"
-    @keyup="activateButtonKey"
+    @keydown="checkboxKeydown"
+    @keyup="checkboxKeyup"
   >
     <!-- #ifndef APP -->
     <view class="mobile-checkbox__indicator" :style="{ '--mobile-checkbox-size': indicatorSize, '--glass-checked': checkedColor }" aria-hidden="true">
-      <view v-if="centeredMarks" class="mobile-checkbox__circle" :class="{ 'mobile-checkbox__square': shape === 'square' }"
+      <view v-if="centeredMarks" class="mobile-checkbox__circle" :class="{ 'mobile-checkbox__square': effectiveShape === 'square' }"
         :style="{ backgroundColor: modelValue ? checkedColor || 'var(--mobile-workspace-accent)' : 'transparent', borderColor: modelValue ? 'transparent' : uncheckedColor || 'var(--mobile-workspace-muted)' }">
-        <MobileCheckMark v-if="modelValue" :size="iconSize || indicatorSize" color="#ffffff" />
+        <MobileCheckMark v-if="modelValue" :size="iconSize || indicatorSize" :color="checkInk" />
       </view>
       <wd-checkbox v-else
         :model-value="modelValue"
-        :type="shape"
+        :type="effectiveShape"
         :readonly="true"
         :checked-color="checkedColor"
         :unchecked-color="uncheckedColor"
@@ -134,7 +253,10 @@ function toggle() {
   min-width: 0;
   min-height: 0;
 }
-.mobile-checkbox__indicator[data-glass-track] .mobile-checkbox__circle { opacity:0; }
+/* The renderer uses the actual pointer target to position the press light.
+   Keep clicks bubbling to the row, and leave disabled controls unlit. */
+.mobile-checkbox:not([aria-disabled="true"]) .mobile-checkbox__indicator[data-glass-track] { pointer-events:auto; }
+.mobile-checkbox__indicator[data-glass-track] .mobile-checkbox__circle { opacity:0; pointer-events:none; }
 .mobile-checkbox__circle.mobile-checkbox__square { border-radius:26%; }
 .mobile-checkbox[aria-checked="true"] .mobile-checkbox__circle { border-width: 0; }
 /* #endif */
@@ -154,15 +276,29 @@ function toggle() {
   border-width: 0;
   background-color: transparent;
 }
+.mobile-checkbox__native-host {
+  position: relative;
+  overflow: visible;
+  flex-shrink: 0;
+  margin-right: var(--mobile-checkbox-gap, 10px);
+}
+.mobile-checkbox__decoration { flex-shrink:0; overflow:visible; }
+.mobile-checkbox__native-host--standalone { margin-right:0; }
+.mobile-checkbox__canvas { position:absolute; pointer-events:none; }
 .mobile-checkbox__native-indicator {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  margin-right: var(--mobile-checkbox-gap, 10px);
   border-width: 1px;
   border-style: solid;
   border-color: #98a3b5;
   border-radius: 50px;
+}
+/* Remain legible while the 2D canvas is starting or unavailable. */
+.mobile-checkbox__native-indicator--lens {
+  background-color: var(--mobile-glass-track, #c6c5c9);
+  border-color: var(--mobile-glass-panel-edge, #98a3b5);
+  box-shadow: 0 2px 4px rgba(16,24,40,.16);
 }
 .mobile-checkbox__native-indicator--square { border-radius: 4px; }
 .mobile-checkbox__native-indicator--checked {

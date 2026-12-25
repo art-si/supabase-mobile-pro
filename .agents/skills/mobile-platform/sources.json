@@ -28,5 +28,10 @@
     "repo": "pbakaus/impeccable",
     "ref": "b1f13fb119aae2a19c84545bc2f57d71c6cd2a20",
     "entry": "skill/SKILL.src.md"
+  },
+  "liquid-glass": {
+    "repo": "bilalgursen/liquid-glass",
+    "ref": "38ed8b9b2792e80cc6878230f395318a9c1d4d61",
+    "entry": "skills/liquid-glass/SKILL.md"
   }
 }

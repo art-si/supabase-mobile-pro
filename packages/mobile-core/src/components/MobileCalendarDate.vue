@@ -29,6 +29,10 @@ const props = defineProps<{ modelValue: number; title: string; triggerId?: strin
 const emit = defineEmits<{ 'update:modelValue': [value: number] }>()
 const visible = defineModel<boolean>('visible', { required: true })
 
+// Keep the same stop across month changes, including a six-week month.
+// 296px covers grip, title, period controls, weekdays, padding and actions.
+const calendarHeight = 296 + 6 * 44
+
 type CalendarPanel = 'day' | 'month' | 'year'
 const panel = ref<CalendarPanel>('day')
 const yearPage = ref(0)
@@ -215,7 +219,7 @@ function onDayKey(event: KeyboardEvent) {
 
 <template>
   <!-- #ifdef APP && VUE3-VAPOR -->
-  <MobileBottomSheet v-model="visible" :title="title" :close-label="showTime ? '关闭日期时间选择' : '关闭日期选择'"
+  <MobileBottomSheet picker :initial-snap="showTime ? .9 : undefined" :fit-height="showTime ? undefined : calendarHeight" v-model="visible" :title="title" :close-label="showTime ? '关闭日期时间选择' : '关闭日期选择'"
     root-portal :z-index="180" :trigger-id="triggerId"
     :dialog-id="triggerId ? `${triggerId}-date-dialog` : undefined"
     initial-focus=".mobile-calendar__day[tabindex='0']">
@@ -276,10 +280,10 @@ function onDayKey(event: KeyboardEvent) {
       <view class="mobile-calendar__footer">
         <text class="mobile-calendar__selection" role="status">已选：{{ selectedLabel }}</text>
         <MobileControlRow :field-basis="44" :action-basis="44" :field-grow="1" :action-grow="1" :gap="8" stretch>
-          <MobileAction class="mobile-action mobile-calendar__action mobile-calendar__action--cancel"
+          <MobileAction glass-material="clear" class="mobile-action mobile-calendar__action mobile-calendar__action--cancel"
             role="button" tabindex="0" hover-class="mobile-action--pressed"
             @click="cancel"><text class="mobile-calendar__action-label mobile-calendar__action-label--cancel">取消</text></MobileAction>
-          <template #action><MobileAction class="mobile-action mobile-calendar__action mobile-calendar__action--confirm"
+          <template #action><MobileAction glass-material="tinted" class="mobile-action mobile-calendar__action mobile-calendar__action--confirm"
             role="button" :tabindex="canConfirm ? 0 : -1" :class="{ 'mobile-action--disabled': !canConfirm }" :disabled="(!canConfirm) || undefined" :aria-disabled="!!(!canConfirm)" hover-class="mobile-action--pressed"
             @click="confirm"><text class="mobile-calendar__action-label mobile-calendar__action-label--confirm">确定</text></MobileAction></template>
         </MobileControlRow>
@@ -288,7 +292,7 @@ function onDayKey(event: KeyboardEvent) {
   </MobileBottomSheet>
   <!-- #endif -->
   <!-- #ifndef APP && VUE3-VAPOR -->
-  <MobileBottomSheet v-model="visible" :title="title" :close-label="showTime ? '关闭日期时间选择' : '关闭日期选择'"
+  <MobileBottomSheet picker :initial-snap="showTime ? .9 : undefined" :fit-height="showTime ? undefined : calendarHeight" v-model="visible" :title="title" :close-label="showTime ? '关闭日期时间选择' : '关闭日期选择'"
     root-portal :z-index="180" :trigger-id="triggerId"
     :dialog-id="triggerId ? `${triggerId}-date-dialog` : undefined"
     initial-focus=".mobile-calendar__day[tabindex='0']">
@@ -508,6 +512,15 @@ gap: 8px;
 .mobile-calendar__number--selected { background-color: var(--mobile-workspace-accent, #0f6b5b); }
 /* Native max() is not a supported minimum; retain the H5 44px outer target. */
 .mobile-calendar__action.mobile-action { min-height: 32px; }
+.mobile-calendar__action.mobile-action--lens {
+  min-height: 48px;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-radius: 24px;
+}
+.mobile-calendar__action--cancel.mobile-action--frost {
+  background-color: var(--mobile-glass-panel-fill, var(--mobile-workspace-surface, #fff));
+}
 .mobile-calendar__number { font-size: var(--mobile-type-action, 15px); }
 .mobile-calendar__digits, .mobile-calendar__action-label { font-size: var(--mobile-type-action, 15px); }
 .mobile-calendar__weekday, .mobile-calendar__selection, .mobile-calendar__time-title, .mobile-calendar__time-error { font-size: var(--mobile-type-label, 13px); }
@@ -518,5 +531,42 @@ gap: 8px;
 .mobile-calendar__selection { margin-bottom: 8px; }
 .mobile-calendar__time-title { margin-bottom: 8px; }
 .mobile-calendar__time-error { margin-top: 8px; }
+/* #endif */
+/* #ifdef H5 */
+/* A short landscape viewport has room beside the grid. Keep the controls
+   within reach while the days scroll under a fixed weekday row. */
+@media (min-width: 480px) and (max-height: 580px) and (orientation: landscape) {
+  .mobile-calendar {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: start;
+  }
+  .mobile-calendar__navigation {
+    position: sticky;
+    top: 6px;
+    grid-row: 1 / span 2;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .mobile-calendar__period {
+    grid-area: 1 / 1 / 2 / 3;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .mobile-calendar__step.mobile-action { width: 100%; }
+  .mobile-calendar__grid[aria-hidden] {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background-color: var(--mobile-workspace-surface, Canvas);
+    border-radius: 10px;
+  }
+  .mobile-calendar__day.mobile-action { scroll-margin-top: 32px; }
+  .mobile-calendar__time { grid-column: 1 / -1; }
+  .mobile-calendar__footer { flex-direction: row; align-items: center; }
+  .mobile-calendar__selection { max-width: 43%; }
+  .mobile-calendar__actions { flex: 1; }
+}
 /* #endif */
 </style>

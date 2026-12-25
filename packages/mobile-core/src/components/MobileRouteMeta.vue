@@ -39,7 +39,7 @@ defineProps<{ items?: readonly string[]; emphasis?: boolean }>()
   min-width: 0;
   flex-shrink: 1;
   margin-right: 10px;
-  margin-bottom: 3px;
+  margin-bottom: var(--mobile-route-meta-row-gap, 3px);
   color: var(--mobile-workspace-muted, #566174);
   font-size: var(--mobile-type-caption, 12px);
   line-height: 1.45;

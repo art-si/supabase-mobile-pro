@@ -28,14 +28,14 @@ function confirm() {
 </script>
 
 <template>
-  <MobileBottomSheet v-model="visible" :title="props.title" close-label="关闭时间选择"
+  <MobileBottomSheet picker :fit-height="420" v-model="visible" :title="props.title" close-label="关闭时间选择"
     root-portal :z-index="180" :trigger-id="triggerId" :dialog-id="`${triggerId}-dialog`"
     @after-leave="afterLeave">
     <view class="mobile-time">
       <MobileTimeWheel v-if="wheelMounted" v-model="selection" />
     </view>
     <template #footer><view class="mobile-time__actions">
-      <MobileAction class="mobile-time__button mobile-time__button--first" variant="link" @click="visible = false">取消</MobileAction>
+      <MobileAction class="mobile-time__button mobile-time__button--first" variant="link" glass-material="clear" @click="visible = false">取消</MobileAction>
       <MobileAction class="mobile-time__button" tone="primary" @click="confirm">确定</MobileAction>
     </view></template>
   </MobileBottomSheet>
@@ -49,6 +49,7 @@ function confirm() {
 /* #endif */
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-time__button--first { margin-right: 12px; }
+.mobile-time__button.mobile-action--lens { min-height: 48px; border-radius: 24px; }
 /* #endif */
 .mobile-time__button { flex:1; min-width:0; min-height:var(--mobile-touch-min,44px); }
 </style>

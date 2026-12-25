@@ -8,6 +8,7 @@ import MobileAppearanceMode from './MobileAppearanceMode.vue'
 import MobileBottomSheet from './MobileBottomSheet.vue'
 import MobileEmptyState from './MobileEmptyState.vue'
 import MobileIcon from './MobileIcon.vue'
+import MobileInlineLabel from './MobileInlineLabel.vue'
 import MobileListFooter from './MobileListFooter.vue'
 import MobileSearch from './MobileSearch.vue'
 import MobileStatusTag from './MobileStatusTag.vue'
@@ -169,9 +170,11 @@ onBeforeUnmount(() => { revision++; source.dispose() })
         auto-load :auto-load-key="rows.length" @more="load(!error)" />
     </view>
     <template #overlay>
-      <MobileBottomSheet v-model="menuOpen" title="列表操作" close-label="关闭列表操作" material="glass" glass-controls>
+      <MobileBottomSheet v-model="menuOpen" title="列表操作" close-label="关闭列表操作" compact-title :fit-height="176" material="glass" glass-controls>
         <view class="mobile-action-menu">
-          <MobileAction class="mobile-action-menu__row" block leading-icon="refresh" label="刷新列表" @click="refresh" />
+          <MobileAction class="mobile-action-menu__row" @click="refresh">
+            <MobileInlineLabel icon="refresh" label="刷新列表" label-tone="ink" icon-size="20px" />
+          </MobileAction>
           <MobileAppearanceMode v-if="!reader" />
         </view>
       </MobileBottomSheet>

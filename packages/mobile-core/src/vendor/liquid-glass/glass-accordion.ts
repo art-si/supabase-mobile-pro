@@ -317,6 +317,11 @@ function step(s: Spring, stiffness: number, damping: number, dt: number) {
 function bindTiles(root: HTMLElement, feel: () => { k: number; c: number }) {
   const tiles = new WeakMap<HTMLElement, Tile>()
   const placed = new WeakMap<HTMLElement, string>()
+  // Pro adaptation: live or editable slots can be hundreds of pixels tall,
+  // and can change once data arrives. The stock text-only example is untouched.
+  const rich = root.hasAttribute('data-glass-accordion-rich')
+  const deadlines = new WeakMap<HTMLElement, number>()
+  const panelBodies = new Set<Element>()
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
 
   const hostsOf = () => ([...root.children] as HTMLElement[]).filter((el) => el.hasAttribute('data-glass-accordion-item'))
@@ -355,8 +360,14 @@ function bindTiles(root: HTMLElement, feel: () => { k: number; c: number }) {
       if (!tile) continue
       const springs = [tile.height, tile.marginTop, tile.marginBottom, tile.top, tile.bottom]
       const was = springs.map((s) => s.x)
-      const height = step(tile.height, k, c, dt)
-      const edges = [tile.marginTop, tile.marginBottom, tile.top, tile.bottom].map((s) => step(s, k, c, dt)).some(Boolean)
+      const deadline = deadlines.get(host)
+      const expired = deadline !== undefined && performance.now() >= deadline
+      if (expired) {
+        for (const s of springs) { s.x = s.to; s.v = 0 }
+        deadlines.delete(host)
+      }
+      const height = !expired && step(tile.height, k, c, dt)
+      const edges = !expired && [tile.marginTop, tile.marginBottom, tile.top, tile.bottom].map((s) => step(s, k, c, dt)).some(Boolean)
       // Open and at rest: the content keeps its own height from here (it may wrap, or grow).
       const settles = !height && tile.height.to > 0 && !tile.settled
       if (settles) tile.settled = true
@@ -395,6 +406,7 @@ function bindTiles(root: HTMLElement, feel: () => { k: number; c: number }) {
       }
       // A tile that opens is lit softly as it parts from the others (the engine's rule, above GLOW).
       if (open[i] && !tile.open && !still && !reduced.matches) lightGlass(host)
+      if (rich && !still && !reduced.matches && tile.open !== open[i]) deadlines.set(host, performance.now() + 700)
       tile.open = open[i]
       tile.marginTop.to = rest.marginTop
       tile.marginBottom.to = rest.marginBottom
@@ -431,23 +443,49 @@ function bindTiles(root: HTMLElement, feel: () => { k: number; c: number }) {
     if (moving) frames.run()
   }
 
+  const contentSize = rich && typeof ResizeObserver !== 'undefined' ? new ResizeObserver((entries) => {
+    if (entries.some(({target}) => {
+      const host = target.closest<HTMLElement>('[data-glass-accordion-item]')
+      if (!host) return false
+      const tile = tiles.get(host)
+      return tile?.open && !tile.settled && (target as HTMLElement).offsetHeight !== tile.height.to
+    })) aim(false)
+  }) : null
+  function followRichBodies() {
+    if (!contentSize) return
+    const current = new Set(hostsOf().flatMap(host => {
+      const child = panelOf(host)?.firstElementChild
+      return child ? [child] : []
+    }))
+    for (const body of panelBodies) if (!current.has(body)) { contentSize.unobserve(body); panelBodies.delete(body) }
+    for (const body of current) if (!panelBodies.has(body)) { contentSize.observe(body); panelBodies.add(body) }
+  }
   aim(true)
+  followRichBodies()
   // What is open is written on the items (`data-open`); a panel comes into the page as it opens.
   const observer = new MutationObserver((records) => {
-    if (records.some((record) => record.type === 'attributes' || [...record.addedNodes, ...record.removedNodes].some((node) => node instanceof HTMLElement && (node.hasAttribute('data-glass-accordion-item') || node.hasAttribute('data-glass-accordion-panel'))))) aim(false)
+    if (records.some((record) => record.type === 'attributes' || [...record.addedNodes, ...record.removedNodes].some((node) => node instanceof HTMLElement && (node.hasAttribute('data-glass-accordion-item') || node.hasAttribute('data-glass-accordion-panel'))))) {
+      aim(false)
+      followRichBodies()
+    }
   })
   observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-open'] })
   return () => {
     observer.disconnect()
+    contentSize?.disconnect()
     frames.stop()
   }
 }
 
 function lightGlass(host: HTMLElement) {
-  host.getAnimations?.().filter(a => a.id === 'glass-fold-light').forEach(a => a.cancel())
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  host.animate?.([{ filter:'brightness(1.09)' }, { filter:'brightness(1)' }],
-    { id:'glass-fold-light', duration:350, easing:'ease-out' })
+  // React mounts a closed tile at natural height before measuring the glow.
+  // Vue keeps the answer mounted. Release only its resting 0px constraint
+  // for this synchronous measurement, preserving a reversal in flight.
+  const panel = host.querySelector<HTMLElement>(':scope > [data-glass-accordion-panel]')
+  const collapsed = panel?.style.height === '0px' && !panel.style.marginBottom
+  if (collapsed) panel.style.height = ''
+  host.dispatchEvent(new Event('glass-accordion-light'))
+  if (collapsed) panel.style.height = '0px'
 }
 
 export function bindAccordion(root: HTMLElement, tiles: boolean) {

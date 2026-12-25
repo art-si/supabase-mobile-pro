@@ -110,7 +110,7 @@ function clear() {
       :aria-label="'清除' + label" @click="clear">
       <MobileIcon name="close" size="16px" tone="muted" />
     </MobileAction>
-    <MobileBottomSheet v-model="visible" :title="title || label" :close-label="'关闭' + label"
+    <MobileBottomSheet picker v-model="visible" :title="title || label" :close-label="'关闭' + label"
       :trigger-id="field" :dialog-id="dialogId" root-portal compact-title material="glass" glass-controls
       :z-index="180" :keyboard-height="keyboard" :body-height="Math.min(360, Math.max(144,matches.length * 64 + 16))">
       <template #toolbar>
