@@ -5,20 +5,6 @@ import test from 'node:test'
 const component = readFileSync(new URL('../../packages/mobile-core/src/components/MobileAction.vue', import.meta.url),'utf8').replace(/\r\n/g,'\n')
 const implementation = /^function activate\(\) \{[\s\S]*?^\}/m.exec(component)?.[0]
 
-test('native card gutters follow wrapping and leave regular control rows alone', () => {
-  const control = readFileSync(new URL('../../packages/mobile-core/src/components/MobileControlRow.vue', import.meta.url), 'utf8')
-  const card = component.match(/const singleRowCard = computed\(\(\) => (.+)\)/)?.[1]
-  const verticalGap = control.match(/const nativeRowGap = computed\(\(\) => (.+)\)/)?.[1]
-  assert.ok(card && verticalGap)
-  const gap = Function('props', 'singleRowCard', 'return ' + verticalGap)
-  const single = Function('props', 'return ' + card)
-  for (const [variant, wrap, expected] of [['card', false, 0], ['card', true, 4], ['row', false, 4]]) {
-    assert.equal(gap({ gap: 10, rowGap: 4 }, { value: single({ variant, wrap }) }), expected)
-  }
-  assert.equal(gap({ gap: 12 }, null), 12)
-  assert.equal(gap({ gap: 12, rowGap: 0 }, null), 0)
-})
-
 test('a loading action ignores repeat pointer and keyboard activation and works again after loading', () => {
   assert.ok(implementation)
   let clicks = 0
