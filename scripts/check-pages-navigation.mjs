@@ -129,8 +129,9 @@ try {
   const platform = apps.find(a => a.code === 'platform')
   const mdm = apps.find(a => a.code === 'mdm')
   const frame = page.frameLocator('iframe')
+  const chooserDialog = scope => scope.getByRole('dialog', { name: '选择业务平台', exact: true })
   async function verifyChooser(scope, app, canReturn = true) {
-    const dialog = scope.getByRole('dialog', { name: '选择业务平台', exact: true })
+    const dialog = chooserDialog(scope)
     await dialog.getByRole('button', { name: app.name, exact: true, pressed: true }).waitFor()
     assert.equal(await button(dialog, '返回工作台').count(), canReturn ? 1 : 0)
     assert.equal(await dialog.locator('.app-row').count(), apps.filter(row => row.visible).length)
@@ -167,11 +168,15 @@ try {
     await tile(app).click()
     const menu = embedded[app.code]
     await button(frame, menu).click()
-    if (menu === '切换业务平台') await verifyChooser(frame, app)
-    await button(frame, '返回工作台').last().waitFor()
+    // Driver and Shipper also have a same-named button in the inert page header.
+    const dialog = menu === '切换业务平台' ? await verifyChooser(frame, app)
+      : frame.getByRole('dialog', { name: menu, exact: true })
+    const back = button(dialog, '返回工作台')
+    await back.waitFor()
     assert.equal(await frame.locator('input[type=password]').count(), 0)
     const child = page.frames().find(child => child.parentFrame() === page.mainFrame())
     assert.equal(new URL(child.url()).pathname, new URL('apps/' + app.code + '/', root).pathname)
+    return back
   }
   async function checkModule(app) {
     await page.waitForURL(url => url.hash.includes('/pages/tools/query?id=' + app.code))
@@ -207,8 +212,8 @@ try {
   for (const app of clients) {
     console.log('Launching', app.code)
     if (Object.hasOwn(embedded, app.code)) {
-      await openClient(app)
-      await button(frame, '返回工作台').last().click()
+      const back = await openClient(app)
+      await back.click()
       await page.locator('iframe').waitFor({ state: 'detached' })
       await tile(app).waitFor()
     } else {
@@ -219,7 +224,7 @@ try {
   console.log('Reopen the chooser after reaching the last app')
   await page.setViewportSize({ width: 320, height: 640 })
   await openClient(platform)
-  const chooser = frame.getByRole('dialog', { name: '选择业务平台' })
+  const chooser = chooserDialog(frame)
   await chooser.locator('.app-row').last().scrollIntoViewIfNeeded()
   await button(chooser, '关闭平台选择').click()
   await chooser.waitFor({ state: 'hidden' })
@@ -268,12 +273,12 @@ try {
   await button(frame, '切换业务平台').click()
   await button(frame, platform.name).click()
   await button(frame, embedded.platform).click()
-  await button(frame, '返回工作台').last().click()
+  await button(chooser, '返回工作台').click()
   await tile(platform).waitFor()
   await openClient(platform)
   await button(frame, '运输管理').click()
   await button(frame, embedded.tms).click()
-  await button(frame, '返回工作台').last().click()
+  await button(chooser, '返回工作台').click()
   await tile(platform).waitFor()
   assert.equal(passwords, 1)
   // A stale tile cannot grant access after the directory has revoked it.
