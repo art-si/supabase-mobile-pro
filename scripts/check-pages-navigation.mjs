@@ -33,7 +33,7 @@ try {
   const page = await browser.newPage({
     viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, serviceWorkers: 'block'
   })
-  page.setDefaultTimeout(15000)
+  // Use Playwright's full action timeout. CI may render nested glass surfaces in software.
   const errors = []
   const tenant = '33333333-3333-4333-8333-333333333333'
   const unitId = '44444444-4444-4444-8444-444444444444'
@@ -161,6 +161,7 @@ try {
     assert.ok(layout.offsets.every(offset => Math.abs(offset) <= 1), JSON.stringify(layout))
     if (canReturn) assert.ok(layout.gaps[0] > 0 && Math.abs(layout.gaps[0] - layout.gaps[1]) <= 1, JSON.stringify(layout))
     assert.equal(layout.overflow, false)
+    return dialog
   }
   async function openClient(app) {
     await tile(app).click()
@@ -195,9 +196,9 @@ try {
   }
   console.log('Cancel a cold launch while the master data page is downloading')
   await openClient(platform)
-  await button(frame, mdm.name).click()
   const startup = page.locator('.mobile-startup').filter({ hasText: mdm.name })
   try {
+    await button(frame, mdm.name).click()
     await button(startup, '返回工作台').click()
     await tile(mdm).waitFor()
   } finally {
@@ -303,11 +304,16 @@ try {
   await verifyChooser(page, mdm, false)
   await button(page, platform.name).waitFor()
   assert.equal(await button(page, '返回工作台').count(), 0)
-  console.log('Check legacy master data bookmark')
-  await page.goto(root + 'mdm/', { waitUntil: 'commit' })
-  await button(frame, embedded.mdm).click()
-  await button(frame, '返回工作台').last().click()
-  await tile(mdm).waitFor()
+  for (const reducedMotion of ['no-preference', 'reduce']) {
+    console.log('Check legacy master data bookmark', reducedMotion)
+    await page.emulateMedia({ reducedMotion })
+    await page.goto(root + 'mdm/', { waitUntil: 'commit' })
+    await button(frame, embedded.mdm).click()
+    const dialog = await verifyChooser(frame, mdm)
+    await button(dialog, '返回工作台').click()
+    await page.locator('iframe').waitFor({ state: 'detached' })
+    await tile(mdm).waitFor()
+  }
   assert.equal(passwords, 3)
   assert.deepEqual(errors, [])
   console.log('Verified workspace sign-in, app switching, revocation and direct sign-in')
