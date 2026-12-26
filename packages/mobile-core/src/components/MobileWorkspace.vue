@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 // #ifdef H5
-import { watchEffect } from 'vue'
+import { getCurrentInstance, watchEffect } from 'vue'
 import { activeSheetSurface } from '../overlay-focus'
 import { onPageShow as onWebShow, onPageHide as onWebHide } from '@dcloudio/uni-app'
 import { mountGlassControls } from '../web-glass-provider'
@@ -310,10 +310,17 @@ provide(workspaceScrollBodyKey, () => props.scrollBodyId)
 const overlayHostId = nextWorkspaceOverlayId()
 // #ifdef H5
 const noticeSurface = computed(() => notice.value && activeSheetSurface())
+// A route parameter named "id" can fall through to this view (e.g. id=tenant).
+// Bind to this component's own element even when several pages share an id.
+const workspace = getCurrentInstance()
+function workspaceRoot(): HTMLElement | null {
+  const root = workspace?.proxy?.$el
+  return root instanceof HTMLElement ? root : document.getElementById(overlayHostId)
+}
 let leave: (() => void) | undefined
 let returning = false
 function reveal(direction: number) {
-  const host = document.getElementById(overlayHostId)
+  const host = workspaceRoot()
   if (host?.querySelector('.bottom-nav')) return
   if (host && controlGlass.value) leave = revealGlassPage(host, direction)
 }
@@ -324,7 +331,7 @@ onWebShow(() => {
 })
 onBeforeUnmount(() => leave?.())
 onMounted(() => {
-  const root = document.getElementById(overlayHostId)
+  const root = workspaceRoot()
   if (!root) return
   if (controlGlass.value && getCurrentPages().length > 1) reveal(1)
   watchEffect(cleanup => {
