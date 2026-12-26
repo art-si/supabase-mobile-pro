@@ -59,7 +59,7 @@ watch(() => props.disabled, disabled => {
     <template #suffix>
       <MobileAction :id="field + '-open'" class="mobile-date__action" variant="icon"
         :aria-label="'选择' + label" :aria-expanded="visible" :disabled="disabled" @click="open">
-        <MobileIcon name="schedule" size="19px" :tone="disabled ? 'muted' : 'accent'" />
+        <MobileIcon name="schedule" size="16px" tone="muted" />
       </MobileAction>
     </template>
   </MobileField>

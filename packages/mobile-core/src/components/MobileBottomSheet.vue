@@ -141,6 +141,7 @@ watch(visible, (open, _, onCleanup) => {
 // #endif
 
 const inheritedTheme = ref('')
+const portalAppearance = ref('')
 // #ifdef H5
 import { mountGlassControls } from '../web-glass-provider'
 function focusDrawerTarget(frame: HTMLElement) {
@@ -187,8 +188,11 @@ watch([visible, () => props.triggerId, () => props.rootPortal, themeOrigin], ([o
   const sync = () => {
     const scope = origin instanceof HTMLElement ? origin : origin?.$el
     const source = (trigger && document.getElementById(trigger)) || scope
-    if (!(source instanceof HTMLElement)) { inheritedTheme.value = ''; return }
+    if (!(source instanceof HTMLElement)) { inheritedTheme.value = ''; portalAppearance.value = ''; return }
     const style = getComputedStyle(source)
+    const owner = source.closest('.mobile-appearance-dark, .mobile-appearance-light')
+    const dark = owner ? owner.classList.contains('mobile-appearance-dark') : style.colorScheme === 'dark'
+    portalAppearance.value = dark ? 'mobile-appearance-dark' : 'mobile-appearance-light'
     const roles = portalThemeRoles.flatMap(role => {
       const value = style.getPropertyValue(role).trim()
       return value && !/[;{}<>\r\n]/.test(value) && !/url\s*\(/i.test(value) ? [role + ':' + value + ';'] : []
@@ -633,7 +637,7 @@ function close() {
   <VueDrawer ref="drawerInstance" :model-value="!!drawerInstance && visible" @update:model-value="visible = $event"
     :id="dialogId" :title="title" :close-label="closeLabel"
     class="mobile-sheet mobile-sheet--vue mobile-sheet--portal-glass"
-    :class="{ 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--custom': hasHeading(), 'mobile-sheet--actions': headerActions, 'mobile-sheet--refit': refitting }"
+    :class="[portalAppearance, { 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--custom': hasHeading(), 'mobile-sheet--actions': headerActions, 'mobile-sheet--refit': refitting }]"
     :snap="viewportSnap" :snap-points="sheetPoints" handle-label="调整抽屉高度"
     :style="drawerStyle" :dismissible="!busy" :show-close="!busy && !headerActions" :draggable="!busy"
     @update:snap="stops.select" @open-change-complete="drawerComplete">
@@ -665,7 +669,7 @@ function close() {
     :glass="glassSurface || glassDrawer"
     @dismiss="close" @after-enter="emit('after-enter')" @after-leave="emit('after-leave')"
   >
-    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="{ 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle, 'mobile-sheet--keyboard': keyboardHeight, 'mobile-sheet--portal-glass': rootPortal && controlGlass }"
+    <view :id="dialogId" ref="panel" class="mobile-sheet" :style="panelSize" :class="[portalAppearance, { 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle, 'mobile-sheet--keyboard': keyboardHeight, 'mobile-sheet--portal-glass': rootPortal && controlGlass }]"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
       <view class="mobile-sheet__header" @touchstart="pull.start" @touchmove="pull.move"

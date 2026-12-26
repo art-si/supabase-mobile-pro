@@ -54,11 +54,10 @@
     // on the same geometry and painted-surface rules as page fields.
     $workspace: '#{$host}.mobile-workspace.mobile-glass-controls:not(.mobile-glass-off)';
     $drawer: ':is(.wd-root-portal .mobile-sheet--portal-glass,.mobile-sheet--vue.mobile-sheet--portal-glass)';
-    #{$drawer} {
-      --lens-ink:var(--mobile-workspace-accent);
-      --lens-tint:color-mix(in srgb,var(--lens-ink) 12%,var(--mobile-workspace-surface));
-    }
-    #{$workspace} {
+    // The portal leaves the page's DOM tree. Both roots own the same
+    // theme roles, field geometry, fallback and painted surface rules.
+    #{$drawer} { --glass-inset-field:1; }
+    #{$workspace}, #{$drawer} {
       --lens-ink: var(--mobile-workspace-accent);
       --lens-tint: color-mix(in srgb, var(--lens-ink) 12%, var(--mobile-workspace-surface));
       --lens-halo: color-mix(in srgb, var(--lens-ink) 16%, transparent);
@@ -464,7 +463,11 @@
         background:var(--mobile-workspace-surface);
         box-shadow:var(--lens-rim);
       }
-      .mobile-field__clear.mobile-action { border-radius:50%; background:radial-gradient(circle closest-side,var(--lens-tint) 65%,transparent 70%); }
+      .mobile-field__clear.mobile-action:not(.mobile-field__clear--dual) { border-radius:50%; background:radial-gradient(circle closest-side,var(--lens-tint) 65%,transparent 70%); }
+      // Two actions already share one field lens. Avoid a second tinted cap.
+      .mobile-field__input-wrap--dual .mobile-field__clear--dual.mobile-action {
+        background:transparent; box-shadow:none;
+      }
       .status-tag { box-shadow:var(--lens-rim); }
       @media (prefers-reduced-motion:no-preference) {
         .mobile-field__clear { animation:mobile-glass-drop .23s var(--lens-curve); }
@@ -501,7 +504,7 @@
         @media (prefers-reduced-motion: no-preference) { transition: border-color 160ms, box-shadow 180ms; }
       }
     }
-    #{$workspace}, #{$drawer} .mobile-field--grouped {
+    #{$workspace}, #{$drawer} {
       :is(.mobile-search.mobile-search--liquid,.login-form__field.login-wb-lens,.mobile-field__input-wrap--clearable,.mobile-field--grouped .mobile-field__input-wrap--single:not(.mobile-field__input-wrap--surface)) {
         min-height:48px;
         box-sizing:border-box;
