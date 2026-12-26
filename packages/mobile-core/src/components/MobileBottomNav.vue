@@ -77,7 +77,7 @@ interface NavItem {
   key: string
   label: string
   icon: string
-  /** Optical size cap for square glyphs mixed with wider brand artwork. */
+  /** Optional width for artwork such as a wide brand mark. Regular glyphs use 20px. */
   iconSize?: number
   iconLayers?: readonly string[]
   url?: string
@@ -89,9 +89,8 @@ interface NavItem {
 const props = defineProps<{ active: string; items: readonly NavItem[]; inPlace?: boolean; liquid?: boolean; assistantColor?: string }>()
 const display = useDisplaySettings()
 const floating = computed(() => props.liquid && display?.settings.dock !== '固定')
-const navIconSize = computed(() => floating.value && props.items.every(item => !item.action && !item.iconOnly) ? 28 : 20)
 function itemIconSize(item: NavItem) {
-  return item.iconSize ? Math.min(item.iconSize, navIconSize.value) : navIconSize.value
+  return Math.min(item.iconSize ?? 20, floating.value ? 28 : 20)
 }
 function artworkStyle(item: NavItem) {
   const size = itemIconSize(item) + 'px'
@@ -802,10 +801,8 @@ function go(item: NavItem, gesture = false) {
   padding: 4px 7px !important; align-self: center;
 }
 .bottom-nav__bar--tab-travel .bottom-nav__content { justify-content:center; padding:1px 0 0; gap:1px; }
-/* The centered icon-only action leaves the adjacent short-label slots at
-   their compact icon size. Keep their ink inside the clear part of the
-   magnifying lens, in both the real DOM and the foreground snapshot. */
-.bottom-nav__bar--tab-travel:has(.bottom-nav__content--only) .bottom-nav__label {
+/* Keep all short labels inside the lens, including in its foreground snapshot. */
+.bottom-nav__bar--tab-travel .bottom-nav__label {
   position: relative;
   top: -.25em;
 }

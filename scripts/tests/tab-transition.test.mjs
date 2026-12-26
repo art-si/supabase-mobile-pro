@@ -11,6 +11,24 @@ function compile(source) {
   return ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
 }
 
+test('ordinary tab icons stay at 20px with or without an action and artwork respects the fixed dock', () => {
+  const nav = readFileSync(new URL('../../packages/mobile-core/src/components/MobileBottomNav.vue', import.meta.url), 'utf8')
+  const source = nav.slice(nav.indexOf('const floating ='), nav.indexOf('const index = computed'))
+  const props = { liquid: true, items: [{ key: 'tasks' }, { key: 'mine' }] }
+  const display = ref({ settings: { dock: '悬浮' } }).value
+  for (const mixed of [false, true]) {
+    if (mixed) props.items.push({ key: 'assistant', action: true, iconOnly: true })
+    const api = {}
+    runInNewContext(compile(source + '\nexport { itemIconSize, artworkStyle }'), { exports: api, props, display, computed })
+    for (const mode of ['悬浮', '固定']) {
+      display.settings.dock = mode
+      assert.equal(api.itemIconSize(props.items[0]), 20)
+      assert.equal(api.itemIconSize({ iconSize: 18 }), 18)
+      assert.equal(api.artworkStyle({ iconSize: 28 }).width, mode === '固定' ? '20px' : '28px')
+    }
+  }
+})
+
 // Let the next tap, page hide or timer run before the browser update callback.
 function browserHarness(mode = 'normal') {
   const source = readFileSync(new URL('../../packages/mobile-core/src/web-tab-transition.ts', import.meta.url), 'utf8')
