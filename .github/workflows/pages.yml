@@ -34,10 +34,18 @@ jobs:
       - name: Fetch the workspace and the clients required by the app directory
         if: vars.VITE_WORKSPACE_API_URL != '' && vars.VITE_WORKSPACE_API_PUBLIC_KEY != ''
         run: |
-          modules=(modules/supabase-mobile-{workspace,fms,mdm,platform,tms,vms,smis,tms-driver,tms-shipper})
+          clients="$(node --input-type=module -e "import { clients } from './scripts/workspace-clients.mjs'; console.log(clients.join(' '))")"
+          read -ra names <<< "workspace fms $clients"
+          modules=("${names[@]/#/modules/supabase-mobile-}")
           git submodule update --init --depth 1 --jobs 3 -- "${modules[@]}" ||
             git submodule update --init -- "${modules[@]}"
-          pnpm --dir modules/supabase-mobile-platform install --frozen-lockfile --ignore-scripts
+          # build-pages links Pro from this checkout and each extra dependency from its app.
+          for app in "${modules[@]}"; do
+            extra="$(node -p "Object.keys(require('./$app/package.json').dependencies ?? {}).some(key => key !== 'supabase-mobile-pro')")"
+            if [[ "$extra" == true ]]; then
+              pnpm --dir "$app" install --frozen-lockfile --ignore-scripts
+            fi
+          done
       - name: Type-check and build the public H5 site
         env:
           VITE_WORKSPACE_API_URL: ${{ vars.VITE_WORKSPACE_API_URL }}

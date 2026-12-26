@@ -1,6 +1,8 @@
 name: Mobile platform checks
 
 on:
+  push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
 
@@ -15,7 +17,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          submodules: true
+      - name: Check out the registered application revisions
+        run: |
+          git submodule update --init --depth 1 --jobs 3 ||
+            git submodule update --init --jobs 2
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
@@ -39,41 +44,38 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/checkout@v6
-        with:
-          repository: art-si/supabase-mobile-fishing
-          ref: 3aa387b0c816c4c44ca733ceabe362101f86db0b
-          path: .ci-fishing
-          persist-credentials: false
+      - name: Export the pinned Fishing consumer outside modules
+        run: |
+          app=modules/supabase-mobile-fishing
+          git submodule update --init --depth 1 -- "$app" ||
+            git submodule update --init -- "$app"
+          mkdir .ci-fishing
+          git -C "$app" archive HEAD | tar -xf - -C .ci-fishing
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - uses: actions/checkout@v6
-        if: matrix.pro == 'current-pin'
-        with:
-          ref: 3b61ba1c4cfc07baf8f3ed88fc1e42f6ed2b42aa
-          path: .ci-pro-current
-          persist-credentials: false
-      - name: Install selected package into Fishing
-        id: package
-        shell: bash
-        env:
-          CHECK_DESIGN: ${{ matrix.pro == 'candidate' && 'yes' || 'no' }}
-          PACK_ROOT: ${{ matrix.pro == 'current-pin' && '.ci-pro-current' || '.' }}
+      - name: Install Fishing's pinned pnpm
+        working-directory: .ci-fishing
+        run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+      - name: Replace only the candidate dependency with the local package
+        if: matrix.pro == 'candidate'
         run: |
-          archive="$(cd "$PACK_ROOT" && npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP" --json | node -p 'JSON.parse(require("node:fs").readFileSync(0))[0].filename')"
+          archive="$(npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP" --json | node -p 'JSON.parse(require("node:fs").readFileSync(0))[0].filename')"
           export MOBILE_PRO_CANDIDATE="$RUNNER_TEMP/$archive"
           cd .ci-fishing
-          npm install -g "$(node -p 'require("./package.json").packageManager')"
           node --input-type=module <<'NODE'
           import { readFileSync, writeFileSync } from 'node:fs'
           const app = JSON.parse(readFileSync('package.json', 'utf8'))
           app.dependencies['supabase-mobile-pro'] = 'file:' + process.env.MOBILE_PRO_CANDIDATE
           writeFileSync('package.json', JSON.stringify(app, null, 2) + '\n')
           NODE
-          pnpm install --no-frozen-lockfile
+          pnpm install --lockfile-only --no-frozen-lockfile --ignore-scripts
+      - name: Install and verify the selected package in Fishing
+        id: package
+        working-directory: .ci-fishing
+        run: |
           pnpm install --frozen-lockfile
-          if [ "$CHECK_DESIGN" = yes ]; then pnpm exec mobile-pro design; fi
+          pnpm exec mobile-pro design
       - name: Check Fishing types and tests
         working-directory: .ci-fishing
         run: pnpm typecheck && pnpm test
