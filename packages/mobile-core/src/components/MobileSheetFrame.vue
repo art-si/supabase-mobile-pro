@@ -25,6 +25,7 @@ const props = defineProps<{
   dismissible: boolean
   glass?: boolean
   anchorId?: string
+  drawer?: boolean
   picker?: boolean
   opening?: 'stretch'|'morph'|'grow'
   resizable?: boolean
@@ -33,8 +34,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'update:snap': [value: number]; dismiss: []; 'after-enter': []; 'after-leave': [] }>()
 const display = useDisplaySettings()
-const enterDuration = computed(() => props.picker ? 540 : 300)
-const leaveDuration = computed(() => props.picker ? 128 : 200)
+const enterDuration = computed(() => props.drawer ? 540 : 300)
+const leaveDuration = computed(() => props.drawer ? 128 : 200)
 // #ifdef APP && VUE3-VAPOR
 const { host: nativeOverlayHost, presented: nativePresented, zIndex: nativeZIndex, isTop: nativeIsTop } = useNativeOverlayPresentation(() => props.open, () => props.zIndex)
 watch(nativePresented, async (open, previous) => {
@@ -271,7 +272,7 @@ watch(() => props.open, async (open, _, onCleanup) => {
 <template>
   <!-- #ifdef H5 -->
   <component :is="rootPortal && !inDrawer ? WdRootPortal : 'div'" v-if="mounted">
-    <view v-show="presented" :popover="inDrawer ? 'manual' : undefined" class="mobile-sheet-frame" :class="{ 'mobile-sheet-frame--raised': raised, 'mobile-sheet-frame--menu': !!placement, 'mobile-sheet-frame--picker':picker && !placement, 'mobile-sheet-frame--stretch': placement && opening === 'stretch', 'mobile-sheet-frame--morph': placement && opening === 'morph', 'mobile-sheet-frame--grow': placement && opening === 'grow', 'mobile-sheet-frame--resize': resizable, 'mobile-sheet-frame--dragging': dragging, 'mobile-sheet-frame--soft': !!display, 'mobile-sheet-frame--ultra': display?.settings.glass === '极致' }"
+    <view v-show="presented" :popover="inDrawer ? 'manual' : undefined" class="mobile-sheet-frame" :class="{ 'mobile-sheet-frame--raised': raised, 'mobile-sheet-frame--menu': !!placement, 'mobile-sheet-frame--drawer':drawer && !placement, 'mobile-sheet-frame--picker':picker && !placement, 'mobile-sheet-frame--stretch': placement && opening === 'stretch', 'mobile-sheet-frame--morph': placement && opening === 'morph', 'mobile-sheet-frame--grow': placement && opening === 'grow', 'mobile-sheet-frame--resize': resizable, 'mobile-sheet-frame--dragging': dragging, 'mobile-sheet-frame--soft': !!display, 'mobile-sheet-frame--ultra': display?.settings.glass === '极致' }"
       :style="{ zIndex, '--mobile-sheet-motion-duration': (raised ? enterDuration : leaveDuration) + 'ms' }"
       :inert="!open || undefined">
       <view class="mobile-sheet-frame__scrim" :style="pullShade" aria-hidden="true" @click="dismiss" />
@@ -297,7 +298,7 @@ watch(() => props.open, async (open, _, onCleanup) => {
   </Teleport>
   <!-- #endif -->
   <!-- #ifndef H5 || APP && VUE3-VAPOR -->
-  <wd-popup :model-value="open" position="bottom" :root-portal="popupPortal(rootPortal)" :z-index="zIndex"
+  <wd-popup :model-value="open" position="bottom" :custom-class="drawer ? 'mobile-bottom-drawer' : ''" :root-portal="popupPortal(rootPortal)" :z-index="zIndex"
     :duration="open ? enterDuration : leaveDuration" :lock-scroll="lockScroll"
     :close-on-click-modal="dismissible" :custom-style="popupPositionStyle('bottom') + panelStyle"
     :modal-style="popupScrimStyle()"
@@ -390,25 +391,25 @@ watch(() => props.open, async (open, _, onCleanup) => {
    The bottom edge replaces the field as the origin. Clamp the return
    at the first crossing so the sheet cannot bounce back into view. */
 @media (prefers-reduced-motion:no-preference) {
-  .mobile-sheet-frame--picker .mobile-sheet-frame__surface {
+  .mobile-sheet-frame--drawer .mobile-sheet-frame__surface {
     transform-origin:center bottom;
     transition-timing-function:cubic-bezier(.21,.06,.32,1);
     transition-timing-function:linear(0,0.0128,0.0473,0.0981,0.1605,0.2307,0.3052,0.3814,0.457,0.5302,0.5999,0.6649,0.7246,0.7787,0.8271,0.8696,0.9065,0.9381,0.9646,0.9865,1);
   }
-  .mobile-sheet-frame--picker:not(.mobile-sheet-frame--raised) .mobile-sheet-frame__surface {
+  .mobile-sheet-frame--drawer:not(.mobile-sheet-frame--raised) .mobile-sheet-frame__surface {
     /* Preserve horizontal spacing while the engine measures neighbouring
        buttons. A scaled gap below COHESION.reachMax merges their edges. */
     transform:translateY(100%) scaleY(.66);
   }
-  .mobile-sheet-frame--picker.mobile-sheet-frame--raised .mobile-sheet-frame__surface {
+  .mobile-sheet-frame--drawer.mobile-sheet-frame--raised .mobile-sheet-frame__surface {
     transition-timing-function:cubic-bezier(.22,.35,.22,1);
     transition-timing-function:linear(0,0.0369,0.1222,0.2284,0.3392,0.4453,0.5417,0.6264,0.6991,0.7603,0.8111,0.8529,0.8869,0.9144,0.9364,0.954,0.968,0.9791,0.9878,0.9946,1);
   }
-  .mobile-sheet-frame--picker :deep(.mobile-sheet__body) {
+  .mobile-sheet-frame--drawer :deep(.mobile-sheet__body) {
     opacity:0;
     transition:opacity 100ms ease;
   }
-  .mobile-sheet-frame--picker.mobile-sheet-frame--raised :deep(.mobile-sheet__body) {
+  .mobile-sheet-frame--drawer.mobile-sheet-frame--raised :deep(.mobile-sheet__body) {
     opacity:1;
     transition:opacity 220ms ease 297ms;
   }
@@ -566,3 +567,12 @@ watch(() => props.open, async (open, _, onCleanup) => {
 }
 /* #endif */
 </style>
+
+<!-- #ifdef MP-WEIXIN -->
+<style>
+/* Wot completes its lifecycle on transitionend. Keep the event when motion is reduced. */
+@media (prefers-reduced-motion: reduce) {
+  .mobile-bottom-drawer { transition-duration: 1ms !important; }
+}
+</style>
+<!-- #endif -->

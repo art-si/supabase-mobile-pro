@@ -34,7 +34,7 @@ export function usePageCovers() {
   return next
 }
 
-export function useNativeOverlayPresentation(open: () => boolean, minimum = () => 40) {
+export function useNativeOverlayPresentation(open: () => boolean, minimum = () => 40, leaveDuration = () => 240) {
   const covers = usePageCovers()
   const host = inject(nativeOverlayHostKey, undefined)
   const page = getCurrentInstance()?.root
@@ -49,7 +49,7 @@ export function useNativeOverlayPresentation(open: () => boolean, minimum = () =
   watch(presented, (visible, _, cleanup) => {
     if (!visible) return
     covers.value++
-    cleanup(() => setTimeout(() => { covers.value-- }, 240))
+    cleanup(() => setTimeout(() => { covers.value-- }, leaveDuration()))
   }, { immediate: true, flush: 'sync' })
   watch(presented, visible => {
     if (visible) {

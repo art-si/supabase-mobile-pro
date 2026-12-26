@@ -1,8 +1,6 @@
 <script setup lang="ts">
 // #ifdef APP && VUE3-VAPOR
 import MobileAction from "./MobileAction.vue"
-import MobileIcon from './MobileIcon.vue'
-import { useNativeOverlayPresentation } from '../overlay-identity'
 // #endif
 
 import { preventActionKey, activateButtonKey } from '../action-keyboard'
@@ -10,7 +8,7 @@ import MobileBottomSheet from './MobileBottomSheet.vue'
 import MobileSegmented from './MobileSegmented.vue'
 import { computed, ref, watch } from 'vue'
 // #ifdef APP && VUE3-VAPOR
-import { onBackPress, onHide } from '@dcloudio/uni-app'
+import { onHide } from '@dcloudio/uni-app'
 import { getCurrentInstance, nextTick, onBeforeUnmount } from 'vue'
 import { useSystemInsets } from '../system-insets'
 const nativeInsets = useSystemInsets()
@@ -54,8 +52,6 @@ import { EMOJI_CATEGORIES, type MobileEmoji } from '../emoji'
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
 const visible=defineModel<boolean>({required:true})
 // #ifdef APP && VUE3-VAPOR
-const { host: nativeOverlayHost, presented: nativePresented, zIndex: nativeZIndex, isTop: nativeIsTop } = useNativeOverlayPresentation(() => visible.value, () => 90)
-onBackPress(() => { if (!visible.value || !nativeIsTop()) return false; visible.value = false; return true })
 onHide(() => { visible.value = false })
 watch([visible, nativeInsets], async ([open]) => {
   gridMeasurement++
@@ -83,35 +79,22 @@ function choose(value:string){visible.value=false;emit('select',value)}
 </script>
 <template>
   <!-- #ifdef APP && VUE3-VAPOR -->
-  <Teleport v-if="nativePresented" :to="nativeOverlayHost?.selector || ''" :disabled="!nativeOverlayHost">
-  <view class="mobile-emoji-overlay" :style="{ zIndex: nativeZIndex }" role="dialog" aria-modal="true" :aria-label="title">
-    <view class="mobile-emoji-overlay__scrim" @click="visible = false" />
-    <view class="mobile-emoji-overlay__panel" :style="{ maxHeight: nativePanelHeight + 'px' }">
-      <view class="mobile-emoji-overlay__header">
-        <text class="mobile-emoji-overlay__title">{{ title }}</text>
-        <MobileAction class="mobile-action mobile-emoji-overlay__close" aria-label="关闭表情选择" @click="visible = false"><MobileIcon name="close" tone="muted" size="20px" /></MobileAction>
-      </view>
-      <view v-if="!options" class="mobile-emoji-picker__categories"><MobileSegmented v-model="category" label="表情分类" :options="EMOJI_CATEGORIES" /></view>
-      <scroll-view class="mobile-emoji-overlay__body" :style="{ height: nativeBodyHeight + 'px' }" scroll-y :show-scrollbar="false">
-        <view class="mobile-emoji-picker" :aria-label="options ? '常用表情' : `${EMOJI_CATEGORIES.find(item=>item.value===category)!.label}表情`">
-          <MobileAction v-for="(emoji, index) in choices" :key="emoji.value" class="mobile-action mobile-emoji-picker__choice" :style="nativeChoiceStyle(index)" :aria-label="`插入${emoji.label}表情`" @click="choose(emoji.value)"><text :style="{ fontSize: nativeGrid.glyph + 'px' }" aria-hidden="true">{{ emoji.value }}</text></MobileAction>
-        </view>
-      </scroll-view>
+  <MobileBottomSheet v-model="visible" :title="title" close-label="关闭表情选择" material="solid"
+    :z-index="90" :body-height="nativeBodyHeight" :hide-toolbar="!!options" @after-enter="measureNativeGrid">
+    <template #toolbar>
+      <MobileSegmented v-model="category" label="表情分类" :options="EMOJI_CATEGORIES" />
+    </template>
+    <view class="mobile-emoji-picker" :aria-label="options ? '常用表情' : `${EMOJI_CATEGORIES.find(item=>item.value===category)!.label}表情`">
+      <MobileAction v-for="(emoji, index) in choices" :key="emoji.value" class="mobile-action mobile-emoji-picker__choice" :style="nativeChoiceStyle(index)" :aria-label="`插入${emoji.label}表情`" @click="choose(emoji.value)"><text :style="{ fontSize: nativeGrid.glyph + 'px' }" aria-hidden="true">{{ emoji.value }}</text></MobileAction>
     </view>
-  </view>
-  </Teleport>
+  </MobileBottomSheet>
   <!-- #endif -->
   <!-- #ifndef APP && VUE3-VAPOR -->
   <MobileBottomSheet v-model="visible" :title="title" close-label="关闭表情选择" :trigger-id="triggerId" initial-focus=".mobile-emoji-picker__choice">
     <view class="mobile-emoji-picker__content">
     <view v-if="!options" class="mobile-emoji-picker__categories"><MobileSegmented v-model="category" label="表情分类" :options="EMOJI_CATEGORIES" /></view>
     <view class="mobile-emoji-picker" :aria-label="options ? '常用表情' : `${EMOJI_CATEGORIES.find(item=>item.value===category)!.label}表情`">
-      <!-- #ifdef APP && VUE3-VAPOR -->
-<MobileAction v-for="emoji in choices" :key="emoji.value" class="mobile-action mobile-emoji-picker__choice" :aria-label="`插入${emoji.label}表情`" @click="choose(emoji.value)" role="button" tabindex="0" hover-class="mobile-action--pressed"  ><text aria-hidden="true">{{ emoji.value }}</text></MobileAction>
-<!-- #endif -->
-<!-- #ifndef APP && VUE3-VAPOR -->
-<button v-for="emoji in choices" :key="emoji.value" class="mobile-action mobile-emoji-picker__choice" :aria-label="`插入${emoji.label}表情`" @click="choose(emoji.value)" role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey"><text aria-hidden="true">{{ emoji.value }}</text></button>
-<!-- #endif -->
+      <button v-for="emoji in choices" :key="emoji.value" class="mobile-action mobile-emoji-picker__choice" :aria-label="`插入${emoji.label}表情`" @click="choose(emoji.value)" role="button" tabindex="0" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey"><text aria-hidden="true">{{ emoji.value }}</text></button>
     </view>
     </view>
   </MobileBottomSheet>
@@ -133,12 +116,4 @@ function choose(value:string){visible.value=false;emit('select',value)}
 /* #endif */
 .mobile-emoji-picker__categories { padding: 12px 16px 0; }
 .mobile-emoji-picker__choice.mobile-action { display: flex; align-items: center; justify-content: center; min-width: 48px; min-height: 48px; padding: 8px; font-size: 1.75rem; line-height: 1.2; background: var(--tms-surface-muted,var(--tms-bg)); border-radius: var(--tms-control-radius,12px); }
-/* #ifdef APP && VUE3-VAPOR */
-.mobile-emoji-overlay { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 90; justify-content: flex-end; }
-.mobile-emoji-overlay__scrim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(0,0,0,.55); }
-.mobile-emoji-overlay__panel { width: 100%; padding-bottom: var(--mobile-safe-bottom, 0px); background-color: var(--mobile-workspace-surface, #fff); border-top-left-radius: 24px; border-top-right-radius: 24px; overflow: hidden; }
-.mobile-emoji-overlay__header { display: flex; flex-direction: row; align-items: center; padding: 8px 16px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: var(--mobile-workspace-line, #dbe4df); }
-.mobile-emoji-overlay__title { flex: 1; font-size: var(--mobile-type-title, 20px); font-weight: 700; color: var(--mobile-workspace-ink, #182d27); }
-.mobile-emoji-overlay__close.mobile-action { width: 48px; height: 48px; align-items: center; justify-content: center; border-radius: 14px; background-color: var(--tms-surface-soft, var(--mobile-workspace-canvas, #f2f3f6)); }
-/* #endif */
 </style>

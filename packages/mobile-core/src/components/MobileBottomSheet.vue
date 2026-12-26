@@ -82,12 +82,13 @@ function hasHeading() { return Boolean(slots.heading) }
 // A stable named slot keeps Vapor from dropping content on the first open.
 function hasToolbar() { return !props.hideToolbar && Boolean(slots.toolbar) }
 function hasFooter() { return !props.hideFooter && Boolean(slots.footer) }
+const bottomDrawer = computed(() => !props.anchored && !props.fullscreen)
 const panel = ref<HTMLElement | { $el?: unknown }>()
 const systemInsets = inject(systemInsetsKey, useSystemInsets, true)
 const parentSheet = inject(sheetVisibilityKey, undefined)
 provide(sheetVisibilityKey, visible)
 // #ifdef APP && VUE3-VAPOR
-const { host: nativeOverlayHost, presented: nativePresented, zIndex: nativeZIndex, isTop: nativeIsTop } = useNativeOverlayPresentation(() => visible.value, () => props.zIndex)
+const { host: nativeOverlayHost, presented: nativePresented, zIndex: nativeZIndex, isTop: nativeIsTop } = useNativeOverlayPresentation(() => visible.value, () => props.zIndex, () => bottomDrawer.value ? 340 : 240)
 // #endif
 const lockScroll = computed(() => {
   // #ifdef H5
@@ -212,7 +213,7 @@ watch([visible, () => props.triggerId, () => props.rootPortal, themeOrigin], ([o
 
 const fluid = inject('mobile-fluid-motion', false)
 const controlGlass = useControlGlass()
-const glassDrawer = computed(() => !!(controlGlass.value && !props.fullscreen && !props.anchored
+const glassDrawer = computed(() => !!(controlGlass.value && bottomDrawer.value
   && props.material !== 'solid'))
 const fittedStop = ref(0)
 const drawerPoints = computed(() => {
@@ -258,7 +259,11 @@ watch(() => props.fitHeight, (height, previous) => {
 })
 const vueDrawer = ref(false)
 // #ifdef H5
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, shallowRef } from 'vue'
+// GlassSheet treats an initially open drawer as already resting at its snap.
+// Mount it closed, then let the kit run its own bottom-up spring. The instance
+// ref also resets on remount, and a cancelled lazy load cannot reopen a sheet.
+const drawerInstance = shallowRef<unknown>()
 const VueDrawer = defineAsyncComponent({
   loader: () => import('../web-glass-vue').then(module => module.GlassSheet),
   onError(_error, _retry, fail) {
@@ -495,7 +500,8 @@ const bodyStyle = computed(() => props.bodyHeight === undefined ? undefined : { 
 watch(nativePresented, async (open, previous, cleanup) => {
   if (fluid) {
     if (!open && !nativeMounted.value) return
-    if (open) nativeMounted.value = true
+    const mounting = open && !nativeMounted.value
+    if (mounting) nativeMounted.value = true
     const menu = nativeAnchor.value
     if (menu && props.opening === 'stretch' && bindGlass('', '', false) !== 0) {
       nativeRaised.value = open
@@ -512,16 +518,18 @@ watch(nativePresented, async (open, previous, cleanup) => {
     menuTransform.value = ''
     emit('menu-frame', undefined)
     let start: ReturnType<typeof setTimeout> | undefined
-    if (open) {
-      start = setTimeout(() => { nativeRaised.value = true }, 32)
-    } else nativeRaised.value = false
+    // Only a newly mounted surface needs a committed offscreen frame.
+    // A closing surface can reverse from its current position immediately.
+    const delay = mounting ? 32 : 0
+    if (mounting) start = setTimeout(() => { nativeRaised.value = true }, delay)
+    else nativeRaised.value = open
     const end = setTimeout(() => {
       if (open) emit('after-enter')
       else {
         nativeMounted.value = false
         emit('after-leave')
       }
-    }, glassDrawer.value ? (open ? 452 : 340) : (open ? 332 : 200))
+    }, delay + (bottomDrawer.value ? (open ? 420 : 340) : (open ? 300 : 200)))
     cleanup(() => {
       clearTimeout(start)
       clearTimeout(end)
@@ -567,7 +575,7 @@ function close() {
     <view class="mobile-native-sheet__scrim" :style="nativeShade"
       :class="{ 'mobile-native-sheet__scrim--motion': fluid }" aria-hidden="true" @click="close" @touchmove.stop.prevent />
     <view v-if="nativeVisible" class="mobile-native-sheet__surface" :style="popupStyle"
-      :class="{ 'mobile-native-sheet__surface--moving': fluid && !nativeAnchor, 'mobile-native-sheet__surface--drawer-in': fluid && glassDrawer && nativeRaised, 'mobile-native-sheet__surface--drawer-out': fluid && glassDrawer && !nativeRaised, 'mobile-native-sheet__surface--menu': !!nativeAnchor, 'mobile-native-sheet__surface--open': fluid && nativeRaised && !nativeAnchor, 'mobile-native-sheet__surface--glass': !nativeAnchor && controlGlass && (glassSurface || glassDrawer) }">
+      :class="{ 'mobile-native-sheet__surface--moving': fluid && !nativeAnchor, 'mobile-native-sheet__surface--drawer-in': fluid && bottomDrawer && nativeRaised, 'mobile-native-sheet__surface--drawer-out': fluid && bottomDrawer && !nativeRaised, 'mobile-native-sheet__surface--menu': !!nativeAnchor, 'mobile-native-sheet__surface--open': fluid && nativeRaised && !nativeAnchor, 'mobile-native-sheet__surface--glass': !nativeAnchor && controlGlass && (glassSurface || glassDrawer) }">
     <view :id="dialogId" ref="panel" class="mobile-sheet" :style="[panelSize, nativePreferenceContentStyle]" :class="{ 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--tall': tall || fullscreen, 'mobile-sheet--fullscreen': fullscreen, 'mobile-sheet--compact-title': compactTitle }"
       role="dialog" aria-modal="true" :aria-label="title" :aria-busy="busy || undefined" tabindex="-1"
     >
@@ -622,7 +630,8 @@ function close() {
   <!-- #ifndef APP && VUE3-VAPOR -->
   <!-- #ifdef H5 -->
   <teleport v-if="vueDrawer" to="body" :disabled="!rootPortal">
-  <VueDrawer v-model="visible" :id="dialogId" :title="title" :close-label="closeLabel"
+  <VueDrawer ref="drawerInstance" :model-value="!!drawerInstance && visible" @update:model-value="visible = $event"
+    :id="dialogId" :title="title" :close-label="closeLabel"
     class="mobile-sheet mobile-sheet--vue mobile-sheet--portal-glass"
     :class="{ 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--custom': hasHeading(), 'mobile-sheet--actions': headerActions, 'mobile-sheet--refit': refitting }"
     :snap="viewportSnap" :snap-points="sheetPoints" handle-label="调整抽屉高度"
@@ -650,7 +659,7 @@ function close() {
     :root-portal="rootPortal" :z-index="zIndex" :lock-scroll="lockScroll"
     :dismissible="!busy"
     :panel-style="popupStyle" :pull-shade="pullShade"
-    :anchor-id="anchored ? triggerId : undefined" :opening="opening" :picker="glassDrawer"
+    :anchor-id="anchored ? triggerId : undefined" :opening="opening" :drawer="bottomDrawer" :picker="glassDrawer"
     :snap="sheetSnap" :snap-points="sheetPoints" @update:snap="stops.select"
     :resizable="(resizable || glassDrawer) && !anchored && !fullscreen && !keyboardHeight && !busy"
     :glass="glassSurface || glassDrawer"
