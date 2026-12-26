@@ -1,7 +1,7 @@
 import { computed } from 'vue'
 import { defineStore } from 'pinia'
 
-import { THEME_PRESETS, workspacePreset, type ThemePresetId } from './theme-presets'
+import { THEME_PRESETS, productPreset, workspacePreset, type ThemePresetId } from './theme-presets'
 export { THEME_PRESETS, workspacePreset, type ThemePresetId } from './theme-presets'
 
 export type MobileStatusTone = 'blue' | 'green' | 'orange' | 'red' | 'gray'
@@ -27,7 +27,7 @@ export function createThemeStore(storageKey: string, defaultPresetId: ThemePrese
   return defineStore('theme', {
     state: () => ({ localPreset: savedPreset(storageKey, defaultPreset.id) }),
     getters: {
-      preset: (state): ThemePresetId => workspacePreset.value ?? state.localPreset,
+      preset: (state): ThemePresetId => workspacePreset.value ?? productPreset.value ?? state.localPreset,
       // Native map polylines need a hex color.
       mapColor(): string { return themePreset(this.preset).color }
     },

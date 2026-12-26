@@ -9,3 +9,5 @@ export const THEME_PRESETS = [
 export type ThemePresetId = (typeof THEME_PRESETS)[number]['id']
 // A child WebView has its own JS realm. The overlay dies with that launch.
 export const workspacePreset = ref<ThemePresetId>()
+// A product colour is portable even if a branded app uses different preset IDs.
+export const productPreset = ref<ThemePresetId>()

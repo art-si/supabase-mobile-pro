@@ -166,7 +166,9 @@ function harness(weixin = false) {
   for (const name of ['frame-scheduler', 'native-motion']) {
     const source = readFileSync(new URL('../../packages/mobile-core/src/' + name + '.ts', import.meta.url), 'utf8')
     const exports = {}
-    const target = weixin ? { MP_WEIXIN: true } : { APP: true, VUE3_VAPOR: true }
+    // DCloud supplies false for inactive targets. Missing identifiers cause
+    // the standalone preprocessor to discard the entire composite condition.
+    const target = { MP_WEIXIN: weixin, APP: !weixin, VUE3_VAPOR: !weixin }
     runInNewContext(compile(preprocess(source, target, { type: 'js' })), {
       exports, require: id => modules[id], setTimeout: schedule, clearTimeout: fn => tasks.delete(fn),
       Date: { now: () => now },

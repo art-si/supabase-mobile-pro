@@ -1,11 +1,12 @@
 import type { App } from 'vue'
 import { createPinia } from 'pinia'
 import { installGlass } from './install-glass'
+import { installProductAppearance } from './product-appearance'
 // #ifdef APP-HARMONY && VUE3-VAPOR
 import { installHarmonyVisuals } from './harmony-visual-bridge'
 // #endif
 
-/** One application-wide opt-in. Keep storage isolated even when H5 hosts share an origin. */
+/** Only product applications join the shared appearance. Standalone glass stays independent. */
 export function installMobilePlugins(app: App, options: { glassStorage?: string } = {}) {
   app.use(createPinia())
   if (!options.glassStorage) return
@@ -13,4 +14,5 @@ export function installMobilePlugins(app: App, options: { glassStorage?: string 
   installHarmonyVisuals()
   // #endif
   installGlass(app, options.glassStorage)
+  installProductAppearance(options.glassStorage)
 }

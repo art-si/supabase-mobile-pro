@@ -21,8 +21,9 @@ const colors = [
   { name: '玫红', color: '#c23686' }, { name: '紫罗兰', color: '#9333ea' },
   { name: '草木绿', color: '#198754' }, { name: '石墨灰', color: '#85858d' }
 ]
-const options = computed(() => (props.presets || THEME_PRESETS).map(preset => ({
+const options = computed(() => (props.presets || THEME_PRESETS).map((preset: AppearancePreset) => ({
   ...preset,
+  seed: (preset.seed || preset.color).toLowerCase(),
   preview: {
     background: 'var(--mobile-workspace-canvas, var(--tms-bg, var(--smis-bg, #f2f3f6)))',
     surface: 'var(--mobile-workspace-surface, var(--tms-surface, var(--smis-surface, #fff)))',
@@ -31,10 +32,12 @@ const options = computed(() => (props.presets || THEME_PRESETS).map(preset => ({
   }
 })))
 const swatches = computed(() => {
-  const current = display?.settings.color.toLowerCase()
+  const seed = display?.settings.presetColor.toLowerCase()
+  const local = options.value.find(option => option.seed === seed)
+  const current = display?.settings.color.toLowerCase() || (!local && seed)
   const presets = options.value.map(option => ({
     key: option.id, id: option.id, name: option.name, fill: option.preview.accent, color: option.color,
-    selected: !current && option.id === props.modelValue, custom: false
+    selected: !current && option.id === (local?.id || props.modelValue), custom: false
   }))
   if (!display) return presets
   const extra = colors.map(({ name, color }) => ({ key: color, id: '', name, fill: color, color, selected: current === color, custom: false }))
@@ -46,10 +49,12 @@ const swatches = computed(() => {
 const current = computed(() => swatches.value.find(item => item.selected))
 
 function select(id: string) {
-  if (!options.value.some(option => option.id === id)) return
+  const option = options.value.find(option => option.id === id)
+  if (!option) return
   editing.value = false
-  if (display?.settings.color) display.update({ color: '' })
   emit('update:modelValue', id)
+  // A preset ID may mean a different colour in another product surface.
+  display?.update({ color: '', presetColor: option.seed })
 }
 function applyColor(color: string) {
   display?.update({ color })

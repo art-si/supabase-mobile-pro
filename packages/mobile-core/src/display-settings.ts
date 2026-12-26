@@ -10,12 +10,12 @@ export const displayChoices = {
   icons: ['线框', '填充'],
   font: ['系统默认', '衬线体', '等宽体'],
 } as const
-export type AppearancePreset = { id: string; name: string; color: string; description: string }
+export type AppearancePreset = { id: string; name: string; color: string; description: string; seed?: string }
 export type DisplayChoice = keyof typeof displayChoices
-export type DisplaySettings = Record<DisplayChoice, string> & { scale: number; color: string }
+export type DisplaySettings = Record<DisplayChoice, string> & { scale: number; color: string; presetColor: string }
 export const defaults: DisplaySettings = {
   black: '标准', style: '鲜明', dock: '悬浮', motion: '滑动', glass: '标准',
-  icons: '线框', font: '系统默认', scale: 0, color: ''
+  icons: '线框', font: '系统默认', scale: 0, color: '', presetColor: ''
 }
 export function normalizeDisplay(input: unknown): DisplaySettings {
   const next = { ...defaults }
@@ -28,6 +28,7 @@ export function normalizeDisplay(input: unknown): DisplaySettings {
   const scale = data.scale
   if (typeof scale === 'number' && scale >= 80 && scale <= 140 && scale % 5 === 0) next.scale = scale
   if (typeof data.color === 'string' && /^#[a-f0-9]{6}$/i.test(data.color)) next.color = data.color
+  if (typeof data.presetColor === 'string' && /^#[a-f0-9]{6}$/i.test(data.presetColor)) next.presetColor = data.presetColor
   return next
 }
 
@@ -35,19 +36,29 @@ function createDisplay(storage: string) {
   let cached: unknown
   try { cached = uni.getStorageSync(storage) } catch { /* Defaults work offline. */ }
   const settings = reactive(normalizeDisplay(cached))
+  const listeners = new Set<(changes: Partial<DisplaySettings>) => void>()
+  function onEdit(listener: (changes: Partial<DisplaySettings>) => void) {
+    listeners.add(listener)
+    return () => { listeners.delete(listener) }
+  }
   let inherited = false
-  function inherit(value: unknown) {
+  let hosted = false
+  function inherit(value: unknown, inFrame = false) {
     inherited = true
+    hosted = inFrame
     Object.assign(settings, normalizeDisplay(value))
   }
   function update(changes: Partial<DisplaySettings>) {
     const next = normalizeDisplay({ ...settings, ...changes })
     Object.assign(settings, next)
+    // Only explicit edits leave this instance. Replaying another view's
+    // snapshot must not write it back or turn it into an independent edit.
+    listeners.forEach(listener => listener(changes))
     if (inherited) return
-    try { uni.setStorageSync(storage, next) }
+    try { uni.setStorageSync(storage, { ...settings }) }
     catch { uni.showToast({ title: '本次已应用，未保存到设备', icon: 'none' }) }
   }
-  return { settings, update, inherit }
+  return { settings, update, inherit, onEdit, get hosted() { return hosted } }
 }
 
 const instances = new Map<string, ReturnType<typeof createDisplay>>()
@@ -111,7 +122,7 @@ export function swatchInk(hex: string) {
 
 // Consumers can supply their own seed without registering it as a workspace theme.
 export function displayPalette(s: DisplaySettings, brand: string, dark: boolean, account: boolean) {
-  const seed = s.color || brand
+  const seed = s.color || s.presetColor || brand
   const ink = dark ? '#f3f7ff' : '#142033'
   const base = dark ? '#0c1018' : '#fbfcff'
   const pure = dark && s.black === '纯黑'

@@ -36,7 +36,10 @@ function requestReset(key: keyof typeof resets) {
   confirming.value = true
 }
 function reset() {
-  display?.update(resets[target.value].changes)
+  if (!display) return
+  const changes = resets[target.value].changes
+  // A display reset clears overrides, retaining the chosen theme and mode.
+  display.update(target.value === 'display' ? { ...changes, presetColor: display.settings.presetColor } : changes)
 }
 
 function selectTheme(preset: string) {

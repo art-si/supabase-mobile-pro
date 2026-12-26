@@ -36,7 +36,18 @@ function persist(key: string, value: AppearanceMode) {
 
 const mode = ref<AppearanceMode>('auto')
 const hostedMode = ref<AppearanceMode>()
-const effectiveMode = computed(() => hostedMode.value ?? mode.value)
+// Only an explicit product-wide choice takes priority over the account default.
+// Observing another tab must never issue an account update.
+const productMode = ref<AppearanceMode>()
+const modeEdits = new Set<(value: AppearanceMode) => void>()
+export function onAppearanceModeEdit(listener: (value: AppearanceMode) => void) {
+  modeEdits.add(listener)
+  return () => { modeEdits.delete(listener) }
+}
+export function applyProductMode(value: AppearanceMode | undefined) {
+  productMode.value = value
+}
+const effectiveMode = computed(() => hostedMode.value ?? productMode.value ?? mode.value)
 export function inheritAppearanceMode(value: AppearanceMode) {
   hostedMode.value = value
 }
@@ -119,6 +130,7 @@ export function connectAppearanceAccount(account: AccountTransport | null) {
 
 export async function selectAppearanceMode(value: AppearanceMode): Promise<boolean> {
   if (!parseAppearanceMode(value)) return false
+  modeEdits.forEach(listener => listener(value))
   if (hostedMode.value) {
     hostedMode.value = value
     return true
