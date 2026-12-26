@@ -12,6 +12,7 @@ for (const [source, target] of [
   ['packages/mobile-core/src/record-pages.ts', 'src/vendor/mobile-pro/record-pages.ts'],
   ['packages/mobile-core/src/supabase-rest.ts', 'src/vendor/mobile-pro/supabase-rest.ts'],
   ['packages/mobile-core/src/supabase-errors.ts', 'src/vendor/mobile-pro/supabase-errors.ts'],
+  ['packages/mobile-core/src/user-facing-error.ts', 'src/vendor/mobile-pro/user-facing-error.ts'],
   ['packages/mobile-core/src/session-snapshot.ts', 'src/vendor/mobile-pro/session-snapshot.ts'],
   ['packages/mobile-core/src/root-back.ts', 'src/vendor/mobile-pro/root-back.ts'],
   ['scripts/mobile-page-back.mjs', 'scripts/vendor/mobile-page-back.mjs']

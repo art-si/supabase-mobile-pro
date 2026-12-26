@@ -1,10 +1,12 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 const root = resolve(import.meta.dirname, '..')
 const modulesRoot = resolve(root, 'modules')
-const aliases = [
+// Only these legacy aliases may also refer to unregistered local checkouts.
+const localAliases = [
   'driver', 'shipper', 'smis', 'note', 'fishing', 'workspace', 'platform', 'tms', 'vms',
   'mdm', 'fms', 'hr', 'wms', 'mes', 'scm', 'pmis'
 ]
@@ -22,7 +24,7 @@ function registeredPaths() {
   if (result.status !== 0 && result.status !== 1)
     throw new Error('无法读取 .gitmodules：' + result.stderr.trim())
   const paths = result.stdout.split('\0').filter(Boolean).map(line => line.slice(line.indexOf('\n') + 1))
-  const index = spawnSync('git', ['ls-files', '--stage', '-z'], { cwd: root, encoding: 'utf8' })
+  const index = spawnSync('git', ['ls-files', '--stage', '-z', '--', 'modules'], { cwd: root, encoding: 'utf8' })
   if (index.error) throw index.error
   if (index.status !== 0) throw new Error('无法读取子模块的 Git 登记：' + index.stderr.trim())
   const gitlinks = new Set(index.stdout.split('\0').filter(line => /^160000 \S+ 0\t/.test(line))
@@ -30,10 +32,17 @@ function registeredPaths() {
   return new Set(paths.filter(path => gitlinks.has(path)))
 }
 
-function getApplications() {
+export function getApplications() {
   const registered = registeredPaths()
-  return new Map(aliases.map(alias => {
-    const name = moduleNames[alias] ?? 'supabase-mobile-' + alias
+  const names = new Map(localAliases.map(alias => [alias, moduleNames[alias] ?? 'supabase-mobile-' + alias]))
+  for (const path of registered) {
+    const match = /^modules\/supabase-mobile-([a-z0-9][a-z0-9-]*)$/.exec(path)
+    if (!match || Object.values(moduleNames).includes(basename(path))) continue
+    const alias = match[1]
+    if (names.has(alias) && names.get(alias) !== basename(path)) throw new Error('应用别名冲突：' + alias)
+    names.set(alias, basename(path))
+  }
+  return new Map([...names].map(([alias, name]) => {
     const cwd = resolve(modulesRoot, name)
     const manifest = resolve(cwd, 'package.json')
     return [alias, { alias, name, cwd, manifest, registered: registered.has('modules/' + name), present: existsSync(manifest) }]
@@ -243,9 +252,11 @@ function run([command, ...args]) {
   }
 }
 
-try {
-  run(process.argv.slice(2))
-} catch (error) {
-  console.error('[modules] ' + error.message)
-  process.exitCode = 1
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  try {
+    run(process.argv.slice(2))
+  } catch (error) {
+    console.error('[modules] ' + error.message)
+    process.exitCode = 1
+  }
 }

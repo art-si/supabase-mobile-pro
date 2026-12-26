@@ -25,12 +25,11 @@ import { harmonyBackHint, resetRootBack } from '../root-back'
 import MobilePageReveal from './MobilePageReveal.vue'
 import MobileWorkspaceWash from './MobileWorkspaceWash.vue'
 import { workspaceScrollBodyKey } from '../form-focus'
-import { compactTypeTokens } from '../display-settings'
 onPageHide(resetRootBack)
 // #endif
 import { createNativeOverlayStack } from '../native-overlay-stack'
 import { useAppearancePreference, usesManagedWorkspaceAppearance } from '../appearance-preference'
-import { displayTokens, useControlGlass, useDisplaySettings } from '../display-settings'
+import { compactTypeTokens, displayTokens, useControlGlass, useDisplaySettings } from '../display-settings'
 import { THEME_PRESETS, workspacePreset, type ThemePresetId } from '../theme-presets'
 import MobileGlassToast from './MobileGlassToast.vue'
 import { usePageNotices } from '../mobile-notice'
@@ -149,9 +148,14 @@ const layoutStyles = computed<Record<string, string>>(() => {
 })
 const themedStyles = computed<Record<string, string>>(() => {
   const preset = displayPreset.value
-  if (!preset) return layoutStyles.value
   const classes = String(props.containerClass).split(/[ ,]+/)
   const account = classes.includes('mobile-business-account')
+  if (!preset) {
+    // Managed pages may obtain their palette from a parent ConfigProvider.
+    // Their explicit font preference still applies. Brand shells own their own type.
+    const scale = workspaceAppearance && !props.brandDisplay && display?.settings.scale
+    return scale ? { ...layoutStyles.value, ...compactTypeTokens(scale, account) } : layoutStyles.value
+  }
   // #ifdef APP-HARMONY && VUE3-VAPOR
   const scale = Number(layoutStyles.value['--mobile-text-scale'])
   if (classes.includes('mobile-compact') && Number.isFinite(scale) && scale > 0) {

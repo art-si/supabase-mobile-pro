@@ -1,4 +1,5 @@
 import { onShow } from '@dcloudio/uni-app'
+import { getUserFacingErrorMessage } from './supabase-errors'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { nativeFieldOf, type ElementTarget } from './form-focus'
 import { passwordConfirmationError, passwordPolicyError, registrationEmailError, type PlatformPasswordPolicy } from './register-validation'
@@ -109,7 +110,7 @@ export function useRegistration<T extends RegistrationPolicy>(
       confirmation.value = ''
       registered.value = true
     } catch (error) {
-      submitError.value = error instanceof Error ? error.message : '暂时无法完成注册，请稍后重试'
+      submitError.value = getUserFacingErrorMessage(error, '暂时无法完成注册，请稍后重试')
     } finally {
       sending.value = false
     }

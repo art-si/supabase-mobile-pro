@@ -1,3 +1,4 @@
+import { UserFacingError } from './user-facing-error.ts'
 import { refreshRejected } from './supabase-errors.ts'
 
 // Only the refresh credential belongs to the current H5 tab. A snapshot
@@ -60,7 +61,7 @@ export function createSessionTask<T>() {
 }
 
 // Keep refresh failures distinct from a later admission or profile denial.
-export class RefreshGrantError extends Error {
+export class RefreshGrantError extends UserFacingError {
   readonly rejected: boolean
   readonly cause: unknown
 
@@ -86,11 +87,11 @@ export async function rotateRefresh<T>(
   current: () => boolean, save: (token: string) => void
 ) {
   const result = await exchangeRefresh(saved, exchange)
-  if (!result || typeof result !== 'object') throw new Error('登录服务响应不完整，请重试')
+  if (!result || typeof result !== 'object') throw new UserFacingError('登录服务响应不完整，请重试')
   const data = result as Record<string, unknown>
   const access = sessionToken(data.access_token ?? data.accessToken)
   const rotated = sessionToken(data.refresh_token ?? data.refreshToken)
   if (current() && rotated && rotated !== access) save(rotated)
-  if (!access || rotated === access) throw new Error('登录服务未返回有效会话，请重试')
+  if (!access || rotated === access) throw new UserFacingError('登录服务未返回有效会话，请重试')
   return { result, access, refresh: rotated || saved }
 }

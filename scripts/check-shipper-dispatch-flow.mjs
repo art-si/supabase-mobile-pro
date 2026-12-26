@@ -4,8 +4,9 @@ import { mkdir } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { developmentServers } from './workbench-development.mjs'
 
-const origin = process.env.SHIPPER_FLOW_URL || 'http://localhost:5186'
+const origin = process.env.SHIPPER_FLOW_URL || developmentServers().origin('shipper')
 const webRoot = resolve(process.argv[2] || '../art-supabase-pro')
 const { chromium } = createRequire(join(webRoot,'package.json'))('@playwright/test')
 const output = process.env.SHIPPER_FLOW_OUTPUT

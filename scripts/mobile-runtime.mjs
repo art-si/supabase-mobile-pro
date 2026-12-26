@@ -132,6 +132,14 @@ function createUniPlugins(applicationRoot, uniPlugin) {
   }
 }
 
+export function isPrivateMobileEnv(key) {
+  return /^VITE_(?:AMAP_(?:SECURITY_JS_CODE|WEB_SERVICE_KEY)$|\w*(?:SERVICE_ROLE|DATABASE_PASSWORD|PRIVATE_KEY|SUPABASE_SECRET))/i.test(key)
+}
+
+function privateMobileKeys(env) {
+  return Object.keys(env).filter(key => isPrivateMobileEnv(key) || /^sb_secret_/i.test(String(env[key]).trim()))
+}
+
 export function createMobileViteConfig(applicationRoot, uniPlugin) {
   const xProject = process.env.MOBILE_X_PROJECT
   const mobileCore = xProject ? join(xProject, '_mobile-core') : prepareMobileCore(applicationRoot)
@@ -178,6 +186,22 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
     },
     build: xProject ? {} : { rolldownOptions: { checks: { pluginTimings: false } } },
     plugins: [
+      {
+        name: 'mobile-public-env',
+        enforce: 'pre',
+        async config(config, { mode }) {
+          // Vite snapshots build-time constants before configResolved runs.
+          const { loadEnv } = await import('vite')
+          const directory = resolve(config.root || applicationRoot, config.envDir || '.')
+          const names = privateMobileKeys(loadEnv(mode, directory))
+          return { define: Object.fromEntries(names.map(key => ['import.meta.env.' + key, 'undefined'])) }
+        },
+        configResolved({ env }) {
+          // Legacy local env files may still contain server credentials. Vite
+          // serializes the entire exposed env when a consumer reads import.meta.env.
+          for (const key of privateMobileKeys(env)) delete env[key]
+        }
+      },
       h5 && mobileDevPortPlugin(),
       (h5 || process.env.UNI_PLATFORM === 'web') && mobileVueGlass(),
       h5 && !xProject && {

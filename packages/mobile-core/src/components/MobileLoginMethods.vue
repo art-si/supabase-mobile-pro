@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { showMobileNotice } from '../mobile-notice'
+import { getUserFacingErrorMessage } from '../supabase-errors'
 import { onMounted, onUnmounted, ref } from 'vue'
 import type { OAuthLoginMethods, OAuthLoginRow } from '../mobile-oauth'
 import MobileAction from './MobileAction.vue'
@@ -30,7 +31,7 @@ function glyph(name: string) {
   // #endif
   return ''
 }
-function message(reason: unknown) { return reason instanceof Error ? reason.message : '请稍后再试' }
+function message(reason: unknown) { return getUserFacingErrorMessage(reason, '登录方式暂不可用，请稍后再试') }
 async function reload() {
   error.value = ''
   loading.value = true

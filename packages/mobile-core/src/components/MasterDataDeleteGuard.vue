@@ -6,6 +6,7 @@ import MobileConfirmDialog from './MobileConfirmDialog.vue'
 import MobileLoadingStatus from './MobileLoadingStatus.vue'
 import MobileLoadError from './MobileLoadError.vue'
 import type {DeleteReference} from '../master-data-delete'
+import { getUserFacingErrorMessage } from '../supabase-errors'
 defineOptions({options:{virtualHost:true,styleIsolation:'apply-shared'}})
 const opened=defineModel<boolean>({required:true})
 const props=defineProps<{
@@ -53,7 +54,7 @@ async function confirm(){
     opened.value=false
     emit('done')
   } catch(e){
-    if(ticket===revision)await check(e instanceof Error?e.message:'删除未完成，请刷新核对后重试')
+    if(ticket===revision)await check(getUserFacingErrorMessage(e,'删除未完成，请刷新核对后重试'))
   } finally{busy.value=false;emit('busy',false)}
 }
 function visit(row:DeleteReference) {

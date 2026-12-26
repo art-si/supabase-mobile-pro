@@ -68,6 +68,7 @@ pnpm modules:install workspace
 | `pnpm modules:install workspace platform` | 安装已检出应用的依赖，可按顺序指定多个别名 |
 | `pnpm dev:h5 platform` · `pnpm dev:mp-weixin workspace` | 分别启动平台管理 H5 或工作台微信小程序 |
 | `pnpm modules:check workspace` | 检查工作台类型 |
+| [`pnpm check:quality`](docs/mobile-quality.md) | 检查共享库、模板和全部移动应用源码，校验笔记同步文件并执行平台回归测试 |
 | `pnpm build:h5 workspace --outDir dist/qa-h5` | 构建到工作台的独立 H5 验证目录 |
 | `pnpm build:mp-weixin workspace --outDir dist/qa-mp-weixin` | 构建后用微信开发者工具导入，使用自己的 AppID |
 | `pnpm test:starter` | 打包 Pro，在临时目录安装并编译模板的 H5 和微信小程序 |

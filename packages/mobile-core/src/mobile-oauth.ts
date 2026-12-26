@@ -1,3 +1,4 @@
+import { UserFacingError } from './user-facing-error.ts'
 import { createPkcePair } from './browser-pkce.ts'
 import { readText, readRecord as record } from './api-values.ts'
 const builtinProviders = new Set([
@@ -129,27 +130,27 @@ const changed = '账号或登录方式已变更，请刷新后重试'
 const unreachable = '连接授权服务失败，请稍后重试'
 
 async function accountRequest(target: OAuthBrowser, session: AccountSession, url: string, method = 'GET') {
-  if (!session.current()) throw new Error(changed)
+  if (!session.current()) throw new UserFacingError(changed)
   const controller = new AbortController()
   const timer = target.browser.setTimeout(() => controller.abort(), 12000)
   try {
     const response = await target.browser.fetch(url, {
       method, headers: { apikey: target.key, Authorization: 'Bearer ' + session.token },
       credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store', signal: controller.signal,
-    }).catch(() => { throw new Error(unreachable) })
-    if (!session.current()) throw new Error(changed)
+    }).catch(() => { throw new UserFacingError(unreachable) })
+    if (!session.current()) throw new UserFacingError(changed)
     if (response.status === 401) {
       session.expired()
-      throw new Error('登录已过期，请重新登录')
+      throw new UserFacingError('登录已过期，请重新登录')
     }
     if (!response.ok) {
-      if (response.status === 429) throw new Error('操作太频繁，请稍后再试')
-      if (method === 'DELETE') throw new Error('解绑未完成，请刷新后重试')
-      throw new Error('登录方式暂不可用，请稍后再试')
+      if (response.status === 429) throw new UserFacingError('操作太频繁，请稍后再试')
+      if (method === 'DELETE') throw new UserFacingError('解绑未完成，请刷新后重试')
+      throw new UserFacingError('登录方式暂不可用，请稍后再试')
     }
     if (method === 'DELETE') return
     const result = await response.json().catch(() => null)
-    if (!session.current()) throw new Error(changed)
+    if (!session.current()) throw new UserFacingError(changed)
     return record(result)
   } finally {
     target.browser.clearTimeout(timer)
@@ -160,7 +161,7 @@ async function readAccount(target: OAuthBrowser, session: AccountSession): Promi
   const result = await accountRequest(target, session, target.endpoint + '/auth/v1/user')
   const user = record(result?.user) ?? result
   if (typeof user?.id !== 'string' || !validID.test(user.id) || !Array.isArray(user.identities)) {
-    throw new Error('无法核对当前账号的登录方式')
+    throw new UserFacingError('无法核对当前账号的登录方式')
   }
   const identities: OAuthIdentity[] = []
   const seen = new Set<string>()
@@ -170,7 +171,7 @@ async function readAccount(target: OAuthBrowser, session: AccountSession): Promi
     const provider = identity?.provider
     if (typeof id !== 'string' || !validID.test(id) || typeof provider !== 'string' || !provider ||
         (identity?.user_id != null && identity.user_id !== user.id) || seen.has(id)) {
-      throw new Error('无法核对当前账号的登录方式')
+      throw new UserFacingError('无法核对当前账号的登录方式')
     }
     seen.add(id)
     identities.push({ id, provider })
@@ -197,9 +198,9 @@ async function verifyAuthorization(target: OAuthBrowser, authorize: URL, channel
     const response = await target.browser.fetch(probe.href, {
       method: 'GET', redirect: 'manual', credentials: 'omit', referrerPolicy: 'no-referrer',
       cache: 'no-store', signal: controller.signal,
-    }).catch(() => { throw new Error(unreachable) })
+    }).catch(() => { throw new UserFacingError(unreachable) })
     if (response.type !== 'opaqueredirect' && !response.ok) {
-      throw new Error(channel.label + '登录暂不可用，请换一种方式')
+      throw new UserFacingError(channel.label + '登录暂不可用，请换一种方式')
     }
   } finally {
     target.browser.clearTimeout(timer)
@@ -256,9 +257,9 @@ export function createMobileOAuth(config: LoginConfig) {
   }): Promise<void> {
     const handoff = link && config.linkBrowser
     const target = getBrowser(handoff)
-    if (!target) throw new Error('当前环境未配置第三方登录回调')
+    if (!target) throw new UserFacingError('当前环境未配置第三方登录回调')
     if (!available(channel) || channel.enabled !== true || !safeChannelKey.test(channel.key) || !validProvider(channel.provider)) {
-      throw new Error('当前第三方登录渠道未启用')
+      throw new UserFacingError('当前第三方登录渠道未启用')
     }
     const { browser, callback, endpoint } = target
     const [verifier, challenge] = await createBrowserPKCE(browser)
@@ -276,19 +277,19 @@ export function createMobileOAuth(config: LoginConfig) {
     if (link) {
       authorize.searchParams.set('skip_http_redirect', 'true')
       const data = await accountRequest(target, link.session, authorize.href)
-      if (typeof data?.url !== 'string') throw new Error('暂时无法打开绑定授权')
+      if (typeof data?.url !== 'string') throw new UserFacingError('暂时无法打开绑定授权')
       const url = new URL(data.url)
       const provider = channel.provider.replace(/^custom:/, '')
       const bridge = endpoint + '/functions/v1/oauth-provider-bridge/' + provider + '/authorize'
       if (!channel.provider.startsWith('custom:') || url.origin + url.pathname !== bridge ||
         url.username || url.password || url.hash || !url.searchParams.get('state') || url.searchParams.getAll('state').length !== 1) {
-        throw new Error('绑定授权地址无效')
+        throw new UserFacingError('绑定授权地址无效')
       }
       destination = url.href
     } else {
       await verifyAuthorization(target, authorize, channel)
     }
-    if (!active()) throw new Error('授权已取消')
+    if (!active()) throw new UserFacingError('授权已取消')
 
     if (link && handoff) {
       const started = Date.now()
@@ -296,15 +297,15 @@ export function createMobileOAuth(config: LoginConfig) {
       const age = Date.now() - started
       const code = result.startsWith(callback.href + '?code=') ? result.slice(callback.href.length + 6) : ''
       if (!active() || age < 0 || age > 300000 || !/^[a-zA-Z0-9_-]{16,256}$/.test(code)) {
-        throw new Error(channel.label + '授权未完成，请重试')
+        throw new UserFacingError(channel.label + '授权未完成，请重试')
       }
       const enabled = (await link.policy()).some(item => item.enabled && item.allowLinking &&
         item.key === channel.key && item.provider === channel.provider && handoff.available(item))
-      if (!enabled || !active()) throw new Error(changed)
+      if (!enabled || !active()) throw new UserFacingError(changed)
       await exchange(target, code, verifier, channel, link.userId, link.session)
       const verified = await readAccount(target, link.session)
       if (verified.userId !== link.userId || !verified.identities.some(item => item.provider === channel.provider)) {
-        throw new Error('未能确认绑定结果，请刷新后再试')
+        throw new UserFacingError('未能确认绑定结果，请刷新后再试')
       }
       return
     }
@@ -318,7 +319,7 @@ export function createMobileOAuth(config: LoginConfig) {
       browser.location.assign(destination)
     } catch {
       try { browser.sessionStorage.removeItem(storageKey) } catch { /* Storage can be disabled. */ }
-      throw new Error('无法在当前浏览器启动第三方登录，请检查浏览器隐私设置后重试')
+      throw new UserFacingError('无法在当前浏览器启动第三方登录，请检查浏览器隐私设置后重试')
     }
   }
 
@@ -371,7 +372,7 @@ export function createMobileOAuth(config: LoginConfig) {
     } catch { /* No usable verifier if storage is blocked or corrupt. */ }
 
     if (!target || callbackQuery.getAll('mobile_auth').length !== 1) {
-      throw new Error('第三方登录回调与当前应用地址不匹配，请重新登录')
+      throw new UserFacingError('第三方登录回调与当前应用地址不匹配，请重新登录')
     }
     const age = typeof pending?.createdAt === 'number' ? Date.now() - pending.createdAt : NaN
     const verifier = pending?.verifier
@@ -381,22 +382,22 @@ export function createMobileOAuth(config: LoginConfig) {
       (pending.linkUserId !== undefined && (typeof pending.linkUserId !== 'string' || !validID.test(pending.linkUserId))) ||
       typeof key !== 'string' || !safeChannelKey.test(key) || typeof provider !== 'string' || !validProvider(provider) ||
       typeof verifier !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(verifier) || !Number.isFinite(age) || age < 0 || age > lifetime) {
-      throw new Error('第三方登录已失效，请在原浏览器页面重新发起')
+      throw new UserFacingError('第三方登录已失效，请在原浏览器页面重新发起')
     }
     if ([callbackQuery, callbackHash].some(params => ['error', 'error_code', 'error_description'].some(name => params.has(name)))) {
-      throw new Error('第三方授权未完成，请重新登录')
+      throw new UserFacingError('第三方授权未完成，请重新登录')
     }
     const code = callbackQuery.get('code')
     if (!code || callbackQuery.getAll('code').length !== 1 || !/^[!-~]{1,2048}$/.test(code) ||
       [callbackQuery, callbackHash].some(params => ['access_token', 'refresh_token', 'provider_token', 'provider_refresh_token'].some(name => params.has(name)))) {
-      throw new Error('未收到有效的第三方授权码，请重新登录')
+      throw new UserFacingError('未收到有效的第三方授权码，请重新登录')
     }
 
     // The site can withdraw or remap a channel while the provider is open.
     // Only use the initiating tab's channel identity, never URL parameters.
     const currentChannel = await resolveProvider({ key, provider })
     if (!available(currentChannel) || (pending.linkUserId && !currentChannel.allowLinking) || !currentChannel.enabled || currentChannel.key !== key || currentChannel.provider !== provider) {
-      throw new Error('此方式当前未开放，请使用平台账号登录')
+      throw new UserFacingError('此方式当前未开放，请使用平台账号登录')
     }
 
     return exchange(target, code, verifier, currentChannel, pending.linkUserId)
@@ -430,13 +431,13 @@ export function createMobileOAuth(config: LoginConfig) {
         if (original && original.token !== token) temporary = token
         const verified = await readAccount(target, { token, current: original?.current ?? (() => true), expired: () => {} })
         if (verified.userId !== linkUserId || !verified.identities.some(item => item.provider === currentChannel.provider)) {
-          throw new Error('未能验证当前账号的绑定结果')
+          throw new UserFacingError('未能验证当前账号的绑定结果')
         }
         result.linkedLabel = currentChannel.label
       }
       return result
     } catch {
-      throw new Error(original ? '无法确认绑定结果，请刷新后重试' : '无法验证第三方授权，请重新登录')
+      throw new UserFacingError(original ? '无法确认绑定结果，请刷新后重试' : '无法验证第三方授权，请重新登录')
     } finally {
       browser.clearTimeout(timer)
       // A native handoff must never replace the active account or its password sign-in proof.
@@ -451,12 +452,12 @@ export function createMobileOAuth(config: LoginConfig) {
     let owner = ''
     async function snapshot(active = () => true) {
       const target = getBrowser(config.linkBrowser)
-      if (!target) throw new Error('请在支持授权的浏览器中操作')
+      if (!target) throw new UserFacingError('请在支持授权的浏览器中操作')
       const auth = current()
       const session = { ...auth, current: () => active() && auth.current() }
       const channels = await policy()
       const account = await readAccount(target, session)
-      if (!session.current() || (owner && owner !== account.userId)) throw new Error(changed)
+      if (!session.current() || (owner && owner !== account.userId)) throw new UserFacingError(changed)
       owner = account.userId
       const rows = channels.flatMap<OAuthLoginRow>(channel => {
         const linked = account.identities.filter(identity => identity.provider === channel.provider)
@@ -469,30 +470,30 @@ export function createMobileOAuth(config: LoginConfig) {
       return { account, rows, target, session }
     }
     async function action(row: OAuthLoginRow, active: () => boolean) {
-      if (!owner) throw new Error(changed)
+      if (!owner) throw new UserFacingError(changed)
       const state = await snapshot(active)
       const checked = state.rows.find(item => item.channel.key === row.channel.key &&
         item.channel.provider === row.channel.provider && item.identity?.id === row.identity?.id)
-      if (!checked || checked.disabled || !state.session.current()) throw new Error(changed)
+      if (!checked || checked.disabled || !state.session.current()) throw new UserFacingError(changed)
       return { ...state, checked }
     }
     return {
       async read() { return (await snapshot()).rows },
       async link(row, active) {
         const { session, checked, account } = await action(row, active)
-        if (checked.identity || !checked.channel.allowLinking) throw new Error(changed)
+        if (checked.identity || !checked.channel.allowLinking) throw new UserFacingError(changed)
         await begin(checked.channel, session.current, { session, userId: account.userId, policy })
         if (config.linkBrowser) return 'linked'
       },
       async unlink(row, active) {
         const { session, checked, target, account } = await action(row, active)
         const identity = checked.identity
-        if (!identity) throw new Error(changed)
+        if (!identity) throw new UserFacingError(changed)
         await accountRequest(target, session, target.endpoint + '/auth/v1/user/identities/' + identity.id, 'DELETE')
         const verified = await readAccount(target, session)
         if (verified.userId !== account.userId || !verified.identities.length ||
           verified.identities.some(item => item.id === identity.id || item.provider === identity.provider)) {
-          throw new Error('未能确认解绑结果，请刷新后再试')
+          throw new UserFacingError('未能确认解绑结果，请刷新后再试')
         }
       },
     }

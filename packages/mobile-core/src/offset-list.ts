@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 import { mergePageRows } from './list-rows.ts'
 import { createLatestRequest } from './latest-request.ts'
+import { UserFacingError } from './user-facing-error.ts'
 
 type OffsetPage<Row, Overview> = { records: Row[]; total: number; overview?: Overview }
 
@@ -11,6 +12,9 @@ export function useOffsetList<Row extends { id: string }, Overview = unknown>(
   pageSize: number | undefined,
   explain: (cause: unknown, append: boolean) => string,
 ) {
+  if (pageSize !== undefined && (!Number.isSafeInteger(pageSize) || pageSize <= 0)) {
+    throw new RangeError('pageSize must be a positive integer')
+  }
   const requests = createLatestRequest()
   const records = shallowRef<Row[]>([])
   const overview = shallowRef<Overview>()
@@ -39,6 +43,10 @@ export function useOffsetList<Row extends { id: string }, Overview = unknown>(
   }
 
   function apply(page: OffsetPage<Row, Overview>, from: number) {
+    if (!Number.isSafeInteger(page.total) || page.total < 0 || !Array.isArray(page.records) ||
+        page.records.some(row => typeof row?.id !== 'string' || !row.id.trim())) {
+      throw new UserFacingError('列表数据不完整，请刷新后重试')
+    }
     records.value = mergePageRows(from ? records.value : [], page.records, row => row.id)
     overview.value = page.overview
     total.value = Math.max(page.total, records.value.length)

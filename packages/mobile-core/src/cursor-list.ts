@@ -1,5 +1,7 @@
 import { onScopeDispose, ref, shallowRef } from 'vue'
 import { createLatestRequest } from './latest-request.ts'
+import { mergePageRows } from './list-rows.ts'
+import { UserFacingError } from './user-facing-error.ts'
 
 /** Only an append that can be retried may keep privileged data after failure. */
 export function useCursorList<Row, Cursor>(options: {
@@ -34,17 +36,15 @@ export function useCursorList<Row, Cursor>(options: {
     loadingMore.value = more
     error.value = moreError.value = ''
     try {
-      const page = await options.read(more ? next.value : null)
+      const cursor = more ? next.value : null
+      const page = await options.read(cursor)
       if (!current()) return
       if (!options.canRead()) return clear()
-      const seen = new Set<string>()
-      const rows = more ? [...items.value, ...page.items] : page.items
-      items.value = rows.filter(row => {
-        const key = options.key(row)
-        if (seen.has(key)) return false
-        seen.add(key)
-        return true
-      })
+      if (!Array.isArray(page.items) || page.next === undefined ||
+          (more && JSON.stringify(page.next) === JSON.stringify(cursor))) {
+        throw new UserFacingError('列表分页异常，请刷新后重试')
+      }
+      items.value = mergePageRows(more ? items.value : [], page.items, options.key)
       next.value = page.next
     } catch (cause) {
       if (!current()) return

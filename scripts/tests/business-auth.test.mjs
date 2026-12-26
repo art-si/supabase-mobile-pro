@@ -5,6 +5,7 @@ import ts from 'typescript'
 import * as vue from 'vue'
 import * as sessions from '../../packages/mobile-core/src/session-snapshot.ts'
 import * as rest from '../../packages/mobile-core/src/supabase-rest.ts'
+import * as errors from '../../packages/mobile-core/src/user-facing-error.ts'
 
 const source = readFileSync(new URL('../../packages/mobile-core/src/business-auth.ts', import.meta.url), 'utf8')
 const script = ts.transpileModule(source, {
@@ -15,12 +16,12 @@ function grant(id, expires_at = Date.now() / 1000 + 600) {
   return { user: { id }, access_token: 'access-' + id, refresh_token: 'refresh-' + id, expires_at }
 }
 
-function client(refresh) {
+function client(refresh, workspace = {}, overrides = {}) {
   const values = new Map()
   const redirects = []
   const dependencies = {
-    vue, './session-snapshot': sessions, './supabase-rest': rest,
-    './workspace-account': { workspaceAccount: () => false, leaveWorkspace: () => false },
+    vue, './session-snapshot': sessions, './supabase-rest': rest, './user-facing-error.ts': errors,
+    './workspace-account': { workspaceAccount: () => false, leaveWorkspace: () => false, ...workspace },
     './login-navigation': { redirectToLogin: () => redirects.push('login') }
   }
   const uni = {
@@ -32,12 +33,31 @@ function client(refresh) {
   Function('require', 'exports', 'uni', script)(key => dependencies[key], exports, uni)
   const auth = exports.useBusinessAuth({
     app: 'fixture', api: 'example', storageKey: 'session', refresh,
-    verify: async () => () => {}, clear() {}, revoke: async () => {}, password: async id => grant(id)
+    verify: async () => () => {}, clear() {}, revoke: async () => {}, password: async id => grant(id),
+    ...overrides
   })
   values.set('session', JSON.stringify(grant('A', 1)))
   auth.hydrate()
   return { auth, values, redirects }
 }
+
+test('a saved workspace grant cannot admit a different user even when refresh succeeds', async t => {
+  const storage = new Map()
+  globalThis.window = { sessionStorage: {
+    getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key)
+  } }
+  t.after(() => { delete globalThis.window })
+  sessions.createSessionSnapshot('session:workspace', 'example', 'tab:A').saveRefresh('old')
+  const { auth } = client(async () => grant('B'), {
+    workspaceAccount: () => true,
+    requestWorkspaceSession: async (_, scope) => { scope('tab'); return { ...grant('A'), refresh_token: '' } }
+  })
+  await assert.rejects(auth.enterFromWorkspace(), /账号已切换/)
+  assert.equal(auth.user.value, null)
+  assert.equal(storage.size, 0)
+  await auth.enterFromWorkspace()
+  assert.equal(auth.user.value.id, 'A')
+})
 
 test('simultaneous requests share refresh and cannot replay under a different login', async () => {
   let calls = 0
@@ -48,6 +68,57 @@ test('simultaneous requests share refresh and cannot replay under a different lo
   await auth.login('B', 'fixture')
   delayed.resolve(grant('A'))
   assert.ok((await results).every(item => item.status === 'rejected'))
+  assert.equal(auth.user.value.id, 'B')
+})
+
+test('a read during sign-in cannot refresh the previous account into the new revision', async () => {
+  const delayed = Promise.withResolvers()
+  let refreshes = 0
+  const { auth, values } = client(async () => { refreshes++; return grant('A') }, {}, {
+    password: () => delayed.promise
+  })
+  const next = auth.login('B', 'fixture')
+  await assert.rejects(auth.withFreshAccess(assert.fail), /切换账号/)
+  await assert.rejects(auth.refreshSession(), /切换账号/)
+  await assert.rejects(auth.enterFromWorkspace(), /切换账号/)
+  assert.equal(await auth.ensureValidSession(), false)
+  delayed.resolve(grant('B'))
+  await next
+  assert.equal(refreshes, 0)
+  assert.equal(await auth.withFreshAccess(async token => token), 'access-B')
+  assert.equal(JSON.parse(values.get('session')).user.id, 'B')
+})
+
+test('a stale login only revokes its own grant, even for two attempts by the same user', async () => {
+  const first = Promise.withResolvers(), revoked = []
+  const { auth } = client(assert.fail, {}, {
+    password: async (id, attempt) => attempt === 'first' ? first.promise : grant(id),
+    revoke: async (access, local) => { revoked.push([access, local]) }
+  })
+  const previous = auth.login('B', 'first')
+  await auth.login('B', 'second')
+  first.resolve({ ...grant('B'), access_token: 'previous' })
+  await assert.rejects(previous, /登录状态已变更/)
+  assert.deepEqual(revoked, [['previous', true]])
+  assert.equal(auth.token.value, 'access-B')
+})
+
+test('a failed password attempt leaves the original account usable', async () => {
+  const { auth } = client(async () => grant('A'), {}, { password: async () => { throw Error('denied') } })
+  await assert.rejects(auth.login('B', 'fixture'), /denied/)
+  assert.equal(await auth.withFreshAccess(async token => token), 'access-A')
+})
+
+test('a late logout response does not redirect a newer login in progress', async () => {
+  const revoke = Promise.withResolvers(), login = Promise.withResolvers()
+  const { auth, redirects } = client(assert.fail, {}, { revoke: () => revoke.promise, password: () => login.promise })
+  const previous = auth.logout()
+  const next = auth.login('B', 'fixture')
+  revoke.resolve()
+  await previous
+  assert.deepEqual(redirects, [])
+  login.resolve(grant('B'))
+  await next
   assert.equal(auth.user.value.id, 'B')
 })
 

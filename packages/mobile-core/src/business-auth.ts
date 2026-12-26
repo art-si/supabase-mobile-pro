@@ -1,3 +1,4 @@
+import { UserFacingError } from './user-facing-error.ts'
 import { computed, shallowRef } from 'vue'
 import { redirectToLogin } from './login-navigation'
 import { createSessionSnapshot, createSessionTask, exchangeRefresh, needsRefresh, RefreshGrantError, rotateRefresh, sessionToken } from './session-snapshot'
@@ -28,7 +29,7 @@ interface BusinessAuthOptions {
 
 function checked(value: BusinessSession, borrowed = false) {
   if (!sessionToken(value?.access_token) || !sessionToken(value.user?.id) ||
-      (!borrowed && !sessionToken(value.refresh_token))) throw new Error('登录服务未返回有效会话，请重试')
+      (!borrowed && !sessionToken(value.refresh_token))) throw new UserFacingError('登录服务未返回有效会话，请重试')
   return normalizeSession(value)!
 }
 
@@ -41,9 +42,14 @@ export function useBusinessAuth(options: BusinessAuthOptions) {
   let snapshot: ReturnType<typeof createSessionSnapshot> | undefined
   let revision = 0
   let booted = false
+  let signingIn = false
+
+  function assertReady() {
+    if (signingIn) throw new UserFacingError('正在切换账号，请稍后重试')
+  }
 
   function assertCurrent(expected: number) {
-    if (expected !== revision) throw new Error('登录状态已变更，请重新登录')
+    if (expected !== revision) throw new UserFacingError('登录状态已变更，请重新登录')
   }
 
   function hydrate() {
@@ -66,6 +72,7 @@ export function useBusinessAuth(options: BusinessAuthOptions) {
 
   function clearSession(redirect = false) {
     revision++
+    signingIn = false
     booted = true
     session.value = null
     options.clear()
@@ -81,13 +88,12 @@ export function useBusinessAuth(options: BusinessAuthOptions) {
     apply()
   }
 
-  async function enterFromWorkspace() {
-    hydrate()
-    const expected = revision
+  async function restoreWorkspace(expected: number) {
+    assertReady()
     let scope = ''
     const host = await requestWorkspaceSession(options.app, id => { scope = id })
     assertCurrent(expected)
-    if (session.value && session.value.user.id !== host.user.id) throw new Error('账号已切换，请重新进入。')
+    if (session.value && session.value.user.id !== host.user.id) throw new UserFacingError('账号已切换，请重新进入。')
     if (!session.value && scope) {
       const tab = createSessionSnapshot(options.storageKey + ':workspace', options.api, scope + ':' + host.user.id)
       snapshot = tab
@@ -95,7 +101,13 @@ export function useBusinessAuth(options: BusinessAuthOptions) {
       if (saved) {
         try {
           const next = await rotateRefresh(saved, options.refresh, () => expected === revision, tab.saveRefresh)
-          return verify(checked(next.result), expected)
+          assertCurrent(expected)
+          const restored = checked(next.result)
+          if (restored.user.id !== host.user.id) {
+            tab.saveRefresh('')
+            throw new UserFacingError('账号已切换，请重新进入。')
+          }
+          return verify(restored, expected)
         } catch (error) {
           if (expected !== revision || !(error instanceof RefreshGrantError && error.rejected)) throw error
           tab.saveRefresh('')
@@ -105,35 +117,51 @@ export function useBusinessAuth(options: BusinessAuthOptions) {
     await verify(checked(host, true), expected)
   }
 
+  function enterFromWorkspace() {
+    hydrate()
+    const expected = revision
+    return renew(expected, () => restoreWorkspace(expected))
+  }
+
   async function signIn(request: () => Promise<BusinessSession>) {
     hydrate()
     const expected = ++revision
-    const value = checked(await request())
+    // The previous grant remains recoverable on a failed password attempt,
+    // but must never start a refresh under the new account's revision.
+    signingIn = true
+    let value: BusinessSession | undefined
     try {
+      value = checked(await request())
       assertCurrent(expected)
       options.clear()
       await verify(value, expected)
       return value
     } catch (error) {
-      void options.revoke(value.access_token, workspaceAccount()).catch(() => undefined)
-      if (expected === revision) clearSession()
+      if (value) {
+        // Discard only this attempt. A newer session may belong to the same user.
+        void options.revoke(value.access_token, true).catch(() => undefined)
+        if (expected === revision) clearSession()
+      }
       throw error
+    } finally {
+      if (expected === revision) signingIn = false
     }
   }
 
   function refreshSession(redirect = true) {
     const expected = revision
     return renew(expected, async () => {
+      assertReady()
       const previous = session.value
-      if (workspaceAccount() && !previous?.refresh_token) return enterFromWorkspace()
+      if (workspaceAccount() && !previous?.refresh_token) return restoreWorkspace(expected)
       if (!previous?.refresh_token) {
         clearSession(redirect)
-        throw new Error('登录已过期，请重新登录')
+        throw new UserFacingError('登录已过期，请重新登录')
       }
       try {
         const value = checked(await exchangeRefresh(previous.refresh_token, options.refresh))
         assertCurrent(expected)
-        if (value.user.id !== previous.user.id) throw new Error('账号已切换，请重新进入。')
+        if (value.user.id !== previous.user.id) throw new UserFacingError('账号已切换，请重新进入。')
         save(value)
       } catch (error) {
         if (expected === revision && error instanceof RefreshGrantError && error.rejected) clearSession(redirect)
@@ -144,6 +172,7 @@ export function useBusinessAuth(options: BusinessAuthOptions) {
 
   async function ensureValidSession(redirect = true) {
     hydrate()
+    if (signingIn) return false
     if (!session.value) {
       if (redirect && !workspaceAccount()) redirectToLogin()
       return false
@@ -156,8 +185,9 @@ export function useBusinessAuth(options: BusinessAuthOptions) {
 
   async function withFreshAccess<T>(read: (access: string) => Promise<T>, retry = true): Promise<T> {
     hydrate()
+    assertReady()
     const expected = revision
-    if (!session.value) throw new Error('请先登录')
+    if (!session.value) throw new UserFacingError('请先登录')
     if (needsRefresh(session.value.expires_at)) await refreshSession()
     assertCurrent(expected)
     const access = token.value
@@ -179,10 +209,11 @@ export function useBusinessAuth(options: BusinessAuthOptions) {
     const previous = session.value
     const embedded = workspaceAccount()
     clearSession()
+    const expected = revision
     if (previous?.refresh_token) {
       try { await options.revoke(previous.access_token, embedded) } catch { /* local session already cleared */ }
     }
-    if (!session.value && !leaveWorkspace()) redirectToLogin()
+    if (expected === revision && !session.value && !leaveWorkspace()) redirectToLogin()
   }
 
   return {

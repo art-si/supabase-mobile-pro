@@ -1,16 +1,14 @@
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { workbenchPorts } from './workbench-development.mjs'
+import { management } from './workspace-clients.mjs'
 
-const apps = {
-  workspace: 'VITE_WORKSPACE',
-  platform: 'VITE_PLATFORM',
-  tms: 'VITE_PLATFORM',
-  vms: 'VITE_PLATFORM',
-}
-
-export function inspectAuthEnv(modulesRoot, loadEnv, inherited = process.env) {
-  const entries = Object.entries(apps).map(([app, prefix]) => {
+export function inspectAuthEnv(modulesRoot, loadEnv, inherited = process.env, workbenchOnly = false) {
+  // The multi-server launcher only requires applications it actually starts.
+  const apps = ['workspace', ...management].filter(app => !workbenchOnly || Object.hasOwn(workbenchPorts, app))
+  const entries = apps.map(app => {
+    const prefix = app === 'workspace' ? 'VITE_WORKSPACE' : 'VITE_PLATFORM'
     const directory = join(modulesRoot, 'supabase-mobile-' + app)
     if (!existsSync(join(directory, 'package.json'))) return { app, absent: true }
     const urlName = prefix + '_API_URL'
@@ -38,7 +36,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   delete process.env.DEBUG
   try {
     const { loadEnv } = await import('vite')
-    const rows = inspectAuthEnv(resolve(import.meta.dirname, '../modules'), loadEnv)
+    const rows = inspectAuthEnv(resolve(import.meta.dirname, '../modules'), loadEnv, process.env, process.argv.includes('--workbench'))
     for (const row of rows) {
       let status = '配置有效'
       if (row.absent) status = '子仓未初始化'

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import { ApiRequestError, getUserFacingErrorMessage } from '../../packages/mobile-core/src/supabase-errors.ts'
+import { UserFacingError } from '../../packages/mobile-core/src/user-facing-error.ts'
 import { accountDeleteReason } from '../../modules/supabase-mobile-platform/src/platform-delete-dependencies.ts'
 
 test('diagnostic copy cannot select a permission, session or dependency outcome', () => {
@@ -11,6 +12,8 @@ test('diagnostic copy cannot select a permission, session or dependency outcome'
     const failure = new ApiRequestError({ code: 'UNKNOWN', message }, undefined, 400)
     assert.equal(getUserFacingErrorMessage(failure, '操作未完成'), '操作未完成')
     assert.equal(getUserFacingErrorMessage({ message }, '操作未完成'), '操作未完成')
+    assert.equal(getUserFacingErrorMessage(new Error(message), '操作未完成'), '操作未完成')
+    assert.equal(getUserFacingErrorMessage(new UserFacingError(message)), message)
     assert.equal(accountDeleteReason(message), undefined)
   }
   assert.equal(accountDeleteReason('constructor'), undefined)

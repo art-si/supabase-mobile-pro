@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { resolveMobileProRoot } from '../consumer.mjs'
-import { prepareMobileCore } from '../mobile-runtime.mjs'
+import { createMobileViteConfig, prepareMobileCore } from '../mobile-runtime.mjs'
+import { build } from 'vite'
 
 function scratch(t) {
   const root = mkdtempSync(join(tmpdir(), 'mobile-pro-test-'))
@@ -16,6 +17,34 @@ function runtime(path) {
   mkdirSync(join(path, 'scripts'), { recursive: true })
   writeFileSync(join(path, 'scripts/mobile-runtime.mjs'), '')
 }
+
+test('Vite omits legacy private settings from both direct reads and the client env object', async t => {
+  const root = scratch(t)
+  mkdirSync(join(root, 'src'))
+  const input = join(root, 'app.js')
+  writeFileSync(input, 'export const env = import.meta.env; export const secret = import.meta.env.VITE_AMAP_SECURITY_JS_CODE')
+  writeFileSync(join(root, '.env'), [
+    'VITE_AMAP_SERVICE_HOST=https://maps.example.org/_AMapService',
+    'VITE_AMAP_SECURITY_JS_CODE=fixture-private',
+    'VITE_AMAP_WEB_SERVICE_KEY=fixture-private',
+    'VITE_SUPABASE_KEY=sb_secret_fixture-private',
+    'VITE_SIGNING_PRIVATE_KEY=fixture-private',
+    'VITE_SUPABASE_SERVICE_ROLE_KEY=fixture-private'
+  ].join('\n'))
+  const config = createMobileViteConfig(root, () => [])
+  const guard = config.plugins.find(plugin => plugin.name === 'mobile-public-env')
+  const result = await build({
+    root, configFile: false, logLevel: 'silent', plugins: [guard],
+    build: { write: false, rollupOptions: { input, preserveEntrySignatures: 'strict' } }
+  })
+  const js = result.output[0].code
+  assert.match(js, /maps\.example\.org/)
+  assert.doesNotMatch(js, /fixture-private/)
+  const { env, secret } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))
+  assert.equal(secret, undefined)
+  assert.equal(env.VITE_SUPABASE_SERVICE_ROLE_KEY, undefined)
+  assert.equal(env.VITE_AMAP_WEB_SERVICE_KEY, undefined)
+})
 
 test('standalone always picks installed runtime; nested modules and explicit overrides still work', (t) => {
   const root = scratch(t)

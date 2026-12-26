@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+// #ifdef MP-WEIXIN
+import { useWeixinBackLayer } from '../root-back'
+// #endif
 import type { Lookup, ModuleFeature } from '../workspace-lookup'
 import MobileAction from './MobileAction.vue'
 import type { DirectoryApplication } from '../application-directory'
@@ -37,14 +40,28 @@ const nav = [
 const tab = ref('directory')
 const chooser = ref(false)
 const appearance = ref(false)
+// Both views share a single H5 page. Restore the account position after its DOM is back.
+// #ifdef H5
+let accountTop = 0
+watch(appearance, open => window.scrollTo(0, open ? 0 : accountTop), { flush: 'post' })
+// #endif
+// #ifdef MP-WEIXIN
+useWeixinBackLayer(() => appearance.value, closeSettings)
+// #endif
+function closeSettings() {
+  appearance.value = false
+}
 function switchApp(code: string) {
   chooser.value = false
   emit('switch', code)
 }
 const currentTheme = computed(() => themePreset(props.theme.preset))
 function openSettings() {
-  if (props.onAppearance) props.onAppearance()
-  else appearance.value = true
+  if (props.onAppearance) return props.onAppearance()
+  // #ifdef H5
+  accountTop = window.scrollY
+  // #endif
+  appearance.value = true
 }
 function navigate(key: string) {
   tab.value = key
@@ -80,7 +97,7 @@ function resetFilters() {
     :scroll-body-id="appearance ? 'module-appearance-body' : tab === 'mine' ? 'module-account-body' : 'module-home-body'" :reserve-bottom-nav="!appearance" protect-weixin-capsule>
     <template #header>
       <view class="module-frame">
-        <MobileTopBar v-if="appearance" title="外观设置" capsule="always" show-back :back-action="() => appearance = false" />
+        <MobileTopBar v-if="appearance" title="外观设置" capsule="always" show-back guard-system-back :back-action="closeSettings" />
         <MobileTopBar v-else :title="tab === 'directory' ? spec.title : '我的'" capsule="always"
           :mark-src="tab === 'directory' ? mark : undefined" :show-menu="tab === 'directory'"
           menu-icon="work" menu-label="切换业务平台" @menu="chooser = true" />

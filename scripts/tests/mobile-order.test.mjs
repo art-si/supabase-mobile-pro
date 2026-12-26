@@ -1,14 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import ts from 'typescript'
-
-function moduleURL(name,tree='') {
-  const source=readFileSync(new URL('../../packages/mobile-core/src/'+name+'.ts',import.meta.url),'utf8')
-  const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ESNext,module:ts.ModuleKind.ESNext}}).outputText
-  return 'data:text/javascript;base64,'+Buffer.from(js.replace('./mobile-tree',tree)).toString('base64')
-}
-const {indexOrder,orderUpdates,moveOrder,dragDestination}=await import(moduleURL('mobile-order',moduleURL('mobile-tree')))
+import { indexOrder, orderUpdates, moveOrder, dragDestination } from '../../packages/mobile-core/src/mobile-order.ts'
 const source=[
   {id:'a',label:'系统',container:true},
   {id:'a1',label:'菜单',parentId:'a',container:true},

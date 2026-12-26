@@ -2,8 +2,9 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:net'
 import { resolve } from 'node:path'
+import { developmentServers } from './workbench-development.mjs'
 
-const ports = { workspace: 5173, platform: 5175, tms: 5181, vms: 5182, smis: 5183, driver: 5184, shipper: 5186 }
+const { ports, origin } = developmentServers()
 const root = resolve(import.meta.dirname, '..')
 const pnpm = process.env.npm_execpath
 if (!pnpm || !process.env.npm_config_user_agent?.startsWith('pnpm/')) throw new Error('请运行 pnpm dev:h5:workbench。')
@@ -33,13 +34,17 @@ function stop(exitCode) {
 
 try {
   await Promise.all(Object.values(ports).map(checkPort))
-  const auth = spawnSync(process.execPath, [resolve(root, 'scripts/check-mobile-auth-env.mjs')], { cwd: root, stdio: 'inherit' })
+  const auth = spawnSync(process.execPath, [resolve(root, 'scripts/check-mobile-auth-env.mjs'), '--workbench'], { cwd: root, stdio: 'inherit' })
   if (auth.status !== 0) throw new Error('请先修正上面列出的本地认证配置。')
   for (const [name, port] of Object.entries(ports)) {
     const env = { ...process.env, MOBILE_WORKSPACE_MULTI_SERVERS: '1' }
     if (name === 'workspace') {
-      for (const app of ['platform', 'tms', 'vms', 'smis', 'driver', 'shipper']) env['VITE_MOBILE_APP_' + app.toUpperCase() + '_URL'] = 'http://localhost:' + ports[app] + '/'
-    } else env.VITE_MOBILE_WORKSPACE_ORIGIN = 'http://localhost:' + ports.workspace
+      for (const app of Object.keys(ports)) {
+        if (app !== name) env['VITE_MOBILE_APP_' + app.toUpperCase() + '_URL'] = origin(app) + '/'
+      }
+    } else env.VITE_MOBILE_WORKSPACE_ORIGIN = origin('workspace')
+    if (name === 'tms') env.VITE_MOBILE_SHIPPER_ORIGIN ||= origin('shipper')
+    if (name === 'shipper') env.VITE_TMS_MOBILE_URL ||= origin('tms')
     const child = spawn(process.execPath, [pnpm, 'run', 'modules:dispatch', 'dev:h5', name, '--port', String(port), '--strictPort', '--host', 'localhost'], {
       cwd: root, env, stdio: 'inherit', detached: process.platform !== 'win32', windowsHide: true,
     })

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { runInNewContext } from 'node:vm'
+import { runtimeFailure } from '../packages/mobile-core/src/runtime-failure.ts'
 
 function nativeSource(source) {
  const stack=[true]
@@ -20,7 +21,7 @@ function harness() {
   runInNewContext(`${code};Object.assign(exports,{${names.join(',')}})`,{exports,uni,getCurrentPages:()=>[page],...extra})
   return exports
  }
- const session=load('media-picker-session'),picker=load('media-choose',session)
+ const session=load('media-picker-session'),picker=load('media-choose',{...session,runtimeFailure})
  return{session,picker,calls,hideListeners,setPage:next=>{page=next},hide:()=>hideListeners.forEach(fn=>fn())}
 }
 test('owned native chooser preserves page hide and consumes its return once for both callback/show orders',async()=>{

@@ -1,3 +1,5 @@
+import { UserFacingError } from './user-facing-error.ts'
+
 // Supabase Auth and PostgREST use different error envelopes. Neither display
 // text nor numeric HTTP codes in the body establish a provider error code.
 function firstText(...values: unknown[]) {
@@ -82,6 +84,6 @@ export class ApiRequestError extends Error {
 export function getUserFacingErrorMessage(error: unknown, fallback = '请求失败，请稍后重试') {
   if (error instanceof ApiRequestError) return error.isTechnical ? fallback : error.message
   if (error instanceof MobileRequestError) return error.message
-  if (error instanceof Error && !('code' in error) && !('status' in error)) return error.message || fallback
+  if (error instanceof UserFacingError) return error.publicMessage || fallback
   return requestMessage(authErrorCode(error)) || fallback
 }

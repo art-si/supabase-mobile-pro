@@ -1,39 +1,16 @@
+import { createUploadCancellation, type UploadSignal } from "./upload-progress.ts";
+
 /** Bounded, deduplicated work queue. Clearing aborts active work and discards waiting work. */
-import type { UploadSignal } from "./upload-progress";
-function cancellation() {
-  let aborted = false;
-  const listeners = new Set<() => void>();
-  const signal: UploadSignal = {
-    get aborted() {
-      return aborted;
-    },
-    addEventListener(_type, listener) {
-      listeners.add(listener);
-    },
-    removeEventListener(_type, listener) {
-      listeners.delete(listener);
-    },
-  };
-  return {
-    signal,
-    abort() {
-      if (aborted) return;
-      aborted = true;
-      listeners.forEach((listener) => listener());
-      listeners.clear();
-    },
-  };
-}
 export function createUploadQueue<T extends { key: string }>(
   run: (item: T, signal: UploadSignal) => Promise<void>,
   concurrency = 3,
 ) {
-  const jobs = new Map<
-    string,
-    { item: T; controller: ReturnType<typeof cancellation> }
-  >();
-  const waiting: { item: T; controller: ReturnType<typeof cancellation> }[] =
-    [];
+  if (!Number.isSafeInteger(concurrency) || concurrency <= 0) {
+    throw new RangeError("Upload concurrency must be a positive integer");
+  }
+  type Job = { item: T; controller: ReturnType<typeof createUploadCancellation> };
+  const jobs = new Map<string, Job>();
+  const waiting: Job[] = [];
   let active = 0,
     paused = false;
   function drain() {
@@ -42,8 +19,13 @@ export function createUploadQueue<T extends { key: string }>(
       if (job.controller.signal.aborted) continue;
       active++;
       void Promise.resolve()
-        .then(() => run(job.item, job.controller.signal))
-        .catch(() => {})
+        .then(() => {
+          if (!job.controller.signal.aborted) return run(job.item, job.controller.signal);
+        })
+        .catch(() => {
+          // Uploaders own per-item recovery. Never expose raw provider diagnostics.
+          if (!job.controller.signal.aborted) console.warn("上传任务异常结束");
+        })
         .finally(() => {
           active--;
           if (jobs.get(job.item.key) === job) jobs.delete(job.item.key);
@@ -54,7 +36,7 @@ export function createUploadQueue<T extends { key: string }>(
   return {
     enqueue(item: T) {
       if (jobs.has(item.key)) return;
-      const job = { item, controller: cancellation() };
+      const job = { item, controller: createUploadCancellation() };
       jobs.set(item.key, job);
       waiting.push(job);
       drain();
@@ -67,18 +49,20 @@ export function createUploadQueue<T extends { key: string }>(
       drain();
     },
     clear() {
-      const canceled = Array.from(jobs.values(), job => job.item);
-      jobs.forEach((job) => job.controller.abort());
+      const canceled = [...jobs.values()];
       jobs.clear();
-      waiting.splice(0);
+      waiting.length = 0;
       paused = false;
-      return canceled;
+      for (const job of canceled) job.controller.abort();
+      return canceled.map(job => job.item);
     },
     remove(key: string) {
       const job = jobs.get(key);
       if (job) {
-        job.controller.abort();
         jobs.delete(key);
+        const index = waiting.indexOf(job);
+        if (index >= 0) waiting.splice(index, 1);
+        job.controller.abort();
       }
     },
   };

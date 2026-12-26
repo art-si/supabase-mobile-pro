@@ -1,4 +1,6 @@
+import { UserFacingError } from './user-facing-error.ts'
 import { createRecoveryGrant, readRecoveryGrant, recoveryRedirect } from './browser-pkce.ts'
+import { getUserFacingErrorMessage } from './supabase-errors.ts'
 interface RecoveryConfig {
   verifierKey: string
   redirectUrl?: string
@@ -28,11 +30,11 @@ export function createMobileRecovery(config: RecoveryConfig) {
   async function sendMobileRecovery(email: string) {
     // #ifdef H5
     const redirect = authRedirect()
-    if (!redirect || !globalThis.crypto?.subtle) throw new Error('当前移动端地址尚未配置找回密码回调')
+    if (!redirect || !globalThis.crypto?.subtle) throw new UserFacingError('当前移动端地址尚未配置找回密码回调')
     const { verifier, state, challenge } = await createRecoveryGrant(globalThis.crypto)
     redirect.hash = '/pages/login/index?mobile_auth=recovery&mobile_state=' + encodeURIComponent(state)
     try { localStorage.setItem(verifierKey, JSON.stringify({ verifier, state, createdAt: Date.now() })) }
-    catch { throw new Error('当前浏览器不能保存恢复状态，请先允许本站使用本地存储') }
+    catch { throw new UserFacingError('当前浏览器不能保存恢复状态，请先允许本站使用本地存储') }
     try {
       await requestPlatformPasswordRecovery(email, redirect.toString(), challenge)
     } catch (error) {
@@ -41,7 +43,7 @@ export function createMobileRecovery(config: RecoveryConfig) {
     }
     return
     // #endif
-    throw new Error('当前移动端尚未配置可用的找回密码回调')
+    throw new UserFacingError('当前移动端尚未配置可用的找回密码回调')
   }
 
   function recoveryParams(url: URL) {
@@ -80,12 +82,12 @@ export function createMobileRecovery(config: RecoveryConfig) {
       const code = url.searchParams.get('code')
       history.replaceState(history.state, document.title, url.pathname + '#/pages/login/index')
       const pending = readRecoveryGrant(verifierKey)
-      if (!authRedirect() || !pending || state !== pending.state || !code) throw new Error('链接无效或已过期，请在发送邮件的同一浏览器重新获取')
+      if (!authRedirect() || !pending || state !== pending.state || !code) throw new UserFacingError('链接无效或已过期，请在发送邮件的同一浏览器重新获取')
       localStorage.removeItem(verifierKey)
       resetToken = await exchangeRecoveryCode(code, pending.verifier)
     } catch (error) {
       resetToken = ''
-      callbackError = error instanceof Error ? error.message : '重置链接无效或已过期'
+      callbackError = getUserFacingErrorMessage(error, '重置链接无效或已过期')
     }
     // #endif
   }

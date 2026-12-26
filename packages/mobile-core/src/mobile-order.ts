@@ -1,4 +1,5 @@
-import { buildMobileTree, mobileTreeAncestors, type MobileTreeNode } from './mobile-tree'
+import { UserFacingError } from './user-facing-error.ts'
+import { buildMobileTree, mobileTreeAncestors, type MobileTreeNode } from './mobile-tree.ts'
 
 export type OrderItem = MobileTreeNode & {
   container?:boolean
@@ -12,7 +13,7 @@ export type OrderUpdate = {id:string;parentId:string|null;sort:number}
 export function indexOrder(source:readonly OrderItem[]) {
   const tree=buildMobileTree(source)
   if(tree.rows.length!==source.length || source.some(node=>node.parentId && !tree.byId.has(node.parentId))) {
-    throw Error('目录有缺失、重复或循环节点，请刷新后再操作')
+    throw new UserFacingError('目录有缺失、重复或循环节点，请刷新后再操作')
   }
   return tree
 }
@@ -25,17 +26,17 @@ export function moveOrder(source:readonly OrderItem[],ids:readonly string[],targ
   const dest=byId.get(target)
   const selected=tree.rows.filter(row=>chosen.has(row.id)).map(row=>byId.get(row.id)!)
   if(!dest || !selected.length || selected.length!==ids.length || chosen.size!==ids.length ||
-    selected.some(row=>row.disabled || (chosen.size>1 && !row.batchable))) throw Error('请选择可移动的节点')
+    selected.some(row=>row.disabled || (chosen.size>1 && !row.batchable))) throw new UserFacingError('请选择可移动的节点')
   if(chosen.has(target) || mobileTreeAncestors(tree,target).some(id=>chosen.has(id)) ||
     selected.some(row=>mobileTreeAncestors(tree,row.id).some(id=>chosen.has(id)))) {
-    throw Error('不能移到自身或下级节点')
+    throw new UserFacingError('不能移到自身或下级节点')
   }
   const parentId=position==='inside'?target:dest.parentId||null
-  if(position==='inside' && !dest.container)throw Error('此节点不能包含下级')
+  if(position==='inside' && !dest.container)throw new UserFacingError('此节点不能包含下级')
   if(selected.some(row=>row.group!==dest.group || (parentId && byId.get(parentId)?.group!==row.group))) {
-    throw Error('不能跨范围移动')
+    throw new UserFacingError('不能跨范围移动')
   }
-  if(!parentId && selected.some(node=>node.requiresParent))throw Error('此节点必须放在目录下')
+  if(!parentId && selected.some(node=>node.requiresParent))throw new UserFacingError('此节点必须放在目录下')
   const rest=tree.rows.filter(row=>!chosen.has(row.id)).map(row=>byId.get(row.id)!)
   let at=rest.findIndex(row=>row.id===target)
   if(position==='after')at++

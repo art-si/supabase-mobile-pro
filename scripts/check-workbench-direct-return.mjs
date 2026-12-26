@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
+import { developmentServers } from './workbench-development.mjs'
 
-const workbench = new URL(process.env.WORKBENCH_AUDIT_URL || 'http://localhost:5173/')
+const local = developmentServers()
+const workbench = new URL(process.env.WORKBENCH_AUDIT_URL || local.origin('workspace'))
 const web = resolve(process.argv[2] || '../art-supabase-pro', 'package.json')
 const { chromium } = createRequire(web)('@playwright/test')
 process.env.TMS_AUDIT_FIXTURE = '1'
@@ -15,11 +17,11 @@ const button = (page,name) => page.getByRole('button',{name,exact:true})
 const output = process.env.WORKBENCH_AUDIT_OUTPUT
 if (output) await mkdir(output,{recursive:true})
 try {
-  for (const { kind, port, width, theme } of [
-    { kind:'driver',port:5184,width:348,theme:'light' },
-    { kind:'shipper',port:5186,width:320,theme:'dark' },
+  for (const { kind, width, theme } of [
+    { kind:'driver',width:348,theme:'light' },
+    { kind:'shipper',width:320,theme:'dark' },
   ]) {
-    const origin = 'http://localhost:'+port
+    const origin = local.origin(kind)
     const context = await browser.newContext({ viewport:{width,height:790}, isMobile:true, hasTouch:true,colorScheme:theme,reducedMotion:'reduce' })
     try {
       if (kind==='driver') await useAuditFixture(context,origin)

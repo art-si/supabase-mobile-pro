@@ -15,6 +15,17 @@ import { readRecordPages } from '../../packages/mobile-core/src/record-pages.ts'
 import { batchSize, lookupPath, lookupTermLength, requireLookupPermission, LookupAccessDenied } from '../../packages/mobile-core/src/lookup-query.ts'
 import { createSupabaseRest } from '../../packages/mobile-core/src/supabase-rest.ts'
 
+test('discarding a failed sign-in revokes only its grant and explicit logout keeps the default scope', async t => {
+  const urls = []
+  const previous = globalThis.uni
+  t.after(() => { if (previous) globalThis.uni = previous; else delete globalThis.uni })
+  globalThis.uni = { request({ url, success }) { urls.push(url); success({ statusCode: 204 }) } }
+  const client = createSupabaseRest('https://example.invalid', 'public')
+  await client.signOut('stale', true)
+  await client.signOut('current')
+  assert.deepEqual(urls, ['https://example.invalid/auth/v1/logout?scope=local', 'https://example.invalid/auth/v1/logout'])
+})
+
 const spec = { table: 'orders', permission: 'orders.view', fields: [{ key: 'number' }], filter: { key: 'type', value: 'A&B' } }
 
 test('hosted and embedded lists use the same projection, offset and literal filters', async () => {
@@ -150,6 +161,53 @@ test('native errors prefer structured reasons even when the accompanying text ch
   assert.equal(runtimeFailure({ errMsg: 'chooseImage:fail cancel' }), 'cancel')
   assert.equal(runtimeFailure({ errMsg: 'request:fail timeout' }), 'timeout')
   assert.equal(runtimeFailure({}), 'unknown')
+})
+
+test('invalid page sizes and malformed append results cannot corrupt the previous page', async t => {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  for (const size of [0, -1, Infinity, 1.5]) {
+    assert.throws(() => scope.run(() => useOffsetList(assert.fail, size, String)), RangeError)
+  }
+  const pages = [
+    { records: [{ id: 'first' }], total: 2 },
+    { records: [{ id: 'late' }], total: NaN },
+    { records: [{ id: '' }], total: 2 },
+    { records: [{ id: 'last' }], total: 2 }
+  ]
+  const list = scope.run(() => useOffsetList(async () => pages.shift(), undefined, String))
+  await list.reload()
+  for (let i = 0; i < 2; i++) {
+    await list.append()
+    await list.append(true)
+    assert.deepEqual(list.records.value, [{ id: 'first' }])
+    assert.equal(list.total.value, 2)
+    assert.ok(list.moreError.value)
+    assert.equal(list.moreBusy.value, false)
+  }
+  await list.append()
+  assert.equal(list.hasMore.value, false)
+  assert.deepEqual(list.records.value.map(row => row.id), ['first', 'last'])
+})
+
+test('a repeated cursor from JSON stops loading, overlapping pages retain the latest row', async t => {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const pages = [
+    { items: [{ id: 'a', status: 0 }], next: { id: 'a' } },
+    { items: [{ id: 'a', status: 1 }, { id: 'b' }], next: { id: 'b' } },
+    { items: [{ id: 'b' }], next: { id: 'b' } }
+  ]
+  const list = scope.run(() => useCursorList({
+    read: async () => pages.shift(), key: row => row.id, canRead: () => true, retryable: () => false, explain: String
+  }))
+  await list.load()
+  await list.requestMore()
+  assert.deepEqual(list.items.value, [{ id: 'a', status: 1 }, { id: 'b' }])
+  await list.requestMore(true)
+  assert.equal(list.next.value, null)
+  assert.equal(list.loading.value, false)
+  assert.ok(list.error.value)
 })
 
 test('password settings come from the current environment and malformed values do not replace defaults', async () => {

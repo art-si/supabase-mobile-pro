@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { mkdir } from 'node:fs/promises'
+import { developmentServers } from './workbench-development.mjs'
 
 const webRoot = resolve(process.argv[2] || '../art-supabase-pro')
 const { chromium } = createRequire(join(webRoot, 'package.json'))('@playwright/test')
-const origin = 'http://localhost:5186'
+const origin = process.env.SHIPPER_FLOW_URL || developmentServers().origin('shipper')
 const output = process.env.SHIPPER_SCROLL_OUTPUT
 if (output) await mkdir(output, { recursive: true })
 const browser = await chromium.launch({ channel: 'chrome' })

@@ -11,6 +11,8 @@ import MobilePickerTrigger from './MobilePickerTrigger.vue'
 import MobileBottomSheet from './MobileBottomSheet.vue'
 import MobileSearch from './MobileSearch.vue'
 import type { MobileCityOption, MobileDistrictOption } from '../city-options'
+import { getUserFacingErrorMessage } from '../supabase-errors'
+import { UserFacingError } from '../user-facing-error'
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
 const props = defineProps<{
@@ -76,10 +78,10 @@ async function locateCurrent() {
   try {
     const id = await props.locate()
     if (current !== request || !opened.value) return
-    if (!props.cities.some(city => city.id === id) && !props.districts?.some(item=>item.id===id)) throw new Error('无法识别所在地区，请手动选择。')
+    if (!props.cities.some(city => city.id === id) && !props.districts?.some(item=>item.id===id)) throw new UserFacingError('无法识别所在地区，请手动选择。')
     choose(id)
   } catch (error) {
-    if (current === request && opened.value) locationError.value = error instanceof Error ? error.message : '定位失败，请手动选择城市。'
+    if (current === request && opened.value) locationError.value = getUserFacingErrorMessage(error, '定位失败，请手动选择城市。')
   } finally { if (current === request) locating.value = false }
 }
 </script>

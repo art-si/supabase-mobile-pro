@@ -134,17 +134,30 @@ try {
     await dialog.getByRole('button', { name: app.name, exact: true, pressed: true }).waitFor()
     assert.equal(await button(dialog, '返回工作台').count(), canReturn ? 1 : 0)
     assert.equal(await dialog.locator('.app-row').count(), apps.filter(row => row.visible).length)
-    const layout = await dialog.evaluate(el => {
-      const rect = selector => el.querySelector(selector)?.getBoundingClientRect()
+    const layout = await dialog.evaluate((el, canReturn) => {
+      function required(parent, selector) {
+        const node = parent.querySelector(selector)
+        if (!node) throw new Error('Missing platform chooser element: ' + selector)
+        const box = node.getBoundingClientRect()
+        if (!box.width || !box.height) throw new Error('Empty platform chooser element: ' + selector)
+        return { node, box }
+      }
+      const { node: header, box } = required(el, '.glass-sheet-heading, .mobile-sheet__header')
+      // The glass drawer adds spacing below its heading. Both renderers center
+      // the title and close control within the content box of the header.
+      const style = getComputedStyle(header)
+      const top = box.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop)
+      const bottom = box.bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom)
       const center = box => box.top + box.height / 2
-      const header = rect('.mobile-sheet__header')
-      const back = rect('[aria-label="返回工作台"]')
+      const title = required(header, 'h2, [role="heading"]').box
+      const close = required(header, '[aria-label="关闭平台选择"]').box
+      const back = canReturn && required(el, '[aria-label="返回工作台"]').box
       return {
-        offsets: ['.mobile-sheet__title', '.mobile-sheet__close'].map(selector => center(rect(selector)) - center(header)),
-        gaps: back && [back.top - header.bottom, rect('.app-row').top - back.bottom],
+        offsets: [title, close].map(item => center(item) - (top + bottom) / 2),
+        gaps: back && [back.top - box.bottom, required(el, '.app-row').box.top - back.bottom],
         overflow: el.scrollWidth > el.clientWidth,
       }
-    })
+    }, canReturn)
     assert.ok(layout.offsets.every(offset => Math.abs(offset) <= 1), JSON.stringify(layout))
     if (canReturn) assert.ok(layout.gaps[0] > 0 && Math.abs(layout.gaps[0] - layout.gaps[1]) <= 1, JSON.stringify(layout))
     assert.equal(layout.overflow, false)

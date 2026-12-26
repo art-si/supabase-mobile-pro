@@ -94,8 +94,13 @@ test('storage keeps app-specific overwrite rules and scoped requests', async t =
   for (const upsert of [true, false]) {
     const result = await api.uploadFileToStorage('files', 'a/b c.jpg', 'local', 'fixture', { upsert })
     assert.equal(result.publicUrl, 'https://example.invalid/storage/v1/object/public/files/a/b%20c.jpg')
+    assert.equal(requests.at(-1).url, 'https://example.invalid/storage/v1/object/files/a/b%20c.jpg')
     assert.equal(requests.at(-1).header['x-upsert'], String(upsert))
   }
+  for (const path of ['../a', 'a//b', 'a/./b', '']) {
+    await assert.rejects(api.uploadFileToStorage('files', path, 'local', 'fixture', { upsert: false }), ApiRequestError)
+  }
+  assert.equal(api.getStoragePublicUrl('files', 'a/#?%.jpg'), 'https://example.invalid/storage/v1/object/public/files/a/%23%3F%25.jpg')
   await api.removeStorageObjects('files', [], 'fixture')
   assert.equal(requests.length, 2)
   await api.removeStorageObjects('files', ['a/b.jpg'], 'fixture')

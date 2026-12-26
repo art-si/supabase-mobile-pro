@@ -147,7 +147,7 @@ const queue = createUploadQueue<MediaUploadEntry>(async (item, signal) => {
   } finally {
     if (current()) { item.busy = false; item.stage = undefined; item.preparationProgress = undefined; }
   }
-}, 3);
+});
 function enqueuePending() {
   for (const item of preparedPreviews.keys()) if (!items.value.includes(item)) clearPrepared(item);
   if (props.active && !props.disabled)

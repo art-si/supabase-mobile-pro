@@ -1,3 +1,4 @@
+import { UserFacingError } from './user-facing-error.ts'
 import { createSupabaseRest } from './supabase-rest'
 import { fromWorkspace, hasWorkspaceLaunch, requestWorkspaceAccess, returnToWorkspaceFrame } from './workspace-sso'
 
@@ -20,13 +21,13 @@ export function leaveWorkspace() {
 
 // These Pinia clients own their profile checks, not the workspace refresh credential.
 export async function requestWorkspaceSession(app: string, receiveScope?: (scope: string) => void) {
-  if (!workspaceAccount()) throw new Error('请从工作台重新进入。')
+  if (!workspaceAccount()) throw new UserFacingError('请从工作台重新进入。')
   const token = await requestWorkspaceAccess({ app, api, workspaceOrigin: origin, receiveScope })
-  if (!token) throw new Error('当前账号没有此应用的访问权限。')
+  if (!token) throw new UserFacingError('当前账号没有此应用的访问权限。')
   const status = await client.request<{ allowed?: boolean }>('/functions/v1/check_user_status', { method: 'POST', body: {}, token })
-  if (status?.allowed !== true) throw new Error('当前账号暂时无法进入该应用。')
+  if (status?.allowed !== true) throw new UserFacingError('当前账号暂时无法进入该应用。')
   const user = await client.request<{ id: string; email?: string }>('/auth/v1/user', { token })
-  if (!user?.id) throw new Error('无法确认账号，请重新进入。')
+  if (!user?.id) throw new UserFacingError('无法确认账号，请重新进入。')
   // Revalidate through the owner periodically. Only the owner rotates its session.
   const expires = Math.floor(Date.now() / 1000) + 600
   return { access_token: token, refresh_token: '', user, expires_at: expires, expires_in: 600 }

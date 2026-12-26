@@ -1498,6 +1498,15 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
   display:none;
 }
 @media (forced-colors:active) {
+  /* A keyboard user tabbing to Clear needs the whole ring inside the clipped capsule. */
+  .mobile-search:has(.mobile-search__clear:focus-visible) {
+    outline:2px solid Highlight;
+    outline-offset:-2px;
+  }
+  .mobile-search .mobile-search__clear.mobile-action:focus-visible {
+    outline-offset:-5px;
+    border-radius:50%;
+  }
   .mobile-search-group--joined::before {
     background:Canvas !important;
     border-color:CanvasText;

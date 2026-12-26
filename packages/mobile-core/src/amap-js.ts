@@ -43,25 +43,27 @@ export function createAmapSdkLoader<T>(options: {
   })
 }
 
+export async function prepareAmapProxy(serviceHost = '') {
+  const host = new URL(serviceHost.trim() || '/_AMapService', window.location.origin)
+  if (host.protocol !== 'https:' && !(host.protocol === 'http:' && host.origin === window.location.origin))
+    throw new Error('地图安全代理地址不可用')
+  if (host.username || host.password || host.search || host.hash || host.pathname !== '/_AMapService')
+    throw new Error('地图安全代理地址不可用')
+  const ready = await fetch(host.href + '/health', {
+    cache: 'no-store', credentials: host.origin === window.location.origin ? 'same-origin' : 'omit'
+  })
+  if (ready.status !== 204) throw new Error('地图安全代理尚未接通')
+  const hostWindow = window as AmapWindow
+  hostWindow._AMapSecurityConfig = { serviceHost: host.href }
+}
+
 /** H5 only. The public Web JS key is not the server security code. */
 export function createAmapBrowserLoader(publicKey: string, serviceHost = '') {
   const key = publicKey.trim()
-  const mapWindow = () => window as AmapWindow
   const loader = createBrowserSdkLoader<MobileMapSdk>({
     url: () => amapScriptUrl(key),
-    readSdk: () => mapWindow().AMap,
-    async prepare() {
-      const host = new URL(serviceHost.trim() || '/_AMapService', window.location.origin)
-      if (host.protocol !== 'https:' && !(host.protocol === 'http:' && host.origin === window.location.origin))
-        throw new Error('地图安全代理地址不可用')
-      if (host.username || host.password || host.search || host.hash || host.pathname !== '/_AMapService')
-        throw new Error('地图安全代理地址不可用')
-      const ready = await fetch(host.href + '/health', {
-        cache: 'no-store', credentials: host.origin === window.location.origin ? 'same-origin' : 'omit'
-      })
-      if (ready.status !== 204) throw new Error('地图安全代理尚未接通')
-      mapWindow()._AMapSecurityConfig = { serviceHost: host.href }
-    },
+    readSdk: () => (window as AmapWindow).AMap,
+    prepare: () => prepareAmapProxy(serviceHost),
     loadError: () => new Error('互动地图暂不可用')
   })
   return () => {

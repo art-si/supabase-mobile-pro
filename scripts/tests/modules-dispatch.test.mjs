@@ -232,3 +232,12 @@ test('workspace restarts from npm without nested batch shims and keeps local pre
     assert.deepEqual(actual.argv, ['uni', '-p', 'h5', '--host', '--port', '5188'])
   }
 })
+
+test('a new registered consumer joins list and batch checks without a second registry', () => {
+  fixture('future-team', { scripts: { typecheck: 'checker' } })
+  fixture('untrusted', { registered: false, scripts: { typecheck: 'checker' } })
+  assert.match(execute('list'), /future-team\s+已登记/)
+  const plan = execute('typecheck', '--include-local', '--dry-run')
+  assert.match(plan, /supabase-mobile-future-team.*pnpm run typecheck/)
+  assert.doesNotMatch(plan, /untrusted/)
+})
