@@ -28,7 +28,12 @@ const headers = {
   'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS'
 }
 const session = { access_token: 'fixture-only-session', refresh_token: 'fixture-only-refresh', expires_in: 3600, user }
-const browser = await chromium.launch({ channel: 'chrome' })
+// On Windows, hardware compositing can stall Chrome when a glass iframe is
+// detached during input dispatch. Keep WebGL available through the software path.
+const browser = await chromium.launch({
+  channel: 'chrome',
+  args: process.platform === 'win32' ? ['--disable-gpu'] : []
+})
 try {
   const page = await browser.newPage({
     viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, serviceWorkers: 'block'
@@ -273,11 +278,13 @@ try {
   await button(frame, '切换业务平台').click()
   await button(frame, platform.name).click()
   await button(frame, embedded.platform).click()
+  await verifyChooser(frame, platform)
   await button(chooser, '返回工作台').click()
   await tile(platform).waitFor()
   await openClient(platform)
   await button(frame, '运输管理').click()
   await button(frame, embedded.tms).click()
+  await verifyChooser(frame, apps.find(app => app.code === 'tms'))
   await button(chooser, '返回工作台').click()
   await tile(platform).waitFor()
   assert.equal(passwords, 1)
