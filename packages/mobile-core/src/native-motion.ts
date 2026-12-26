@@ -1,45 +1,88 @@
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed } from 'vue'
+// #ifdef MP-WEIXIN || APP && VUE3-VAPOR
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { onHide, onShow } from '@dcloudio/uni-app'
 import { useDisplaySettings } from './display-settings'
-import { pageMotion, cssEase } from './glass-page-motion'
+import { createFrameScheduler } from './frame-scheduler'
 
-// Animate only the content. Fixed navigation and popup anchors must stay put.
-export function useSceneMotion(scene: () => string, mode?: 'fade') {
-  const display = useDisplaySettings()
-  const entering = ref(false)
-  let timer: ReturnType<typeof setTimeout> | undefined
-  // #ifdef APP && VUE3-VAPOR
-  watch(scene, () => {
-    // #ifndef APP-ANDROID
-    if (!mode) return
-    // #endif
-    if (mode === 'fade' && display?.settings.glass === '无') return
-    clearTimeout(timer)
-    entering.value = true
-    timer = setTimeout(() => { entering.value = false }, mode === 'fade' ? 16 : 64)
-  }, { immediate: !mode })
-  onBeforeUnmount(() => clearTimeout(timer))
+// A tab may replace its page, reveal an existing one or switch content in place.
+// Only the matching destination can consume the most recent tap.
+let pending: { key: string; direction: number; at: number } | undefined
+// #endif
+
+export function rememberNativeTab(key: string, direction: number, reduced = false) {
+  // #ifdef MP-WEIXIN || APP && VUE3-VAPOR
+  pending = key && direction && Number.isFinite(direction) && !reduced
+    ? { key, direction: Math.sign(direction), at: Date.now() }
+    : undefined
   // #endif
-  return computed(() => {
-    // #ifdef APP && VUE3-VAPOR
-    if (mode === 'fade') return {
-      transitionProperty: 'opacity',
-      transitionTimingFunction: cssEase(pageMotion.ease),
-      transitionDuration: entering.value ? '0ms' : pageMotion.feed.ms + 'ms',
-      opacity: entering.value ? pageMotion.feed.opacity : 1
-    }
-    // #endif
-    // #ifdef APP-ANDROID && VUE3-VAPOR
-    const slide = display?.settings.motion !== '淡入'
-    return {
-      transitionProperty: 'opacity, transform',
-      transitionTimingFunction: 'ease-out',
-      transitionDuration: entering.value ? '0ms' : slide ? '270ms' : '220ms',
-      opacity: entering.value ? .35 : 1,
-      transform: entering.value && slide ? 'translateX(16px)' : 'translateX(0px)'
-    }
-    // #endif
-    // #ifndef APP-ANDROID && VUE3-VAPOR
-    return {}
-    // #endif
+}
+
+// Bind to the content only. The dock and fixed overlays stay outside the transform.
+export function useSceneMotion(scene: () => string) {
+  // #ifdef MP-WEIXIN || APP && VUE3-VAPOR
+  const display = useDisplaySettings()
+  const entry = shallowRef<{ offset: number; duration: number }>()
+  const running = ref(false)
+  let mounted = false
+  let visible = true
+  let finish: ReturnType<typeof setTimeout> | undefined
+  const play = createFrameScheduler(() => {
+    if (!entry.value) return
+    running.value = true
+    finish = setTimeout(reset, entry.value.duration)
   })
+  // Give the renderer a frame to commit the zero-duration starting position.
+  const paint = createFrameScheduler(play.schedule)
+
+  function reset() {
+    paint.cancel()
+    play.cancel()
+    clearTimeout(finish)
+    entry.value = undefined
+    running.value = false
+  }
+
+  function enter(key: string) {
+    if (!visible || !pending || pending.key !== key) return
+    const tap = pending
+    pending = undefined
+    // A failed or interrupted navigation must not animate a later ordinary visit.
+    if (Date.now() - tap.at > 2500) return
+    reset()
+    const fade = display?.settings.motion === '淡入'
+    const width = fade ? 0 : (typeof uni.getWindowInfo === 'function' ? uni.getWindowInfo() : uni.getSystemInfoSync()).windowWidth
+    if (!fade && !(width > 0)) return
+    entry.value = { offset: width * tap.direction, duration: fade ? 220 : 300 }
+    if (mounted) paint.schedule()
+  }
+
+  watch(scene, key => {
+    reset()
+    enter(key)
+  }, { immediate: true, flush: 'sync' })
+  onMounted(() => {
+    mounted = true
+    if (entry.value) paint.schedule()
+  })
+  onShow(() => { visible = true; enter(scene()) })
+  onHide(() => { visible = false; reset() })
+  onBeforeUnmount(reset)
+
+  return computed(() => {
+    const current = entry.value
+    if (!current) return {}
+    return {
+      transitionProperty: current.offset ? 'transform' : 'opacity',
+      transitionTimingFunction: current.offset ? 'ease-out' : 'ease-in-out',
+      transitionDuration: running.value ? current.duration + 'ms' : '0ms',
+      ...(current.offset
+        ? { transform: 'translateX(' + (running.value ? 0 : current.offset) + 'px)' }
+        : { opacity: running.value ? 1 : 0 })
+    }
+  })
+  // #endif
+  // #ifndef MP-WEIXIN || APP && VUE3-VAPOR
+  return computed(() => ({}))
+  // #endif
 }

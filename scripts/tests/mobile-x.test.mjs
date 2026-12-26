@@ -578,6 +578,11 @@ test('app sources, public Pages output, and production WeChat identity are prese
       readFileSync(join(platform, 'packages/mobile-core/assets/fonts', face)))
   }
   assert.throws(() => prepareXProject(root, 'app-android', { testMiniProgram: true }), /only valid/)
+  write('src/components/Chooser.vue', "<script setup>import Chooser from '@mobile-core/components/MobileApplicationChooser.vue'</script>\n<template><Chooser /></template>")
+  const linkPlugin = 'uni_modules/mobile-pro-links/utssdk/app-android/index.uts'
+  assert.ok(!existsSync(join(prepareXProject(root, 'app-android'), linkPlugin)), 'an explicit platform list wins')
+  write('mobile-x.json', { ...recipe, nativeLinks: undefined })
+  assert.ok(existsSync(join(prepareXProject(root, 'app-android'), linkPlugin)), 'the shared chooser requires native link handling')
   write('mobile-x.json', { ...recipe, manifest: { 'uni-app-x': { vapor: false } } })
   assert.throws(() => prepareXProject(root, 'app-android'), /require Vapor/)
   assert.equal(readFileSync(join(root, 'docs/index.html'), 'utf8'), 'public entry')

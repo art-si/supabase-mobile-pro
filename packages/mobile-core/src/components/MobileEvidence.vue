@@ -336,6 +336,15 @@ defineExpose({ preview });
           </slot>
         </button>
 <!-- #endif -->
+        <!-- A failed thumbnail has its own retry action. Keep the upload
+             status in the flow above the original-image action in that case. -->
+        <view
+          v-if="!!$slots.status && (statusVisible?.[index] ?? true)"
+          class="mobile-evidence__status"
+          :class="{ 'mobile-evidence__status--overlay': statusOverlay && (!thumbnail.failed || customPreview), 'mobile-evidence__status--interactive': statusInteractive }"
+        >
+          <slot name="status" :index="index" />
+        </view>
         <!-- #ifdef APP && VUE3-VAPOR -->
 <view
           v-if="thumbnail.failed && !customPreview"
@@ -366,12 +375,6 @@ defineExpose({ preview });
           <text class="mobile-evidence__original-label">预览原图</text>
         </button>
 <!-- #endif -->
-        <view
-          v-if="!!$slots.status && (statusVisible?.[index] ?? true)"
-          class="mobile-evidence__status"
-          :class="{ 'mobile-evidence__status--overlay': statusOverlay, 'mobile-evidence__status--interactive': statusInteractive, 'mobile-evidence__status--original': overlayRemove && thumbnail.failed && !customPreview }"
-          ><slot name="status" :index="index"
-        /></view>
         <!-- #ifdef APP && VUE3-VAPOR -->
 <view
           v-if="!readonly"
@@ -538,7 +541,6 @@ defineExpose({ preview });
   height: 112px;
 }
 .mobile-evidence--overlay-remove .mobile-evidence__item--original { height: auto; }
-.mobile-evidence--overlay-remove .mobile-evidence__item--original .mobile-evidence__status--overlay { bottom: 44px; }
 .mobile-evidence--overlay-remove .mobile-action.mobile-evidence__preview {
   width: 100%;
   height: 100%;
@@ -753,7 +755,6 @@ defineExpose({ preview });
 }
 .mobile-evidence__add--separated { margin-top: 12px; }
 .mobile-evidence__status--interactive { pointer-events: auto; }
-.mobile-evidence__status--original { bottom: 44px; }
 .mobile-evidence__fallback-label, .mobile-evidence__retry-copy, .mobile-evidence__original-label {
   font-size: var(--mobile-type-caption, 12px);
   line-height: 1.2;

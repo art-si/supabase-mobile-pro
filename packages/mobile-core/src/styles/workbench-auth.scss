@@ -1,3 +1,4 @@
+@use './form';
 /* Shared workbench authentication. Other Pro login presentations retain their density. */
 $submit-height: 48px;
 $field-radius: 16px;
@@ -141,6 +142,12 @@ $form-width: 356px;
   /* #ifdef MP-WEIXIN */
   .login-wb-title, .login-wb-form { margin-top: var(--mobile-login-block-gap, 32px); }
   .login-wb-title { font-size: var(--mobile-auth-title-size, 26px); }
+  .login-form__field.login-wb-lens {
+    @include form.weixin-glass-frame();
+    padding-left: var(--mobile-space-5, 20px);
+  }
+  .login-wb-lens .login-wb-input { background-color: transparent; }
+  .login-wb-lens .login-wb-affordance { min-width: var(--mobile-touch-min,44px); flex-shrink: 0; }
   /* #endif */
   .login-wb-label {
     color: var(--mobile-workspace-ink);

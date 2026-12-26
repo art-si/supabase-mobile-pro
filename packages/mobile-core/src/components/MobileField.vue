@@ -65,7 +65,7 @@ watch([() => props.password, () => props.disabled, () => props.allowPasswordReve
 watch(() => model.value === "", empty => {
   if (empty) passwordVisible.value = false;
 });
-const emit = defineEmits<{ confirm: []; keyboard: [height: number]; linechange: [rows: number] }>();
+const emit = defineEmits<{ confirm: []; clear: []; keyboard: [height: number]; linechange: [rows: number] }>();
 function reportLines(event: { detail?: { lineCount?: number } }) {
   const count = event.detail?.lineCount;
   if (typeof count === 'number' && Number.isFinite(count) && count > 0) emit('linechange', count);
@@ -89,6 +89,7 @@ const inputVersion = ref(0);
 function clearField() {
   if (!canClear.value) return;
   model.value = '';
+  emit('clear');
   // #ifdef H5
   // Reset Uni's queued edit before refocusing so blur cannot replay a stale value.
   inputVersion.value++;
@@ -160,7 +161,7 @@ const inputState = computed(() => ({
   'mobile-field__control--affordance': (props.password && props.allowPasswordReveal) || Boolean(slots.suffix || canClear.value),
 }));
 const inputWrapState = computed(() => ({
-  // #ifdef APP && VUE3-VAPOR
+  // #ifdef APP && VUE3-VAPOR || MP-WEIXIN
   'mobile-field__input-wrap--frost': glassFrame.value,
   // #endif
   'mobile-field__input-wrap--secret': props.password && props.allowPasswordReveal,
@@ -229,7 +230,7 @@ const textareaWrapState = computed(() => ({
   'mobile-field__textarea-wrap--framed': !props.plain,
   'mobile-field__input-wrap--surface': solidSurface.value,
   'mobile-field__input-wrap--error': Boolean(props.error),
-  // #ifdef APP && VUE3-VAPOR
+  // #ifdef APP && VUE3-VAPOR || MP-WEIXIN
   'mobile-field__textarea-wrap--frost': glassFrame.value,
   // #endif
 }))
@@ -649,6 +650,17 @@ const type = computed(() => {
 .mobile-field__control--numeric {
   font-variant-numeric: tabular-nums;
 }
+/* #ifdef MP-WEIXIN */
+.mobile-field__input-wrap--frost .mobile-field__control {
+  @include form.weixin-glass-frame();
+  padding-left: var(--mobile-space-5, 20px);
+}
+.mobile-field__textarea-wrap--frost .mobile-field__control {
+  @include form.weixin-glass-frame(form.$glass-textarea-radius);
+  min-height: 80px;
+}
+.mobile-field__input-wrap--error .mobile-field__control { @include form.error-border; }
+/* #endif */
 .mobile-field__control--error {
   @include form.error-border;
 }

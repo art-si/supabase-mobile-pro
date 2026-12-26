@@ -9,14 +9,20 @@ type PageNotice = {
   duration?: number
 }
 
-let present: ((notice: PageNotice) => boolean) | undefined
+let foreground: { show: (notice: PageNotice) => boolean; clear: () => void } | undefined
 
 // Only for feedback on the current page. Keep platform prompts, loading
 // indicators and messages that must survive navigation with uni itself.
 export function showMobileNotice(notice: PageNotice) {
-  if (present?.(notice)) return
+  if (foreground?.show(notice)) return
   const { title, icon = 'none', duration = 2200 } = notice
   uni.showToast({ title, icon, duration })
+}
+
+/** Clear feedback before opening another dialog, including the native fallback. */
+export function hideMobileNotice() {
+  foreground?.clear()
+  uni.hideToast()
 }
 
 export function usePageNotices(enabled: Readonly<Ref<boolean>>) {
@@ -36,9 +42,10 @@ export function usePageNotices(enabled: Readonly<Ref<boolean>>) {
     message.value = ''
     notice.value = undefined
   }
-  function attach() { present = show }
+  const host = { show, clear }
+  function attach() { foreground = host }
   function detach() {
-    if (present === show) present = undefined
+    if (foreground === host) foreground = undefined
     clear()
   }
   // A cached page may be unmounted after its successor has taken focus.

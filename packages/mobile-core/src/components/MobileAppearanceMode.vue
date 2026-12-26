@@ -3,10 +3,11 @@ import { showMobileNotice } from '../mobile-notice'
 import { useControlGlass } from '../display-settings'
 import { computed, ref } from 'vue'
 import MobileAction from './MobileAction.vue'
+import MobileAppearanceChoices from './MobileAppearanceChoices.vue'
 // #ifdef APP-HARMONY
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 // #endif
-import { useAppearancePreference, type AppearanceMode } from '../appearance-preference'
+import { parseAppearanceMode, useAppearancePreference } from '../appearance-preference'
 
 // #ifdef APP && VUE3-VAPOR
 import MobileGlassRim from './MobileGlassRim.vue'
@@ -14,6 +15,7 @@ import MobileGlassRim from './MobileGlassRim.vue'
 import { useNativeGlassTabs } from '../native-glass-tabs'
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
+const props = defineProps<{ grouped?: boolean }>()
 const { mode, selectMode, isDark } = useAppearancePreference()
 const choices = [
   { id: 'auto', label: '跟随系统' }, { id: 'light', label: '亮色' }, { id: 'dark', label: '暗色' },
@@ -21,7 +23,9 @@ const choices = [
 let revision = 0
 const trying = ref(false)
 
-async function choose(value: AppearanceMode) {
+async function choose(id: string) {
+  const value = parseAppearanceMode(id)
+  if (!value) return
   const current = ++revision
   trying.value = true
   const ok = await selectMode(value)
@@ -35,14 +39,16 @@ const activeInk = computed(() => isDark.value ? '#ffffff' : '#171717')
 const mutedInk = computed(() => isDark.value ? '#b7b7bc' : '#66666b')
 // #endif
 const tabs = useNativeGlassTabs(
-  () => glass.value, () => choices.findIndex(item => item.id === mode.value),
+  () => !props.grouped && glass.value, () => choices.findIndex(item => item.id === mode.value),
   () => choices.length, () => false, index => choose(choices[index].id),
   index => ({label:choices[index].label, size:13, sizeToken:'--mobile-type-label'}),
 )
 </script>
 
 <template>
-  <view class="mobile-appearance-mode" role="group" aria-label="显示模式" :aria-busy="trying ? 'true' : 'false'">
+  <MobileAppearanceChoices v-if="grouped" class="mobile-appearance-mode" kind="mode" label="显示模式"
+    :choices="choices" :model-value="mode" :aria-busy="trying ? 'true' : 'false'" @select="choose" />
+  <view v-else class="mobile-appearance-mode mobile-appearance-mode--compact" role="group" aria-label="显示模式" :aria-busy="trying ? 'true' : 'false'">
     <text class="mobile-appearance-mode__title">显示模式</text>
     <view class="mobile-appearance-mode__choices" :id="tabs.id" :style="tabs.trackStyle" @touchstart="tabs.down" @touchmove="tabs.move" @touchend="tabs.end" @touchcancel="tabs.cancel">
       <!-- #ifdef APP && VUE3-VAPOR -->
@@ -98,7 +104,7 @@ const tabs = useNativeGlassTabs(
   width:33.3333%; height:100%; border-radius:22px; pointer-events:none;
 }
 /* #endif */
-.mobile-appearance-mode { display:flex; flex-direction:column; gap:var(--mobile-space-2,8px); margin-bottom:var(--mobile-space-3,12px); }
+.mobile-appearance-mode--compact { display:flex; flex-direction:column; gap:var(--mobile-space-2,8px); margin-bottom:var(--mobile-space-3,12px); }
 .mobile-appearance-mode__title { font-size:var(--mobile-type-action,14px); color:var(--mobile-workspace-ink,var(--tms-text-strong)); font-weight:650; }
 .mobile-appearance-mode__choices {
   display: flex;
@@ -130,7 +136,7 @@ const tabs = useNativeGlassTabs(
 /* #endif */
 /* #ifdef APP-HARMONY */
 /* Keep the expanded lower cap inside the component clipping bounds. */
-.mobile-appearance-mode { overflow:visible; padding-bottom:12px; margin-bottom:0; }
+.mobile-appearance-mode--compact { overflow:visible; padding-bottom:12px; margin-bottom:0; }
 /* #endif */
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-tabs__lens { position:absolute; left:-16px; pointer-events:none; }

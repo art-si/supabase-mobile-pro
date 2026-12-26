@@ -41,6 +41,12 @@
 .mobile-sheet--vue .glass-sheet-frame {
   padding-bottom: max(var(--sheet-keyboard, 0px), env(safe-area-inset-bottom, 0px));
 }
+/* The kit translates the entire drawer, including the fixed containing block.
+   Center confirmations within the visible snap, not the offscreen remainder. */
+.mobile-sheet--vue .wd-popup.mobile-confirm-popup {
+  top: calc(50% * var(--sheet-visible, 1));
+  max-height: calc(100% * var(--sheet-visible, 1) - 32px);
+}
 /* Programmatic changes to snap points can retain the kit's inline entry
    height. Follow its live visible fraction until the drawer starts closing. */
 .mobile-sheet--vue.mobile-sheet--refit[data-open] .glass-sheet-frame {
@@ -98,6 +104,9 @@
   flex: none;
   min-height: 44px;
   padding-inline: var(--sheet-left) calc(var(--sheet-right) + 56px);
+}
+.mobile-sheet--vue.mobile-sheet--actions .mobile-sheet__viewport > .mobile-sheet__heading {
+  padding-inline-end: var(--sheet-right);
 }
 .mobile-sheet--vue .mobile-sheet__toolbar { padding-block: 0 10px; }
 .mobile-sheet--vue .mobile-sheet__footer { padding-block: 12px 18px; }

@@ -2,6 +2,18 @@
 $glass-input-radius: 24px;
 $glass-textarea-radius: 20px;
 
+// WeChat uses the workspace material tokens directly inside each component.
+// Only the empty lens is filtered. Native input text stays on its own surface.
+@mixin weixin-glass-frame($radius: $glass-input-radius) {
+  box-sizing: border-box;
+  min-height: 48px;
+  background: var(--glass-fill, var(--mobile-workspace-surface));
+  border: 1px solid var(--glass-edge, var(--mobile-workspace-line));
+  border-radius: $radius;
+  box-shadow: inset 0 1px 2px var(--glass-edge), var(--glass-depth);
+  backdrop-filter: blur(3.5px) saturate(150%);
+}
+
 @mixin native-glass-frame($radius: $glass-input-radius) {
   border-radius: $radius;
   border-color: var(--mobile-glass-field-edge, var(--mobile-glass-panel-edge, var(--mobile-workspace-line, #dedee3)));

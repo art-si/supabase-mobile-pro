@@ -81,7 +81,7 @@ test('business feedback follows the foreground page and falls back when glass is
   const api = {}, system = []
   let events
   runInNewContext(outputText, {
-    exports: api, uni: { showToast: item => system.push(item.title) },
+    exports: api, uni: { showToast: item => system.push(item.title), hideToast: () => system.pop() },
     require: name => name === 'vue'
       ? { ...vue, onMounted: fn => { events.mount = fn }, onBeforeUnmount: vue.onScopeDispose }
       : { onPageShow: fn => { events.show = fn }, onPageHide: fn => { events.hide = fn } }
@@ -106,6 +106,9 @@ test('business feedback follows the foreground page and falls back when glass is
   assert.equal(first.message.value, '')
   api.showMobileNotice({ title: '操作失败', kind: 'error' })
   assert.equal(second.notice.value.kind, 'error')
+  api.hideMobileNotice()
+  assert.equal(second.notice.value, undefined)
+  assert.equal(second.message.value, '')
   first.show()
   second.scope.stop()
   api.showMobileNotice(saved)
@@ -113,6 +116,9 @@ test('business feedback follows the foreground page and falls back when glass is
   first.enabled.value = false
   await vue.nextTick()
   assert.equal(first.notice.value, undefined)
+  api.showMobileNotice({ title: '即将打开确认框' })
+  api.hideMobileNotice()
+  assert.deepEqual(system, [])
   api.showMobileNotice({ title: '普通模式' })
   first.scope.stop()
   api.showMobileNotice({ title: '页面未加载' })

@@ -4,11 +4,11 @@ import { useControlGlass } from '../display-settings'
 import MobileGlassRim from './MobileGlassRim.vue'
 // #endif
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
-defineProps<{ backdrop?:boolean; live?:boolean; surface?:'hybrid'|'liquid'|'frosted' }>()
+defineProps<{ backdrop?:boolean; live?:boolean; grouped?:boolean; surface?:'hybrid'|'liquid'|'frosted' }>()
 const glass = useControlGlass()
 </script>
 <template>
-  <view class="glass-card" :data-surface="surface" :data-backdrop="live ? 'live' : backdrop ? 'true' : undefined" :class="{ 'glass-card--lit': glass, 'glass-card--backdrop': glass && (backdrop || live) }">
+  <view class="glass-card" :data-surface="surface" :data-backdrop="live ? 'live' : backdrop ? 'true' : undefined" :class="{ 'glass-card--lit': glass, 'glass-card--backdrop': glass && (backdrop || live), 'mobile-group': grouped, 'glass-card--grouped': grouped }">
     <!-- #ifdef APP && VUE3-VAPOR -->
     <view v-if="glass && (backdrop || live)" class="glass-card__blur" :style="{ backdropFilter: 'blur(5px)' }" aria-hidden="true" />
     <view v-if="glass && (backdrop || live)" class="glass-card__tint" aria-hidden="true" />
@@ -19,6 +19,7 @@ const glass = useControlGlass()
 </template>
 <style scoped>
 .glass-card { display:flex; flex-direction:column; border-radius:28px; padding:16px; min-width:0; background-color:var(--mobile-workspace-surface); }
+.glass-card--grouped { padding:0; overflow:hidden; }
 .glass-card--lit { box-shadow:0 6px 16px rgba(0,0,0,.09); }
 /* #ifdef APP && VUE3-VAPOR */
 .glass-card--backdrop { position:relative; background-color:transparent; }

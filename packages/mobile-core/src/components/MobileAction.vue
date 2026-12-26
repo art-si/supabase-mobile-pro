@@ -33,6 +33,8 @@ const props = withDefaults(defineProps<{
   ariaPressed?: boolean
   ariaExpanded?: boolean
   ariaControls?: string
+  ariaCurrent?: 'page' | 'step' | 'location' | 'date' | 'time' | 'true' | 'false'
+  ariaDescribedby?: string
   ariaBusy?: boolean
   loading?: boolean
   /** In H5 Vapor, use the existing UniButton keyboard activation instead of a second handler. */
@@ -116,6 +118,8 @@ const buttonKeyup = computed(() => delegateButtonKeys.value ? undefined :
     :aria-pressed="ariaPressed"
     :aria-expanded="ariaExpanded"
     :aria-controls="ariaControls"
+    :aria-current="ariaCurrent"
+    :aria-describedby="ariaDescribedby"
     :aria-busy="loading || ariaBusy"
     :hover-class="loading || disabled || lens ? 'none' : (nativeHoverClass ?? 'mobile-action--pressed')"
     :style="actionStyle"
@@ -148,6 +152,8 @@ const buttonKeyup = computed(() => delegateButtonKeys.value ? undefined :
     :aria-pressed="ariaPressed"
     :aria-expanded="ariaExpanded"
     :aria-controls="ariaControls"
+    :aria-current="ariaCurrent"
+    :aria-describedby="ariaDescribedby"
     :aria-busy="loading || ariaBusy"
     :loading="loading || undefined"
     :hover-class="loading || disabled || mini.active ? 'none' : 'mobile-action--pressed'"

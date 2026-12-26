@@ -4,10 +4,12 @@ import MobileGlassSetting from './MobileGlassSetting.vue'
 import { elementOf, type ElementTarget } from '../form-focus'
 import MobileAction from './MobileAction.vue'
 import MobileAppearanceMode from './MobileAppearanceMode.vue'
+import MobileAppearanceChoices from './MobileAppearanceChoices.vue'
+import MobileConfirmDialog from './MobileConfirmDialog.vue'
 import MobileThemePicker from './MobileThemePicker.vue'
 import MobileAppearanceOptions from './MobileAppearanceOptions.vue'
 import MobileAppearancePreview from './MobileAppearancePreview.vue'
-import type { AppearancePreset } from '../display-settings'
+import { defaults, displayChoices, useDisplaySettings, type AppearancePreset } from '../display-settings'
 
 const props = withDefaults(defineProps<{
   showHint?: boolean
@@ -19,7 +21,23 @@ const props = withDefaults(defineProps<{
 }>(), { showPreview: true })
 const section = ref<ElementTarget>()
 const glassControls = inject('mobile-glass-controls', false)
+const display = useDisplaySettings()
+const blackOptions = displayChoices.black.map(id => ({ id, label: id }))
 const pending = ref<string>()
+const resets = {
+  palette: { message: '确定要重置吗？', changes: { color: defaults.color, style: defaults.style } },
+  scale: { message: '确定要恢复系统字号吗？', changes: { scale: defaults.scale } },
+  display: { message: '确定要恢复默认显示选项吗？', changes: defaults },
+}
+const confirming = ref(false)
+const target = ref<keyof typeof resets>('palette')
+function requestReset(key: keyof typeof resets) {
+  target.value = key
+  confirming.value = true
+}
+function reset() {
+  display?.update(resets[target.value].changes)
+}
 
 function selectTheme(preset: string) {
   pending.value = props.persistPreset(preset) ? undefined : preset
@@ -37,23 +55,32 @@ function retry() {
 </script>
 
 <template>
-  <view ref="section" class="mobile-appearance-settings">
+  <view ref="section" class="mobile-appearance-settings" :class="{ 'mobile-appearance-settings--full': showPreview }">
     <MobileAppearancePreview v-if="showPreview" />
-    <MobileAppearanceMode v-if="showMode" class="mobile-appearance-settings__mode" />
-    <MobileThemePicker :presets="presets" :grouped="showPreview" :model-value="modelValue" @update:model-value="selectTheme" />
+    <MobileAppearanceMode v-if="showMode" :grouped="showPreview" class="mobile-appearance-settings__mode" />
+    <MobileAppearanceChoices v-if="showPreview && !!display" kind="black" label="暗色背景"
+      :choices="blackOptions" :model-value="display.settings.black" @select="display.update({ black: $event })" />
+    <MobileThemePicker :presets="presets" :grouped="showPreview" :model-value="modelValue"
+      @update:model-value="selectTheme" @reset="requestReset('palette')" />
     <MobileGlassSetting v-if="glassControls && !showPreview" />
     <view v-if="pending" class="mobile-appearance-settings__feedback">
       <text role="alert">主题色已应用到当前页面，暂未保存。</text>
-      <MobileAction variant="link" @click="retry">重试保存</MobileAction>
+      <MobileAction class="mobile-appearance-settings__retry" variant="link" @click="retry">重试保存</MobileAction>
     </view>
     <text v-else-if="showHint !== false" class="mobile-appearance-settings__hint">切换后立即应用，下次打开时保留。</text>
-    <MobileAppearanceOptions v-if="showPreview" />
+    <MobileAppearanceOptions v-if="showPreview" @reset="requestReset" />
     <slot v-if="glassControls" name="examples" />
+    <MobileConfirmDialog v-if="showPreview" v-model="confirming" alert title="提示" :message="resets[target].message"
+      confirm-text="重置" cancel-text="取消" @confirm="reset" />
   </view>
 </template>
 
 <style scoped lang="scss">
-.mobile-appearance-settings { display: flex; flex-direction: column; min-width: 0; gap: var(--mobile-space-2, 8px); }
+.mobile-appearance-settings { display: flex; flex-direction: column; min-width: 0; }
+/* #ifndef APP */
+.mobile-appearance-settings { gap: var(--mobile-space-2, 8px); }
+.mobile-appearance-settings--full { gap: 0; }
+/* #endif */
 .mobile-appearance-settings__hint, .mobile-appearance-settings__feedback {
   margin-left: var(--mobile-space-1, 4px);
   margin-right: var(--mobile-space-1, 4px);
@@ -72,11 +99,15 @@ function retry() {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  /* #ifndef APP */
   gap: var(--mobile-space-1, 4px) var(--mobile-space-2, 8px);
+  /* #endif */
 }
 /* #ifdef APP && VUE3-VAPOR */
+.mobile-appearance-settings__feedback { flex-direction: row; }
+.mobile-appearance-settings__retry { margin-left: 8px; margin-top: 4px; }
 /* Vapor omits the 8px flex gap between the mode and theme controls. */
-.mobile-appearance-settings__mode { margin-bottom: 8px; }
+.mobile-appearance-settings__mode.mobile-appearance-mode--compact { margin-bottom: 8px; }
 .mobile-appearance-settings { overflow:visible; }
 .mobile-appearance-settings__hint, .mobile-appearance-settings__feedback { margin-top: 8px; }
 /* #endif */

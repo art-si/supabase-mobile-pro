@@ -8,6 +8,10 @@ import MobileSelectionMark from "./MobileSelectionMark.vue";
 import MobileIcon from "./MobileIcon.vue";
 import MobilePickerTrigger from "./MobilePickerTrigger.vue";
 import MobileSearch from "./MobileSearch.vue";
+import { searchTerms } from "../search-terms";
+// #ifdef H5
+import { revealSheetItem } from "../overlay-focus";
+// #endif
 
 defineOptions({ options: { styleIsolation: "shared" } });
 
@@ -21,6 +25,7 @@ const props = withDefaults(defineProps<{
   compact?: boolean;
   anchored?: boolean;
   pill?: boolean;
+  inlineLabel?: boolean;
   iconOnly?: boolean;
   clearable?: boolean;
   clearLabel?: string;
@@ -69,11 +74,9 @@ const displayValue = computed(() =>
     : availableOptions.value.find((option) => option.id === model.value)?.name,
 );
 const choices = computed(() => {
-  const search = filterQuery.value.trim().toLowerCase();
+  const search = searchTerms(filterQuery.value);
   return search
-    ? availableOptions.value.filter((option) =>
-        option.name.toLowerCase().includes(search) || option.group?.toLowerCase().includes(search),
-      )
+    ? availableOptions.value.filter(option => search(option.name, option.group))
     : availableOptions.value;
 });
 // Measure the real wrapper. A field label and a nested trigger may share
@@ -138,8 +141,46 @@ function measureOptions() {
 
 watch([visible, choices], measureOptions, { flush: "post" });
 
+// Reveal once, after the sheet and any async choices have mounted. Never
+// take the list back from someone who has started searching or scrolling.
+// Uni H5 re-registers event listeners when a button's id changes. Use the
+// selected class in its own list there, and reserve ids for scroll-into-view.
+let selectedRowId: string | undefined;
+// #ifndef H5
+selectedRowId = "mobile-select-current-" + uid;
+// #endif
+const scrollTarget = ref("");
+const entered = ref(false);
+let revealPending = false;
+function stopReveal() {
+  revealPending = false;
+  scrollTarget.value = "";
+}
+function afterEnter() {
+  measureOptions();
+  entered.value = true;
+}
+watch([entered, choices, model], () => {
+  if (!visible.value || !entered.value || !revealPending) return;
+  if (query.value || !checkable.value) return stopReveal();
+  if (!choices.value.some(choice => choice.id === model.value)) return;
+  revealPending = false;
+  // #ifdef H5
+  const row = document.getElementById(optionListId.value)
+    ?.querySelector<HTMLElement>(".mobile-select__option--selected");
+  if (row) revealSheetItem(row);
+  // #endif
+  // #ifndef H5
+  scrollTarget.value = selectedRowId ?? "";
+  // #endif
+}, { flush: "post" });
+watch(query, value => { if (value) stopReveal(); });
+
 function open() {
   if (props.disabled) return;
+  entered.value = false;
+  scrollTarget.value = "";
+  revealPending = true;
   query.value = "";
   filterQuery.value = "";
   keyboardHeight.value = 0;
@@ -256,6 +297,7 @@ function clearSelection() {
       :expanded="visible"
       :disabled="disabled"
       :label="label"
+      :inline-label="inlineLabel && !compact && !iconOnly"
       :invalid="invalid"
       :described-by="describedBy"
       :description="displayValue ? `当前选项：${displayValue}` : undefined"
@@ -284,10 +326,11 @@ function clearSelection() {
       :picker="!anchorMenu"
       :dialog-id="dialogId"
       :body-height="optionHeight"
+      :body-scroll-target="scrollTarget"
       :keyboard-height="keyboardHeight"
       initial-focus=".mobile-select__option--selected"
       @menu-frame="menuFrame = $event"
-      @after-enter="measureOptions"
+      @after-enter="afterEnter"
     >
       <template v-if="searchEnabled" #toolbar>
         <MobileSearch liquid
@@ -305,12 +348,13 @@ function clearSelection() {
         />
       </template>
       <view :id="optionListId" class="mobile-select__option-list" :class="{ 'mobile-select__option-list--short': anchorMenu && glass }"
-        @keydown.capture="moveOption"
+        @touchstart="stopReveal" @keydown.capture="moveOption"
       >
         <!-- #ifdef APP && VUE3-VAPOR -->
         <template v-for="(choice, index) in choices" :key="choice.id">
           <text v-if="choice.group && (!index || choices[index - 1].group !== choice.group)" class="mobile-select__group">{{ choice.group }}</text>
           <MobileAction
+            :id="checkable && choice.id === model ? selectedRowId : undefined"
             :style="menuFrame ? stretchRows(menuFrame.reveal, index, menuFrame.out) : undefined"
             :disabled="choice.disabled"
             class="mobile-action mobile-select__option"
@@ -334,6 +378,7 @@ function clearSelection() {
         <template v-for="(choice, index) in choices" :key="choice.id">
           <text v-if="choice.group && (!index || choices[index - 1].group !== choice.group)" class="mobile-select__group">{{ choice.group }}</text>
           <button
+            :id="checkable && choice.id === model ? selectedRowId : undefined"
             data-glass-item="" :style="{ '--glass-i':index }"
             :aria-disabled="choice.disabled || undefined"
             :disabled="choice.disabled"

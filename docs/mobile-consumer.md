@@ -76,7 +76,51 @@ Pro 仅管理 API 调用边界、超时和数据响应校验。应用自行维�
 
 从工作台进入时，受管 H5 子页面在当前页面内继承工作台外观。打包时设置 `VITE_MOBILE_WORKSPACE_ORIGIN` 为工作台来源，保留 `enableManagedWorkspaceAppearance()` 或 `useBusinessAppearance()`。内嵌页只接收指定父窗口和来源的消息。直接跳转的业务页面校验来源后读取一次显示参数并从地址栏移除。嵌入期间的调整不会覆盖独立启动的本机设置。钓友集和时光记事继续使用各自的外观方案。
 
-工作台、司机端和钓友集通过 `installMobilePlugins(app, { glassStorage })` 启用 Pro 的 `travel` 动效，覆盖 H5、Android Vapor 和 HarmonyOS Vapor。三者在 `mobile-x.json` 开启 `"nativeGlass": true`。沿用 `MobileBottomNav` 的 `liquid` 属性、当前选项和导航事件。主入口优先使用 `in-place`，让底栏在切换内容时保持挂载。路由、权限和是否接受切换由业务应用决定。
+### 底栏切页
+
+Pro 底栏默认按可见入口顺序滑动。点右侧入口，新内容从右侧进入，点左侧则相反。跳过多个入口仍然只滑一屏。底栏固定在原位，重复点按当前页、打开助手等 `action` 操作不会启动切页。外观里已保存的「淡入」和工作台传入的选择继续生效，重置显示选项后恢复「滑动」。切页独立于玻璃强度与悬浮、固定样式，无需为每个应用加开关。
+
+新建底栏页时，沿用 `MobileWorkspace`，将 `useSceneMotion` 绑定到正文，底栏及固定操作放入 `#overlay`。同页切换的最小示例如下。
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue'
+import { useSceneMotion } from '@mobile-core/native-motion'
+import MobileWorkspace from '@mobile-core/components/MobileWorkspace.vue'
+import MobileBottomNav from '@mobile-core/components/MobileBottomNav.vue'
+
+const tabs = [
+  { key: 'home', label: '工作台', icon: 'home' },
+  { key: 'mine', label: '我的', icon: 'user' }
+]
+const active = ref('home')
+const sceneMotion = useSceneMotion(() => active.value)
+</script>
+
+<template>
+  <MobileWorkspace container-class="mobile-page" scroll-body-id="home-body" reserve-bottom-nav>
+    <view role="main" :style="sceneMotion">
+      <slot v-if="active === 'home'" name="home" />
+      <slot v-else name="mine" />
+    </view>
+    <template #overlay>
+      <MobileBottomNav :items="tabs" :active="active" in-place liquid @navigate="active = $event" />
+    </template>
+  </MobileWorkspace>
+</template>
+```
+
+跨路由时每个目标页返回对应的底栏 `key`，例如 `useSceneMotion(() => 'mine')`。业务层继续处理权限、导航和数据。H5 只为离开的页面保留转场快照，进入的页面可立即操作。旧 WebView 直接移动正文。微信和 Vapor 由同一接口在目标出现时启动入场。不要额外给页面套一层动画。验收时要在动画中反向切换、触摸新页面、立即下拉刷新，并检查减少动态效果、关闭玻璃和跨标签跳转。
+
+### 选择与阅读
+
+公用 `MobileSelect` 在选项就绪后定位当前选择，用户开始搜索或滑动后停止自动定位。目录、下拉选择和树形选择共用 `searchTerms`，空格分隔的词可以分别匹配组名、标题或别名。只在业务已授权的集合内搜索。空结果使用 `MobileEmptyState`，弹层与嵌入区使用 `density="compact"`，已有品牌插图保留 `#illustration`。
+
+公用字号控制用 `MobileGlassSlider` 拖动预览，松手后写入偏好，取消手势回到原值。新页面使用 `--mobile-type-*` 字号变量。长文复用 `MobileDocument` 的摘要和编号章节，避免将整篇文字放入实时模糊层。
+
+### 底栏镜片
+
+使用 `installMobilePlugins(app, { glassStorage })` 和 `MobileBottomNav liquid` 接入 Pro 的 `travel` 镜片。原生玻璃需在 `mobile-x.json` 开启 `"nativeGlass": true`。
 
 `travel` 使用 [GlassTabBar 的运动模型](https://github.com/bilalgursen/liquid-glass/blob/38ed8b9b2792e80cc6878230f395318a9c1d4d61/src/components/liquid-glass/glass-tab-bar-motion.ts)。镜片在按压和移动时放大，停下后恢复选中色。按钮热区保持不变，标记为 `action` 的入口只接受点按或键盘激活。鸿蒙由 `mobile-pro-harmony` 在 TaskPool 中计算镜片，微信沿用静态选中样式。移动端复用 Pro 的弹簧、滤镜和原生插件，无需安装 React 依赖。
 

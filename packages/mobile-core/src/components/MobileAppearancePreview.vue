@@ -40,13 +40,9 @@ const heights = [10, 20, 14, 24, 18, 32, 26, 17, 22]
   align-items: center;
   justify-content: center;
   padding: 20px 0;
-  margin-bottom: 12px;
   background-color: var(--mobile-workspace-surface);
   border-radius: var(--mobile-group-radius, 24px);
 }
-/* #ifdef APP-HARMONY */
-.preview { margin-bottom: 20px; }
-/* #endif */
 .phone {
   display: flex;
   flex-direction: column;

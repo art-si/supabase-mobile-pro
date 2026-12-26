@@ -70,7 +70,15 @@ test('preference styling does not change dismissal availability or the native cl
   const component=source()
   assert.match(component,/function close\(\) \{\s*if \(visible.value && !props.busy\) visible.value = false/)
   const template=component.slice(component.indexOf('<template>'),component.indexOf('<MobileSheetFrame v-if='))
-  assert.match(template,/<MobileAction\s+class="mobile-action mobile-action--icon mobile-sheet__close"[\s\S]*?:style="nativePreferenceCloseStyle"[\s\S]*?role="button" :tabindex="busy \? -1 : 0" :disabled="busy" :aria-label="closeLabel"[\s\S]*?@click="close"/)
+  const close=template.match(/<MobileAction\b[^>]*class="mobile-action mobile-action--icon mobile-sheet__close"[^>]*>/)?.[0]
+  assert.ok(close)
+  assert.match(close,/v-if="!headerActions"/)
+  assert.match(close,/:style="nativePreferenceCloseStyle"/)
+  assert.match(close,/role="button" :tabindex="busy \? -1 : 0" :disabled="busy" :aria-label="closeLabel"/)
+  assert.match(close,/@click="close"/)
+  const editor=read('packages/mobile-core/src/components/MobileThemeColorSheet.vue')
+  assert.match(editor,/<MobileBottomSheet\b[^>]*header-actions[^>]*initial-focus="\.color-editor__cancel"/)
+  assert.match(editor,/<MobileAction\b[^>]*class="color-editor__cancel"[^>]*aria-label="取消自定义颜色"[^>]*@click="visible = false"/)
   assert.match(component,/min-width: var\(--mobile-sheet-close-size, 44px\);\s*min-height: var\(--mobile-sheet-close-size, 44px\)/)
   assert.match(template,/:style="\[panelSize, nativePreferenceContentStyle\]"/)
   for(const area of ['header','toolbar','footer']){

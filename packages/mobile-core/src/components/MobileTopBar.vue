@@ -23,6 +23,7 @@ const props = withDefaults(
     eyebrow?: string
     subtitle?: string
     showBack?: boolean
+    sticky?: boolean
     showMenu?: boolean
     menuIcon?: string
     menuLabel?: string
@@ -52,6 +53,11 @@ const trailing = useWechatGlassPress('.top-bar__icon--trailing', () => !!props.s
 const systemInsets = inject(systemInsetsKey, useSystemInsets, true)
 const headerStyle = computed(() => {
   const styles = systemInsets.value
+  // A pinned title must cover the text beneath it even when the workspace
+  // makes normal headers transparent to show its background wash.
+  // #ifdef H5 || MP-WEIXIN
+  if (props.sticky) return { ...styles, backgroundColor: 'var(--mobile-workspace-canvas, var(--mobile-workspace-surface))' }
+  // #endif
   // #ifdef APP && VUE3-VAPOR
   // The workspace also provides its opaque root fill. It must not cover
   // the page gradient when the header requests a transparent surface.
@@ -95,6 +101,7 @@ function menu() {
     class="top-bar"
     :style="headerStyle"
     :class="{
+      'top-bar--sticky': sticky,
       'top-bar--capsule-row': capsule !== 'none' && !!systemInsets['--mobile-capsule-row-top'],
       'top-bar--with-meta': capsule === 'with-meta' && (eyebrow || subtitle),
       'top-bar--reserve-capsule': capsule === 'always' || (capsule === 'with-meta' && !eyebrow && !subtitle && !!systemInsets['--mobile-capsule-top'])
@@ -203,6 +210,14 @@ function menu() {
   align-items: center;
   gap: var(--mobile-header-gap, 18rpx);
 }
+
+/* #ifdef H5 || MP-WEIXIN */
+.top-bar.top-bar--sticky {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+/* #endif */
 
 /* #ifdef MP-WEIXIN */
 .top-bar--with-meta,

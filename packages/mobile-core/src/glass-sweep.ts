@@ -27,17 +27,6 @@ import { glassRenderer } from './web-glass-provider'
 import { pageMotion, cssEase } from './glass-page-motion'
 const restrictedMotion = '(prefers-reduced-motion:reduce),(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active)'
 const activeTurns = new WeakMap<HTMLElement, () => void>()
-let navigation: { direction:number; path:string; at:number } | undefined
-export function rememberGlassTab(url:string, direction:number) {
-  navigation = { direction, path:url.split('?')[0], at:performance.now() }
-}
-export function takeGlassTab() {
-  const next = navigation
-  navigation = undefined
-  const pages = getCurrentPages()
-  if (next && performance.now() - next.at < 4000 && next.path === '/' + pages[pages.length - 1]?.route) return next.direction
-  return pages.length > 1 ? 1 : 0
-}
 
 // Route changes can contain account, map or waybill data. Never rasterise
 // those pages. Refract live content in a narrow moving strip, with no capture

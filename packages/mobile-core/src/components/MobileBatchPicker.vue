@@ -49,6 +49,7 @@ function review(){
         <text class="batch-label" :class="{'batch-label--active':ids.length&&!busy&&!disabled}">{{ action }}所选（{{ ids.length }}）</text>
       </MobileAction>
     </template>
+    <template #overlay><slot name="overlay" /></template>
   </MobileBottomSheet>
 </template>
 <style scoped>

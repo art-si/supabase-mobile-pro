@@ -19,8 +19,10 @@ import { computed, inject } from 'vue'
 import { useLiquidDock } from '../use-liquid-dock'
 // #endif
 // #ifdef H5
-import { nextTick } from 'vue'
-import { rememberGlassTab, revealGlassPage } from '../glass-sweep'
+import { switchWebTab, useTabArrival } from '../web-tab-transition'
+// #endif
+// #ifdef APP && VUE3-VAPOR || MP-WEIXIN
+import { rememberNativeTab } from '../native-motion'
 // #endif
 // #ifdef APP && VUE3-VAPOR
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
@@ -135,6 +137,9 @@ const dock = useLiquidDock({
   select: i => { if (props.items[i]) go(props.items[i], true) }
 })
 const { style: indicator, preview, optical, refracting } = dock
+// #ifdef H5
+useTabArrival(() => props.active, dock.barId)
+// #endif
 const traveling = computed(() => fluid === 'travel' && refracting.value)
 // #ifdef APP && VUE3-VAPOR
 const glassAlpha = computed(() => display?.settings.glass === '极致' ? '99' : 'b3')
@@ -327,28 +332,33 @@ function go(item: NavItem, gesture = false) {
   // #endif
   resetRootBack()
   if (item.key === props.active) return
-  if (item.action) emit('action', item.key)
-  else if (props.inPlace) {
-    // #ifdef H5
-    const direction = props.items.indexOf(item) - index.value
-    // #endif
-    emit('navigate', item.key)
-    // #ifdef H5
-    void nextTick(() => {
-      const root = document.getElementById(dock.barId)?.closest<HTMLElement>('.mobile-workspace')
-      if (root && props.active === item.key) revealGlassPage(root, direction)
-    })
-    // #endif
+  if (item.action) {
+    emit('action', item.key)
+    return
   }
-  else if (item.url) {
-    // #ifndef MP-WEIXIN
-    dock.remember(item.key)
-    // #endif
-    // #ifdef H5
-    if (display && display.settings.glass !== '无') rememberGlassTab(item.url, props.items.indexOf(item) - index.value)
-    // #endif
-    uni.reLaunch({ url: item.url })
+  if (!props.inPlace && !item.url) return
+  const direction = props.items.indexOf(item) - index.value
+  const navigate = () => {
+    if (props.inPlace) emit('navigate', item.key)
+    else if (item.url) {
+      // #ifndef MP-WEIXIN
+      dock.remember(item.key)
+      // #endif
+      uni.reLaunch({ url: item.url })
+    }
   }
+  // #ifdef H5
+  switchWebTab(item.key, direction, display?.settings.motion !== '淡入', navigate)
+  // #endif
+  // #ifdef APP && VUE3-VAPOR
+  rememberNativeTab(item.key, direction, dock.reduced.value)
+  // #endif
+  // #ifdef MP-WEIXIN
+  rememberNativeTab(item.key, direction)
+  // #endif
+  // #ifndef H5
+  navigate()
+  // #endif
 }
 </script>
 

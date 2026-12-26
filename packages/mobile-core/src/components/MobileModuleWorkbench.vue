@@ -11,6 +11,8 @@ import MobileApplicationChooser from './MobileApplicationChooser.vue'
 import MobileAccountOverview from './MobileAccountOverview.vue'
 import MobileAppearanceSettings from './MobileAppearanceSettings.vue'
 import MobileBottomNav from './MobileBottomNav.vue'
+import { useSceneMotion } from '../native-motion'
+import { searchTerms } from '../search-terms'
 import MobileDirectoryTabs from './MobileDirectoryTabs.vue'
 import MobileEmptyState from './MobileEmptyState.vue'
 import MobileIcon from './MobileIcon.vue'
@@ -38,12 +40,18 @@ const nav = [
   { key: 'mine', label: '我的', icon: 'user' },
 ]
 const tab = ref('directory')
+const sceneMotion = useSceneMotion(() => tab.value)
 const chooser = ref(false)
 const appearance = ref(false)
-// Both views share a single H5 page. Restore the account position after its DOM is back.
+// These tabs share a single document. Remember offsets only while this
+// workbench is mounted, without listening for every scroll event.
 // #ifdef H5
-let accountTop = 0
-watch(appearance, open => window.scrollTo(0, open ? 0 : accountTop), { flush: 'post' })
+const positions = new Map<string, number>()
+const scene = computed(() => appearance.value ? 'appearance' : tab.value)
+watch(scene, (_, previous) => {
+  if (previous !== 'appearance') positions.set(previous, window.scrollY)
+})
+watch(scene, current => window.scrollTo(0, positions.get(current) ?? 0), { flush: 'post' })
 // #endif
 // #ifdef MP-WEIXIN
 useWeixinBackLayer(() => appearance.value, closeSettings)
@@ -58,9 +66,6 @@ function switchApp(code: string) {
 const currentTheme = computed(() => themePreset(props.theme.preset))
 function openSettings() {
   if (props.onAppearance) return props.onAppearance()
-  // #ifdef H5
-  accountTop = window.scrollY
-  // #endif
   appearance.value = true
 }
 function navigate(key: string) {
@@ -71,10 +76,11 @@ const group = ref('全部')
 const keyword = ref('')
 const features = computed(() => props.spec.features || [])
 const groups = computed(() => ['全部', ...new Set(features.value.map(item => item.group))])
-const needle = computed(() => keyword.value.trim().toLowerCase())
-const matches = computed(() => needle.value
-  ? features.value.filter(item => item.name.toLowerCase().includes(needle.value) || item.group.toLowerCase().includes(needle.value))
-  : features.value)
+const needle = computed(() => searchTerms(keyword.value))
+const matches = computed(() => {
+  const search = needle.value
+  return search ? features.value.filter(item => search(item.name, item.group)) : features.value
+})
 const visible = computed(() => group.value === '全部' ? matches.value : matches.value.filter(item => item.group === group.value))
 const canBroaden = computed(() => group.value !== '全部' && !!needle.value && matches.value.length > 0)
 function availability(item: ModuleFeature) {
@@ -103,7 +109,7 @@ function resetFilters() {
           menu-icon="work" menu-label="切换业务平台" @menu="chooser = true" />
       </view>
     </template>
-    <view v-if="tab === 'directory'" class="module-frame module-content">
+    <view v-if="tab === 'directory'" class="module-frame module-content" role="main" :style="sceneMotion">
       <view class="search-section">
         <MobileSearch v-model="keyword" liquid live name="module-features" label="搜索应用功能" placeholder="搜索应用功能" />
       </view>
@@ -112,6 +118,7 @@ function resetFilters() {
       <view v-if="visible.length" id="module-features" class="tiles mobile-native-directory-grid"
         :class="{ 'tiles--four': visible.length === 4 }" role="region" :aria-label="spec.title + '功能'">
         <MobileAction v-for="item in visible" :key="item.name" class="tile mobile-native-directory-tile" wrap
+          :class="{ 'mobile-workbench-entry--unavailable': !!availability(item) }"
           :aria-label="availability(item) ? item.name + '，' + availability(item) : item.name"
           :disabled="!!availability(item)" @click="open(item)">
           <view class="tile-icon mobile-native-directory-icon" aria-hidden="true">
@@ -129,7 +136,7 @@ function resetFilters() {
     <view v-else-if="appearance" class="module-frame mobile-content">
       <MobileAppearanceSettings show-mode :show-hint="false" :model-value="theme.preset" :persist-preset="theme.selectPreset" />
     </view>
-    <view v-else class="module-frame module-content">
+    <view v-else class="module-frame module-content" role="main" :style="sceneMotion">
       <MobileAccountOverview :name="account?.name || spec.title" :detail="account?.detail" :avatar-url="account?.avatarUrl"
         initials :theme-name="currentTheme.name" :theme-color="currentTheme.color" :can-sign-out="!!onSignOut"
         appearance-label="外观设置" @appearance="openSettings" @sign-out="onSignOut?.()" />

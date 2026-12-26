@@ -26,7 +26,7 @@ import { useSheetPull } from '../sheet-pull'
 import { useControlGlass } from '../display-settings'
 import { useOverlayFocus } from '../overlay-focus'
 // #ifdef H5
-import { registerDrawerSurface } from '../overlay-focus'
+import { registerDrawerSurface, revealSheetItem } from '../overlay-focus'
 // #endif
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
 import { keyboardFrame } from '../keyboard-layout'
@@ -49,6 +49,8 @@ const props = withDefaults(defineProps<{
   /** Already mounted in MobileWorkspace's overlay slot, outside the scroll tree. */
   nativeHosted?: boolean
   compactTitle?: boolean
+  /** The heading slot already provides its own dismiss and confirm actions. */
+  headerActions?: boolean
   anchored?: boolean
   picker?: boolean
   opening?: 'stretch'|'morph'|'grow'
@@ -148,7 +150,7 @@ function focusDrawerTarget(frame: HTMLElement) {
   const selector = props.initialFocus === '.mobile-sheet__close' ? '.glass-sheet-close' : props.initialFocus
   const item = frame.querySelector<HTMLElement>(selector)
   item?.focus({ preventScroll: true })
-  item?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+  if (item) revealSheetItem(item)
 }
 function drawerComplete(open: boolean) {
   if (open) {
@@ -288,20 +290,24 @@ watch(panel, (host, _, cleanup) => {
   const el = host instanceof HTMLElement ? host : host?.$el
   const frame = el instanceof HTMLElement ? el.closest<HTMLElement>('.glass-sheet-frame') : null
   if (!vueDrawer.value || !frame) return
-  cleanup(registerDrawerSurface(frame, visible))
+  const unregister = registerDrawerSurface(frame, visible)
+  // Some uni-app H5 runtimes keep only the last watcher cleanup. Dispose both
+  // together so a detached picker cannot block focus restoration in later dialogs.
+  cleanup(() => {
+    frame.removeEventListener('focusin', onFirstFocus)
+    unregister()
+  })
   if (!props.initialFocus) return
   // The kit initially focuses the handle, before the spring comes to rest.
   // Redirect only that first focus, so the handle is still keyboard accessible.
-  const onFirstFocus = () => {
+  function onFirstFocus() {
+    if (!frame) return
     if (frame.isConnected && frame.contains(document.activeElement) && document.activeElement?.matches('.glass-sheet-handle')) {
       void nextTick(() => focusDrawerTarget(frame))
     }
   }
   if (frame.contains(document.activeElement)) onFirstFocus()
-  else {
-    frame.addEventListener('focusin', onFirstFocus, { once: true })
-    cleanup(() => frame.removeEventListener('focusin', onFirstFocus))
-  }
+  else frame.addEventListener('focusin', onFirstFocus, { once: true })
 }, { flush: 'post' })
 watch([visible, panel, controlGlass, () => props.rootPortal], ([open, host, enabled, portal], _, cleanup) => {
   if (!open || !enabled || (!portal && !vueDrawer.value)) return
@@ -575,7 +581,7 @@ function close() {
         <view v-if="hasHeading()" class="mobile-sheet__heading"><slot name="heading" /></view>
         <text v-else class="mobile-sheet__title" :class="{ 'mobile-sheet__title--compact': compactTitle }" role="heading" aria-level="2">{{ title }}</text>
         <!-- #ifdef APP && VUE3-VAPOR -->
-<MobileAction
+<MobileAction v-if="!headerActions"
           class="mobile-action mobile-action--icon mobile-sheet__close" :class="{ 'mobile-sheet__close--controls': glassControls || (controlGlass && (glassSurface || glassDrawer)) }"
           :style="nativePreferenceCloseStyle"
           role="button" :tabindex="busy ? -1 : 0" :disabled="busy" :aria-label="closeLabel"
@@ -584,7 +590,7 @@ function close() {
         ><MobileIcon name="close" size="20px" color="var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted, #66738a)))" aria-hidden="true" /></MobileAction>
 <!-- #endif -->
 <!-- #ifndef APP && VUE3-VAPOR -->
-<button
+<button v-if="!headerActions"
           class="mobile-action mobile-action--icon mobile-sheet__close" :class="{ 'mobile-sheet__close--controls': glassControls }"
           role="button" :tabindex="busy ? -1 : 0" :disabled="busy" :aria-label="closeLabel"
           hover-class="mobile-action--pressed"
@@ -618,9 +624,9 @@ function close() {
   <teleport v-if="vueDrawer" to="body" :disabled="!rootPortal">
   <VueDrawer v-model="visible" :id="dialogId" :title="title" :close-label="closeLabel"
     class="mobile-sheet mobile-sheet--vue mobile-sheet--portal-glass"
-    :class="{ 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--custom': hasHeading(), 'mobile-sheet--refit': refitting }"
+    :class="{ 'mobile-sheet--glass-controls': glassControls, 'mobile-sheet--custom': hasHeading(), 'mobile-sheet--actions': headerActions, 'mobile-sheet--refit': refitting }"
     :snap="viewportSnap" :snap-points="sheetPoints" handle-label="调整抽屉高度"
-    :style="drawerStyle" :dismissible="!busy" :show-close="!busy" :draggable="!busy"
+    :style="drawerStyle" :dismissible="!busy" :show-close="!busy && !headerActions" :draggable="!busy"
     @update:snap="stops.select" @open-change-complete="drawerComplete">
     <view ref="panel" class="mobile-sheet__viewport">
       <view v-if="hasHeading()" class="mobile-sheet__heading"><slot name="heading" /></view>
@@ -658,7 +664,7 @@ function close() {
         <view v-if="hasHeading()" class="mobile-sheet__heading"><slot name="heading" /></view>
         <text v-else class="mobile-sheet__title" role="heading" aria-level="2">{{ title }}</text>
         <!-- #ifdef APP && VUE3-VAPOR -->
-<MobileAction
+<MobileAction v-if="!headerActions"
           class="mobile-action mobile-action--icon mobile-sheet__close"
           role="button" :tabindex="busy ? -1 : 0" :disabled="busy" :aria-label="closeLabel"
           hover-class="mobile-action--pressed"
@@ -666,7 +672,7 @@ function close() {
         ><MobileIcon name="close" size="20px" color="var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted, #66738a)))" aria-hidden="true" /></MobileAction>
 <!-- #endif -->
 <!-- #ifndef APP && VUE3-VAPOR -->
-<button
+<button v-if="!headerActions"
           class="mobile-action mobile-action--icon mobile-sheet__close"
           role="button" :tabindex="busy ? -1 : 0" :disabled="busy" :aria-label="closeLabel"
           hover-class="mobile-action--pressed"

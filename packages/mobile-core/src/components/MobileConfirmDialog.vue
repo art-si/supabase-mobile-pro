@@ -130,6 +130,7 @@ function close(outcome: 'cancel' | 'confirm') {
     :modal="usePopupModal"
     transition="fade"
     :close-on-click-modal="!busy && !alert"
+    custom-class="mobile-confirm-popup"
     :custom-style="popupPositionStyle('center') + 'background:transparent;overflow:visible;'"
     :modal-style="popupScrimStyle() + (glass ? 'background-color:rgba(0,0,0,.3);' : display ? 'background-color:rgba(0,0,0,.24);' : '')"
     @update:model-value="close('cancel')"
@@ -230,6 +231,15 @@ function close(outcome: 'cancel' | 'confirm') {
 </template>
 
 <style scoped lang="scss">
+/* #ifdef H5 */
+// A transformed sheet can be smaller than the viewport. Use its actual bounds.
+// Keep display in CSS so Wot's inline display:none still wins after dismissal.
+:global(.wd-popup.mobile-confirm-popup) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 32px);
+}
+/* #endif */
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-confirm-scrim {
   position: fixed;
@@ -248,6 +258,7 @@ $button-border: 1px;
   --mobile-confirm-accent-rgb: var(--tms-primary-rgb, var(--smis-primary-rgb));
   display: flex;
   flex-direction: column;
+  min-height: 0;
   box-sizing: border-box;
   /* #ifndef APP && VUE3-VAPOR */
   width: min(84vw, 360px, calc(100vw - 2 * max(16px, var(--mobile-safe-left, 0px), var(--mobile-safe-right, 0px))));
@@ -269,7 +280,7 @@ $button-border: 1px;
 .mobile-confirm__body { flex: 0 1 auto; min-height: 0; width: 100%; }
 .mobile-confirm__copy { display: flex; flex-direction: column; }
 /* #ifndef APP && VUE3-VAPOR */
-.mobile-confirm__body { display: grid; grid-template-rows: minmax(0, 1fr); overscroll-behavior: contain; }
+.mobile-confirm__body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overscroll-behavior: contain; }
 .mobile-confirm__copy { display: grid; gap: 12px; }
 /* #endif */
 

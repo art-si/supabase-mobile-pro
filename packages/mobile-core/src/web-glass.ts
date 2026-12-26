@@ -880,6 +880,12 @@ export function attachWebGlass(root: HTMLElement, staticOnly = false) {
     }
     root.querySelectorAll<HTMLElement>(activeSelectors).forEach(el => {
       if (controls.has(el)) return
+      // A pinned reading header has an opaque background. Use the shared
+      // glass surface and press spring without drawing a lens over scrolling text.
+      if (el.matches('.top-bar--sticky .top-bar__icon')) {
+        if (!staticOnly) controls.set(el, bindGlassMotion(el, disabled))
+        return
+      }
       if (staticOnly && !engine && !el.matches(tracks)) engine = getGlassEngine()
       if (!engine && !staticOnly && el.matches(fallback)) {
         controls.set(el, bindGlassMotion(el, disabled))

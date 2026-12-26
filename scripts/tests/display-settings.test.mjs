@@ -11,11 +11,30 @@ function load(name) {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
   })
   const exports = {}
-  new Function('exports', 'require', compiled.outputText)(exports, id => id === './theme-presets' ? load('theme-presets') : require(id))
+  new Function('exports', 'require', compiled.outputText)(exports, id => id.startsWith('./') ? load(id.slice(2)) : require(id))
   return exports
 }
 
-const { defaults, normalizeDisplay, displayTokens, compactTypeTokens } = load('display-settings')
+const { defaults, normalizeDisplay, displayTokens, compactTypeTokens, swatchInk } = load('display-settings')
+const { normalizeHex, hexToHsv, hsvToHex, colorGrid } = load('theme-color')
+
+test('hex editing accepts six digits with or without a hash and rejects partial drafts', () => {
+  assert.equal(normalizeHex('c3ff22'), '#C3FF22')
+  assert.equal(normalizeHex(' #c3FF22 '), '#C3FF22')
+  for (const value of ['', '#abc', '#00ff0g', '1234567', '##ABCDEF']) assert.equal(normalizeHex(value), '')
+})
+
+test('color tracks and samples preserve exact hex values through HSV, including achromatic colors', () => {
+  const { h, s, v } = hexToHsv('#C3FF22')
+  assert.deepEqual([h, s, v].map(Math.round), [76, 87, 100])
+  assert.equal(hexToHsv('#FFFFFF', 80).h, 80)
+  assert.equal(hsvToHex(360, 100, 100), '#FF0000')
+  assert.equal(new Set(colorGrid.flat()).size, 120)
+  for (const hex of ['#000000', '#FFFFFF', '#C3FF22', '#5145BF', ...colorGrid.flat()]) {
+    const color = hexToHsv(hex)
+    assert.equal(hsvToHex(color.h, color.s, color.v), hex)
+  }
+})
 
 test('filled account icons use a square soft surface in both monochrome schemes', () => {
   for (const dark of [false, true]) {
@@ -25,6 +44,30 @@ test('filled account icons use a square soft surface in both monochrome schemes'
     assert.notEqual(icon['--mobile-row-icon-fill'], icon['--mobile-workspace-accent'])
     assert.equal(icon['--mobile-glass-reflection'], dark ? '8%' : '6%')
     assert.equal(displayTokens(defaults, 'forest', dark, true)['--mobile-row-icon-fill'], 'transparent')
+  }
+})
+
+test('all tabs default to sliding and respect stored or inherited fade until reset', () => {
+  const { displayForStorage } = load('display-settings')
+  const old = globalThis.uni
+  globalThis.uni = { getStorageSync: key => key === 'saved' ? { motion: '淡入' } : { glass: '无' } }
+  try {
+    assert.equal(defaults.motion, '滑动')
+    assert.equal(normalizeDisplay({ motion: 'invalid' }).motion, '滑动')
+    const app = displayForStorage('new')
+    assert.equal(app.settings.motion, '滑动')
+    assert.equal(app.settings.glass, '无')
+    assert.equal(displayForStorage('saved').settings.motion, '淡入')
+    app.inherit({ motion: '淡入' })
+    assert.equal(app.settings.motion, '淡入')
+    app.inherit({ glass: '无' })
+    assert.equal(app.settings.motion, '滑动')
+    app.update({ motion: '淡入' })
+    app.update(defaults)
+    assert.equal(app.settings.motion, '滑动')
+  } finally {
+    if (old === undefined) delete globalThis.uni
+    else globalThis.uni = old
   }
 })
 
@@ -80,6 +123,14 @@ function luminance(hex) {
     return sum + [0.2126, 0.7152, 0.0722][index] * (channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4)
   }, 0)
 }
+test('the palette check stays visible on light, dark and custom swatches', () => {
+  for (const color of ['#000000', '#ffffff', '#5145bf', '#777777', '#e54545', '#fefe00', '#70DACA']) {
+    const fill = luminance(color.slice(1))
+    const mark = luminance(swatchInk(color).slice(1))
+    assert.ok((Math.max(fill, mark) + .05) / (Math.min(fill, mark) + .05) >= 4.5, color)
+  }
+})
+
 test('accent text stays readable on pages, groups and selections with custom colors', () => {
   const seeds = ['', '#000000', '#FFFFFF', '#fefe00', '#70DACA', '#e54545']
   for (const color of seeds) for (const style of ['鲜明', '柔和', '染色', '单色']) {

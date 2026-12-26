@@ -388,6 +388,7 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     return directory
   })
   const written = new Set()
+  let usesApplicationChooser = false
 
   function outputFor(file) {
     if (childrenOf(sharedRoot, file))
@@ -403,9 +404,13 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
       /(\bfrom\s+|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*|@(?:use|import|forward)\s+|\bsrc\s*=\s*)(['"])([^'"\n]+)\2/g,
       (original, start, quote, name) => {
         let ref
-        if (name.startsWith('@mobile-core/'))
+        if (name.startsWith('@mobile-core/')) {
+          // The workbench includes the app chooser, which imports the native
+          // link bridge. Count consumer imports only: all core files are staged.
+          if (childrenOf(src, file) && /^@mobile-core\/components\/(MobileApplicationChooser|MobileModuleWorkbench|MobileModulePage)\.vue$/.test(name))
+            usesApplicationChooser = true
           ref = resolve(sharedRoot, name.slice('@mobile-core/'.length))
-        else if (name.startsWith('@/')) ref = resolve(src, name.slice(2))
+        } else if (name.startsWith('@/')) ref = resolve(src, name.slice(2))
         else if (name.startsWith('.')) ref = resolve(dirname(file), name)
         else return original
         const external = !childrenOf(sharedRoot, ref) && !childrenOf(src, ref)
@@ -551,7 +556,7 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
       force: false
     })
   }
-  const links = recipe.nativeLinks
+  const links = recipe.nativeLinks ?? usesApplicationChooser
   if (platform.startsWith('app-') && (links === true || (Array.isArray(links) && links.includes(platform)))) {
     const plugin = 'mobile-pro-links'
     cpSync(join(sharedRoot, '../uni_modules', plugin), join(project, 'uni_modules', plugin), {

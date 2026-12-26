@@ -586,7 +586,7 @@ export function useLiquidDock(dock: Dock) {
   // #endif
   return { id, barId, style,
     // #ifdef APP && VUE3-VAPOR
-    inkStyle, inkId, restingStyle, raisedStyle, shader, face, canLift, cover, reportRefraction: trace?.submitted,
+    reduced, inkStyle, inkId, restingStyle, raisedStyle, shader, face, canLift, cover, reportRefraction: trace?.submitted,
     // #endif
     // #ifdef APP || H5
     railTransform,

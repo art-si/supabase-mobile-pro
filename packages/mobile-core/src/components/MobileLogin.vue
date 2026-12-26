@@ -221,6 +221,9 @@ const themeVariables = computed(() => {
   const styles = Object.fromEntries(themeTokens.map(token => [
     '--login-' + token, 'var(--' + props.themeScope + '-' + token + ')'
   ]))
+  // #ifdef MP-WEIXIN
+  if (isWorkbench.value && glass.value) styles.backgroundColor = 'transparent'
+  // #endif
   // #ifdef H5
   if (keyboardGap.value) styles.paddingBottom = keyboardGap.value + 24 + 'px'
   // #endif
@@ -515,7 +518,7 @@ function forgotPassword() {
           <MobileCheckbox
             v-model="remember"
             shape="circle"
-            indicator-size="20px"
+            :indicator-size="isWorkbench ? '22px' : '20px'"
             :checked-color="nativeTheme.color"
             unchecked-color="#66738a"
             :disabled="loading"

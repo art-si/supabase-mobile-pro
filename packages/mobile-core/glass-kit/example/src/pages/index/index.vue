@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useSceneMotion } from '@/uni_modules/art-liquidglass/index'
 import LgWorkspace from '@/uni_modules/art-liquidglass/components/lg-workspace/lg-workspace.vue'
 import LgGlassCard from '@/uni_modules/art-liquidglass/components/lg-glass-card/lg-glass-card.vue'
 import LgGlassSwitch from '@/uni_modules/art-liquidglass/components/lg-glass-switch/lg-glass-switch.vue'
@@ -14,6 +15,7 @@ const tabs = [
   { key: 'preview', label: '预览', icon: 'user' }
 ]
 const active = ref('controls')
+const sceneMotion = useSceneMotion(() => active.value)
 const times = [{ value: '早晨', label: '早晨' }, { value: '午后', label: '午后' }, { value: '傍晚', label: '傍晚' }]
 const scenes = [{ id: '湖畔', name: '湖畔' }, { id: '林间', name: '林间' }, { id: '山谷', name: '山谷' }]
 const sound = ref(true)
@@ -25,7 +27,7 @@ const level = ref(40)
 <template>
   <LgWorkspace container-class="lg-page mobile-scene-feed" appearance-managed workbench-preset="forest"
     scroll-body-id="glass-kit-body" reserve-bottom-nav>
-    <view class="demo">
+    <view class="demo" role="main" :style="sceneMotion">
       <text class="title">{{ active === 'controls' ? '自然声景' : '我的声景' }}</text>
       <LgGlassCard backdrop>
         <text class="heading">{{ scene }} · {{ time }}</text>

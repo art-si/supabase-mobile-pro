@@ -67,6 +67,20 @@ test('workbench flex tiles reserve the H5 grid gutters inside their column width
   }
 })
 
+test('disabled module tiles use muted icons on web and WeChat and the unavailable style on Vapor', () => {
+  const css = compileString(
+    "@use 'workbench-directory' as directory; @include directory.apply();",
+    { loadPaths }
+  ).css
+  assert.match(css, /\.tile\.mobile-action\.mobile-action--disabled \.tile-icon \{[^}]*\scolor: var\(--mobile-workspace-muted/)
+  assert.match(css, /\.mobile-workbench-directory \.tile-icon \{[^}]*\scolor: var\(--mobile-workspace-accent\)/)
+  const module = readFileSync(new URL('../../packages/mobile-core/src/components/MobileModuleWorkbench.vue', import.meta.url), 'utf8')
+  const tile = module.match(/<MobileAction\b[^>]*mobile-native-directory-tile[^>]*>/)?.[0] ?? ''
+  assert.match(tile, /'mobile-workbench-entry--unavailable': !!availability\(item\)/)
+  assert.match(tile, /:disabled="!!availability\(item\)"/)
+  assert.match(css, /\.mobile-workbench-entry--unavailable[^{]*\{[^}]*--mobile-directory-label-color:[^}]*--mobile-workspace-muted/)
+})
+
 test('workspace detail and business pages use the shared navigation title role', () => {
   const base = compileString("@use 'workspace'; @include workspace.apply();", { loadPaths }).css
   const css = base + cssFor("'smis', '.page-shell'")

@@ -6,7 +6,7 @@ import { activeSheetSurface } from '../overlay-focus'
 import { onPageShow as onWebShow, onPageHide as onWebHide } from '@dcloudio/uni-app'
 import { mountGlassControls } from '../web-glass-provider'
 import { receiveWorkspaceDisplay } from '../workspace-display'
-import { revealGlassPage, takeGlassTab } from '../glass-sweep'
+import { revealGlassPage } from '../glass-sweep'
 // #endif
 // #ifdef APP && VUE3-VAPOR || MP-WEIXIN
 import { watch } from 'vue'
@@ -314,6 +314,7 @@ let leave: (() => void) | undefined
 let returning = false
 function reveal(direction: number) {
   const host = document.getElementById(overlayHostId)
+  if (host?.querySelector('.bottom-nav')) return
   if (host && controlGlass.value) leave = revealGlassPage(host, direction)
 }
 onWebHide(() => { returning = true; leave?.() })
@@ -325,8 +326,7 @@ onBeforeUnmount(() => leave?.())
 onMounted(() => {
   const root = document.getElementById(overlayHostId)
   if (!root) return
-  const direction = controlGlass.value && takeGlassTab()
-  if (direction) reveal(direction)
+  if (controlGlass.value && getCurrentPages().length > 1) reveal(1)
   watchEffect(cleanup => {
     if (controlGlass.value) cleanup(mountGlassControls(root))
   }, { flush: 'post' })

@@ -71,14 +71,18 @@ const value = ref(40)
 
 下面是「自然声景」中的交互逻辑。选择器的 `v-model` 绑定选项的 `id`，列表显示 `name`。分段控件使用 `value` 和 `label`。底栏用 `key` 表示当前页，`in-place` 让同一页面内的内容切换保留表单数据。
 
+底栏默认按入口顺序左右切换。用 `useSceneMotion` 绑定正文，底栏保留在 `#overlay`。跨路由时传入目标页的实际底栏键。外观里选择「淡入」后，切换会使用淡入动画。
+
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useSceneMotion } from '@/uni_modules/art-liquidglass/index'
 import LgWorkspace from '@/uni_modules/art-liquidglass/components/lg-workspace/lg-workspace.uvue'
 import LgSelect from '@/uni_modules/art-liquidglass/components/lg-select/lg-select.uvue'
 import LgBottomNav from '@/uni_modules/art-liquidglass/components/lg-bottom-nav/lg-bottom-nav.uvue'
 
 const active = ref('controls')
+const sceneMotion = useSceneMotion(() => active.value)
 const scene = ref('湖畔')
 const scenes = [{ id: '湖畔', name: '湖畔' }, { id: '林间', name: '林间' }]
 const tabs = [
@@ -90,9 +94,11 @@ const tabs = [
 <template>
   <LgWorkspace container-class="lg-page mobile-scene-feed" appearance-managed
     workbench-preset="forest" reserve-bottom-nav>
-    <LgSelect v-if="active === 'controls'" v-model="scene" label="地点"
-      placeholder="选择地点" :options="scenes" :clearable="false" anchored pill />
-    <text v-else>{{ scene }}</text>
+    <view role="main" :style="sceneMotion">
+      <LgSelect v-if="active === 'controls'" v-model="scene" label="地点"
+        placeholder="选择地点" :options="scenes" :clearable="false" anchored pill />
+      <text v-else>{{ scene }}</text>
+    </view>
     <template #overlay>
       <LgBottomNav :items="tabs" :active="active" in-place liquid @navigate="active = $event" />
     </template>

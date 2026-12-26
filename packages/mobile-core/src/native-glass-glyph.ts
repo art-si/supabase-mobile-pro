@@ -37,7 +37,7 @@ export function accordionArrows(ink:string) {
   return Array.from({ length:13 }, (_,i) => strokeImage('m6 9 6 6 6-6',ink,2,i*15))
 }
 
-function strokeImage(d:string, color:string, weight:number, degrees=0) {
+export function strokeImage(d:string, color:string, weight:number, degrees=0) {
   if (typeof d!=='string' || !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color)) return ''
   // Older HarmonyOS versions rasterize a data URL at its intrinsic size.
   const svg='<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24">'

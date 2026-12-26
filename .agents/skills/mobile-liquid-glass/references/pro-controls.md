@@ -20,7 +20,7 @@ H5 由 `MobileWorkspace` 按需加载 `web-glass.ts`，多个控件共享上游 
 
 | 场景 | 公共入口 | 约束 |
 | --- | --- | --- |
-| 底栏 | `MobileBottomNav liquid` | 选中镜片跟随手指，热区固定。可中断，可回弹，动作入口只响应明确激活。 |
+| 底栏 | `MobileBottomNav liquid` + `useSceneMotion` | 按可见入口顺序默认双向滑动。内容容器用 `role="main"` 和 `:style="sceneMotion"`，底栏与固定操作放在外面。保留淡入偏好，减少动态效果时直接切换。重复点按及动作入口不换页。 |
 | 分类与筛选 | `MobileDirectoryTabs`、`MobileSegmented single-row` | 同宽单行可移动底色。换行、长文案和不支持选择器时保留独立选中态。 |
 | 搜索与登录 | `MobileSearch`、`MobileLogin`、`MobileCheckbox` | 清除、显隐、错误、键盘及焦点可达。正文、长表单和凭证保持清晰。 |
 | 主次操作 | `MobileAction`、`MobileInlineLabel` | 使用主题色及短促按压反馈。保留禁用与忙碌状态。 |

@@ -16,6 +16,18 @@ type Layer = { panel: () => HTMLElement | undefined; visible: Readonly<Ref<boole
 const layers: Layer[] = []
 const topLayer = () => layers[layers.length - 1]
 
+// scrollIntoView can move a sheet's parent workspace. Move only the sheet
+// body, and keep the current position when the whole row is already visible.
+export function revealSheetItem(item: HTMLElement) {
+  const body = item.closest<HTMLElement>('.mobile-sheet__body .uni-scroll-view')
+  if (!body || body.scrollHeight <= body.clientHeight) return
+  const bounds = body.getBoundingClientRect()
+  const rect = item.getBoundingClientRect()
+  if (rect.top < bounds.top || rect.bottom > bounds.bottom) {
+    body.scrollTop += (rect.top + rect.bottom - bounds.top - bounds.bottom) / 2
+  }
+}
+
 // A modal sheet can occupy the browser top layer. A page notice must
 // share that surface to stay clickable and inside the keyboard scope.
 export function activeSheetSurface() {
@@ -88,7 +100,10 @@ export function useOverlayFocus(visible: Readonly<Ref<boolean>>, options: Option
       const { initial } = options
       const preferred = initial && controls.find((item) => item.matches(initial))
       const target = preferred || controls[0] || panel
-      target.focus()
+      if (preferred && target.closest('.mobile-sheet__body')) {
+        target.focus({ preventScroll: true })
+        revealSheetItem(target)
+      } else target.focus()
       if (document.activeElement === target) return
     }
     // Lazy Wot content appears after the model changes, even without transitionend.

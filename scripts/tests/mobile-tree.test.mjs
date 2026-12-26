@@ -1,11 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import ts from 'typescript'
-
-const source=readFileSync(new URL('../../packages/mobile-core/src/mobile-tree.ts',import.meta.url),'utf8')
-const {buildMobileTree,filterMobileTree,mobileTreeAncestors}=await import('data:text/javascript;base64,'+
-  Buffer.from(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ESNext,module:ts.ModuleKind.ESNext}}).outputText).toString('base64'))
+import { buildMobileTree, filterMobileTree, mobileTreeAncestors } from '../../packages/mobile-core/src/mobile-tree.ts'
 const nodes=[
   {id:'root',label:'集团'},
   {id:'a',parentId:'root',label:'财务部',keywords:'FIN'},
@@ -27,6 +22,9 @@ test('search keeps the matching path, does not expose unrelated siblings, and do
   assert.deepEqual(ids(rows),['root','a','deep'])
   assert.deepEqual(ids(rows.filter(row=>row.match)),['deep'])
   assert.deepEqual(ids(filterMobileTree(tree,expanded,'fin')),['root','a'])
+  assert.deepEqual(ids(filterMobileTree(tree,expanded,'  FIn　 财务  ')),['root','a'])
+  assert.deepEqual(ids(filterMobileTree(tree,expanded,'log 财务')),[])
+  assert.deepEqual(ids(filterMobileTree(tree,expanded,'部FIN')),[])
   assert.deepEqual(ids(filterMobileTree(tree,expanded)),['root','a','b','other'])
 })
 test('malformed cycles and duplicates do not hang or create duplicate targets',()=>{

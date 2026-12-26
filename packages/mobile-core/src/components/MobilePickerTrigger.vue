@@ -6,10 +6,8 @@ import MobileGlassRim from './MobileGlassRim.vue'
 // #endif
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 import { mobileFieldContext } from '../field-context'
-// #ifdef APP
 import { useControlGlass } from '../display-settings'
 const glass = useControlGlass()
-// #endif
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 
@@ -17,6 +15,7 @@ const props = defineProps<{
   value?: string
   placeholder?: string
   label: string
+  inlineLabel?: boolean
   expanded: boolean
   disabled?: boolean
   invalid?: boolean
@@ -45,7 +44,7 @@ function activate() {
 
 <template>
   <!-- #ifdef APP -->
-  <view class="mobile-picker-trigger"
+  <view class="mobile-picker-trigger" :style="inlineLabel ? { minHeight: '52px', paddingLeft: '16px' } : undefined"
     :class="{ 'mobile-picker-trigger--frost': glass && !compact && !iconOnly && !disabled, 'mobile-picker-trigger--disabled': disabled, 'mobile-picker-trigger--compact': compact, 'mobile-picker-trigger--invalid': isInvalid, 'mobile-picker-trigger--icon-only': iconOnly, 'mobile-picker-trigger--trailing-action': trailingAction, 'mobile-picker-trigger--temporal': indicator }"
     role="button" :tabindex="disabled ? -1 : 0" :aria-disabled="disabled || undefined" :aria-label="label"
     :aria-description="valueDescription" aria-haspopup="dialog" :aria-expanded="expanded" :aria-invalid="isInvalid"
@@ -54,9 +53,15 @@ function activate() {
     <!-- #ifdef APP-HARMONY -->
     <MobileGlassRim v-if="glass && !compact && !iconOnly && !disabled" field />
     <!-- #endif -->
-    <text v-if="!iconOnly" class="mobile-picker-trigger__value"
+    <text v-if="inlineLabel" class="mobile-picker-trigger__label">{{ label }}</text>
+    <text v-if="inlineLabel" class="mobile-picker-trigger__current">{{ value || placeholder }}</text>
+    <text v-else-if="!iconOnly" class="mobile-picker-trigger__value"
       :class="{ 'mobile-picker-trigger__value--hint': (!glass && !value && !compact) || disabled, 'mobile-picker-trigger__value--frost': glass && !compact && !disabled, 'mobile-picker-trigger__value--compact': compact && !disabled }">{{ value || placeholder }}</text>
-    <view v-if="!trailingAction" class="mobile-picker-trigger__caret" :class="{ 'mobile-picker-trigger__indicator': indicator }" aria-hidden="true">
+    <view v-if="inlineLabel && !trailingAction" class="mobile-picker-trigger__arrows" aria-hidden="true">
+      <MobileIcon name="chevron-up" size="10px" tone="muted" />
+      <MobileIcon name="chevron-down" size="10px" tone="muted" />
+    </view>
+    <view v-else-if="!trailingAction" class="mobile-picker-trigger__caret" :class="{ 'mobile-picker-trigger__indicator': indicator }" aria-hidden="true">
       <MobileIcon :name="indicator || 'chevron'" :size="indicator ? '18px' : '12px'" :tone="!disabled && (indicator || compact) ? 'accent' : 'muted'" />
     </view>
     <text v-if="describedBy && valueDescription" :id="valueId" class="mobile-picker-trigger__description">{{ valueDescription }}</text>
@@ -65,8 +70,10 @@ function activate() {
   <!-- #ifndef APP -->
   <button
     class="mobile-action mobile-picker-trigger"
+    :style="inlineLabel ? { minHeight: '52px', paddingLeft: '16px' } : undefined"
     :class="{
       'mobile-picker-trigger--disabled': disabled,
+      'mobile-picker-trigger--frost': glass && !compact && !iconOnly && !disabled,
       'mobile-picker-trigger--placeholder': !value && !compact,
       'mobile-picker-trigger--invalid': isInvalid,
       'mobile-picker-trigger--compact': compact,
@@ -89,9 +96,14 @@ function activate() {
     @keydown="preventActionKey"
     @keyup="activateActionKey($event, activate)"
   >
-    <text v-if="!iconOnly" class="mobile-picker-trigger__value">{{ value || placeholder }}</text>
+    <text v-if="inlineLabel" class="mobile-picker-trigger__label">{{ label }}</text>
+    <text v-if="!iconOnly" :class="inlineLabel ? 'mobile-picker-trigger__current' : 'mobile-picker-trigger__value'">{{ value || placeholder }}</text>
     <text v-if="describedBy && valueDescription" :id="valueId" hidden>{{ valueDescription }}</text>
-    <view v-if="!trailingAction" class="mobile-picker-trigger__chevron" :class="{ 'mobile-picker-trigger__indicator': indicator }" aria-hidden="true">
+    <view v-if="inlineLabel && !trailingAction" class="mobile-picker-trigger__arrows" aria-hidden="true">
+      <MobileIcon name="chevron-up" size="10px" tone="muted" />
+      <MobileIcon name="chevron-down" size="10px" tone="muted" />
+    </view>
+    <view v-else-if="!trailingAction" class="mobile-picker-trigger__chevron" :class="{ 'mobile-picker-trigger__indicator': indicator }" aria-hidden="true">
       <MobileIcon :name="indicator || 'chevron'" :size="indicator ? '18px' : '12px'" />
     </view>
   </button>
@@ -103,6 +115,12 @@ function activate() {
 
 /* #ifndef APP */
 .mobile-picker-trigger { @include form.select-trigger; }
+/* #ifdef MP-WEIXIN */
+.mobile-picker-trigger--frost {
+  @include form.weixin-glass-frame();
+  padding-left: var(--mobile-space-5, 20px);
+}
+/* #endif */
 .mobile-picker-trigger--invalid { @include form.error-border; }
 .mobile-picker-trigger--placeholder { color: var(--tms-muted, var(--smis-muted, #66738a)); }
 .mobile-picker-trigger--compact {
@@ -162,6 +180,47 @@ function activate() {
   padding-right: var(--mobile-touch-min, 44px);
 }
 .mobile-picker-trigger__indicator { transform: none; color: var(--mobile-workspace-accent); }
+.mobile-picker-trigger__label, .mobile-picker-trigger__current {
+  min-width: 0;
+  font-size: var(--mobile-type-body, 16px);
+  font-weight: 500;
+  line-height: 1.45;
+  /* #ifndef APP */
+  overflow-wrap: anywhere;
+  /* #endif */
+}
+.mobile-picker-trigger__label {
+  flex: 1;
+  color: var(--mobile-workspace-ink, #172033);
+  /* #ifdef APP */
+  margin-right: 8px;
+  /* #endif */
+}
+.mobile-picker-trigger__current {
+  /* #ifndef APP */
+  max-width: 60%;
+  /* #endif */
+  /* #ifdef APP */
+  width: 60%;
+  flex-shrink: 1;
+  /* #endif */
+  text-align: right;
+  color: var(--mobile-workspace-muted, #566174);
+}
+.mobile-picker-trigger__arrows {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  height: 17px;
+  justify-content: center;
+  color: var(--mobile-workspace-muted, #566174);
+  /* #ifdef H5 */
+  -webkit-text-stroke: .5px currentColor;
+  /* #endif */
+  /* #ifdef APP */
+  margin-left: 8px;
+  /* #endif */
+}
 /* The date/time glyph and the clear button share one trailing slot. */
 /* #ifndef APP */
 .mobile-picker-trigger--temporal .mobile-picker-trigger__value {

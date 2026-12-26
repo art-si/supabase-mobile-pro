@@ -1,0 +1,25 @@
+// The incoming document stays interactive. Clip the outgoing snapshot above
+// the live dock so another tap can reverse the slide immediately.
+:root[data-mobile-tab-turn] {
+  --mobile-tab-distance: 100vw;
+  // Clipping the document root turns the body into a separate scrollport in
+  // Uni H5. Keep the page's vertical scroll range intact during the slide.
+  .mobile-workspace { overflow-x: clip; }
+  &[data-mobile-tab-turn="previous"] { --mobile-tab-distance: -100vw; }
+  &:not([data-mobile-tab-arrived]) .bottom-nav { view-transition-name: mobile-dock; }
+  &[data-mobile-tab-arrived] { view-transition-name: none; }
+  &::view-transition { pointer-events: none; }
+  &::view-transition-group(mobile-dock) { display: none; }
+  &::view-transition-group(root) { animation: none; clip-path: inset(0 0 var(--mobile-tab-foot, 0px)); }
+  &::view-transition-old(root) { animation: mobile-tab-out 300ms ease-out both; }
+  [data-mobile-tab-enter] > :is(.top-bar, :has(> .top-bar), .mobile-tab-body, .mobile-workspace__refresh-body, .mobile-scene-fade, [role="main"]) {
+    animation: var(--mobile-tab-entry, mobile-tab-in 300ms ease-out) backwards;
+  }
+  &[data-mobile-tab-turn="fade"] {
+    --mobile-tab-entry: mobile-tab-fade 220ms ease-in-out;
+    &::view-transition-old(root) { animation: mobile-tab-fade 220ms ease-in-out reverse both; }
+  }
+}
+@keyframes mobile-tab-out { to { transform: translateX(calc(-1 * var(--mobile-tab-distance))); } }
+@keyframes mobile-tab-in { from { transform: translateX(var(--mobile-tab-distance)); } }
+@keyframes mobile-tab-fade { from { opacity: 0; } to { opacity: 1; } }

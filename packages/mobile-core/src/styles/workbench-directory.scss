@@ -99,6 +99,7 @@
       font-weight: var(--mobile-font-medium);
     }
     .tile.mobile-action.mobile-action--disabled .tile-icon {
+      color: var(--mobile-workspace-muted, #566174);
       background-color: var(--mobile-directory-segment-track, var(--mobile-workspace-surface));
     }
     .tile-icon {

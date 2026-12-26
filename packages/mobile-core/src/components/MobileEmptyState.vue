@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { MobileIconName } from '../icons'
 import MobileAction from './MobileAction.vue'
 import MobileActionPair from './MobileActionPair.vue'
 import MobileIcon from './MobileIcon.vue'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   icon: MobileIconName
   title: string
   description?: string
@@ -16,13 +17,28 @@ withDefaults(defineProps<{
   density?: 'regular' | 'compact'
 }>(), { announce: 'status', showActions: false, density: 'regular' })
 defineEmits<{ action: []; alternative: [] }>()
+
+const illustrationInk = computed(() => props.announce === 'alert' || props.icon === 'warning'
+  ? 'var(--mobile-action-danger, var(--tms-red-strong, #b42331))'
+  : 'var(--mobile-workspace-accent, #0f766e)')
 </script>
 
 <template>
   <view class="mobile-empty" :class="{ 'mobile-empty--compact': density === 'compact' }">
     <view class="mobile-empty__copy" :role="announce">
       <slot name="illustration">
-        <view class="mobile-icon-box mobile-empty__icon" aria-hidden="true"><MobileIcon :name="icon" size="22px" tone="accent" /></view>
+        <view class="mobile-icon-box mobile-empty__icon" :class="{ 'mobile-empty__icon--compact': density === 'compact' }" aria-hidden="true">
+          <view class="mobile-empty__shape" :class="{
+            'mobile-empty__shape--compact': density === 'compact',
+            'mobile-empty__shape--round': density !== 'compact' && (icon === 'search' || icon === 'location')
+          }" :style="{ backgroundColor: illustrationInk }" />
+          <template v-if="density !== 'compact'">
+            <view class="mobile-empty__dot" :style="{ backgroundColor: illustrationInk }" />
+            <view class="mobile-empty__ring" :style="{ borderColor: illustrationInk }" />
+            <view class="mobile-empty__dash" :style="{ backgroundColor: illustrationInk }" />
+          </template>
+          <MobileIcon :name="icon" :size="density === 'compact' ? '22px' : '36px'" :color="illustrationInk" />
+        </view>
       </slot>
       <text class="mobile-empty__title" role="heading" aria-level="2">{{ title }}</text>
       <text v-if="description" class="mobile-empty__description">{{ description }}</text>
@@ -128,14 +144,60 @@ defineEmits<{ action: []; alternative: [] }>()
 .mobile-empty__button-text--primary { color: var(--mobile-workspace-on-accent, #fff); }
 
 .mobile-empty__icon {
+  position: relative;
+  width: 96px;
+  height: 88px;
+  /* #ifndef APP && VUE3-VAPOR */
+  max-width: 100%;
+  /* #endif */
+}
+.mobile-empty__icon--compact { width: 44px; height: 44px; }
+.mobile-empty__shape {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  width: 64px;
+  height: 64px;
+  border-radius: 21px;
+  transform: rotate(-9deg);
+  opacity: .13;
+}
+.mobile-empty__shape--round { border-radius: 32px; }
+.mobile-empty__shape--compact {
+  top: 0;
+  left: 0;
   width: 44px;
   height: 44px;
   border-radius: 14px;
-  color: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary)));
-  background: var(--tms-primary-soft, var(--smis-primary-soft));
-  /* #ifdef APP-HARMONY */
-  background-color: var(--mobile-directory-subtle, var(--tms-primary-soft, var(--smis-primary-soft)));
-  /* #endif */
+  transform: rotate(0deg);
+}
+.mobile-empty__dot, .mobile-empty__ring, .mobile-empty__dash {
+  position: absolute;
+  opacity: .5;
+}
+.mobile-empty__dot {
+  left: 7px;
+  top: 21px;
+  width: 5px;
+  height: 5px;
+  border-radius: 3px;
+}
+.mobile-empty__ring {
+  right: 3px;
+  top: 17px;
+  width: 9px;
+  height: 9px;
+  border-width: 2px;
+  border-style: solid;
+  border-radius: 6px;
+}
+.mobile-empty__dash {
+  left: 8px;
+  bottom: 13px;
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+  transform: rotate(-42deg);
 }
 
 .mobile-empty__title {

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, inject } from 'vue'
+import { computed, inject, ref } from 'vue'
 import { useControlGlass } from '../display-settings'
 import MobileCheckMark from './MobileCheckMark.vue'
 import { activateButtonKey, preventActionKey } from '../action-keyboard'
 // #ifdef APP && VUE3-VAPOR
 import MobileIcon from './MobileIcon.vue'
-import { getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+// #endif
+// #ifdef APP && VUE3-VAPOR || MP-WEIXIN
+import { getCurrentInstance, onBeforeUnmount, onMounted, watch } from 'vue'
 import { systemInsetsKey } from '../system-insets'
 import { bindGlass } from '../glass-binding'
 import { openTrackCanvas, paintCheck, trackLight } from '../native-glass-tracks'
@@ -35,6 +37,7 @@ const glass = useControlGlass()
 const effectiveShape = computed(() => glass.value ? 'circle' : props.shape)
 const checkInk = computed(() => props.checkedColor ? '#ffffff' : 'var(--mobile-workspace-on-accent,#ffffff)')
 const centeredMarks = inject('mobile-glass-controls', false)
+const painted = ref(false)
 
 function toggle() {
   if (!props.indicatorOnly && !props.disabled) emit('update:modelValue', !props.modelValue)
@@ -52,14 +55,13 @@ const uniOwnsCheckboxKeys =
 const checkboxKeydown = uniOwnsCheckboxKeys ? undefined : preventActionKey
 const checkboxKeyup = uniOwnsCheckboxKeys ? undefined : activateButtonKey
 // #endif
-// #ifdef APP && VUE3-VAPOR
+// #ifdef APP && VUE3-VAPOR || MP-WEIXIN
 const instance = getCurrentInstance()
 const indicatorId = 'glass-check-' + instance?.uid
 const canvasId = indicatorId + '-canvas'
 const palette = inject(systemInsetsKey, null)
 const unit = computed(() => /^\d+(?:\.\d+)?px$/.test(props.indicatorSize) ? parseFloat(props.indicatorSize)/100 : 0)
 const active = computed(() => glass.value && unit.value > 0)
-const painted = ref(false)
 const fill = { x:Number(props.modelValue), v:0 }
 const pressure = { x:0, v:0 }
 const light = trackLight()
@@ -194,7 +196,14 @@ watch(() => props.disabled, disabled => {
   >
     <!-- #ifndef APP -->
     <view class="mobile-checkbox__indicator" :style="{ '--mobile-checkbox-size': indicatorSize, '--glass-checked': checkedColor }" aria-hidden="true">
-      <view v-if="centeredMarks" class="mobile-checkbox__circle" :class="{ 'mobile-checkbox__square': effectiveShape === 'square' }"
+      <!-- #ifdef MP-WEIXIN -->
+      <view v-if="active" class="mobile-checkbox__track" :id="indicatorId"
+        @touchstart="pressCheck" @touchmove="moveCheck" @touchend="releaseCheck" @touchcancel="releaseCheck">
+        <canvas :id="canvasId" class="mobile-checkbox__canvas" type="2d"
+          :style="{ width:180*unit+'px', height:260*unit+'px', left:-40*unit+'px', top:-40*unit+'px', opacity:painted ? 1 : 0 }" />
+      </view>
+      <!-- #endif -->
+      <view v-if="centeredMarks" class="mobile-checkbox__circle" :class="{ 'mobile-checkbox__square': effectiveShape === 'square', 'mobile-checkbox__circle--painted':painted }"
         :style="{ backgroundColor: modelValue ? checkedColor || 'var(--mobile-workspace-accent)' : 'transparent', borderColor: modelValue ? 'transparent' : uncheckedColor || 'var(--mobile-workspace-muted)' }">
         <MobileCheckMark v-if="modelValue" :size="iconSize || indicatorSize" :color="checkInk" />
       </view>
@@ -240,6 +249,17 @@ watch(() => props.disabled, disabled => {
   /* uni-button clips the cap's overhang at the start of the label. */
   overflow: visible;
 }
+/* #endif */
+/* #ifdef MP-WEIXIN */
+.mobile-checkbox__track {
+  position:absolute; left:0; top:0; width:100%; height:100%; z-index:1; pointer-events:auto;
+}
+.mobile-checkbox__canvas { position:absolute; pointer-events:none; }
+.mobile-checkbox__circle--painted { opacity:0; }
+.mobile-checkbox__track + .mobile-checkbox__circle {
+  box-shadow:inset 0 1px 2px var(--glass-edge),0 2px 6px rgba(20,24,36,.13);
+}
+/* #endif */
 .mobile-checkbox__circle {
   display: flex;
   align-items: center;
@@ -253,13 +273,14 @@ watch(() => props.disabled, disabled => {
   min-width: 0;
   min-height: 0;
 }
+/* #ifdef H5 */
 /* The renderer uses the actual pointer target to position the press light.
    Keep clicks bubbling to the row, and leave disabled controls unlit. */
 .mobile-checkbox:not([aria-disabled="true"]) .mobile-checkbox__indicator[data-glass-track] { pointer-events:auto; }
 .mobile-checkbox__indicator[data-glass-track] .mobile-checkbox__circle { opacity:0; pointer-events:none; }
+/* #endif */
 .mobile-checkbox__circle.mobile-checkbox__square { border-radius:26%; }
 .mobile-checkbox[aria-checked="true"] .mobile-checkbox__circle { border-width: 0; }
-/* #endif */
 /* #endif */
 
 /* #ifdef APP && VUE3-VAPOR */

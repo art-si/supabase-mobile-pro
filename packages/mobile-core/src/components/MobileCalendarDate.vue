@@ -4,7 +4,10 @@ import MobileBottomSheet from './MobileBottomSheet.vue'
 import MobileTimeWheel from './MobileTimeWheel.vue'
 import MobileIcon from './MobileIcon.vue'
 import MobileAction from './MobileAction.vue'
-import { calendarBounds, calendarCursor, localIsoCalendarDate } from '../iso-calendar-date'
+import { calendarBounds, calendarCursor, isIsoCalendarDate, localIsoCalendarDate } from '../iso-calendar-date'
+import { useControlGlass } from '../display-settings'
+import MobileSegmented from './MobileSegmented.vue'
+import MobileGlassDateReel from './MobileGlassDateReel.vue'
 // #ifdef APP && VUE3-VAPOR
 import MobileControlRow from './MobileControlRow.vue'
 import { inject } from 'vue'
@@ -31,7 +34,7 @@ const visible = defineModel<boolean>('visible', { required: true })
 
 // Keep the same stop across month changes, including a six-week month.
 // 296px covers grip, title, period controls, weekdays, padding and actions.
-const calendarHeight = 296 + 6 * 44
+const calendarHeight = computed(() => 296 + 6 * 44 + (hasReel.value ? 52 : 0))
 
 type CalendarPanel = 'day' | 'month' | 'year'
 const panel = ref<CalendarPanel>('day')
@@ -47,6 +50,31 @@ const today = ref(0)
 const minDate = ref(0)
 const maxDate = ref(0)
 const time = ref([0, 0])
+const glass = useControlGlass()
+const dateModes = [{ value:'calendar', label:'日历' }, { value:'reel', label:'滚轮' }]
+const dateMode = ref('calendar')
+const reelDay = ref('')
+const startYear = computed(() => new Date(minDate.value).getFullYear())
+const endYear = computed(() => new Date(maxDate.value).getFullYear())
+// Avoid materializing thousands of picker rows for open-ended dates (e.g. 9999).
+const hasReel = computed(() => glass.value && boundsValid.value && endYear.value - startYear.value <= 300)
+const useReel = computed(() => hasReel.value && dateMode.value === 'reel')
+const reelError = computed(() => {
+  if (!useReel.value) return ''
+  if (!isIsoCalendarDate(reelDay.value)) return '请选择完整日期'
+  if (reelDay.value < localIsoCalendarDate(minDate.value)) return '不能早于 ' + formatDate(minDate.value)
+  if (reelDay.value > localIsoCalendarDate(maxDate.value)) return '不能晚于 ' + formatDate(maxDate.value)
+  return ''
+})
+watch(useReel, enabled => {
+  panel.value = 'day'
+  if (enabled) reelDay.value = localIsoCalendarDate(selected.value)
+})
+watch(reelDay, value => {
+  if (!useReel.value || reelError.value) return
+  const [y,m,d] = value.split('-').map(Number)
+  pick(new Date(y,m-1,d).getTime())
+})
 
 function midnight(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
@@ -59,6 +87,7 @@ function formatDate(value: number) {
 
 watch(visible, (open) => {
   if (!open) return
+  dateMode.value = 'calendar'
   const now = new Date()
   today.value = midnight(now)
   const initial = new Date(props.modelValue)
@@ -176,7 +205,7 @@ const timeError = computed(() => {
   if (selectedDateTime.value === undefined) return '该日期没有此时间，请重新选择。'
   return props.disableFuture && selectedDateTime.value > Date.now() ? '时间不能晚于当前时间。' : ''
 })
-const canConfirm = computed(() => boundsValid.value && (!props.showTime || (selectedDateTime.value !== undefined && !timeError.value)))
+const canConfirm = computed(() => boundsValid.value && !reelError.value && (!props.showTime || (selectedDateTime.value !== undefined && !timeError.value)))
 const selectedLabel = computed(() => {
   const suffix = props.showTime && selectedDateTime.value !== undefined
     ? ` ${String(time.value[0]).padStart(2, '0')}:${String(time.value[1]).padStart(2, '0')}` : ''
@@ -224,6 +253,12 @@ function onDayKey(event: KeyboardEvent) {
     :dialog-id="triggerId ? `${triggerId}-date-dialog` : undefined"
     initial-focus=".mobile-calendar__day[tabindex='0']">
     <view class="mobile-calendar" :style="nativeCalendarStyle">
+      <MobileSegmented v-if="hasReel" v-model="dateMode" label="日期选择方式" :options="dateModes" single-row surface="hybrid" />
+      <view v-if="useReel" class="mobile-calendar__reel">
+        <MobileGlassDateReel v-if="visible" v-model:date="reelDay" mode="date" :start-year="startYear" :end-year="endYear" />
+        <text v-if="reelError" class="mobile-calendar__time-error" role="alert">{{ reelError }}</text>
+      </view>
+      <template v-else>
       <view class="mobile-calendar__navigation">
         <MobileAction class="mobile-calendar__step" variant="icon" :aria-label="stepLabel(-1)" :disabled="!canStep(-1)" @click="stepPeriod(-1)">
           <view class="mobile-calendar__glyph mobile-calendar__glyph--previous"><MobileIcon name="chevron" :size="15" tone="accent" /></view>
@@ -270,6 +305,7 @@ function onDayKey(event: KeyboardEvent) {
           <view v-else class="mobile-calendar__blank" aria-hidden="true" />
         </template>
       </view>
+      </template>
       <view v-if="showTime && panel === 'day'" class="mobile-calendar__time">
         <text class="mobile-calendar__time-title">时间 · 24 小时制</text>
         <MobileTimeWheel v-if="visible" v-model="time" compact />
@@ -297,6 +333,12 @@ function onDayKey(event: KeyboardEvent) {
     :dialog-id="triggerId ? `${triggerId}-date-dialog` : undefined"
     initial-focus=".mobile-calendar__day[tabindex='0']">
     <view class="mobile-calendar">
+      <MobileSegmented v-if="hasReel" v-model="dateMode" label="日期选择方式" :options="dateModes" single-row surface="hybrid" />
+      <view v-if="useReel" class="mobile-calendar__reel">
+        <MobileGlassDateReel v-if="visible" v-model:date="reelDay" mode="date" :start-year="startYear" :end-year="endYear" />
+        <text v-if="reelError" class="mobile-calendar__time-error" role="alert">{{ reelError }}</text>
+      </view>
+      <template v-else>
       <view class="mobile-calendar__navigation">
         <MobileAction class="mobile-calendar__step" variant="icon" :aria-label="stepLabel(-1)" :disabled="!canStep(-1)" @click="stepPeriod(-1)">
           <view class="mobile-calendar__glyph mobile-calendar__glyph--previous"><MobileIcon name="chevron" :size="15" tone="accent" /></view>
@@ -343,6 +385,7 @@ function onDayKey(event: KeyboardEvent) {
           <view v-else class="mobile-calendar__blank" aria-hidden="true" />
         </template>
       </view>
+      </template>
       <view v-if="showTime && panel === 'day'" class="mobile-calendar__time">
         <text class="mobile-calendar__time-title">时间 · 24 小时制</text>
         <MobileTimeWheel v-if="visible" v-model="time" compact />
@@ -367,6 +410,7 @@ function onDayKey(event: KeyboardEvent) {
 </template>
 
 <style scoped lang="scss">
+.mobile-calendar__reel { padding-top: 12px; }
 .mobile-calendar {
   --mobile-calendar-accent: var(--mobile-workspace-accent, var(--tms-primary, var(--smis-primary)));
   color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong)));

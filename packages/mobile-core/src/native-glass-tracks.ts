@@ -20,6 +20,20 @@ type Surface = { getContext(type:'2d'): Context | null }
 type Options = { id:string; component:unknown; success:(surface:Surface)=>void; fail:()=>void }
 
 export function openTrackCanvas(id:string, component:unknown, ready:(ctx:Context)=>void) {
+  // #ifdef MP-WEIXIN
+  // WeChat exposes the local canvas node through the owning component.
+  // Do not sample the page or the login fields.
+  if (!component) return
+  uni.createSelectorQuery().in(component as object).select('#' + id).fields({ node:true }, result => {
+    try {
+      const node = (result as { node?:Surface }).node
+      const ctx = node?.getContext('2d')
+      if (ctx && typeof ctx.getImageData === 'function' && typeof ctx.putImageData === 'function') ready(ctx)
+    } catch { /* The accessible view remains visible on hosts without a 2D context. */ }
+  }).exec()
+  return
+  // #endif
+  // #ifndef MP-WEIXIN
   const api = uni as unknown as { createCanvasContextAsync?: (options:Options)=>void }
   try {
     api.createCanvasContextAsync?.({ id, component, fail:()=>{}, success: surface => {
@@ -29,6 +43,7 @@ export function openTrackCanvas(id:string, component:unknown, ready:(ctx:Context
       } catch { /* Older hosts keep the view-based switch. */ }
     } })
   } catch { /* A host without a canvas binding still supports gestures. */ }
+  // #endif
 }
 
 export function trackLight() {

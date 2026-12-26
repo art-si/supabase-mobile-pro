@@ -18,7 +18,7 @@ function adaptedCheckbox(vapor, disabled=false){
     return branches.at(-1)
   }).join('\n')+'\nexport {toggle}; export const keys=[typeof checkboxKeydown === "undefined" ? undefined : checkboxKeydown,typeof checkboxKeyup === "undefined" ? undefined : checkboxKeyup];'
   const {outputText}=ts.transpileModule(js,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
-  const vue={computed:fn=>({get value(){return fn()}}),inject:(_,fallback)=>fallback}
+  const vue={computed:fn=>({get value(){return fn()}}),ref:value=>({value}),inject:(_,fallback)=>fallback}
   const helpers={preventActionKey:()=>{},activateButtonKey:()=>{}}
   const modules={vue,'../display-settings':{useControlGlass:()=>({value:true})},'../action-keyboard':helpers}
   const events=[]

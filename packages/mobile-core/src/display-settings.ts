@@ -14,7 +14,7 @@ export type AppearancePreset = { id: string; name: string; color: string; descri
 export type DisplayChoice = keyof typeof displayChoices
 export type DisplaySettings = Record<DisplayChoice, string> & { scale: number; color: string }
 export const defaults: DisplaySettings = {
-  black: '标准', style: '鲜明', dock: '悬浮', motion: '淡入', glass: '标准',
+  black: '标准', style: '鲜明', dock: '悬浮', motion: '滑动', glass: '标准',
   icons: '线框', font: '系统默认', scale: 0, color: ''
 }
 export function normalizeDisplay(input: unknown): DisplaySettings {
@@ -98,6 +98,17 @@ export function displayTokens(s: DisplaySettings, preset: ThemePresetId, dark: b
   return displayPalette(s, THEME_PRESETS.find(item => item.id === preset)?.color || '#127464', dark, account)
 }
 
+function luminance(hex: string) {
+  return [1, 3, 5].reduce((sum, offset, i) => {
+    const channel = parseInt(hex.slice(offset, offset + 2), 16) / 255
+    return sum + [0.2126, 0.7152, 0.0722][i] * (channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4)
+  }, 0)
+}
+
+export function swatchInk(hex: string) {
+  return luminance(hex) > .179 ? '#000000' : '#ffffff'
+}
+
 // Consumers can supply their own seed without registering it as a workspace theme.
 export function displayPalette(s: DisplaySettings, brand: string, dark: boolean, account: boolean) {
   const seed = s.color || brand
@@ -111,10 +122,6 @@ export function displayPalette(s: DisplaySettings, brand: string, dark: boolean,
   const surface = dark ? blend(tint, pure ? '#121214' : '#1b202b', .05) : '#ffffff'
   let accent = mono ? ink : dark ? blend(seed, '#ffffff', .46) : seed
   if (s.style === '柔和') accent = blend(accent, ink, .78)
-  const luminance = (hex: string) => [1, 3, 5].reduce((sum, offset, i) => {
-    const channel = parseInt(hex.slice(offset, offset + 2), 16) / 255
-    return sum + [0.2126, 0.7152, 0.0722][i] * (channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4)
-  }, 0)
   // A label can sit on the page, a raised group, or the tinted selection.
   const selection = () => blend(accent, surface, dark ? .14 : .09)
   let soft = selection()

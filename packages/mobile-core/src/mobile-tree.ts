@@ -1,3 +1,5 @@
+import { searchTerms } from './search-terms.ts'
+
 export type MobileTreeNode = {
   id: string
   parentId?: string | null
@@ -51,12 +53,12 @@ export function mobileTreeAncestors(tree: MobileTreeModel, id: string) {
 }
 
 export function filterMobileTree(tree: MobileTreeModel, expanded: ReadonlySet<string>, query = '') {
-  const needle = query.trim().toLowerCase()
-  if (needle) {
+  const matchesSearch = searchTerms(query)
+  if (matchesSearch) {
     const visible = new Set<string>(), matches = new Set<string>()
     for (let i=tree.rows.length-1;i>=0;i--) {
       const row = tree.rows[i]
-      if ([row.label,row.description,row.keywords].some(value=>value?.toLowerCase().includes(needle))) {
+      if (matchesSearch(row.label, row.description, row.keywords)) {
         matches.add(row.id)
         visible.add(row.id)
       }
