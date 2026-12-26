@@ -11,7 +11,7 @@ import MobileApplicationChooser from './MobileApplicationChooser.vue'
 import MobileAccountOverview from './MobileAccountOverview.vue'
 import MobileAppearanceSettings from './MobileAppearanceSettings.vue'
 import MobileBottomNav from './MobileBottomNav.vue'
-import { useSceneMotion } from '../native-motion'
+import { useTabPanels } from '../native-motion'
 import { searchTerms } from '../search-terms'
 import MobileDirectoryTabs from './MobileDirectoryTabs.vue'
 import MobileEmptyState from './MobileEmptyState.vue'
@@ -34,13 +34,13 @@ const props = defineProps<{
   onAppearance?: () => void
   onSignOut?: () => void
 }>()
-const emit = defineEmits<{ lookup: []; openPage: [path: string]; switch: [code:string]; profile: [] }>()
+const emit = defineEmits<{ lookup: [name: string]; openPage: [path: string]; switch: [code:string]; profile: [] }>()
 const nav = [
   { key: 'directory', label: '工作台', icon: 'home' },
   { key: 'mine', label: '我的', icon: 'user' },
 ]
 const tab = ref('directory')
-const sceneMotion = useSceneMotion(() => tab.value)
+const panels = useTabPanels(() => tab.value, nav.map(item => item.key), { header: true })
 const chooser = ref(false)
 const appearance = ref(false)
 // These tabs share a single document. Remember offsets only while this
@@ -89,7 +89,7 @@ function availability(item: ModuleFeature) {
 }
 function open(item: ModuleFeature) {
   if (availability(item)) return
-  if (item.lookup) emit('lookup')
+  if (item.lookup) emit('lookup', item.name)
   else if (item.page) emit('openPage', item.page)
 }
 function resetFilters() {
@@ -109,7 +109,11 @@ function resetFilters() {
           menu-icon="work" menu-label="切换业务平台" @menu="chooser = true" />
       </view>
     </template>
-    <view v-if="tab === 'directory'" class="module-frame module-content" role="main" :style="sceneMotion">
+    <!-- #ifndef H5 -->
+    <view style="position: relative; width: 100%">
+    <!-- #endif -->
+    <view v-if="!appearance && panels.directory.visible" class="module-frame module-content" role="main"
+      :style="panels.directory.style" :aria-hidden="panels.directory.leaving">
       <view class="search-section">
         <MobileSearch v-model="keyword" liquid live name="module-features" label="搜索应用功能" placeholder="搜索应用功能" />
       </view>
@@ -133,14 +137,18 @@ function resetFilters() {
         :action-label="canBroaden ? '在全部分类中搜索' : '查看全部功能'" @action="resetFilters" />
       <MobileEmptyState v-else icon="lock" title="暂无可访问的功能" />
     </view>
-    <view v-else-if="appearance" class="module-frame mobile-content">
+    <view v-if="appearance" class="module-frame mobile-content">
       <MobileAppearanceSettings show-mode :show-hint="false" :model-value="theme.preset" :persist-preset="theme.selectPreset" />
     </view>
-    <view v-else class="module-frame module-content" role="main" :style="sceneMotion">
+    <view v-if="!appearance && panels.mine.visible" class="module-frame module-content" role="main"
+      :style="panels.mine.style" :aria-hidden="panels.mine.leaving">
       <MobileAccountOverview :name="account?.name || spec.title" :detail="account?.detail" :avatar-url="account?.avatarUrl"
         initials :theme-name="currentTheme.name" :theme-color="currentTheme.color" :can-sign-out="!!onSignOut"
         appearance-label="外观设置" @appearance="openSettings" @sign-out="onSignOut?.()" />
     </view>
+    <!-- #ifndef H5 -->
+    </view>
+    <!-- #endif -->
     <template #overlay>
       <MobileBottomNav v-if="!appearance" :active="tab" :items="nav" liquid in-place @navigate="navigate" />
       <MobileApplicationChooser v-model="chooser" :apps="apps" :active="spec.code" :load-apps="loadApps"
