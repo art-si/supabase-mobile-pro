@@ -516,7 +516,8 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
       emit(join(sharedRoot, 'vendor/liquid-glass/controls/glass', file))
     }
   }
-  if (platform === 'app-android' && recipe.nativeGlass === true) {
+  const nativeGlass = recipe.nativeGlass !== false
+  if (platform === 'app-android' && nativeGlass) {
     const plugin = 'mobile-pro-glass'
     cpSync(join(sharedRoot, '../uni_modules', plugin), join(project, 'uni_modules', plugin), {
       recursive: true, errorOnExist: true, force: false
@@ -585,7 +586,11 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     manifest['mp-weixin'].appid = 'touristappid'
     manifest.uniStatistics = { enable: false }
   }
-  if (platform === 'app-harmony' && recipe.harmonyServices) {
+  if (platform === 'app-harmony' && (nativeGlass || recipe.harmonyServices)) {
+    if (nativeGlass) {
+      writeFileSync(outputFor(join(sharedRoot, 'harmony-visual-bridge.ts')),
+        "export { installHarmonyVisuals } from './harmony-services'\n")
+    }
     const plugin = 'mobile-pro-harmony'
     cpSync(join(sharedRoot, '../uni_modules', plugin), join(project, 'uni_modules', plugin), { recursive: true, force: false, errorOnExist: true })
     const sizes = {}

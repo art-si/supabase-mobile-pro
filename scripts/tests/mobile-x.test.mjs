@@ -389,7 +389,7 @@ test('app sources, public Pages output, and production WeChat identity are prese
     writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data))
   }
   const recipe = { platforms: ['web', 'mp-weixin', 'app-android', 'app-harmony'], harmonyLocation: true, harmonySystemText: true, harmonyServices: true,
-    nativeLinks: ['app-harmony'], nativeGlass: true,
+    nativeLinks: ['app-harmony'],
     manifest: { 'app-harmony': { distribute: { bundleName: 'io.mobilepro.test' } } } }
   write('mobile-x.json', recipe)
   write('package.json', { private: true, type: 'module' })
@@ -483,6 +483,9 @@ test('app sources, public Pages output, and production WeChat identity are prese
   assert.match(readFileSync(join(native, bridge), 'utf8'), /updateGlassWash/)
   assert.match(readFileSync(join(native, bridge), 'utf8'), /updateGlassWave/)
   assert.match(readFileSync(join(native, bridge), 'utf8'), /from '@\/uni_modules\/mobile-pro-glass'/)
+  const visuals = '_mobile-core/harmony-visual-bridge.ts'
+  assert.match(readFileSync(join(harmony, visuals), 'utf8'), /from '\.\/harmony-services'/)
+  assert.doesNotMatch(readFileSync(join(web, visuals), 'utf8'), /harmony-services/)
   write('mobile-x.json', { ...recipe, nativeGlass:false, nativeTypography:'noto-sc' })
   const androidWithoutGlass = prepareXProject(root, 'app-android')
   write('mobile-x.json', recipe)

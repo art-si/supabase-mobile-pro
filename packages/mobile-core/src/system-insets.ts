@@ -40,7 +40,7 @@ export function refreshSystemInsets() {
   for (const refresh of insetRefreshers) refresh()
 }
 
-function getWindowInfo() {
+export function getWindowInfo() {
   return typeof uni.getWindowInfo === 'function' ? uni.getWindowInfo() : uni.getSystemInfoSync()
 }
 

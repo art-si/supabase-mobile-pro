@@ -18,7 +18,7 @@ const nativeInsets = inject(systemInsetsKey, useSystemInsets, true)
 import { computed, inject, onScopeDispose, provide, useSlots, ref, watch } from "vue";
 defineOptions({ options: { styleIsolation: "apply-shared" } });
 import { mobileFieldContext, mobileFieldFocusReporter } from "../field-context";
-import { nativeFieldOf, useNativeFieldAttributes, type ElementTarget } from "../form-focus";
+import { nativeFieldOf, syncNativeField, useNativeFieldAttributes, type ElementTarget } from "../form-focus";
 
 const props = withDefaults(
   defineProps<{
@@ -132,6 +132,7 @@ useEditingViewport(() => fieldFocused.value && !props.adjustPosition, height => 
 const reportFocus = inject(mobileFieldFocusReporter, undefined);
 function setFieldFocused(focused: boolean, event?: { detail?: number | { value?: string } }) {
   // #ifdef H5
+  if (focused) syncNativeField(fieldRoot.value ?? control.value, model.value);
   // Uni throttles input events. A tap on Submit can precede the last model update.
   const latest = typeof event?.detail === "object" ? event.detail?.value : undefined;
   if (!focused && typeof latest === "string" && latest !== model.value)
@@ -264,6 +265,7 @@ const fieldRoot = ref<ElementTarget>();
 const control = useNativeFieldAttributes(() => ({
   id: nativeId.value,
   name: props.field,
+  placeholder: props.placeholder,
   "aria-label": props.inputLabel || props.label,
   "aria-invalid": props.error ? "true" : undefined,
   "aria-required": props.required ? "true" : undefined,
@@ -276,6 +278,12 @@ function focusField() {
   // #ifdef H5
   (nativeFieldOf(fieldRoot.value) ?? nativeFieldOf(control.value))?.focus();
   // #endif
+}
+
+function togglePassword() {
+  if (props.disabled) return;
+  syncNativeField(fieldRoot.value ?? control.value, model.value);
+  passwordVisible.value = !passwordVisible.value;
 }
 
 const type = computed(() => {
@@ -415,7 +423,7 @@ const type = computed(() => {
           :type="type"
           :password="password && !passwordVisible"
           :autocomplete="autocomplete"
-          :placeholder="placeholder"
+          :placeholder="model != null && model !== '' ? '' : placeholder"
           :placeholder-class="placeholderClass"
           :placeholder-style="placeholderStyle"
           :maxlength="maxlength"
@@ -454,7 +462,7 @@ const type = computed(() => {
           :aria-label="passwordVisible ? '隐藏密码' : '显示密码'"
           :aria-pressed="passwordVisible"
           :hover-class="disabled ? 'none' : 'mobile-action--pressed'"
-          @click="!disabled && (passwordVisible = !passwordVisible)"
+          @click="togglePassword"
           @keydown="preventActionKey"
           @keyup="activateButtonKey"
         >
@@ -470,7 +478,7 @@ const type = computed(() => {
           :aria-label="passwordVisible ? '隐藏密码' : '显示密码'"
           :aria-pressed="passwordVisible"
           @mousedown.prevent
-          @click="passwordVisible = !passwordVisible"
+          @click="togglePassword"
          role="button" :tabindex="(disabled) ? -1 : 0" :aria-disabled="(disabled) || undefined" hover-class="mobile-action--pressed" @keydown="preventActionKey" @keyup="activateButtonKey">
           <!-- #ifdef APP && VUE3-VAPOR -->
           <MobileIcon name="eye" size="20px" color="#66738a" />
@@ -709,6 +717,12 @@ const type = computed(() => {
 .mobile-field__control :deep(.uni-input-input),
 .mobile-field__control :deep(.uni-textarea-textarea) {
   scroll-margin-block-end: var(--mobile-field-scroll-clearance, 100px);
+}
+.mobile-field__control :deep(.uni-input-input::placeholder),
+.mobile-field__control :deep(.uni-textarea-textarea::placeholder) {
+  color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted, #66738a)));
+  font-weight: 400;
+  opacity: 1;
 }
 /* #endif */
 /* #endif */

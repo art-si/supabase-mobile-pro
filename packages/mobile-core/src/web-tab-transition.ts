@@ -1,11 +1,23 @@
-import { nextTick, onMounted, watch } from 'vue'
-import { onPageShow } from '@dcloudio/uni-app'
+import { nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
+import { onPageHide, onPageShow } from '@dcloudio/uni-app'
 import './styles/tab-transition.scss'
 
 // A tab may change in place, mount a new route, or uncover a cached route.
 // Only the destination dock knows when the correct page has rendered.
-type Arrival = { key: string; ready: (root: HTMLElement) => void; cancel: () => void }
+type Arrival = {
+  key: string
+  source: string
+  started: boolean
+  ready: (root: HTMLElement) => void
+  cancel: () => void
+}
 let pending: Arrival | undefined
+
+// Before the old frame is captured, the original tab is still selected.
+// Tapping it again, leaving the page or opening an action revokes the queued tap.
+export function cancelQueuedTab(barId: string) {
+  if (pending?.source === barId && !pending.started) pending.cancel()
+}
 
 export function useTabArrival(active: () => string, barId: string) {
   const arrive = () => {
@@ -18,76 +30,97 @@ export function useTabArrival(active: () => string, barId: string) {
   }
   onMounted(arrive)
   onPageShow(arrive)
+  onPageHide(() => cancelQueuedTab(barId))
+  onBeforeUnmount(() => cancelQueuedTab(barId))
   watch(active, arrive, { flush: 'post' })
 }
 
-export function switchWebTab(key: string, delta: number, slide: boolean, navigate: () => void) {
+export function switchWebTab(key: string, delta: number, slide: boolean, navigate: () => void, source: string) {
+  if (pending?.source === source && pending.key === key && !pending.started) return
   pending?.cancel()
   if (!delta || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) {
     navigate()
     return
   }
   const html = document.documentElement
-  const direction = delta > 0 ? 1 : -1
   let destination: HTMLElement | undefined
   let finish: (() => void) | undefined
-  let skip: (() => void) | undefined
+  let capture: ViewTransition | undefined
   let timer: ReturnType<typeof setTimeout>
+  let live = false
   const clear = () => {
     clearTimeout(timer)
     finish?.()
     if (pending !== turn) return
     pending = undefined
+    destination?.removeEventListener('animationend', entered)
     destination?.removeAttribute('data-mobile-tab-enter')
     delete html.dataset.mobileTabArrived
     html.style.removeProperty('--mobile-tab-foot')
     delete html.dataset.mobileTabTurn
   }
+  const entered = (event: AnimationEvent) => {
+    if (event.animationName === (slide ? 'mobile-tab-in' : 'mobile-tab-fade')) clear()
+  }
   const turn: Arrival = {
-    key,
-    cancel() { skip?.(); clear() },
+    key, source, started: false,
+    cancel() { capture?.skipTransition(); clear() },
     ready(root) {
+      if (destination || !turn.started) return
+      destination = root
       clearTimeout(timer)
-      if (finish) {
-        // Capture only the departing viewport. Chromium removes a captured
-        // destination from hit testing until its transition finishes.
-        destination = root
-        const dock = root.querySelector('.bottom-nav')
-        const foot = dock ? Math.max(0, innerHeight - dock.getBoundingClientRect().top) : 0
-        html.style.setProperty('--mobile-tab-foot', foot + 'px')
-        html.dataset.mobileTabArrived = ''
-        root.dataset.mobileTabEnter = ''
-        finish()
-        return
-      }
-      // Older WebViews can move the live destination without duplicating a
-      // feed, a map, or any form controls. The bottom bar remains a sibling.
-      const body = root.querySelector<HTMLElement>('.mobile-tab-body, .mobile-scene-fade, [role="main"]')
-      const animation = body?.animate?.(slide
-        ? [{ transform: 'translateX(' + direction * 100 + '%)' }, { transform: 'translateX(0)' }]
-        : [{ opacity: 0 }, { opacity: 1 }],
-      { duration: slide ? 300 : 220, easing: slide ? 'ease-out' : 'ease-in-out' })
-      if (!animation) return clear()
-      skip = () => animation.cancel()
-      void animation.finished.then(clear, clear)
+      // The same CSS moves the live title and body even if the browser
+      // cannot capture the old viewport. Keep the dock interactive.
+      const dock = root.querySelector('.bottom-nav')
+      const foot = dock ? Math.max(0, innerHeight - dock.getBoundingClientRect().top) : 0
+      html.style.setProperty('--mobile-tab-foot', foot + 'px')
+      html.dataset.mobileTabArrived = ''
+      root.dataset.mobileTabEnter = ''
+      if (live) watchEntry()
+      finish?.()
+    }
+  }
+  function watchEntry() {
+    destination?.addEventListener('animationend', entered)
+    // The page may be hidden or detached before animationend.
+    timer = setTimeout(clear, 1000)
+  }
+  function useLiveEntry() {
+    if (pending !== turn || live) return
+    live = true
+    clearTimeout(timer)
+    capture?.skipTransition()
+    finish?.()
+    if (destination) return watchEntry()
+    // A route can mount after capture has timed out. Its dock still owns
+    // arrival, and a late update callback must not navigate a second time.
+    timer = setTimeout(clear, 2500)
+    if (!turn.started) {
+      turn.started = true
+      navigate()
     }
   }
   pending = turn
-  // Do not hold a slow or rejected route open behind a transition.
-  timer = setTimeout(turn.cancel, 650)
-  if (!document.startViewTransition) {
-    html.dataset.mobileTabTurn = 'fallback'
-    navigate()
-    return
+  html.dataset.mobileTabTurn = slide ? (delta > 0 ? 'next' : 'previous') : 'fade'
+  if (!document.startViewTransition) return useLiveEntry()
+  // Don't spend more than a third of the slide waiting for a screenshot.
+  // If the first frame is slow, render the same entry on the live page.
+  timer = setTimeout(useLiveEntry, 100)
+  try {
+    capture = document.startViewTransition(() => new Promise<void>(resolve => {
+      if (pending !== turn || turn.started) { resolve(); return }
+      finish = resolve
+      turn.started = true
+      navigate()
+    }))
+  } catch {
+    return useLiveEntry()
   }
-  html.dataset.mobileTabTurn = slide ? (direction > 0 ? 'next' : 'previous') : 'fade'
-  // Only the old viewport is a snapshot. The destination and dock remain live.
-  const transition = document.startViewTransition(() => new Promise<void>(resolve => {
-    finish = resolve
-    if (pending !== turn) { resolve(); return }
-    navigate()
-  }))
-  skip = () => transition.skipTransition()
-  void transition.ready.catch(() => {})
-  void transition.finished.then(clear, clear)
+  void capture.ready.catch(useLiveEntry)
+  void capture.finished.then(() => {
+    if (!live && pending === turn) {
+      if (destination) clear()
+      else useLiveEntry()
+    }
+  }, useLiveEntry)
 }

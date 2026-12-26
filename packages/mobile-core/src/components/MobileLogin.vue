@@ -12,7 +12,7 @@ import { useAppearancePreference } from '../appearance-preference'
 // #ifdef H5
 import { useEditingViewport } from '../visible-viewport'
 // #endif
-import { nativeFieldOf, useNativeFieldAttributes } from '../form-focus'
+import { nativeFieldOf, syncNativeField, useNativeFieldAttributes } from '../form-focus'
 // #ifdef APP-HARMONY && VUE3-VAPOR
 import { workspaceScrollBodyKey } from '../form-focus'
 import MobileGlassRim from './MobileGlassRim.vue'
@@ -117,6 +117,7 @@ const passwordDescription = computed(() => passwordError.value ? 'mobile-login-p
 const accountControl = useNativeFieldAttributes(() => ({
   id: labelTarget('account'),
   name: 'username',
+  placeholder: props.accountPlaceholder,
   'aria-label': props.accountLabel,
   'aria-invalid': accountError.value ? 'true' : undefined,
   'aria-required': 'true',
@@ -125,9 +126,11 @@ const accountControl = useNativeFieldAttributes(() => ({
   autocapitalize: 'off',
   spellcheck: 'false'
 }))
+const passwordPlaceholder = '请输入登录密码'
 const passwordControl = useNativeFieldAttributes(() => ({
   id: labelTarget('password'),
   name: 'password',
+  placeholder: passwordPlaceholder,
   'aria-label': '登录密码',
   'aria-invalid': passwordError.value ? 'true' : undefined,
   'aria-required': 'true',
@@ -252,18 +255,27 @@ function focusInput(field: LoginField) {
   // #endif
 }
 
+function fieldFocused(field: LoginField) {
+  if (field === 'account') syncNativeField(accountControl.value, account.value)
+  else syncNativeField(passwordControl.value, password.value)
+  focusField.value = field
+}
+
 function blurInput(field: LoginField) {
   if (focusField.value === field) focusField.value = ''
 }
 
 function clearAccount() {
   if (loading.value) return
-  account.value = ''
   focusInput('account')
+  account.value = ''
 }
 
 function togglePassword() {
-  if (!loading.value) passwordVisible.value = !passwordVisible.value
+  if (loading.value) return
+  syncNativeField(accountControl.value, account.value)
+  syncNativeField(passwordControl.value, password.value)
+  passwordVisible.value = !passwordVisible.value
 }
 
 onMounted(() => {
@@ -295,7 +307,7 @@ async function submit() {
   // #endif
   const value = identifier.trim()
   accountError.value = value ? (props.validateAccount?.(value) ?? '') : '请输入' + props.accountLabel
-  passwordError.value = secret ? '' : '请输入登录密码'
+  passwordError.value = secret ? '' : passwordPlaceholder
   loginError.value = ''
   focusField.value = ''
   if (accountError.value || passwordError.value) {
@@ -428,7 +440,7 @@ function forgotPassword() {
             :cursor-spacing="16" confirm-type="next"
             :maxlength="-1"
             :disabled="loading"
-            @focus="focusField = 'account'"
+            @focus="fieldFocused('account')"
             @keyboardheightchange="loginKeyboard($event, 'account')"
             @blur="blurInput('account')"
             @confirm="focusInput('password')"
@@ -476,7 +488,7 @@ function forgotPassword() {
             aria-required="true"
             :aria-describedby="passwordDescription"
             :focus="focusField === 'password'"
-            placeholder="请输入登录密码"
+            :placeholder="password ? '' : passwordPlaceholder"
             :placeholder-style="isWorkbench ? 'color: var(--mobile-workspace-muted)' : 'color: var(--login-muted)'"
             autocomplete="current-password"
             type="text"
@@ -484,7 +496,7 @@ function forgotPassword() {
             :cursor-spacing="16" confirm-type="done"
             :maxlength="-1"
             :disabled="loading"
-            @focus="focusField = 'password'"
+            @focus="fieldFocused('password')"
             @keyboardheightchange="loginKeyboard($event, 'password')"
             @blur="blurInput('password')"
             @confirm="submit"
@@ -898,6 +910,14 @@ function forgotPassword() {
   color: var(--login-text-strong);
   font-size: max(28rpx, 14px);
 }
+/* #ifdef H5 */
+.login-form__input :deep(.uni-input-input::placeholder) {
+  color: var(--login-muted);
+  font-weight: 400;
+  opacity: 1;
+}
+.login-wb-input :deep(.uni-input-input::placeholder) { color: var(--mobile-workspace-muted); }
+/* #endif */
 
 .mobile-action.login-form__affordance {
   border-radius: 8px;

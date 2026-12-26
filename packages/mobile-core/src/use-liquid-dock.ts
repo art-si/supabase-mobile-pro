@@ -93,6 +93,7 @@ export function useLiquidDock(dock: Dock) {
   // #ifdef APP && VUE3-VAPOR
   const inkId = id + '-ink'
   const shader = ref(false)
+  let inputPhase = 0
   const trace = typeof __MOBILE_PRO_QA_DOCK__ === 'string' ? dockInputTrace(__MOBILE_PRO_QA_DOCK__) : undefined
   // #endif
   const reduced = ref(false)
@@ -187,7 +188,9 @@ export function useLiquidDock(dock: Dock) {
   let dispose = () => {}
   // #ifdef APP && VUE3-VAPOR
   const railLeft = computed(() => ((dock.viewport?.() || uni.getWindowInfo().windowWidth) - width.value) / 2)
-  // A busy native compositor may deliver several touches between frames.
+  // #endif
+  // #ifdef APP || H5
+  // Browser and native compositors may deliver several touches between frames.
   // Advance the old goal up to each input, so a MOVE followed by UP cannot
   // erase the whole drag. On a late draw replay missed display intervals
   // through the original GlassTabBar springs, submitting just the last one.
@@ -211,7 +214,7 @@ export function useLiquidDock(dock: Dock) {
   function render() {
     if (reduced.value || !dock.enabled()) return
     const now = Date.now()
-    // #ifdef APP && VUE3-VAPOR
+    // #ifdef APP || H5
     advanceTravel(now, true)
     // #endif
     const dt = clamp((now - lastFrame) / 1000, .001, .05)
@@ -267,9 +270,10 @@ export function useLiquidDock(dock: Dock) {
   function cancel() {
     // #ifdef APP && VUE3-VAPOR
     trace?.finish(true)
-    advanceTravel(Date.now())
+    inputPhase++
     // #endif
     // #ifdef APP || H5
+    advanceTravel(Date.now())
     motion?.release(false)
     // #endif
     if (dragging) ignoreUntil = Date.now() + 350
@@ -291,7 +295,7 @@ export function useLiquidDock(dock: Dock) {
     startX = p.clientX
     startY = p.clientY
     sampled = Date.now()
-    // #ifdef APP && VUE3-VAPOR
+    // #ifdef APP || H5
     advanceTravel(sampled)
     // #endif
     previous = at(p)
@@ -304,6 +308,7 @@ export function useLiquidDock(dock: Dock) {
       return
     }
     // #ifdef APP && VUE3-VAPOR
+    inputPhase++
     if (trace && canLift.value) trace.start(sampled)
     // #endif
     // #ifdef APP || H5
@@ -337,9 +342,9 @@ export function useLiquidDock(dock: Dock) {
     preview.value = dock.isAction(index) ? -1 : index
     // #ifdef APP && VUE3-VAPOR
     trace?.applied(now)
-    advanceTravel(now)
     // #endif
     // #ifdef APP || H5
+    advanceTravel(now)
     motion?.move({ x: rowInset + (raw + .5) * cell.value, y: (height.value - 2) / 2 + p.clientY - startY })
     // #endif
     move(rubberBand(raw, dock.count() - 1))
@@ -349,6 +354,7 @@ export function useLiquidDock(dock: Dock) {
     // #ifdef APP && VUE3-VAPOR
     // The final point synthesized below is not a received MOVE.
     trace?.finish(false)
+    inputPhase++
     // #endif
     if (!dragging && p) track(p)
     if (!down) return
@@ -357,10 +363,8 @@ export function useLiquidDock(dock: Dock) {
     // Keep velocity in the visual spring, but commit the slot under the pointer.
     if (dock.fluid === 'travel') projection = 0
     let dest = releaseTab(p ? at(p) : previous, projection, dock.count() - 1)
-    // #ifdef APP && VUE3-VAPOR
-    advanceTravel(Date.now())
-    // #endif
     // #ifdef APP || H5
+    advanceTravel(Date.now())
     if (motion?.held) {
       // Match GlassTabBar's release under the finger, even for a quick reversal.
       if (dragging && p) motion.move({ x: rowInset + (at(p) + .5) * cell.value, y: (height.value - 2) / 2 + p.clientY - startY })
@@ -450,13 +454,14 @@ export function useLiquidDock(dock: Dock) {
           if (current && !down && !interacting.value && !dock.covered()) clearInk()
         })
       }
-      if (!enabled) { bindGlass(barId, id, false); return }
       // The moving tab bar has its own foreground renderer. Only probe
       // motion preferences at rest, never run two RenderEffects together.
       if (dock.fluid === 'travel' && glass) return
       let attempts = 0
       const bind = () => {
-        const mode = bindGlass(barId, id, glass)
+        // A fixed dock has no lens node. Use the mounted rail for the
+        // preference-only probe so a missing lens cannot hide reduced motion.
+        const mode = bindGlass(barId, enabled ? id : barId, enabled && glass)
         if (mode === -1 && ++attempts < 10) timer = setTimeout(bind, 75)
         reduced.value = mode === 0
         if (mode === 1 && (!prepared || attached) && canLift.value && !refracting.value) {
@@ -586,6 +591,7 @@ export function useLiquidDock(dock: Dock) {
   // #endif
   return { id, barId, style,
     // #ifdef APP && VUE3-VAPOR
+    readInputPhase: () => inputPhase,
     reduced, inkStyle, inkId, restingStyle, raisedStyle, shader, face, canLift, cover, reportRefraction: trace?.submitted,
     // #endif
     // #ifdef APP || H5

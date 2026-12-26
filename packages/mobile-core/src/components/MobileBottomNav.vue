@@ -19,10 +19,10 @@ import { computed, inject } from 'vue'
 import { useLiquidDock } from '../use-liquid-dock'
 // #endif
 // #ifdef H5
-import { switchWebTab, useTabArrival } from '../web-tab-transition'
+import { cancelQueuedTab, switchWebTab, useTabArrival } from '../web-tab-transition'
 // #endif
 // #ifdef APP && VUE3-VAPOR || MP-WEIXIN
-import { rememberNativeTab } from '../native-motion'
+import { rememberNativeTab, tabNavigationFailed } from '../native-motion'
 // #endif
 // #ifdef APP && VUE3-VAPOR
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
@@ -92,6 +92,10 @@ const floating = computed(() => props.liquid && display?.settings.dock !== '固�
 const navIconSize = computed(() => floating.value && props.items.every(item => !item.action && !item.iconOnly) ? 28 : 20)
 function itemIconSize(item: NavItem) {
   return item.iconSize ? Math.min(item.iconSize, navIconSize.value) : navIconSize.value
+}
+function artworkStyle(item: NavItem) {
+  const size = itemIconSize(item) + 'px'
+  return { width: size, height: size }
 }
 const index = computed(() => props.items.findIndex(item => item.key === props.active))
 // #ifndef MP-WEIXIN
@@ -206,7 +210,7 @@ const optics = harmonyDock(artId, visible => {
   if (visible) dock.reportRefraction?.()
   spectral.value = visible
   shader.value = visible
-})
+}, dock.readInputPhase)
 const canvasStyle = computed(() => ({ ...inkFrame.value, opacity: shader.value && !spectral.value ? dock.cover.value : 0 }))
 const surfaceFrame = computed(() => dockSurface(railWidth.value, railHeight.value, uni.getWindowInfo().pixelRatio || 1))
 const surfaceStyle = computed(() => ({ ...surfaceFrame.value, opacity: spectral.value ? dock.cover.value : 0 }))
@@ -299,6 +303,14 @@ onBeforeUnmount(() => { mounted = false; detach() })
 // A slot can supply a live brand mark. Keep its own rendering and sample
 // each line at its actual offset from the optical centre of the lens.
 function projectedInk(i: number, label: boolean) {
+  // #ifdef APP-ANDROID
+  // Vapor's CJK baseline sits one logical pixel above Chrome's at 12px.
+  // Shift only the ink, including the shader input, without resizing the hit area.
+  if (label && moving.value && fluid === 'travel') {
+    const size = parseFloat(nativeInsets.value['--mobile-type-nav'] || '12')
+    return { position: 'relative' as const, top: size / 12 + 'px' }
+  }
+  // #endif
   // #ifdef APP-HARMONY
   const lens = dock.face.value
   if (!lens || !shader.value || spectral.value) return { transform: 'scale(1)' }
@@ -331,30 +343,41 @@ function go(item: NavItem, gesture = false) {
   if (!gesture && dock.suppressClick()) return
   // #endif
   resetRootBack()
+  // #ifdef H5
+  if (item.key === props.active || item.action) cancelQueuedTab(dock.barId)
+  // #endif
+  // #ifdef APP && VUE3-VAPOR || MP-WEIXIN
+  if (item.key === props.active || item.action) rememberNativeTab('', 0)
+  // #endif
   if (item.key === props.active) return
   if (item.action) {
     emit('action', item.key)
     return
   }
   if (!props.inPlace && !item.url) return
-  const direction = props.items.indexOf(item) - index.value
+  const direction = props.items.findIndex(tab => tab.key === item.key) - index.value
   const navigate = () => {
     if (props.inPlace) emit('navigate', item.key)
     else if (item.url) {
       // #ifndef MP-WEIXIN
       dock.remember(item.key)
       // #endif
-      uni.reLaunch({ url: item.url })
+      uni.reLaunch({
+        url: item.url,
+        // #ifdef APP && VUE3-VAPOR || MP-WEIXIN
+        fail: tabNavigationFailed(item.key)
+        // #endif
+      })
     }
   }
   // #ifdef H5
-  switchWebTab(item.key, direction, display?.settings.motion !== '淡入', navigate)
+  switchWebTab(item.key, direction, display?.settings.motion !== '淡入', navigate, dock.barId)
   // #endif
   // #ifdef APP && VUE3-VAPOR
-  rememberNativeTab(item.key, direction, dock.reduced.value)
+  rememberNativeTab(item.key, direction, dock.reduced.value, props.active)
   // #endif
   // #ifdef MP-WEIXIN
-  rememberNativeTab(item.key, direction)
+  rememberNativeTab(item.key, direction, false, props.active)
   // #endif
   // #ifndef H5
   navigate()
@@ -426,7 +449,7 @@ function go(item: NavItem, gesture = false) {
         >
           <view class="mobile-icon-box bottom-nav__icon-box" :class="{ 'bottom-nav__icon-box--action': item.action && !item.iconOnly, 'bottom-nav__icon-box--only': item.iconOnly }"
             :style="projectedInk(i, false)" aria-hidden="true">
-            <view v-if="item.iconLayers?.length" class="bottom-nav__art">
+            <view v-if="item.iconLayers?.length" class="bottom-nav__art" :style="artworkStyle(item)">
               <image v-for="src in item.iconLayers" :key="src" class="bottom-nav__layer" :src="src" mode="aspectFit" />
             </view>
             <slot v-else name="icon" :item="item" :active="item.key === props.active" :size="itemIconSize(item)">
@@ -471,7 +494,7 @@ function go(item: NavItem, gesture = false) {
       >
         <view class="bottom-nav__content" :class="{ 'bottom-nav__content--preview': isPreview(i), 'bottom-nav__content--only': item.iconOnly }">
           <view class="mobile-icon-box bottom-nav__icon-box" :class="{ 'bottom-nav__icon-box--action': item.action && !item.iconOnly, 'bottom-nav__icon-box--only': item.iconOnly }" aria-hidden="true">
-            <view v-if="item.iconLayers?.length" class="bottom-nav__art">
+            <view v-if="item.iconLayers?.length" class="bottom-nav__art" :style="artworkStyle(item)">
               <image v-for="src in item.iconLayers" :key="src" class="bottom-nav__layer" :src="src" mode="aspectFit" />
             </view>
             <template v-else>
@@ -491,7 +514,7 @@ function go(item: NavItem, gesture = false) {
         </view>
       </button>
       <!-- #ifdef H5 -->
-      <view v-if="moving" :id="dock.id" class="bottom-nav__indicator" :class="{ 'bottom-nav__indicator--clear': !optical, 'bottom-nav__indicator--travel': traveling }" :style="indicator" aria-hidden="true" />
+      <view v-if="moving" :id="dock.id" class="bottom-nav__indicator" :class="{ 'bottom-nav__indicator--travel': traveling }" :style="indicator" aria-hidden="true" />
       <!-- #endif -->
     <!-- #ifndef MP-WEIXIN -->
     </view>
@@ -507,8 +530,8 @@ function go(item: NavItem, gesture = false) {
 @use '../styles/spacing';
 @use '../styles/workbench-material' as material;
 
-.bottom-nav__art { position: relative; width: 24px; height: 24px; }
-.bottom-nav__layer { position: absolute; top: 0; left: 0; width: 24px; height: 24px; }
+.bottom-nav__art { position: relative; }
+.bottom-nav__layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 
 /* #ifndef APP */
 .bottom-nav {
@@ -798,7 +821,6 @@ function go(item: NavItem, gesture = false) {
   box-shadow: none;
 }
 .mobile-appearance-dark .bottom-nav__indicator { background: rgb(0 0 0 / 34%); }
-.bottom-nav__indicator--clear { box-shadow: none; }
 .bottom-nav__indicator--travel {
   // Release the magnified raster when the spring settles. Retaining that
   // layer can change the antialiasing of the same resting pill on return.

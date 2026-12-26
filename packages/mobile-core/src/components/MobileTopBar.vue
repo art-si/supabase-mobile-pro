@@ -4,6 +4,7 @@ import { computed, inject } from 'vue'
 import { nextTick } from 'vue'
 import { onBackPress } from '@dcloudio/uni-app'
 import { nativeOverlayHostKey } from '../overlay-identity'
+import { departingTabHeader, useDepartingHeader } from '../native-motion'
 import MobileAction from './MobileAction.vue'
 // #endif
 // #ifndef APP && VUE3-VAPOR
@@ -12,6 +13,9 @@ import { useControlGlass } from '../display-settings'
 import { preventActionKey, activateButtonKey } from '../action-keyboard'
 // #endif
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
+// #ifdef MP-WEIXIN || APP && VUE3-VAPOR
+import { tabHeaderMotion } from '../native-motion'
+// #endif
 import MobileIcon from './MobileIcon.vue'
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
@@ -51,7 +55,18 @@ const leading = useWechatGlassPress('.top-bar__icon--leading', () => !!props.sho
 const trailing = useWechatGlassPress('.top-bar__icon--trailing', () => !!props.showMenu && glass.value)
 // #endif
 const systemInsets = inject(systemInsetsKey, useSystemInsets, true)
-const headerStyle = computed(() => {
+// #ifdef MP-WEIXIN || APP && VUE3-VAPOR
+const tabMotion = inject(tabHeaderMotion, undefined)
+// #endif
+// #ifdef APP && VUE3-VAPOR
+const exitMotion = inject(departingTabHeader, undefined)
+const departing = useDepartingHeader(exitMotion, () => props.showBack || props.sticky ? undefined : ({
+  title: props.title, mark: props.markSrc, eyebrow: props.eyebrow, subtitle: props.subtitle,
+  icon: props.showMenu ? props.menuIcon : undefined
+}))
+const departingStyle = computed(() => ({ ...headerInsets(), ...exitMotion?.value }))
+// #endif
+function headerInsets() {
   const styles = systemInsets.value
   // A pinned title must cover the text beneath it even when the workspace
   // makes normal headers transparent to show its background wash.
@@ -64,6 +79,13 @@ const headerStyle = computed(() => {
   if (styles['--mobile-header-background'] === 'transparent') {
     return { ...styles, backgroundColor: 'transparent' }
   }
+  // #endif
+  return styles
+}
+const headerStyle = computed(() => {
+  const styles = headerInsets()
+  // #ifdef MP-WEIXIN || APP && VUE3-VAPOR
+  if (tabMotion) return { ...styles, ...tabMotion.value }
   // #endif
   return styles
 })
@@ -97,6 +119,24 @@ function menu() {
 </script>
 
 <template>
+  <!-- #ifdef APP && VUE3-VAPOR -->
+  <view v-if="departing" class="top-bar" :style="departingStyle" aria-hidden="true">
+    <view class="top-bar__copy">
+      <text v-if="departing.eyebrow" class="top-bar__eyebrow">{{ departing.eyebrow }}</text>
+      <slot name="departing-title" :title="departing.title">
+        <view v-if="departing.mark" class="top-bar__brand">
+          <image :src="departing.mark" class="top-bar__brand-mark" mode="aspectFit" alt="" />
+          <text class="top-bar__title">{{ departing.title }}</text>
+        </view>
+        <text v-else class="top-bar__title">{{ departing.title }}</text>
+      </slot>
+      <text v-if="departing.subtitle" class="top-bar__subtitle">{{ departing.subtitle }}</text>
+    </view>
+    <view v-if="departing.icon" class="top-bar__icon top-bar__icon--trailing">
+      <MobileIcon :name="departing.icon" size="var(--mobile-header-icon-size, 38rpx)" tone="accent" />
+    </view>
+  </view>
+  <!-- #endif -->
   <view
     class="top-bar"
     :style="headerStyle"

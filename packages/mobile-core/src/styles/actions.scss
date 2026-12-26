@@ -15,6 +15,26 @@
   /* #endif */
 }
 
+// The owner button supplies the press state, even when the icon is a slot.
+// Vapor cannot use a descendant selector to reach into the slot.
+@mixin reaction-icon() {
+  transform: var(--mobile-reaction-transform, scale(1));
+  transition-property: transform;
+  transition-duration: var(--mobile-reaction-time, 180ms);
+  transition-timing-function: cubic-bezier(.2, .8, .3, 1.35);
+  /* #ifndef APP && VUE3-VAPOR */
+  @media (prefers-reduced-motion: reduce) {
+    transform: none;
+    transition-duration: 0ms;
+  }
+  /* #endif */
+}
+
+@mixin reaction-pressed() {
+  --mobile-reaction-transform: scale(.88);
+  --mobile-reaction-time: 70ms;
+}
+
 @mixin apply($prefix) {
   .mobile-action {
     box-sizing: border-box;
@@ -55,14 +75,22 @@
   /* #ifdef H5 */
   .mobile-action:active:not([disabled]):not([aria-disabled="true"]):not(:disabled),
   .mobile-action:active[aria-disabled="false"]:not(:disabled),
-  .mobile-action:active[disabled="false"]:not([aria-disabled="true"]):not(:disabled) { opacity: .78; }
+  .mobile-action:active[disabled="false"]:not([aria-disabled="true"]):not(:disabled) {
+    opacity: .78;
+    @include reaction-pressed();
+  }
   /* #endif */
   /* #ifndef H5 */
   .mobile-action:active:not([disabled]) { opacity: .78; }
   /* #endif */
   /* #endif */
   @include disabled-state('.mobile-action') { opacity: .55; }
-  .mobile-action--pressed { opacity: .78; }
+  .mobile-action--pressed {
+    opacity: .78;
+    /* #ifndef H5 */
+    @include reaction-pressed();
+    /* #endif */
+  }
 
   .mobile-action--icon,
   .mobile-icon-box {

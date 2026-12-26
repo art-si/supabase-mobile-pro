@@ -24,6 +24,37 @@ const next = () => new Promise(resolve => setImmediate(resolve))
 const palette = { page: 0xebf0f5, track: 0xf0f0f0 }
 const lens = x => ({ x, w: 100, h: 70, up: 1, size: 1, zoom: 1.16 })
 const png = new ArrayBuffer(1)
+test('the visual installer registers native ink, wash and type without replacing app transports', () => {
+  const calls = []
+  const bridge = {
+    decodeDockInk() {}, paintHarmonyDock() {}, getHarmonyWashBounds() {}, paintHarmonyWash() {},
+    watchSystemFontScale() { calls.push('scale') }
+  }
+  const { installHarmonyVisuals, installHarmonyServices } = source('src/harmony-services.ts', {
+    '@/uni_modules/mobile-pro-harmony': bridge,
+    './native-harmony-dock': {
+      setHarmonyDockRenderer(api) {
+        assert.equal(api.decode, bridge.decodeDockInk)
+        assert.equal(api.paint, bridge.paintHarmonyDock)
+        calls.push('dock')
+      }
+    },
+    './native-workspace-wash': {
+      setHarmonyWashReader: reader => assert.equal(reader, bridge.getHarmonyWashBounds),
+      setHarmonyWashPainter: painter => assert.equal(painter, bridge.paintHarmonyWash)
+    },
+    './system-insets': { setNativeTextStyles() {} },
+    './harmony-type-roles': {},
+    './upload-progress': { setMultipartUpload() { calls.push('upload') } },
+    './json-request': { setJsonTransport() { calls.push('request') } }
+  })
+  installHarmonyVisuals()
+  assert.deepEqual(calls, ['dock', 'scale'])
+  calls.length = 0
+  installHarmonyServices()
+  assert.deepEqual(calls, ['upload', 'request'])
+})
+
 function ink(width = 320, height = 52) {
   const data = new Uint8Array(width * height * 4)
   for (const t of [.125, .375, .625, .875]) {
@@ -47,7 +78,7 @@ test('only the lifted foreground inherits the rail border, without wrapping adja
   }
 })
 
-function harness(canvas = { width: 360, height: 94 }, submitMs = 0) {
+function harness(canvas = { width: 360, height: 94 }, submitMs = 0, readPhase) {
   const snapshots = [], removed = [], decode = [], tasks = [], reads = [], writes = [], visibility = []
   let now = 0
   const tick = ms => { now += ms }
@@ -90,7 +121,7 @@ function harness(canvas = { width: 360, height: 94 }, submitMs = 0) {
       }))
     }
   })
-  const dock = api.harmonyDock('ink-only', value => visibility.push(value))
+  const dock = api.harmonyDock('ink-only', value => visibility.push(value), readPhase)
   const prepare = () => dock.prepare(ctx, 336, 62, [true, true, true, true])
   const deliver = i => snapshots[i].success({ tempFilePath: filePath })
   const start = async () => {
@@ -135,6 +166,25 @@ test('warm-up uses a small real tile exactly once, never presents it and does no
   h.tasks[0].finish(9)
   await warm
   assert.deepEqual(h.writes, [[0, 0, 360, 94], [7, 0, 0]])
+  assert.deepEqual(h.visibility, [true])
+})
+
+test('release invalidates held requests before the next frame even under budget', async () => {
+  let phase = 1
+  const h = harness(undefined, 0, () => phase)
+  await h.start()
+  h.dock.paint(lens(40), palette, false)
+  h.dock.paint(lens(60), palette, false)
+  phase++
+  h.tick(5)
+  h.tasks[0].finish()
+  await next()
+  assert.equal(h.tasks.length, 1)
+  assert.deepEqual(h.writes, [])
+  assert.deepEqual(h.visibility, [])
+  h.dock.paint(lens(50), palette, false)
+  h.tasks[1].finish()
+  await next()
   assert.deepEqual(h.visibility, [true])
 })
 

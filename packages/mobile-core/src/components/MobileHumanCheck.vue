@@ -69,7 +69,12 @@ unavailable.value = true
 <template>
   <view class="mobile-human">
     <view id="mobile-human-check" />
+    <!-- #ifdef H5 -->
     <text v-if="unavailable" class="mobile-human__status" role="status">暂时无法完成安全验证。</text>
+    <!-- #endif -->
+    <!-- #ifndef H5 -->
+    <text v-if="unavailable" class="mobile-human__status" role="status">当前客户端无法完成安全验证，请在网页版登录。</text>
+    <!-- #endif -->
     <view v-else-if="failed" class="mobile-human__error">
       <text class="mobile-human__status" role="alert">人机验证暂不可用</text>
       <MobileAction variant="link" @click="mountWidget">重试</MobileAction>

@@ -115,7 +115,8 @@ test('Android excludes the whole dock from blur capture, suspends for stacked sh
     const css = s.match(/\.bottom-nav__bar--layered\s*\{([^}]+)\}/)[1]
     const script = parse(s).descriptor.scriptSetup.content
     const ast = ts.createSourceFile('dock.ts', script, ts.ScriptTarget.ES2022)
-    const code = ast.statements.filter(node => ts.isVariableStatement(node) &&
+    const code = ast.statements.filter(node => ts.isFunctionDeclaration(node) && node.name?.text === 'projectedInk' ||
+      ts.isVariableStatement(node) &&
       ['underlayStyle', 'barStyle', 'inkFrame', 'castShadow', 'plateStyle', 'glassAlpha'].includes(node.declarationList.declarations[0].name.getText(ast)))
       .map(node => 'export ' + node.getText(ast)).join('\n')
     return { css, ...moduleOf(code, {}, { ...props, materialFrame: vue.ref({}) }) }
@@ -127,6 +128,15 @@ test('Android excludes the whole dock from blur capture, suspends for stacked sh
   assert.equal(harmony.barStyle.value.backdropFilter, undefined)
   assert.equal(harmony.underlayStyle.value.backdropFilter, 'blur(14px)')
   assert.equal(android.barStyle.value.backdropFilter, 'blur(14px)')
+  // At 420dpi each 12px label sat three physical pixels above its H5 counterpart.
+  assert.equal(android.projectedInk(0, false), undefined)
+  assert.equal(android.projectedInk(0, true).top, '1px')
+  props.nativeInsets.value['--mobile-type-nav'] = '15px'
+  assert.equal(android.projectedInk(1, true).top, '1.25px')
+  props.moving.value = false
+  assert.equal(android.projectedInk(1, true), undefined)
+  props.moving.value = true
+  delete props.nativeInsets.value['--mobile-type-nav']
   assert.equal(android.castShadow.value, true)
   assert.equal(android.plateStyle.value.boxShadow, 'none')
   props.shadowFallback.value = true
@@ -376,7 +386,10 @@ test('Vapor follows the upstream tab model frame for frame through a tap, interr
 function harness(command = -1, bridge, viewport, webStyle = false) {
   let callback, now=0, dispose, timer, reads=0
   const active=vue.ref(0), covered=vue.ref(false), selected=[]
-  const source = src('use-liquid-dock')
+  const { preprocess } = createRequire(import.meta.url)('@dcloudio/uni-cli-shared/lib/preprocess')
+  const flags = webStyle === 'H5' ? { H5: true, APP: false }
+    : webStyle === 'Vapor' ? { H5: false, APP: true, VUE3_VAPOR: true, APP_HARMONY: true } : undefined
+  const source = flags ? preprocess(src('use-liquid-dock'), flags, { type: 'js' }) : src('use-liquid-dock')
   // The bridge test reads both the H5 custom properties and the native
   // arguments from a single tick. Ordinary native tests strip H5 blocks.
   const { useLiquidDock } = moduleOf(webStyle || bridge ? source : source.replace(/\/\/ #ifdef H5\r?\n[\s\S]*?\/\/ #endif/g, ''), {
@@ -422,6 +435,21 @@ test('web releases a resting identity transform and keeps translations and trave
   h.end(56)
   h.run(180)
   assert.equal(h.dock.style.value.transform, 'none')
+})
+test('the H5 build and Vapor resolve the same irregular input and release timeline', () => {
+  const web = harness(-1, undefined, undefined, 'H5'), native = harness(-1, undefined, undefined, 'Vapor')
+  for (const action of [
+    h => h.start(62), h => h.run(1, 67), h => h.move(200), h => h.wait(53),
+    h => h.move(142), h => h.run(1, 42), h => h.wait(39), h => h.end(133),
+    h => h.run(1, 30), h => h.run(1, 108), h => h.run(1, 2100)
+  ]) {
+    action(web)
+    action(native)
+    assert.equal(web.dock.style.value.transform, native.dock.style.value.transform)
+    assert.equal(web.dock.railTransform.value, native.dock.railTransform.value)
+    assert.deepEqual(web.selected, native.selected)
+  }
+  assert.equal(native.dock.readInputPhase(), 2)
 })
 test('late native frames and a MOVE followed by UP between draws retain the official spring phase', () => {
   const steady = harness(), busy = harness(-1, undefined, () => 360)

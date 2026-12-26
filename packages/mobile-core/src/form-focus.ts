@@ -181,6 +181,15 @@ export function nativeFieldOf(target: ElementTarget) {
   return element.querySelector<HTMLInputElement | HTMLTextAreaElement>('input,textarea')
 }
 
+// Password managers can fill the DOM without notifying Uni. Sync its internal
+// value before focus or password visibility changes can erase the fill.
+export function syncNativeField(target: ElementTarget, value: string) {
+  // #ifdef H5
+  const input = nativeFieldOf(target)
+  if (input?.value && input.value !== value) input.dispatchEvent(new Event('input'))
+  // #endif
+}
+
 const controlSelector = 'button,input,select,textarea,a[href],[tabindex],[contenteditable="true"]'
 
 export function tabStops(container: HTMLElement) {
@@ -208,6 +217,12 @@ export function useNativeFieldAttributes(
       const input = nativeFieldOf(field) ?? nativeFieldOf(target)
       if (editable) editable.value = input ?? undefined
       if (!input) return
+      // Only the browser knows when a password manager has filled the editor
+      // without an input event. Let it paint the hint instead of Uni's overlay.
+      if ('placeholder' in attributes) {
+        const hint = input.parentElement?.querySelector<HTMLElement>('.uni-input-placeholder, .uni-textarea-placeholder')
+        if (hint) hint.hidden = true
+      }
       for (const [name, value] of Object.entries(attributes)) {
         if (value === undefined) input.removeAttribute(name)
         else input.setAttribute(name, value)

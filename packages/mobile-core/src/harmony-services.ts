@@ -20,7 +20,12 @@ function decodeHeaders(headers: string): Record<string, string> {
     [key, Array.isArray(value) ? value.join(', ') : value]))
 }
 
+let typeInstalled = false
+let visualsInstalled = false
+
 export function installHarmonyTextScale() {
+  if (typeInstalled) return
+  typeInstalled = true
   setNativeTextStyles(windowWidth => {
     const scale = getSystemFontScale()
     if (!Number.isFinite(scale) || scale <= 0) return {}
@@ -33,11 +38,18 @@ export function installHarmonyTextScale() {
   watchSystemFontScale(refreshSystemInsets)
 }
 
-export function installHarmonyServices() {
+// Visual-only consumers keep their own transport and file upload adapters.
+export function installHarmonyVisuals() {
+  if (visualsInstalled) return
+  visualsInstalled = true
   setHarmonyWashReader(getHarmonyWashBounds)
   setHarmonyWashPainter(paintHarmonyWash)
   setHarmonyDockRenderer({ decode: decodeDockInk, paint: paintHarmonyDock })
   installHarmonyTextScale()
+}
+
+export function installHarmonyServices() {
+  installHarmonyVisuals()
   setMultipartUpload(options => {
     const id = reserveMultipartUpload()
     const listeners = new Set<(event: UniApp.OnProgressUpdateResult) => void>()

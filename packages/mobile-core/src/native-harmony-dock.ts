@@ -64,7 +64,7 @@ export function validDockInk(pixels: ArrayBuffer, w: number, h: number, labels: 
 }
 
 type Palette = { page: number; track: number }
-type Request = { lens: DockFace; colors: Palette; dark: boolean }
+type Request = { lens: DockFace; colors: Palette; dark: boolean; phase: number }
 type Context = CanvasRenderingContext2D
 
 // web-glass.paintDock positions the ink relative to the outer rail, then
@@ -99,7 +99,7 @@ export function dockSurface(w: number, h: number, density: number) {
 
 // One worker per active dock at most. A slow result may advance the current
 // gesture, never a previous gesture, changed theme, covered or detached page.
-export function harmonyDock(id: string, present: (visible: boolean) => void) {
+export function harmonyDock(id: string, present: (visible: boolean) => void, readPhase = () => 0) {
   const api = renderer
   if (!api) return
   let revision = 0, gesture = 0, working = false, traces = 0
@@ -188,6 +188,9 @@ export function harmonyDock(id: string, present: (visible: boolean) => void) {
         const ticket = gesture
         const request: Request = latest
         latest = undefined
+        // Never present held ink after UP, even if the worker finished within one frame.
+        // MOVE events share a phase so continuous drags still make progress.
+        if (request.phase !== readPhase()) continue
         const { lens, dark, colors } = request
         const sw = Math.round((width + 24) * scaleX)
         const { width: span, height: sh } = output
@@ -201,7 +204,7 @@ export function harmonyDock(id: string, present: (visible: boolean) => void) {
           const started = Date.now()
           const pixels = await api!.paint(texture, args, sample)
           const received = Date.now()
-          if (ticket !== gesture) continue
+          if (ticket !== gesture || request.phase !== readPhase()) continue
           if (received - started > frameBudget && displaced(lens, pendingFace())) {
             if (sample) console.info('[mobile-core] Dock stale', sample, 'workerMs', received - started)
             continue
@@ -219,7 +222,7 @@ export function harmonyDock(id: string, present: (visible: boolean) => void) {
           if (sample) console.info('[mobile-core] Dock refraction ready', span, sh, 'sample', sample,
             'workerMs', received - started, 'submitMs', Date.now() - received)
         } catch (error) {
-          if (ticket !== gesture) continue
+          if (ticket !== gesture || request.phase !== readPhase()) continue
           clear()
           console.warn('[mobile-core] Dock refraction unavailable', error)
         }
@@ -232,7 +235,7 @@ export function harmonyDock(id: string, present: (visible: boolean) => void) {
       shown = undefined
       present(false)
     }
-    latest = { lens, colors, dark }
+    latest = { lens, colors, dark, phase: readPhase() }
     void run()
   }
   return { clear, rest, prepare, prime, paint }

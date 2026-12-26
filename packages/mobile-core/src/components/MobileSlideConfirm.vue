@@ -1,4 +1,7 @@
 <script setup lang="ts">
+// #ifdef MP-WEIXIN
+import { getCurrentInstance } from 'vue'
+// #endif
 // #ifdef APP && VUE3-VAPOR
 import { useSlots } from 'vue'
 import { useNativeSlide } from '../native-glass-slide'
@@ -37,13 +40,22 @@ let origin = 0
 let distance = 0
 let suppressUntil = 0
 let trail: { x:number; at:number }[] = []
+// #ifdef MP-WEIXIN
+const owner = getCurrentInstance()?.proxy
+type Measurement = { point: Point; latest?: Contact }
+let pending: Measurement | undefined
+onBeforeUnmount(reset)
+// #endif
 
 function reset() {
+  // #ifdef MP-WEIXIN
+  pending = undefined
+  // #endif
   finger = undefined
   dragging.value = ready.value = false
   offset.value = 0
 }
-watch(() => [props.disabled, props.busy, props.done, props.label], () => {
+watch(() => [props.disabled, props.busy, props.done, props.label, props.trackId, props.size], () => {
   asking.value = false
   reset()
 })
@@ -53,9 +65,8 @@ function confirm() {
 function request() {
   if (!props.disabled && !props.busy && !props.done && Date.now() > suppressUntil) asking.value = true
 }
-function start(x: number, y?:number) {
+function start(x: number, y?:number, box?: { left: number; width: number }, at = Date.now()) {
   if (props.disabled || props.busy || props.done || asking.value) return
-  let box: { left: number; width: number } | undefined
   // #ifdef H5
   box = document.getElementById(props.trackId)?.getBoundingClientRect()
   // #endif
@@ -66,7 +77,7 @@ function start(x: number, y?:number) {
   const height = props.size === 'xl' ? 96 : 52
   if (!box || box.width < height + 76 || x < box.left || x > box.left + height - 4) return
   origin = x
-  trail = [{ x, at:Date.now() }]
+  trail = [{ x, at }]
   distance = box.width - height
   dragging.value = true
   // #ifdef APP && VUE3-VAPOR
@@ -100,10 +111,36 @@ function cancelTouch() {
 function touchStart(e:Contact) {
   if (e.touches.length!==1 || dragging.value) return cancelTouch()
   const point=e.touches[0]
+  // #ifdef MP-WEIXIN
+  if (!owner || props.disabled || props.busy || props.done || asking.value) return
+  // A sheet can move or resize between drags. Only this contact may use its measurement.
+  const request: Measurement = { point }
+  const at = Date.now()
+  pending = request
+  uni.createSelectorQuery().in(owner).select('.slide-confirm__track').boundingClientRect(result => {
+    if (pending !== request) return
+    pending = undefined
+    const box = Array.isArray(result) ? result[0] : result
+    if (!box?.width || box.left == null || !Number.isFinite(box.left) || !Number.isFinite(box.width)) return
+    start(point.clientX, point.clientY, { left: box.left, width: box.width }, at)
+    if (!dragging.value) return
+    finger = point.identifier
+    if (request.latest) touchMove(request.latest)
+  }).exec()
+  // #endif
+  // #ifndef MP-WEIXIN
   start(point.clientX,point.clientY)
   if (dragging.value) finger=point.identifier
+  // #endif
 }
 function touchMove(e:Contact) {
+  // #ifdef MP-WEIXIN
+  if (pending) {
+    if (e.touches.length !== 1 || e.touches[0].identifier !== pending.point.identifier) return cancelTouch()
+    pending.latest = e
+    return
+  }
+  // #endif
   if (!dragging.value) return
   if (e.touches.length!==1 || e.touches[0].identifier!==finger) return cancelTouch()
   move(e.touches[0].clientX)
@@ -115,6 +152,9 @@ function touchMove(e:Contact) {
   }
 }
 function touchEnd(e:Contact) {
+  // #ifdef MP-WEIXIN
+  pending = undefined
+  // #endif
   if (!dragging.value) return
   if (e.touches.length || e.changedTouches.length!==1 || e.changedTouches[0].identifier!==finger) return cancelTouch()
   finish(e.changedTouches[0].clientX)

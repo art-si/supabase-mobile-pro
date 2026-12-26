@@ -453,6 +453,13 @@ onBeforeUnmount(() => { overlayReady.value = false })
 }
 /* #endif */
 /* #ifdef MP-WEIXIN */
+@media (prefers-reduced-motion: reduce) {
+  .mobile-workspace {
+    --mobile-tab-old: 0;
+    --mobile-tab-new: 1;
+    --mobile-tab-position: none;
+  }
+}
 .mobile-workspace__capsule-cover {
   position: fixed;
   top: 0;
