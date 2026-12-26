@@ -49,7 +49,15 @@ const glyphTransform = computed(() => [opticalAlignment[iconName.value], props.a
   .filter(Boolean).join(' ') || undefined)
 const glyphStyle = computed(() => {
   // #ifdef APP && VUE3-VAPOR
-  return props.color ? { fontSize: iconSize.value, color: props.color } : { fontSize: iconSize.value }
+  const fontSize = iconSize.value
+  const font = props.color ? { fontSize, color: props.color } : { fontSize }
+  const shift = glyphTransform.value
+  // Vapor needs a length in pixels. Keep the glyph's em correction relative
+  // to its own size and leave the surrounding touch target in place.
+  if (!shift || !/^\d+(?:\.\d+)?px$/.test(fontSize)) return font
+  const pixels = Number.parseFloat(fontSize)
+  const transform = shift.replace(/(-?[\d.]+)em/g, (_, em) => Number((Number(em) * pixels).toFixed(3)) + 'px')
+  return { ...font, transform }
   // #endif
   return glyphTransform.value ? { transform: glyphTransform.value } : {}
 })

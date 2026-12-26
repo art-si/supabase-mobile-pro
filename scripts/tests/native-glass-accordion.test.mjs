@@ -100,9 +100,21 @@ test('initial state, resize and reduced motion snap all dimensions, faces and gl
   }
 })
 
+test('tile labels keep the H5 line-height ratio while the arrow and tap area stay fixed',()=>{
+  const vue=readFileSync(new URL('../../packages/mobile-core/src/components/MobileGlassAccordion.vue',import.meta.url),'utf8')
+  const rule=selector=>vue.split(selector+' {')[1].split('}')[0]
+  for (const selector of ['.glass-fold__trigger .glass-fold__title','.fold-native__label']) {
+    const label=rule(selector)
+    assert.match(label,/font-size:var\(--mobile-type-action,/)
+    assert.match(label,/line-height:1\.45;/)
+  }
+  assert.match(rule('.fold-native__trigger'),/padding:10px 0; min-height:24px;/)
+  assert.match(rule('.fold-native__arrow'),/margin-top:4px;/)
+})
+
 // Exercise the actual adapter with delayed native measurements. Only the
 // scheduler, instance, bridge and lifecycle are replaced at the host boundary.
-test('Vapor ignores stale layouts and keeps the previous frame until measurement',async()=>{
+function nativeHarness(palette=null) {
   const source=readFileSync(new URL('../../packages/mobile-core/src/native-glass-accordion.ts',import.meta.url),'utf8')
   const api={}, pending=[], watchers=[]
   let mounted, stop, resize, reduced=false, animation
@@ -110,7 +122,7 @@ test('Vapor ignores stale layouts and keeps the previous frame until measurement
   const modules={
     vue:{
       computed:read=>({get value(){return read()}}), ref, shallowRef:ref,
-      getCurrentInstance:()=>({proxy:{},uid:1}), inject:()=>null,
+      getCurrentInstance:()=>({proxy:{},uid:1}), inject:()=>palette,
       nextTick:()=>Promise.resolve(), onMounted:fn=>{mounted=fn},
       watch:(_,fn)=>watchers.push(fn), onBeforeUnmount:fn=>{stop=fn}
     },
@@ -137,10 +149,49 @@ test('Vapor ignores stale layouts and keeps the previous frame until measurement
   }}
   const {outputText}=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
   Function('exports','require','uni',outputText)(api,k=>modules[k],uni)
+  return {api,pending,watchers,mount:()=>mounted(),stop:()=>stop(),resize:()=>resize(),
+    reduce:()=>{reduced=true},get animation(){return animation}}
+}
+
+test('light tiles use the saturated workspace or warning backdrop and retain press light and fallbacks',()=>{
+  const palette={value:{
+    '--mobile-workspace-canvas':'#F2F3F7','--mobile-workspace-surface':'#ffffff',
+    '--mobile-status-warning-background':'#FAEFE7'
+  }}
+  const {api}=nativeHarness(palette)
+  let glass=true
+  const props={tiles:true,items:[{id:'normal'},{id:'caution',tone:'warning'}]}
+  const model=api.useNativeAccordion(props,()=>'',()=>glass)
+  // H5 fold centres from the same page, independent of either platform's shadow.
+  assert.equal(model.surface(0).backgroundColor,'#fafafd')
+  assert.equal(model.surface(1).backgroundColor,'#fcefe5')
+  assert.equal(model.surface(0).borderColor,'rgba(0,0,0,.024)')
+  model.frames.value=[{glow:1}]
+  assert.equal(model.surface(0).backgroundColor,'#fefeff')
+  model.frames.value=[]
+  palette.value['--mobile-workspace-canvas']='#eeeeee'
+  assert.equal(model.surface(0).backgroundColor,'#f8f8f8')
+  props.tiles=false
+  assert.equal(model.surface(0).backgroundColor,'rgba(255,255,255,0.6)')
+  props.tiles=true
+  delete palette.value['--mobile-workspace-canvas']
+  assert.equal(model.surface(0).backgroundColor,'rgba(255,255,255,0.6)')
+  palette.value['--mobile-workspace-canvas']='#101114'
+  palette.value['--mobile-glass-track']='#34353b'
+  assert.equal(model.surface(0).backgroundColor,'rgba(0,0,0,0.6)')
+  assert.equal(model.surface(1).backgroundColor,'#FAEFE7')
+  glass=false
+  assert.equal(model.surface(0).backgroundColor,'#ffffff')
+  assert.equal(model.surface(1).backgroundColor,'#FAEFE7')
+})
+
+test('Vapor ignores stale layouts and keeps the previous frame until measurement',async()=>{
+  const host=nativeHarness()
+  const {api,pending,watchers}=host
   const props={items:[{id:'a',title:'title',content:'copy'},{id:'b',disabled:true}]}
   let selection=''
   const model=api.useNativeAccordion(props,()=>selection,()=>true)
-  mounted()
+  host.mount()
   await Promise.resolve()
   pending.shift()(360)
   await Promise.resolve()
@@ -160,21 +211,21 @@ test('Vapor ignores stale layouts and keeps the previous frame until measurement
   delayed(280)
   assert.equal(model.titleLimit.value,'256px')
   assert.equal(model.frames.value[0].active,false)
-  assert.equal(animation,undefined)
+  assert.equal(host.animation,undefined)
   selection='a'
   watchers[1]()
   await Promise.resolve()
   pending.shift()(360)
-  assert.equal(typeof animation,'function')
-  resize()
+  assert.equal(typeof host.animation,'function')
+  host.resize()
   await Promise.resolve()
-  assert.equal(animation,undefined)
+  assert.equal(host.animation,undefined)
   pending.shift()(320)
   await Promise.resolve()
   pending.shift()(320)
   assert.equal(model.cardLimit.value,'240px')
   assert.equal(model.frames.value[0].content,1)
-  reduced=true
+  host.reduce()
   selection=''
   watchers[1]()
   await Promise.resolve()
@@ -184,9 +235,9 @@ test('Vapor ignores stale layouts and keeps the previous frame until measurement
   selection='a'
   watchers[1]()
   await Promise.resolve()
-  stop()
+  host.stop()
   delayed(390)
   pending.shift()(390)
   assert.equal(model.cardLimit.value,'240px')
-  assert.equal(animation,undefined)
+  assert.equal(host.animation,undefined)
 })

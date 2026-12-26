@@ -8,7 +8,7 @@ import { trackRect } from './glass-track-optics'
 import { drawGlyph, type TabLabelBox } from './native-glass-tab-ink'
 
 type Context = CanvasRenderingContext2D
-type Tabs = { items: TabLabelBox[]; top: number }
+type Tabs = { items: TabLabelBox[]; top: number; hybrid?: { track:string; mark:number } }
 type Rail = SwitchRail & { track: string }
 
 function paintInk(ctx:Context, tabs:Tabs, dark:boolean, lens:LensState, u:number, d:number) {
@@ -49,7 +49,7 @@ function paintInk(ctx:Context, tabs:Tabs, dark:boolean, lens:LensState, u:number
     if (cx-half-icon>hx || cx+half < -hx || Math.abs(cy)>hy+item.size*d) continue
     // Font sizes and measureText use different units on some Vapor hosts.
     // Anchor to the measured native line instead of scaling the font twice.
-    ctx.font='600 '+item.size+'px sans-serif'
+    ctx.font=(item.weight ?? '600')+' '+item.size+'px sans-serif'
     const width=ctx.measureText(item.label).width
     if (!(width>0)) return false
     const scale=2*half/width
@@ -137,7 +137,7 @@ export function paintVectorLens(ctx:Context, lens:LensState, u:number, dark:bool
     ctx.shadowBlur=lens.shadowSoftness*u/density
     ctx.shadowOffsetY=lens.shadowOffset*u
     if (tabs || rail) {
-      ctx.fillStyle=rail ? rail.track : (dark?'#3a393e':'#dfe1e3')
+      ctx.fillStyle=rail?.track ?? tabs?.hybrid?.track ?? (dark?'#3a393e':'#dfe1e3')
       ctx.fill()
       ctx.shadowColor='transparent'
       if (rail) {
@@ -148,7 +148,7 @@ export function paintVectorLens(ctx:Context, lens:LensState, u:number, dark:bool
       }
     }
     if (lens.frost>0) {
-      ctx.globalAlpha=lens.frost
+      ctx.globalAlpha=lens.frost*(tabs?.hybrid?.mark ?? 1)
       ctx.fillStyle=lens.frostCenter || '#fff'
       ctx.fill()
       ctx.globalAlpha=1

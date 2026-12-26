@@ -44,6 +44,7 @@ test('Vapor glass uses the dark-aware shell material without overriding the prim
   }
   const lens = action.split('.mobile-action--lens {')[1].split('}')[0]
   assert.match(lens, /box-shadow:/)
+  assert.match(lens, /border-width: 0;/, 'the inner rim must not increase native button height')
   assert.doesNotMatch(lens, /(^|\n)\s*(color|background-color):/)
 })
 

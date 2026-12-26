@@ -22,9 +22,55 @@ function load(name, platform, uni, dependencies = {}, browser) {
     assert.ok(Object.hasOwn(dependencies, id), 'Unexpected import ' + id)
     return dependencies[id]
   }
-  Function('exports', 'require', 'uni', 'window', outputText)(exports, dependency, uni, browser)
+  Function('exports', 'require', 'uni', 'window', 'getCurrentPages', outputText)(exports, dependency, uni, browser, uni?.pages)
   return exports
 }
+
+test('Android gated root mounts its overlay once, keeping tab state and nested navigation history', () => {
+  function gate(depth, initial = false) {
+    let accept, mounted
+    const routes = Array.from({ length: depth }, () => 'pages/home/index')
+    const calls = []
+    const ready = { value: initial }
+    const vue = {
+      onMounted(callback) { mounted = callback },
+      ref: value => ({ value }),
+      watch(input, callback, options) {
+        assert.equal(input, ready)
+        assert.deepEqual(options, { once: true, flush: 'post' })
+        accept = callback
+      }
+    }
+    const uni = {
+      pages: () => routes.map(route => ({ route })),
+      reLaunch: options => calls.push(['root', options]),
+      redirectTo: options => calls.push(['nested', options])
+    }
+    const { useNativeEntryOverlay } = load('use-native-entry-overlay', android, uni, { vue })
+    const visible = useNativeEntryOverlay(ready, () => '/pages/home/index?tab=spots')
+    mounted?.()
+    return { calls, visible, routes, open() { ready.value = true; accept?.(true) } }
+  }
+  for (const [depth, method] of [[1, 'root'], [2, 'nested']]) {
+    const { calls, visible, open } = gate(depth)
+    assert.equal(visible.value, false)
+    assert.equal(calls.length, 0)
+    open()
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0][0], method)
+    assert.equal(calls[0][1].url, '/pages/home/index?tab=spots')
+    assert.equal(visible.value, false)
+    calls[0][1].fail()
+    assert.equal(visible.value, true)
+  }
+  const alreadyAccepted = gate(1, true)
+  assert.equal(alreadyAccepted.visible.value, true)
+  assert.equal(alreadyAccepted.calls.length, 0)
+  const background = gate(1)
+  background.routes.push('pages/settings/index')
+  background.open()
+  assert.equal(background.calls.length, 0)
+})
 
 test('system location requests supported options and converts each coordinate exactly once', async () => {
   const coordinates = load('coordinates', android, {})
@@ -48,6 +94,36 @@ test('system location requests supported options and converts each coordinate ex
     assert.equal(fix.address, 'fixture')
     assert.equal(prompted, platform === wx ? 1 : 0)
   }
+})
+
+test('Android first-run denial is passive until a location action, then persists real decisions', async () => {
+  const storage = new Map()
+  let code = 1505600
+  let permission = 'denied'
+  let calls = 0
+  const uni = {
+    getAppAuthorizeSetting: () => ({ locationAuthorized: permission }),
+    getStorageSync: key => storage.get(key) ?? '',
+    setStorageSync: (key, value) => storage.set(key, value),
+    getLocation: options => { calls++; options.fail({ errCode: code, errMsg: 'getLocation:fail' }) }
+  }
+  const open = () => load('location', android, uni, { './coordinates': {} })
+  const first = open()
+  assert.equal(first.nativeLocationPermission(), 'prompt')
+  assert.equal(calls, 0)
+  assert.equal(storage.size, 0)
+  await assert.rejects(first.captureNativeGcj02(), /超时/)
+  assert.equal(first.nativeLocationPermission(), 'prompt')
+  code = 1505004
+  await assert.rejects(first.captureNativeGcj02(), /定位权限/)
+  assert.equal(first.nativeLocationPermission(), 'denied')
+  assert.equal(open().nativeLocationPermission(), 'denied')
+  assert.deepEqual([...storage.values()], ['1'])
+  permission = 'authorized'
+  assert.equal(first.nativeLocationPermission(), 'granted')
+  permission = 'not determined'
+  assert.equal(first.nativeLocationPermission(), 'prompt')
+  assert.equal(calls, 2)
 })
 
 test('native precise check-in rejects reduced permission and propagates platform errors', async () => {

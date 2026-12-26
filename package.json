@@ -77,6 +77,8 @@
     "check:quality": "node scripts/check-mobile-quality.mjs && node scripts/sync-note-back.mjs --check && node --test --test-concurrency=2 scripts/tests/*.test.mjs scripts/test-media-picker-session.mjs scripts/test-video-posters-mini.mjs",
     "preview:controls": "node scripts/preview-mobile-controls.mjs",
     "check:cross-platform": "node scripts/check-mobile-css.mjs",
+    "check:render": "node scripts/check-native-render.mjs",
+    "prepare:render": "node scripts/prepare-render-qa.mjs",
     "test:starter": "node scripts/check-packed-starter.mjs"
   },
   "dependencies": {

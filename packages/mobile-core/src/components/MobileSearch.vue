@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // #ifdef APP-HARMONY
-import MobileGlassRim from './MobileGlassRim.vue'
 import { useNativeSearchReveal } from '../native-search-reveal'
 // #endif
 // #ifdef APP && VUE3-VAPOR
+import MobileGlassRim from './MobileGlassRim.vue'
 import MobileAction from "./MobileAction.vue"
 // #endif
 import { useControlGlass } from '../display-settings'
@@ -28,8 +28,10 @@ import MobileGlassIcon from "./MobileGlassIcon.vue";
 import { advanceClearedSearchList, searchCompletion, type ClearedSearchList } from "../glass-search-model";
 // #endif
 import MobileIcon from "./MobileIcon.vue";
-// #ifdef MP-WEIXIN
+// #ifdef MP-WEIXIN || APP && VUE3-VAPOR
 import { getCurrentInstance } from "vue"
+// #endif
+// #ifdef MP-WEIXIN
 import { suggestionHeight } from "../keyboard-layout"
 // #endif
 // #ifdef H5
@@ -40,6 +42,13 @@ import type { MobileIconName } from "../icons";
 // #ifdef APP && VUE3-VAPOR
 import { inject } from "vue";
 import { systemInsetsKey, useSystemInsets } from "../system-insets";
+import { openTrackCanvas, trackTokens } from "../native-glass-tracks";
+import { paintTrackLens } from "../glass-track-raster";
+import { insetSearchLens, searchShadowRoom } from "../native-glass-surface";
+// #ifdef APP-ANDROID || APP-HARMONY
+import { searchPaintTarget } from "../native-glass-surface";
+// #endif
+import { asciiBase64 } from "../native-glass-glyph";
 const systemInsets = inject(systemInsetsKey, useSystemInsets, true);
 // #endif
 
@@ -139,6 +148,11 @@ const nativeLayout = computed(() => {
       color: insets["--mobile-workspace-ink"] || "#172033",
       fontFamily: "sans-serif",
       fontSize: inputSize + "px",
+      // Vapor centres its placeholder and zero-padding ArkUI editor inside
+      // this input. A 0.2em top inset lowers their baseline by 0.1em while
+      // the input keeps the entire control's height and keyboard hit area.
+      paddingTop: inputSize / 5 + "px",
+      paddingBottom: "0px",
       // #endif
     },
     suggestions: { maxHeight: (props.suggestionRoom ?? Math.min(320, height * 0.38)) + "px",
@@ -225,6 +239,76 @@ const joinedResults = computed(() => !props.layered && (
   // #endif
   expanded.value
 ));
+// #ifdef APP && VUE3-VAPOR
+const lensOwner = getCurrentInstance()!
+const lensId = "search-lens-" + lensOwner.uid
+const insetPainted = ref(false)
+const insetSearch = computed(() => {
+  if (!props.live || !props.liquid || !controlGlass.value || props.layered || props.floatingSuggestions ||
+      props.harmonySurfaceColor || props.suggestions !== undefined) return
+  const palette = systemInsets.value
+  const page = palette["--mobile-workspace-canvas"] || ""
+  const dark = palette["--mobile-glass-track"] === "#34353b"
+  const paper = dark ? palette["--mobile-workspace-surface"] || "" : "#ffffff"
+  if (![page, paper].every(value => /^#[0-9a-f]{6}$/i.test(value))) return
+  const control = parseFloat(nativeLayout.value?.control.minHeight || "48")
+  return { page, paper, dark, control, height: control + searchShadowRoom(control) }
+})
+const iconFailed = ref(false)
+const magnifier = computed(() => {
+  if (!insetSearch.value || iconFailed.value) return ""
+  const ink = systemInsets.value["--mobile-workspace-ink"] || ""
+  if (!/^#[0-9a-f]{6}$/i.test(ink)) return ""
+  // The same 18px mask and stroke as the H5 search, in the native image layer.
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24" fill="none" stroke="' +
+    ink + '" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'
+  return "data:image/svg+xml;base64," + asciiBase64(svg)
+})
+
+// This local canvas only ever contains the field's material. The native
+// editor, placeholder, caret, loading state and clear action stay above it.
+watch(() => [insetSearch.value?.page, insetSearch.value?.paper, insetSearch.value?.control,
+  systemInsets.value["--mobile-window-width"]].join("/"), (_, __, cleanup) => {
+  const material = insetSearch.value
+  insetPainted.value = false
+  if (!material) return
+  let stale = false
+  function draw() {
+    if (stale || !material) return
+    openTrackCanvas(lensId, lensOwner.proxy, ctx => {
+      if (stale) return
+      if (!(ctx.canvas.width > 4 && ctx.canvas.height > 4)) return
+      try {
+        let target = ctx
+        // #ifdef APP-ANDROID || APP-HARMONY
+        const spans = searchPaintTarget(ctx, material.control)
+        if (!spans) return
+        target = spans
+        // #endif
+        const { width, height } = target.canvas
+        const { scale, lens } = insetSearchLens(width, height, material.control, material.paper)
+        if (lens.hx <= 0) return
+        target.clearRect(0, 0, width, height)
+        paintTrackLens(target, lens, scale, trackTokens(material.dark), material.page,
+          { x: 0, y: 0, span: 36, strength: 0, aim: -Math.PI / 2, mix: 0 }, true)
+        insetPainted.value = target !== ctx || ctx.getImageData(Math.floor(width / 2), Math.floor(height / 2), 1, 1).data[3] === 255
+      } catch {
+        insetPainted.value = false
+      }
+    })
+  }
+  void nextTick(draw)
+  // A page transition can replace the canvas even after a successful draw.
+  const retry = setTimeout(draw, 640)
+  cleanup(() => { stale = true; clearTimeout(retry) })
+}, { immediate: true, flush: "post" })
+// #endif
+const loadingClass = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  if (magnifier.value) return "mobile-search__leading--inset"
+  // #endif
+  return props.liquid && controlGlass.value ? "mobile-search__leading--frost" : ""
+})
 const joinedSearchFrame = ref<ElementTarget>();
 const joinedSearchEnabled = computed(() => {
   // #ifdef H5
@@ -277,6 +361,9 @@ const controlSurface = computed(() => joinedResults.value
       borderTopLeftRadius: "24px", borderTopRightRadius: "24px",
       // #endif
       borderBottomLeftRadius: "0px", borderBottomRightRadius: "0px", borderBottomWidth: "0px", boxShadow: "none" }
+  // #ifdef APP && VUE3-VAPOR
+  : insetPainted.value ? { ...nativeLayout.value?.surface, backgroundColor: "transparent", boxShadow: "none" }
+  // #endif
   : nativeLayout.value?.surface);
 // #ifdef APP && VUE3-VAPOR
 // A detail view unmounts the native scroller. Restore the chosen row on
@@ -595,6 +682,10 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
     ref="joinedSearchFrame"
     :class="{ 'mobile-search-group--floating': floatingSuggestions, 'mobile-search-group--compact-suggestions': compactSuggestions, 'mobile-search-group--joined': joinedResults, 'mobile-search-group--joined-inline': joinedResults && !floatingSuggestions, 'mobile-search-group--go': controlGlass }"
   >
+    <!-- #ifdef APP && VUE3-VAPOR -->
+    <canvas v-if="insetSearch" :id="lensId" type="2d" aria-hidden="true" class="mobile-search__lens"
+      :style="{ height: insetSearch.height + 'px', opacity: insetPainted ? 1 : 0 }" />
+    <!-- #endif -->
     <view
       class="mobile-search mobile-search--caret-focus"
       :class="{ 'mobile-search--with-action': visibleAction, 'mobile-search--liquid': liquid, 'mobile-search--frost': liquid && controlGlass, 'mobile-search--joined': joinedResults }"
@@ -602,13 +693,17 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
       :data-mobile-search-results="joinedSearchEnabled || undefined"
       role="search"
     >
-      <!-- #ifdef APP-HARMONY -->
-      <MobileGlassRim v-if="liquid && controlGlass && !joinedResults" search />
+      <!-- #ifdef APP && VUE3-VAPOR -->
+      <MobileGlassRim v-if="liquid && controlGlass && !joinedResults && !insetPainted" search />
       <!-- #endif -->
       <view ref="entry" class="mobile-search__entry" :style="nativeLayout?.control">
-        <view v-if="loading" class="mobile-search__loading" :class="{ 'mobile-search__leading--frost': liquid && controlGlass }">
+        <view v-if="loading" class="mobile-search__loading" :class="loadingClass">
           <MobileLoadingStatus :label="loadingLabel" indicator-only />
         </view>
+        <!-- #ifdef APP && VUE3-VAPOR -->
+        <image v-else-if="magnifier" class="mobile-search__magnifier" :src="magnifier" mode="aspectFit"
+          aria-hidden="true" @error="iconFailed = true" />
+        <!-- #endif -->
         <MobileIcon
           v-else
           class="mobile-search__icon"
@@ -1200,17 +1295,25 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }) {
 }
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-search { min-height: spacing.$touch-min; }
+.mobile-search__lens { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none; }
+.mobile-search__magnifier {
+  width: 18px; height: 18px; flex-shrink: 0;
+  margin-left: 17px; margin-right: 2px;
+  opacity: .6; pointer-events: none;
+}
 .mobile-search--frost {
+  /* The inner field already owns the full target height. Paint the edge
+     inside the surface with MobileGlassRim, without adding two layout pixels. */
+  border-width: 0;
   border-color: var(--mobile-glass-panel-edge, rgba(160,164,180,.36));
   box-shadow: var(--mobile-glass-card-elevation, 0 3px 9px rgba(20,24,36,.09));
-  /* #ifdef APP-HARMONY */
   background-color: var(--mobile-glass-panel-fill, var(--mobile-workspace-surface, #fff));
-  /* #endif */
 }
 .mobile-search__entry { flex-direction: row; min-height: 44px; }
 .mobile-search__field { min-height: 44px; padding-left: 8px; padding-right: 8px; }
 .mobile-search__icon, .mobile-search__loading { margin-left: 12px; }
 .mobile-search__leading--frost { margin-left: 16px; margin-right: 4px; }
+.mobile-search__leading--inset { width: 18px; margin-left: 17px; margin-right: 2px; }
 .mobile-search__submit {
   flex-direction: row;
   align-items: center;

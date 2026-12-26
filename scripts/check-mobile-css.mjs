@@ -16,7 +16,8 @@ function check(name, log) {
   if (issues.length) process.exitCode = 1
 }
 
-const logs = process.argv.slice(2)
+const renderArgs = process.argv.slice(2).filter(arg => ['--sequential', '--android-first'].includes(arg))
+const logs = process.argv.slice(2).filter(arg => !renderArgs.includes(arg))
 if (logs.length) {
   for (const path of logs) check(path, readFileSync(path, 'utf8'))
 } else {
@@ -54,4 +55,6 @@ if (logs.length) {
       if (platform === 'h5') reference = join(output, 'geometry.json')
     }
   }
+  // A clean compiler log cannot establish that a Vapor page painted.
+  verifyPreview('check-native-render.mjs', ...renderArgs)
 }

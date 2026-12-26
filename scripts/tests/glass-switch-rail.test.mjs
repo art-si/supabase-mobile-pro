@@ -135,6 +135,26 @@ function vectorSurface(unit,w,h) {
   return {ctx,draws,transforms,tilts,lights,balanced:()=>assert.equal(balance,0)}
 }
 
+test('hybrid tab lenses fade the black mark over their own track on both native canvases',()=>{
+  const shape={x:56,y:26,hx:54,hy:22,unit:.55,strength:.5,glow:0,spread:.3}
+  const labels={items:[{x:56,y:26,size:14,width:28,label:'推荐'}],read:()=>null}
+  for (const harmony of [false,true]) {
+    const {paintTabs,trackLight}=load('native-glass-tracks',harmony)
+    const {ctx}=harmony?vectorSurface(3,361,127):surface(1,361,127)
+    const fills=[]
+    ctx.fill=()=>fills.push([ctx.fillStyle,ctx.globalAlpha])
+    for (const dark of [false,true]) {
+      const face=dark?{track:'rgba(38,38,38,0.7)',mark:.34}:{track:'rgba(255,255,255,0.7)',mark:.075}
+      const palette={'--mobile-glass-track':dark?'#34353b':'#ddd'}
+      fills.length=0
+      ctx.globalAlpha=1
+      assert.equal(paintTabs(ctx,329,52,19,56,shape,palette,trackLight(),labels,face),harmony?'overlay':'underlay')
+      assert.deepEqual(fills[0],[face.track,1])
+      assert.deepEqual(fills[1],harmony?['#000000',face.mark/2]:['rgba(0,0,0,'+face.mark/2+')',1])
+    }
+  }
+})
+
 test('Harmony draws only intersecting labels, using current theme ink and no bitmap',()=>{
   const {paintTabs,trackLight}=load('native-glass-tracks',true)
   const {tabInkLayer}=load('native-glass-tab-ink',true)

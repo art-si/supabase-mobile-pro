@@ -12,6 +12,19 @@ type Motion = ReturnType<typeof foldMotion>
 type Frame = ReturnType<Motion['advance']>
 const px = (n:number) => n + 'px'
 
+// web-glass.ts gives a fold a uniform backdrop. Apply the shader's 1.5
+// saturation before the frost so Android's own shadow cannot tint the face.
+function tileFrost(backdrop:string | undefined, warning:boolean, frost:number) {
+  if (!backdrop || !/^#[0-9a-f]{6}$/i.test(backdrop)) return
+  const rgb = [1,3,5].map(i => Number.parseInt(backdrop.slice(i,i+2),16))
+  const luma = .2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2]
+  return '#' + rgb.map(channel => {
+    const vivid = Math.max(0, luma + (channel - luma) * 1.5)
+    const tint = warning ? channel : 255
+    return Math.min(255,Math.round(vivid * (1 - frost) + tint * frost)).toString(16).padStart(2,'0')
+  }).join('')
+}
+
 export function useNativeAccordion(props:{ items:readonly Entry[]; tiles?:boolean },
   selected:()=>string, enabled:()=>boolean) {
   const instance = getCurrentInstance()!
@@ -127,13 +140,19 @@ export function useNativeAccordion(props:{ items:readonly Entry[]; tiles?:boolea
     const warning = props.items[i]?.tone === 'warning'
       ? palette?.value?.['--mobile-status-warning-background'] || palette?.value?.['--tms-orange-soft'] || (dark.value ? '#3a2d25' : '#fff2dc')
       : ''
-    const tint = dark.value ? 'rgba(0,0,0,' + (.6 - light*.26) + ')' : 'rgba(255,255,255,' + (.6 + light*.34) + ')'
+    const glass = enabled()
+    const frost = .6 + light*.34
+    const tile = glass && props.tiles && !dark.value
+      ? tileFrost(warning || palette?.value?.['--mobile-workspace-canvas'], !!warning, warning ? .6 : frost)
+      : undefined
+    const tint = dark.value ? 'rgba(0,0,0,' + (.6 - light*.26) + ')' : 'rgba(255,255,255,' + frost + ')'
     return {
       ...(props.tiles || unsettled(i) ? frames.value[i]?.frame : {}),
       ...(!props.tiles && i > 0 ? {marginTop:'12px'} : {}),
       opacity:disabled || props.items[i]?.disabled ? .4 : 1,
-      backgroundColor:warning || (enabled() ? tint : palette?.value?.['--mobile-workspace-surface']),
-      borderColor:dark.value ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.08)'
+      backgroundColor:tile || warning || (glass ? tint : palette?.value?.['--mobile-workspace-surface']),
+      // H5 draws its .08 rule at .3 px. Keep the native 1 px layout inset.
+      borderColor:dark.value ? 'rgba(255,255,255,.08)' : tile ? 'rgba(0,0,0,.024)' : 'rgba(0,0,0,.08)'
     }
   }
   const face = (i:number,heading:boolean,open:boolean) => {

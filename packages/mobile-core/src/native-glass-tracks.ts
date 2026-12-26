@@ -13,6 +13,9 @@ import { switchLens, rangeLens, drawCheck, trackRect } from './glass-track-optic
 import { stepSpring, trackHeight, trackWidth } from './glass-switch-model'
 
 type Context = CanvasRenderingContext2D
+export function trackTokens(dark: boolean) {
+  return glassTokens[dark ? 'dark' : 'light']
+}
 type Surface = { getContext(type:'2d'): Context | null }
 type Options = { id:string; component:unknown; success:(surface:Surface)=>void; fail:()=>void }
 
@@ -118,7 +121,7 @@ function finish(ctx:Context, lens:LensState, unit:number, u:number, dark:boolean
     x:light.x, y:light.y, span:Math.min(180,Math.max(36,1.8*Math.max(lens.hx,lens.hy)*unit))/unit,
     strength:light.strength*(dark ? .16 : .3), aim:-Math.PI/2, mix:0,
   }
-  const tokens=glassTokens[dark?'dark':'light']
+  const tokens = trackTokens(dark)
   // #ifdef APP-HARMONY
   if (typeof ctx.clip==='function') {
     return paintVectorLens(ctx,lens,u,dark,lighting,u/unit,undefined,rail && {...rail,track:tokens.track})
@@ -132,7 +135,7 @@ export function paintSwitch(ctx:Context, unit:number, position:number, press:num
   refraction:number, accent:string, dark:boolean, surface:string, light:Light) {
   const u = beginTrack(ctx,257,240,unit)
   if (!u) return false
-  const tokens = glassTokens[dark ? 'dark' : 'light']
+  const tokens = trackTokens(dark)
   const color=accent || tokens.accent
   const lens=switchLens(position,press,scale,refraction)
   const opacity=Math.min(1,Math.max(0,position))
@@ -162,7 +165,7 @@ export function paintRange(ctx:Context, width:number, fraction:number, press:num
   const u = beginTrack(ctx,length+160,300,rangeUnit)
   if (!u) return false
   const dark = palette?.['--mobile-glass-track']==='#34353b'
-  const tokens = glassTokens[dark?'dark':'light']
+  const tokens = trackTokens(dark)
   trackRect(ctx,80*u,64*u,length*u,32*u,Math.min(length/2,16)*u)
   ctx.fillStyle = tokens.track
   ctx.fill()
@@ -180,7 +183,7 @@ export function paintCheck(ctx:Context, unit:number, progress:number, press:numb
   const u = beginTrack(ctx,180,260,unit)
   if (!u) return false
   const dark = palette?.['--mobile-glass-track']==='#34353b'
-  const tokens = glassTokens[dark?'dark':'light']
+  const tokens = trackTokens(dark)
   const lens = drawCheck(ctx,u,Math.max(0,Math.min(1,progress)),press,square,tokens,
     trackAccent(color,palette) || tokens.accent, (!color && palette?.['--mobile-workspace-on-accent']) || '#fff')
   return finish(ctx,lens,unit,u,dark,palette?.['--mobile-workspace-surface'] || '',light)
@@ -190,12 +193,13 @@ export function paintCheck(ctx:Context, unit:number, progress:number, press:numb
 // The lens covers the native text only after its label texture is available.
 type TabLens = NonNullable<ReturnType<ReturnType<typeof tabMotion>['lens']>>
 export function paintTabs(ctx:Context, w:number, h:number, top:number, bottom:number,
-  shape:TabLens, palette:Palette, light:Light, labels:ReturnType<typeof tabInkLayer>) {
+  shape:TabLens, palette:Palette, light:Light, labels:ReturnType<typeof tabInkLayer>,
+  hybrid?:{track:string;mark:number}) {
   const d=beginTrack(ctx,w+32,h+top+bottom,1)
   if (!d) return false
   const dark=palette?.['--mobile-glass-track']==='#34353b'
   const p=shape.strength, unit=shape.unit
-  const fill=dark?'#404040':'#ffffff'
+  const fill=hybrid?'#000000':dark?'#404040':'#ffffff'
   const lens:LensState={
     x:(shape.x+16)/unit, y:(shape.y+top)/unit, hx:shape.hx/unit, hy:shape.hy/unit,
     radius:999, stretchX:1, stretchY:1, shiftX:0,
@@ -215,14 +219,25 @@ export function paintTabs(ctx:Context, w:number, h:number, top:number, bottom:nu
   // #ifdef APP-HARMONY
   if (typeof ctx.clip==='function') {
     if (!labels.items.length) return false
-    return paintVectorLens(ctx,lens,unit*d,dark,lighting,d,{items:labels.items,top}) ? 'overlay' : false
+    return paintVectorLens(ctx,lens,unit*d,dark,lighting,d,{items:labels.items,top,hybrid}) ? 'overlay' : false
   }
   // #endif
   const mask=labels.read(ctx,d,top,dark,bottom)
   const surface=palette?.['--mobile-workspace-surface'] || (dark?'#17181c':'#f5f5f7')
   trackRect(ctx,16*d,top*d,w*d,h*d,Math.min(w/2,h/2,24)*d)
-  ctx.fillStyle=dark?'rgba(255,255,255,.08)':'rgba(0,0,0,.05)'
+  ctx.fillStyle=hybrid?.track ?? (dark?'rgba(255,255,255,.08)':'rgba(0,0,0,.05)')
   ctx.fill()
-  paintTrackLens(ctx,lens,unit*d,glassTokens[dark?'dark':'light'],surface,lighting,true,mask ? {mask,value:dark ? 255 : 23,surround:labels.surround} : undefined)
+  if (hybrid) {
+    // GlassLens.paintTrack clears the translucent mark under the lens.
+    // There is no opaque frost to clear on the lens itself.
+    trackRect(ctx,(shape.x+16-shape.hx)*d,(shape.y+top-shape.hy)*d,
+      2*shape.hx*d,2*shape.hy*d,Math.min(shape.hx,shape.hy)*d)
+    ctx.fillStyle='rgba(0,0,0,'+hybrid.mark*(1-p)+')'
+    ctx.fill()
+    lens.frost=0
+    lens.blurCenter=.35*p
+    lens.blurEdge=2.2*p
+  }
+  paintTrackLens(ctx,lens,unit*d,trackTokens(dark),surface,lighting,true,mask ? {mask,value:dark ? 255 : 23,surround:labels.surround} : undefined)
   return mask ? 'overlay' : 'underlay'
 }

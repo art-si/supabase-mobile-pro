@@ -3,7 +3,7 @@ import { glassGlyphs, type GlassGlyph } from './glass-glyphs'
 // Native image supports SVG data URLs, but not currentColor or inline SVG.
 // This encoder only receives fixed ASCII markup, numeric paths and hex colors.
 // Avoid a dependency on browser btoa or a particular host's Base64 extension.
-function asciiBase64(text:string) {
+export function asciiBase64(text:string) {
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
   let result=''
   for (let i=0;i<text.length;i+=3) {

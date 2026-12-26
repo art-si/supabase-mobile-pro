@@ -29,7 +29,7 @@ const props = defineProps<{
   fit?: boolean
   contentWidth?: boolean
   vertical?: boolean
-  // Explicitly opt untinted business filters into the official H5 hybrid surface.
+  // Explicitly opt untinted business filters into the official hybrid surface.
   surface?: 'hybrid'
   keyboardActivation?: 'automatic' | 'manual'
 }>()
@@ -51,6 +51,9 @@ const adaptive = computed(() => glass.value && !props.singleRow && !props.vertic
 
 // #ifdef APP && VUE3-VAPOR
 const insets = inject(systemInsetsKey, null)
+const readingSize = computed(() => !props.fit && !props.vertical && insets?.value['--mobile-segmented-label-size'])
+const labelSize = computed(() => parseFloat(readingSize.value || insets?.value['--mobile-type-name'] || '') || 14)
+const joined = computed(() => tabs.enabled && !props.fit && !props.vertical && !props.contentWidth)
 // #ifdef APP-HARMONY
 const fixedLabels = computed(() => props.singleRow && !props.vertical && props.options.length >= 2
   && props.options.length <= 3 && props.options.every(item => !item.icon))
@@ -67,15 +70,15 @@ const balanceFive = computed(() => {
 })
 const optionWidths = computed(() => {
   if (!props.contentWidth || props.vertical) return []
-  const font = parseFloat(insets?.value['--mobile-type-name'] || '') || 14
   const width = tabs.width() || (parseFloat(insets?.value['--mobile-window-width'] || '') || 320)
     - 2 * (parseFloat(insets?.value['--mobile-workspace-inset'] || '') || 16)
   // Allow one whole control to wrap, while exceptionally long dictionary
   // labels are still allowed to use two lines inside the full host width.
-  return contentTabWidths(width, font, props.options)
+  return contentTabWidths(width, labelSize.value, props.options)
 })
 function optionLayout(option: (typeof props.options)[number], index: number) {
   const paint = tabs.itemStyle(option.value === props.modelValue)
+  if (joined.value) return { ...paint, margin: '0px' }
   const basis = optionWidths.value[index]
   if (!basis) return paint
   return { ...paint, minWidth: basis + 'px', flexBasis: basis + 'px', flexShrink: 0 }
@@ -135,8 +138,26 @@ const tabs = useNativeGlassTabs(
   () => glass.value && !props.disabled && !!linear.value,
   () => props.options.findIndex(option => option.value === props.modelValue),
   () => props.options.length, () => !!props.vertical, index => select(props.options[index].value),
-  index => ({...props.options[index], size:14, sizeToken:'--mobile-type-name'}),
+  index => {
+    const option = props.options[index]
+    // #ifdef APP && VUE3-VAPOR
+    if (readingSize.value) return {
+      ...option, size: labelSize.value, sizeToken: '--mobile-segmented-label-size',
+      weight: option.value === props.modelValue ? '600' : '500'
+    }
+    // #endif
+    return { ...option, size: 14, sizeToken: '--mobile-type-name' }
+  },
+  true, () => props.surface === 'hybrid' && glass.value,
 )
+const trackStyle = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  // Equal-width glass choices meet edge to edge. Keep the full 4px
+  // gutter on the track so item margins do not shrink the lens.
+  if (joined.value) return { ...tabs.trackStyle, padding: '4px', borderRadius: '999px' }
+  // #endif
+  return tabs.trackStyle
+})
 
 // #ifdef H5
 let resize: ResizeObserver | undefined
@@ -159,7 +180,7 @@ onBeforeUnmount(() => resize?.disconnect())
 // #endif
 // #ifdef APP && VUE3-VAPOR
 function updateNativeRow() {
-  const font = parseFloat(insets?.value['--mobile-type-name'] || '') || 14
+  const font = labelSize.value
   const width = tabs.width()
   autoRow.value = adaptive.value && (props.contentWidth
     ? width > 0 && contentTabWidths(width, font, props.options).reduce((sum, n) => sum + n + 4, 4) <= width
@@ -171,7 +192,7 @@ watch([adaptive, () => props.options, () => insets?.value], updateNativeRow, { f
 </script>
 
 <template>
-  <view ref="group" :id="tabs.id" :style="tabs.trackStyle" @touchstart="tabs.down" @touchmove="tabs.move" @touchend="tabs.end" @touchcancel="tabs.cancel" class="mobile-segmented" :data-surface="surface" :class="{ 'mobile-segmented--enabled': !disabled, 'mobile-segmented--single-row': linear, 'mobile-segmented--fit': (fit && singleRow) || vertical, 'mobile-segmented--vertical':vertical }" role="group"
+  <view ref="group" :id="tabs.id" :style="trackStyle" @touchstart="tabs.down" @touchmove="tabs.move" @touchend="tabs.end" @touchcancel="tabs.cancel" class="mobile-segmented" :data-surface="surface" :class="{ 'mobile-segmented--enabled': !disabled, 'mobile-segmented--single-row': linear, 'mobile-segmented--fit': (fit && singleRow) || vertical, 'mobile-segmented--vertical':vertical }" role="group"
     :aria-label="label" @focusout="leave">
     <!-- #ifdef APP && VUE3-VAPOR -->
     <canvas v-if="tabs.enabled" :id="tabs.canvasId" type="2d" class="mobile-tabs__lens" aria-hidden="true" :style="tabs.style" />
@@ -181,7 +202,7 @@ watch([adaptive, () => props.options, () => insets?.value], updateNativeRow, { f
     <!-- #ifdef APP-HARMONY -->
     <!-- Vapor can retain stale styles on recycled loop children during a palette swap. -->
     <template v-if="fixedLabels">
-      <view :id="tabs.itemId(0)" :style="tabs.itemStyle(modelValue === options[0].value)"
+      <view :id="tabs.itemId(0)" :style="optionLayout(options[0], 0)"
         class="mobile-action mobile-segmented__option mobile-segmented__option--single-row"
         :class="{ 'mobile-segmented__option--selected': !tabs.enabled && modelValue === options[0].value }"
         role="button" :aria-pressed="modelValue === options[0].value" :aria-disabled="disabled || undefined" :tabindex="tabIndex(0)"
@@ -190,7 +211,7 @@ watch([adaptive, () => props.options, () => insets?.value], updateNativeRow, { f
         <text :id="tabs.labelId(0)" :style="tabs.textStyle(modelValue === options[0].value, 0)" class="mobile-segmented__label"
           :class="{ 'mobile-segmented__label--selected': !tabs.enabled && modelValue === options[0].value }">{{ options[0].label }}</text>
       </view>
-      <view :id="tabs.itemId(1)" :style="tabs.itemStyle(modelValue === options[1].value)"
+      <view :id="tabs.itemId(1)" :style="optionLayout(options[1], 1)"
         class="mobile-action mobile-segmented__option mobile-segmented__option--single-row"
         :class="{ 'mobile-segmented__option--selected': !tabs.enabled && modelValue === options[1].value }"
         role="button" :aria-pressed="modelValue === options[1].value" :aria-disabled="disabled || undefined" :tabindex="tabIndex(1)"
@@ -199,7 +220,7 @@ watch([adaptive, () => props.options, () => insets?.value], updateNativeRow, { f
         <text :id="tabs.labelId(1)" :style="tabs.textStyle(modelValue === options[1].value, 1)" class="mobile-segmented__label"
           :class="{ 'mobile-segmented__label--selected': !tabs.enabled && modelValue === options[1].value }">{{ options[1].label }}</text>
       </view>
-      <view v-if="options.length === 3" :id="tabs.itemId(2)" :style="tabs.itemStyle(modelValue === options[2].value)"
+      <view v-if="options.length === 3" :id="tabs.itemId(2)" :style="optionLayout(options[2], 2)"
         class="mobile-action mobile-segmented__option mobile-segmented__option--single-row"
         :class="{ 'mobile-segmented__option--selected': !tabs.enabled && modelValue === options[2].value }"
         role="button" :aria-pressed="modelValue === options[2].value" :aria-disabled="disabled || undefined" :tabindex="tabIndex(2)"

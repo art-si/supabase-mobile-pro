@@ -8,16 +8,29 @@ import { bindGlass } from './glass-binding'
 import { switchFinger, type SwitchFinger } from './glass-switch-model'
 import { tabMotion, tabHit, tabHold, tabGrace, type TabBox } from './glass-tab-model'
 import { openTrackCanvas, paintTabs, trackLight } from './native-glass-tracks'
+// #ifdef APP-HARMONY
+declare const __MOBILE_PRO_SC__: boolean
+// #endif
 // #endif
 
 // The model is controlled by the caller. Only a completed drag or a normal
 // click commits a value. A scroll or cancelled press never changes it.
 export function useNativeGlassTabs(enabled:()=>boolean, selected:()=>number, count:()=>number,
-  vertical:()=>boolean, commit:(index:number)=>void, label:(index:number)=>TabLabel, canvas = true) {
+  vertical:()=>boolean, commit:(index:number)=>void, label:(index:number)=>TabLabel, canvas = true,
+  hybrid:()=>boolean = ()=>false) {
   // #ifdef APP && VUE3-VAPOR
   const owner=getCurrentInstance()!
   const palette=inject(systemInsetsKey,null)
   const dark=computed(()=>palette?.value['--mobile-glass-track']==='#34353b')
+  // Match --mobile-tabs-hybrid-* in glass-controls.scss. Static groups
+  // retain the same material even when their gesture recognizer is off.
+  const face=computed(()=>!hybrid() ? undefined : dark.value
+    ? {track:'rgba(38,38,38,0.7)',mark:.34,ink:'#fff'}
+    : {track:'rgba(255,255,255,0.7)',mark:.075,ink:'#171717'})
+  function highlight(opacity:number) {
+    if (face.value) return 'rgba(0,0,0,'+face.value.mark*opacity+')'
+    return dark.value?'rgba(64,64,64,'+opacity+')':'rgba(255,255,255,'+opacity+')'
+  }
   const id='glass-tabs-'+owner.uid
   const itemId=(i:number)=>id+'-'+i
   const labelId=(i:number)=>id+'-label-'+i
@@ -41,9 +54,13 @@ export function useNativeGlassTabs(enabled:()=>boolean, selected:()=>number, cou
   let animate=false
   type Touch={touches:ArrayLike<SwitchFinger>}
   type Rect={left:number;top:number;width:number;height:number}
+  type LabelStyle={color?:string; fontSize?:string; fontWeight:'500'|'600'; fontFamily?:string; letterSpacing?:string; transform?:string}
   function rect(key:string) {
     const host=uni as unknown as {getElementById?:(key:string)=>{getBoundingClientRect:()=>Rect}|null}
     return host.getElementById?.(key)?.getBoundingClientRect()
+  }
+  function labelSize(info:TabLabel) {
+    return parseFloat(palette?.value[info.sizeToken] || '') || info.size
   }
   function measure() {
     const root=rect(id)
@@ -59,7 +76,7 @@ export function useNativeGlassTabs(enabled:()=>boolean, selected:()=>number, cou
         : x<=items[i-1].x || Math.abs(y-items[0].y)>el.height/2)) return false
       items.push({x,y,w:el.width,h:el.height})
       const text=rect(labelId(i)), info=label(i)
-      const size=parseFloat(palette?.value[info.sizeToken] || '') || info.size
+      const size=labelSize(info)
       if (text?.width && text.height>0 && text.height<size*2 && info.label && (!info.icon || info.glyph)) {
         labels.push({...info,size,x:text.left-root.left+text.width/2,y:text.top-root.top+text.height/2,width:text.width})
       }
@@ -122,7 +139,7 @@ export function useNativeGlassTabs(enabled:()=>boolean, selected:()=>number, cou
       let painted:ReturnType<typeof paintTabs>=false
       if (ctx) {
         try {
-          painted=paintTabs(ctx,w,h,above,below,shape,palette?.value,light,layer)
+          painted=paintTabs(ctx,w,h,above,below,shape,palette?.value,light,layer,face.value)
         } catch {
           ctx=undefined
         }
@@ -234,18 +251,17 @@ export function useNativeGlassTabs(enabled:()=>boolean, selected:()=>number, cou
       const s=lens.value
       if (!live.value || !s) return
       const p=s.strength
-      const alpha=1-.85*p
       return {position:'absolute' as const, pointerEvents:'none' as const,
         left:s.x-s.hx+'px', top:s.y-s.hy+'px', width:s.hx*2+'px', height:s.hy*2+'px',
-        backgroundColor:dark.value?'rgba(64,64,64,'+alpha+')':'rgba(255,255,255,'+alpha+')',
+        backgroundColor:highlight(1-(face.value?1:.85)*p),
         borderRadius:'999px',
         boxShadow:'0 '+(19.8*s.unit*(.5+.5*p))+'px '+(30.6*s.unit*(.6+.4*p))+'px rgba(0,0,0,'+(.12*(.55+.45*p)*p)+')'}
     },
     get edgeStyle(){ return { opacity:lens.value?.strength ?? 0 } },
-    get trackStyle(){ return enabled()?{position:'relative' as const,overflow:'visible' as const,borderRadius:'24px',
-      backgroundColor:dark.value?'#27272a':'rgba(24,32,39,.07)'}:undefined },
+    get trackStyle(){ return enabled() || face.value ? {position:'relative' as const,overflow:'visible' as const,borderRadius:'24px',
+      backgroundColor:face.value?.track ?? (dark.value?'#27272a':'rgba(24,32,39,.07)')}:undefined },
     itemStyle(active:boolean) {
-      if (!enabled()) return
+      if (!enabled() && !face.value) return
       // CSS ease-out is cubic-bezier(0,0,.58,1). Reverse the time
       // parameter on cancellation rather than easing toward the other end.
       let low=0, high=1
@@ -257,12 +273,28 @@ export function useNativeGlassTabs(enabled:()=>boolean, selected:()=>number, cou
       }
       const phase=t===0 || t===1 ? t : (low+high)/2
       const alpha=1-phase*phase*(3-2*phase)
-      const color=dark.value?'rgba(64,64,64,'+alpha+')':'rgba(255,255,255,'+alpha+')'
-      return {backgroundColor:active?color:'transparent', borderRadius:'22px',borderWidth:'0px',
+      return {backgroundColor:active?highlight(alpha):'transparent', borderRadius:face.value?'999px':'22px',borderWidth:'0px',
         boxShadow:'0 0 0 transparent'}
     },
-    textStyle(active:boolean,index:number) {
-      if (!enabled()) return
+    textStyle(active:boolean,index:number): LabelStyle | undefined {
+      // Keep the native label and the refracted canvas ink on the same type
+      // scale. Other tab controls retain their existing component sizes.
+      const info=label(index)
+      const type:LabelStyle|undefined=info.weight && {fontSize:labelSize(info)+'px',fontWeight:info.weight}
+      // #ifdef APP-ANDROID
+      // An inline reading size supersedes the default label size. Its em
+      // has a different fractional advance even on the same screen.
+      const advance=palette?.value[info.sizeToken+'-advance']
+      if (type && advance!==undefined) type.letterSpacing=advance
+      // #endif
+      // #ifdef APP-HARMONY
+      // ArkUI registers the static faces by family. Keep the family in
+      // sync when the selection changes without replacing the text node.
+      if (type && typeof __MOBILE_PRO_SC__ !== 'undefined' && __MOBILE_PRO_SC__) {
+        type.fontFamily=type.fontWeight==='500'?'ProSC500':'ProSC700'
+      }
+      // #endif
+      if (!enabled() && !face.value) return type
       // Only the underlay fallback needs to simulate magnification.
       // Native text stays stationary outside a textured overlay.
       const shape=lens.value, box=boxes[index]
@@ -274,8 +306,10 @@ export function useNativeGlassTabs(enabled:()=>boolean, selected:()=>number, cou
       // The highlight fades separately. The selected ink changes on the
       // first drawn frame and returns immediately on cancellation.
       const selected=active && !shape?.traveling
-      const color=selected || overlap>.5?(dark.value?'#fff':'#171717'):(dark.value?'#a3a3a3':'#737373')
-      return {color, fontWeight:'600' as const, transform:'scale('+(1+.12*overlap*(shape?.strength || 0))+')'}
+      const color = selected || overlap > .5
+        ? palette?.value['--mobile-workspace-ink'] || (dark.value ? '#fff' : '#171717')
+        : palette?.value['--mobile-workspace-muted'] || (dark.value ? '#a3a3a3' : '#737373')
+      return {color:face.value?.ink ?? color, fontWeight:'600', ...type, transform:'scale('+(1+.12*overlap*(shape?.strength || 0))+')'}
     },
     tap(index:number){ if (Date.now()>=ignoreUntil) commit(index) },
   }

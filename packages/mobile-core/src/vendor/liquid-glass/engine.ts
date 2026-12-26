@@ -353,7 +353,7 @@ export type GlassEngine = {
   add: (view: GlassView) => void
   remove: (view: GlassView) => void
   /** A lens with a `face` or `refraction.tab` is coming: gets its program ready ahead of the first frame that needs it. */
-  prepare: () => void
+  prepare: (kind?: 'tab') => void
   /** Schedule a frame (call after changing state the springs read). */
   wake: () => void
   /**
@@ -2140,6 +2140,32 @@ void main() {
 }
 `
 
+// The frosted tab returns before any of the other surface, droplet, glow
+// or interaction paths. Link only its own code, using the exact GLSL above.
+// This also avoids asking a mobile driver to optimise the whole FACE shader
+// on the first press. Keep the source here after FRAGMENT: Android stages
+// the original tabProfile through tabFace block from the same file.
+function tabFragment() {
+  const uv = FRAGMENT.indexOf('vec2 toUv(')
+  const tab = FRAGMENT.indexOf('float tabProfile(')
+  return `#version 300 es
+precision highp float;
+uniform sampler2D uBack, uFront;
+uniform vec2 uSize, uCenter, uHalf, uLightDir;
+uniform float uUnit, uBackSkip, uCssPx, uDevicePx, uBodyX, uFaceAim;
+uniform vec3 uSurface;
+uniform vec4 uTab, uFaceLight, uFaceCast;
+out vec4 outColor;
+${FRAGMENT.slice(uv, FRAGMENT.indexOf('// What surrounds the glass', uv))}
+${FRAGMENT.slice(tab, FRAGMENT.indexOf('\n#endif', tab))}
+void main() {
+  vec2 px = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);
+  vec2 local = px / uUnit - uCenter;
+  outColor = tabFace((local - vec2(uBodyX, 0.0)) / uCssPx);
+}
+`
+}
+
 function createEngine(): GlassEngine | null {
   const glCanvas = document.createElement('canvas')
   const gl = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
@@ -2514,46 +2540,44 @@ function createEngine(): GlassEngine | null {
   /** The kit's own glass, and the one in use now (it, or the one below). */
   const plain = drawingOf(program)
   let drawing = plain
-  /**
-   * The program with the frosted face and the tab bar's lens in it (FACE in FRAGMENT): a page with
-   * neither never compiles it. `prepare` starts on it ahead of its first frame, off the main thread
-   * where the browser can; asked for its state before then, it would hold that thread up.
-   */
-  let faced: { started: WebGLProgram; ready?: Drawing } | null | undefined
-  const prepare = () => {
-    if (faced !== undefined) return
-    faced = null
-    const shader = compile(gl.FRAGMENT_SHADER, FRAGMENT.replace('\n', '\n#define FACE\n'))
+  // Poll the two programs independently. A tab doesn't need to wait for
+  // the full frosted surface, and a card may use the plain lens meanwhile.
+  type Pending = { started: WebGLProgram; ready?: Drawing; polling?: boolean }
+  const programs: { tab?: Pending | null; face?: Pending | null } = {}
+  const prepare = (kind: 'tab' | 'face' = 'face') => {
+    if (programs[kind] !== undefined) return
+    programs[kind] = null
+    const shader = compile(gl.FRAGMENT_SHADER, kind === 'tab' ? tabFragment() : FRAGMENT.replace('\n', '\n#define FACE\n'))
     const started = gl.createProgram()
     if (!shader || !started) return
     gl.attachShader(started, vs)
     gl.attachShader(started, shader)
     gl.bindAttribLocation(started, attr, 'a')
     gl.linkProgram(started)
-    faced = { started }
+    programs[kind] = { started }
+    gl.flush()
   }
-  // Pro: draw the plain lens while the driver links the second program.
   const parallel = gl.getExtension('KHR_parallel_shader_compile')
-  let polling = false
-  const pendingFace = () => {
-    if (!parallel || !faced || dead || gl.getProgramParameter(faced.started, parallel.COMPLETION_STATUS_KHR)) return false
-    if (!polling) {
-      polling = true
+  const pendingFace = (program: Pending) => {
+    if (!parallel || dead || gl.getProgramParameter(program.started, parallel.COMPLETION_STATUS_KHR)) return false
+    if (!program.polling) {
+      program.polling = true
       requestAnimationFrame(() => {
-        polling = false
-        if (!dead && !pendingFace()) invalidateAll()
+        program.polling = false
+        if (!dead && !pendingFace(program)) invalidateAll()
       })
     }
     return true
   }
-  const facedOf = () => {
-    prepare()
+  const facedOf = (kind: 'tab' | 'face') => {
+    prepare(kind)
+    const faced = programs[kind]
     if (!faced) return plain
     if (faced.ready) return faced.ready
-    if (pendingFace()) return plain
+    if (pendingFace(faced)) return plain
     if (gl.getProgramParameter(faced.started, gl.LINK_STATUS)) return (faced.ready = drawing = drawingOf(faced.started))
-    console.warn('[liquid-glass] the frosted surface failed to compile', gl.getAttachedShaders(faced.started)?.map((s) => gl.getShaderInfoLog(s)).join(' '))
-    faced = null
+    console.warn('[liquid-glass] failed to compile ' + kind, gl.getAttachedShaders(faced.started)?.map((s) => gl.getShaderInfoLog(s)).join(' '))
+    programs[kind] = null
     return plain
   }
   const u = (name: string) => {
@@ -3559,7 +3583,14 @@ function createEngine(): GlassEngine | null {
     }
     gl.activeTexture(gl.TEXTURE2)
     gl.bindTexture(gl.TEXTURE_2D, seen?.pic.tex || blank.back)
-    const wanted = face || r?.tab || m.frame ? facedOf() : plain
+    const wanted = face || r?.tab || m.frame ? facedOf(r?.tab && face && face.bezel > 0 && r.tab.lift > 0 ? 'tab' : 'face') : plain
+    if (r?.tab && wanted === plain) {
+      // Pending or rejected. Leave the functional CSS selection
+      // visible and never report a successful optical frame.
+      on.sent.length = 0
+      v.ctx.clearRect(0, 0, devW, devH)
+      return
+    }
     if (drawing !== wanted) {
       drawing = wanted
       gl.useProgram(wanted.program)

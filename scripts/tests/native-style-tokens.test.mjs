@@ -9,7 +9,38 @@ async function loadNativeModule(name) {
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
   return import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'))
 }
-const { resolveNativeStyleAliases, nativeWorkbenchMetrics, nativeReadingMetrics, nativeReadingStyle } = await loadNativeModule('native-style-tokens')
+const { androidTextAdvances, resolveNativeStyleAliases, nativeWorkbenchMetrics, nativeReadingMetrics, nativeReadingStyle, nativeDockPalette } = await loadNativeModule('native-style-tokens')
+
+test('Android CJK tracking restores a physical em at fractional density and updates with scaling', () => {
+  const roles = {
+    '--mobile-type-action': '14px', '--book-heading-size': '15px', '--book-caption-size': '12px',
+    '--mobile-type-body': '16px', '--mobile-type-label': '13px', '--book-name-size': 'var(--name)',
+    '--mobile-icon-size': '14px', '--mobile-type-input': '16px'
+  }
+  androidTextAdvances(roles, 2.625)
+  for (const [role, expected] of Object.entries({
+    'mobile-type-action': '0.75', 'book-heading-size': '0.375', 'book-caption-size': '0.5',
+    'mobile-type-body': '0', 'mobile-type-label': '0.125'
+  })) assert.equal(roles['--' + role + '-advance'], expected)
+  assert.equal(roles['--book-name-size-advance'], undefined)
+  assert.equal(roles['--mobile-icon-size-advance'], undefined)
+  androidTextAdvances(roles, 3)
+  assert.equal(roles['--mobile-type-action-advance'], '0')
+  roles['--mobile-type-action'] = '15.75px'
+  androidTextAdvances(roles, 3)
+  assert.equal(roles['--mobile-type-action-advance'], '0.25')
+  assert.equal(roles['--mobile-type-action-advance-advance'], undefined)
+})
+
+test('dock optics share the current page, track, edge and muted label colours', () => {
+  assert.deepEqual(nativeDockPalette({
+    '--mobile-workspace-ink': '#141414', '--mobile-workspace-muted': '#787878',
+    '--mobile-workspace-canvas': '#ebebeb', '--mobile-workspace-surface': '#ffffff'
+  }, false), {page:0xebebeb, track:0xf9f9f9, fill:'#ffffff', muted:'#232323', edge:'#1414141f'})
+  const dark = nativeDockPalette({'--mobile-workspace-canvas':'#000000', '--mobile-workspace-surface':'#383838'}, true)
+  assert.equal(dark.fill, '#141414')
+  assert.equal(dark.track, 0x0e0e0e)
+})
 const { nativeActionMaterial, nativeActionLabelClasses } = await loadNativeModule('native-action-label')
 
 test('bound action classes switch lens and label together without styling destructive actions', () => {
@@ -74,7 +105,27 @@ test('reading preset shares brand, group shape and header geometry with the styl
   assert.equal(style['--mobile-field-grouped-textarea-height'], '124px')
   assert.equal(style['--mobile-header-accessory-background'], palette.surface)
   assert.equal(nativeReadingStyle({}, true, palette)['--mobile-header-accessory-background'], palette.accentSurface)
+  assert.equal(nativeReadingStyle({}, true, palette)['--mobile-action-link-font-size'], '13px')
+  assert.equal(style['--mobile-segmented-label-size'], '13px')
+  assert.equal(nativeReadingStyle({ '--mobile-text-scale': '1.5' }, true, palette)['--mobile-segmented-label-size'], '19.5px')
   assert.ok(Object.values(style).every(value => !value.includes('var(')))
+})
+
+test('reading aliases resolve the base type scale on native hosts without a system font reader', () => {
+  const roles = readFileSync(new URL('../../packages/mobile-core/src/styles/typography.scss', import.meta.url), 'utf8')
+    .split('$roles: (')[1].split(');')[0]
+  for (const width of [320, 360, 366, 411]) {
+    const metrics = nativeReadingMetrics({ '--mobile-window-width': width + 'px' }, true)
+    for (const role of ['input', 'name', 'label', 'caption', 'value']) {
+      const key = '--mobile-type-' + role
+      const sizes = roles.match(new RegExp(role + ': [(]([0-9]+), ([0-9]+),'))
+      assert.equal(resolveNativeStyleAliases(metrics, { '--page-size': key })['--page-size'],
+        sizes[width <= 360 ? 2 : 1] + 'px', key + ' at ' + width)
+    }
+  }
+  const large = nativeReadingMetrics({ '--mobile-text-scale': '1.5', '--mobile-type-label': '20px' }, true)
+  assert.equal(large['--mobile-type-label'], '20px')
+  assert.equal(large['--mobile-type-caption'], '18px')
 })
 
 test('native aliases follow the shared text scale and safe inset without nested CSS var values', () => {

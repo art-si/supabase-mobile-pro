@@ -1,6 +1,7 @@
 // node scripts/audit-mobile-glass-source.mjs ../liquid-glass
 // Read-only: no upstream install, build, or execution.
 import { strict as assert } from 'node:assert'
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -84,15 +85,35 @@ const pinned = [
   'glass-tab-bar-motion.ts','glass-adapt.ts','engine.ts','dom-snapshot.ts','glass-gather.ts','glass-sweep.ts','glass-wave-model.ts','glass-wave-renderer.ts',
   'controls/glass/draw.ts','controls/glass/physics.ts','controls/glass/runtime.ts','controls/glass/tokens.ts',
 ]
+// Pin both sides of the reviewed tab-program extraction and async linker.
+// Do not strip an arbitrary function or skip checking the shared shader sources.
+function checkProgramAdapter(source, expected) {
+  const spans = [
+   /  prepare: .*? => void\n/,
+   /(?:\/\/ The frosted tab returns before[^]*?)?function createEngine\(\): GlassEngine \| null \{/,
+   /  let drawing = plain\n[^]*?(?=  const u = \(name: string\))/,
+   /    const wanted = face \|\| r\?\.tab \|\| m\.frame \? facedOf[^]*?(?=    if \(drawing !== wanted\))/,
+  ]
+  const blocks = spans.map(pattern => {
+    const match = source.match(pattern)
+    assert.ok(match, 'Missing reviewed engine block ' + pattern)
+    return match[0]
+  })
+  assert.equal(createHash('sha256').update(blocks.join('\0')).digest('hex'), expected,
+    'Review the tab program and asynchronous shader linking before updating the pins')
+  return spans.reduce((rest, pattern) => rest.replace(pattern, ''), source)
+}
 for (const file of pinned) {
-  let local = read(resolve(core,'vendor/liquid-glass',file))
+  const local = read(resolve(core,'vendor/liquid-glass',file))
+  const reference = read(resolve(upstream,file))
   if (file === 'engine.ts') {
-    // Ignore only the local non-blocking wait. Compare both shader programs in full.
     assert.match(local, /parallel\.COMPLETION_STATUS_KHR/)
-    local = local.replace(/  \/\/ Pro: draw the plain lens[^]*?(?=  const facedOf =)/, '')
-      .replace('    if (pendingFace()) return plain\n','')
+    const adapted = checkProgramAdapter(local, '60514c0946125f130cd69bb06e4128232e83a6541f18d90bd8f87e627907e72d')
+    const original = checkProgramAdapter(reference, '57e8a30d8d7674b74ed26626262a43875982c3554062288ab307f268b32e5e0b')
+    assert.equal(adapted === original, true, 'Shared engine code or GLSL differs from upstream')
+    continue
   }
-  assert.equal(local === read(resolve(upstream,file)), true, file + ' diverged from the local checkout')
+  assert.equal(local === reference, true, file + ' diverged from the local checkout')
 }
 // Keep both the animation and the optics in sync. A change in demo geometry
 // can look like a material defect. Verify every grid against the actual checkout.
@@ -143,7 +164,28 @@ for (const [source, params] of [[cardOptics,['const TINT = 0.85','tint: 0.62','b
 const folding = accordion.slice(accordion.indexOf('function onFrames('), accordion.indexOf('// ── The parts'))
   .replace("tiles.set(host, tile)", "tiles.set(host, tile)\n        write(host, tile) // Vue retains collapsed panels for measurement.")
   .replace("querySelector('button')", "querySelector<HTMLElement>('button,[role=button]')").trim()
-assert.ok(folding.includes('function bindTiles(') && read(resolve(core,'vendor/liquid-glass/glass-accordion.ts')).includes(folding))
+const accordionPort = read(resolve(core,'vendor/liquid-glass/glass-accordion.ts'))
+const localFolding = accordionPort.slice(accordionPort.indexOf('function onFrames('), accordionPort.indexOf('function lightGlass(')).trim()
+// Rich slots can resize while expanding. Pin each upstream/local pair for their
+// state, spring cutoff, 700 ms deadline and ResizeObserver lifecycle. Compare
+// the complete folding loop after applying just those reviewed replacements.
+let expectedFold = folding
+for (const [start, end, pin] of [
+  ['  const tiles = new WeakMap<HTMLElement, Tile>()', '  const reduced = window.matchMedia(', '7280d4ac16afdb75bdba887d0881fbabaa02be65eed302b3a1bc11d94ca72a94'],
+  ['      const was = springs.map((s) => s.x)', '      // Open and at rest:', 'c0eaaecb1fb3687c1a9fdf222e345fdc0aa5c5a2e3f86a4c8f4b12bdb3ae8654'],
+  ['      if (open[i] && !tile.open', '      tile.open = open[i]', 'bf0dfeb4d6625318e81c557bbd63c61723d4dd2a948081b56780338056d146b1'],
+  ['      moving ||= turned', '    frames.stop()', '40375099d42f74b777da8f533bf0631702b4e7174d3d544705b58284ee0c5dbc'],
+]) {
+  const pair = [folding, localFolding].map(source => {
+    const tiles = source.indexOf('function bindTiles(')
+    const from = source.indexOf(start, tiles), to = source.indexOf(end, from)
+    assert.ok(tiles >= 0 && from > tiles && to > from, 'Missing accordion block ' + start)
+    return source.slice(from,to)
+  })
+  assert.equal(createHash('sha256').update(pair.join('\0')).digest('hex'), pin, 'Review accordion adaptation ' + start)
+  expectedFold = expectedFold.replace(pair[0], () => pair[1])
+}
+assert.equal(expectedFold === localFolding, true, 'Accordion frame, pill or tile logic differs from upstream')
 const nativeFold = read(resolve(core,'glass-accordion-model.ts'))
 for (const [from,to] of [['function bezier(', 'type Pill ='], ['const tween =', '/**\n * Drives the pills'],
   ['const spring =', '/**\n * Drives the tiles']]) {

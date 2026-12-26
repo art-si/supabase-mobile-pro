@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { parse } from '@vue/compiler-sfc'
+import { computed, ref } from 'vue'
+import { prepareNativeTemplate } from '../mobile-x-project.mjs'
+
+const action = readFileSync(new URL('../../packages/mobile-core/src/components/MobileAction.vue', import.meta.url), 'utf8')
+
+test('the neutral clear block keeps its press transform and owns only its vertical border', () => {
+  const source = action.slice(action.indexOf('const neutralClear ='), action.indexOf('const singleRowCard ='))
+  const read = Function('props', 'lens', 'palette', 'pressStyle', 'computed',
+    source + '\nreturn { lightFrost, actionStyle }')
+  const palette = ref({ '--mobile-glass-track': '#c6c5c9' })
+  const press = ref({ transform: 'scale(1.05)', boxShadow: '0 4px 8px #0001' })
+  const enabled = ref(true)
+  const props = { block:true, glassMaterial:'clear' }
+  const {lightFrost, actionStyle} = read(props, enabled, palette, press, computed)
+  assert.equal(lightFrost.value, true)
+  assert.deepEqual(actionStyle.value, {
+    borderTopWidth: '0px', borderBottomWidth: '0px', borderColor: 'transparent',
+    backgroundColor: '#ffffff', ...press.value
+  })
+  const inline = read({...props, block:false}, enabled, palette, press, computed)
+  assert.equal(inline.lightFrost.value, true)
+  assert.deepEqual(inline.actionStyle.value, {backgroundColor:'#ffffff', ...press.value})
+  palette.value['--mobile-glass-track'] = '#34353b'
+  assert.equal(lightFrost.value, false)
+  assert.equal(actionStyle.value.backgroundColor, undefined)
+  assert.equal(inline.lightFrost.value, false)
+  assert.deepEqual(inline.actionStyle.value, press.value)
+  palette.value['--mobile-glass-track'] = '#c6c5c9'
+  enabled.value = false
+  assert.equal(lightFrost.value, false)
+  assert.deepEqual(actionStyle.value, press.value)
+  enabled.value = true
+  for (const change of [{variant:'card'}, {variant:'link'}, {tone:'primary'}, {glassMaterial:'tinted'}, {glassTint:0}, {tone:'danger'}]) {
+    const other = read({...props,...change}, enabled, palette, press, computed)
+    assert.equal(other.lightFrost.value, false)
+    assert.deepEqual(other.actionStyle.value, press.value)
+  }
+  assert.doesNotMatch(action, /mobile-action__frost/)
+  assert.match(action, /<MobileGlassRim\b[^>]*:frost="lightFrost"/)
+  const rim = readFileSync(new URL('../../packages/mobile-core/src/components/MobileGlassRim.vue', import.meta.url), 'utf8')
+  assert.match(rim, /\.glass-rim,\s*\.glass-rim__inner\s*\{[^}]*pointer-events:\s*none/)
+})
+
+test('explicit native text receives only the clear block default, before authored scoped styling', () => {
+  const source = `<template>
+    <MobileAction block glass-material="clear">
+      <MobileIcon name="search" :size="18" />
+      <text class="caption">按名称搜索</text>
+      <text style="font-weight:400">轻字重</text>
+      <text :style="typed">动态字重</text>
+      <view><text>嵌套说明</text></view>
+    </MobileAction>
+  </template>
+  <style scoped>.caption { color:var(--ink); font-size:16px; } .caption + text { font-weight:400; }</style>`
+  const native = prepareNativeTemplate(source, 'action.vue')
+  const {descriptor, errors} = parse(native)
+  assert.deepEqual(errors, [])
+  assert.match(descriptor.template.content, /class="mobile-clear-block-label caption"/)
+  assert.equal(descriptor.template.content.match(/mobile-clear-block-label/g)?.length, 1)
+  assert.match(descriptor.template.content, /style="font-weight:400"/)
+  assert.match(descriptor.styles[0].content, /^\.mobile-clear-block-label \{ font-weight: 600; \}$/)
+  assert.match(descriptor.styles[1].content, /\.caption \{ color:var\(--ink\); font-size:16px; \}/)
+  assert.match(descriptor.styles[1].content, /font-weight:400/)
+  const weighted = prepareNativeTemplate(source.replace('font-size:16px;', 'font-weight:450;'), 'action.vue')
+  assert.ok(weighted.indexOf('font-weight:450;') > weighted.indexOf('font-weight: 600;'))
+  for (const attributes of ['block', 'glass-material="clear"', 'block glass-material="tinted"',
+    'block glass-material="clear" variant="row"', 'block glass-material="clear" :tone="tone"']) {
+    const custom = `<template><MobileAction ${attributes}><text>更多</text></MobileAction></template>`
+    assert.equal(prepareNativeTemplate(custom, 'action.vue'), custom)
+  }
+})

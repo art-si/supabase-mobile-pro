@@ -146,6 +146,9 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
   const h5 = process.env.UNI_PLATFORM === 'h5'
   const appPlatform = process.env.UNI_APP_PLATFORM || process.env.UNI_PLATFORM?.replace(/^app-/, '')
   const nativeX = xProject && ['android', 'ios', 'harmony'].includes(appPlatform)
+  const recipe = resolve(applicationRoot, 'mobile-x.json')
+  const nativeText = nativeX && existsSync(recipe) && JSON.parse(readFileSync(recipe, 'utf8').replace(/^\uFEFF/, '')).nativeTypography === 'noto-sc'
+    ? appPlatform : undefined
   // Both Uni CLI and HBuilderX pin Vite 5.2.8, which only calls Sass.render.
   // Switch to api: 'modern' when both compilers support Vite >= 5.4.
   const sassOptions = {
@@ -176,9 +179,19 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
   return {
     base: h5 ? './' : '/',
     ...(xProject ? { envDir: applicationRoot } : {}),
+    ...(nativeX ? { define: {
+      __MOBILE_PRO_SC__: nativeText === 'harmony',
+      __MOBILE_PRO_CJK_ADVANCE__: nativeText === 'android',
+      // A leaked environment variable cannot enable tracing in a consumer build.
+      __MOBILE_PRO_QA_DOCK__: ['android', 'harmony'].includes(appPlatform) &&
+        /^build-[a-zA-Z0-9_-]{6}$/.test(process.env.MOBILE_PRO_QA_DOCK || '') &&
+        resolve(applicationRoot) === resolve(import.meta.dirname, '../artifacts/render-check', process.env.MOBILE_PRO_QA_DOCK) &&
+        dirname(resolve(xProject)) === resolve(applicationRoot, 'dist/uni-app-x')
+        ? JSON.stringify(process.env.MOBILE_PRO_QA_DOCK) : false
+    } } : {}),
     resolve: { alias },
     css: {
-      ...(xProject ? { postcss: { plugins: [normalizeMobileCss(xProject, nativeX)] } } : {}),
+      ...(xProject ? { postcss: { plugins: [normalizeMobileCss(xProject, nativeX, nativeText)] } } : {}),
       preprocessorOptions: {
         scss: { ...sassOptions },
         sass: { ...sassOptions }
@@ -489,7 +502,68 @@ function prepareNativeStyles(root, list, path) {
   })
 }
 
-export function normalizeMobileCss(project, native) {
+// Keep icons, authored faces, form controls and third-party styles out of
+// the body type ramp. Mobile Chrome uses Medium at 500 and Bold from 600.
+export function applyNativeTypography(root, platform) {
+  const weighted = new WeakMap()
+  const tracked = new Set()
+  if (platform === 'android') root.walkDecls('letter-spacing', d => {
+    for (const selector of d.parent.selectors ?? []) tracked.add(selector)
+  })
+  // reading.scss exports a namespaced 600 weight. Keep the reference live
+  // so a consumer override still wins on Android.
+  if (platform === 'android') root.walkDecls(/^--[\w-]+-title-weight$/, declaration => {
+    if (declaration.value === '600' && declaration.parent.nodes.some(d =>
+      d.prop === declaration.prop.replace(/weight$/, 'size') && d.value === 'var(--mobile-type-title)'))
+      declaration.value = '700'
+  })
+  root.walkRules(rule => {
+    if (!rule.selector || /(?:^|[-_.\s])(icon|glyph|emoji|input|textarea|editor|code)(?:$|[-_.\s,:])/.test(rule.selector)) return
+    const declarations = rule.nodes.filter(node => node.type === 'decl')
+    if (declarations.some(d => d.prop === 'font-family' || d.prop === 'font')) return
+    if (platform === 'android' && !rule.selectors.some(selector => tracked.has(selector))) {
+      const size = declarations.findLast(d => d.prop === 'font-size')
+      const role = size?.value.match(/^var\((--(?:mobile-type-[\w-]+|[\w-]+-(?:title|text|heading|name|action|caption|label|small|nav|value)-size))\s*[,)]/)?.[1]
+      if (role) rule.append({ prop: 'letter-spacing', value: 'var(' + role + '-advance, 0px)' })
+    }
+    const weight = declarations.findLast(d => d.prop === 'font-weight')
+    const body = declarations.some(d => d.prop === 'font-size' && /var\(--mobile-type-/.test(d.value))
+    if (!body && !weight) return
+    const readingTitle = weight && /^var\(--[\w-]+-title-weight\)$/.test(weight.value) &&
+      declarations.some(d => d.prop === 'font-size' && d.value === 'var(--mobile-header-title-size)')
+    // The reading header centres a 1.25 line box. Both native text engines
+    // put the CJK baseline half a CSS pixel above Chrome's line box. Keep
+    // the box, wrapping and any authored transform intact.
+    if (readingTitle && declarations.some(d => d.prop === 'line-height' && d.value === '1.25') &&
+      !declarations.some(d => d.prop === 'transform' || d.prop === 'flex-direction' || d.prop === 'display'))
+      rule.append({ prop: 'transform', value: 'translateY(0.5px)' })
+    if (weight && !readingTitle && !/^(?:[4-7]\d\d|bold|normal)$/.test(weight.value)) return
+    if (platform === 'android') {
+      // Android already ships Noto CJK SC. Keep its variable text face.
+      if (weight?.value === '600' && /(?:fold-native|mobile-segmented|bottom-nav)__label\b/.test(rule.selector))
+        weight.value = '700'
+    } else if (platform === 'harmony') {
+      // A later size-only rule may group labels with different weights.
+      // Preserve their existing families when resolving native size tokens.
+      const seen = weighted.get(rule.parent)
+      if (weight) {
+        const selectors = seen ?? new Set()
+        for (const selector of rule.selectors) selectors.add(selector)
+        weighted.set(rule.parent, selectors)
+      } else if (seen) {
+        const labels = rule.selectors.filter(selector => !seen.has(selector))
+        if (!labels.length) return
+        if (labels.length !== rule.selectors.length)
+          rule = rule.cloneAfter({ selector: labels.join(', ') }).removeAll()
+      }
+      const bold = readingTitle || (weight && (weight.value === 'bold' || Number(weight.value) >= 600))
+      const face = bold ? 'ProSC700' : weight?.value === '500' ? 'ProSC500' : 'ProSC400'
+      rule.append({ prop: 'font-family', value: face })
+    }
+  })
+}
+
+export function normalizeMobileCss(project, native, nativeText) {
   return {
     postcssPlugin: 'mobile-pro-platform-css',
     Once(root, { list }) {
@@ -508,6 +582,8 @@ export function normalizeMobileCss(project, native) {
       if (path.startsWith('..' + sep) || path.split(sep).includes('node_modules')) return
       if (native) {
         prepareNativeStyles(root, list, path.replaceAll('\\', '/'))
+        if (nativeText && !path.replaceAll('\\', '/').startsWith('_wot/'))
+          applyNativeTypography(root, nativeText)
         // Vapor has no inherited font shorthand. This value makes its parser drop the whole sheet.
         root.walkDecls('font', declaration => {
           if (declaration.value === 'inherit') declaration.remove()

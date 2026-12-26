@@ -136,6 +136,29 @@ export function captureBrowserGcj02(): Promise<LocationCoordinates> {
   })
 }
 
+// #ifdef APP-ANDROID && VUE3-VAPOR
+// Some Android hosts also return denied before the first permission dialog.
+// Remember a decision, never coordinates or a grant to use in place of the OS.
+const locationDecisionKey = 'mobile-pro.android.location.decided'
+let locationDecided = false
+function rememberLocationDecision() {
+  if (locationDecided) return
+  locationDecided = true
+  try { uni.setStorageSync(locationDecisionKey, '1') } catch { /* Session state still applies. */ }
+}
+
+function canAskForLocation() {
+  if (locationDecided) return false
+  try {
+    locationDecided = uni.getStorageSync(locationDecisionKey) === '1'
+    return !locationDecided
+  } catch {
+    // If history cannot be read, respect the reported denial.
+    return false
+  }
+}
+// #endif
+
 export function nativeLocationPermission(): 'granted' | 'denied' | 'prompt' | 'unavailable' | 'service-off' {
   try {
     // #ifdef APP-HARMONY && VUE3-VAPOR
@@ -143,6 +166,10 @@ export function nativeLocationPermission(): 'granted' | 'denied' | 'prompt' | 'u
     if (coarse === 'granted' || coarse === 'prompt' || coarse === 'denied' || coarse === 'unavailable' || coarse === 'service-off') return coarse
     // #endif
     const state = uni.getAppAuthorizeSetting().locationAuthorized
+    // #ifdef APP-ANDROID && VUE3-VAPOR
+    if (state === 'authorized') rememberLocationDecision()
+    if (state === 'denied' && canAskForLocation()) return 'prompt'
+    // #endif
     if (state === 'authorized') return 'granted'
     if (state === 'denied') return 'denied'
     return state === 'not determined' ? 'prompt' : 'unavailable'
@@ -188,6 +215,9 @@ export function captureNativeGcj02({ requirePrecise = false, requestLocationServ
       isHighAccuracy: true,
       highAccuracyExpireTime: 12000,
       success({ longitude, latitude, accuracy, address }) {
+        // #ifdef APP-ANDROID && VUE3-VAPOR
+        rememberLocationDecision()
+        // #endif
         if (systemGps && !validSystemFix(longitude, latitude, accuracy)) {
           reject(new Error('暂时无法获取有效坐标，请重新定位'))
           return
@@ -208,6 +238,9 @@ export function captureNativeGcj02({ requirePrecise = false, requestLocationServ
       },
       fail(error) {
         const failure = runtimeFailure(error)
+        // #ifdef APP-ANDROID && VUE3-VAPOR
+        if (failure === 'permission' || failure === 'precision') rememberLocationDecision()
+        // #endif
         if (failure === 'precision')
           reject(new LocationError('LOCATION_PRECISE_DENIED', '请在系统设置中允许应用访问精确位置后重试'))
         else if (failure === 'permission')

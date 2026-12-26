@@ -12,8 +12,15 @@ const load=name=>{
   Function('exports','require',outputText)(api,load)
   return api
 }
-const {nativeGlassGlyph,accordionGlyphs,accordionArrows}=load('native-glass-glyph')
+const {asciiBase64,nativeGlassGlyph,accordionGlyphs,accordionArrows}=load('native-glass-glyph')
 const {glassGlyphs}=load('glass-glyphs')
+
+test('native artwork encoder preserves ASCII SVG markup and base64 padding',()=>{
+  const svg='<svg width="540" height="360" viewBox="0 0 270 180" stroke="#0f6b5b">\n<path d="M0 0h3"/>\n</svg>'
+  for (const text of ['',svg,svg+' ',svg+'  ']) {
+    assert.equal(asciiBase64(text),Buffer.from(text,'ascii').toString('base64'))
+  }
+})
 
 test('native SVGs use the exact H5 paths and stroke for light and dark ink',()=>{
   assert.ok(Object.keys(glassGlyphs).length>0)

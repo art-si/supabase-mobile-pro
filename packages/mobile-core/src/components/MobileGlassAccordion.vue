@@ -308,7 +308,7 @@ defineExpose({ revealField })
 .fold-native__title-row { flex:1; min-width:0; flex-direction:row; align-items:center; }
 .fold-native__label--after-icon { margin-left:8px; }
 .fold-native__meta { flex-shrink:1; max-width:100px; margin-left:8px; opacity:.68; font-size:var(--mobile-type-label, 13px); line-height:22px; text-align:right; }
-.fold-native__label { flex-shrink:1; font-size:var(--mobile-type-action, 15px); font-weight:600; line-height:22px; }
+.fold-native__label { flex-shrink:1; font-size:var(--mobile-type-action, 15px); font-weight:600; line-height:1.45; }
 .fold-native__arrow { flex-shrink:0; width:16px; height:16px; margin-left:16px; margin-top:4px; opacity:.6; }
 .fold-native__labels { flex:1; min-width:0; flex-direction:column; }
 .fold-native__subtitle { font-size:var(--mobile-type-label,13px); line-height:20px; opacity:.72; }

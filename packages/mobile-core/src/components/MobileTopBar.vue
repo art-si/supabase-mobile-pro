@@ -52,7 +52,7 @@ const trailing = useWechatGlassPress('.top-bar__icon--trailing', () => !!props.s
 const systemInsets = inject(systemInsetsKey, useSystemInsets, true)
 const headerStyle = computed(() => {
   const styles = systemInsets.value
-  // #ifdef APP-HARMONY && VUE3-VAPOR
+  // #ifdef APP && VUE3-VAPOR
   // The workspace also provides its opaque root fill. It must not cover
   // the page gradient when the header requests a transparent surface.
   if (styles['--mobile-header-background'] === 'transparent') {
@@ -105,9 +105,9 @@ function menu() {
     <MobileAction
       v-if="showBack"
       class="mobile-action mobile-action--icon top-bar__icon top-bar__icon--leading"
-      variant="icon" glass-material="clear"
+      variant="icon" glass-material="clear" native-round-icon
       :aria-label="backLabel"
-      hover-class="top-bar__icon--pressed"
+      native-hover-class="top-bar__icon--pressed"
       role="button"
       tabindex="0"
       @click="back"
@@ -149,9 +149,9 @@ function menu() {
     <MobileAction
       v-if="showMenu"
       class="mobile-action mobile-action--icon top-bar__icon top-bar__icon--trailing"
-      variant="icon" glass-material="clear"
+      variant="icon" glass-material="clear" native-round-icon
       :aria-label="menuLabel"
-      hover-class="top-bar__icon--pressed"
+      native-hover-class="top-bar__icon--pressed"
       role="button"
       tabindex="0"
       @click="menu"
@@ -388,9 +388,7 @@ function menu() {
   border-radius: 999px;
   border: 1px solid var(--mobile-header-accessory-border, transparent);
   box-shadow: var(--mobile-header-elevation, 0 0 0 transparent);
-  /* #ifdef APP-HARMONY */
   border-color: var(--mobile-glass-panel-edge, var(--mobile-workspace-line, #d1d1d6));
-  /* #endif */
   align-items: center;
   justify-content: center;
   background-color: var(--mobile-header-accessory-background, var(--mobile-workspace-surface, #fff));

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
+import { computed, ref } from 'vue'
 
 function load(name) {
   const source = readFileSync(new URL('../../packages/mobile-core/src/' + name + '.ts', import.meta.url), 'utf8')
@@ -15,13 +16,143 @@ function load(name) {
 const motion = load('glass-button-motion')
 const { glassButtonMotion } = motion
 const { glassGrowth } = load('glass-growth')
-const { paintNativeSurface, paintPressLight } = load('native-glass-surface')
+const { actionPaper, paintNativeSurface, paintPressLight } = load('native-glass-surface')
+const { paintRoundIcon } = load('native-glass-icon')
 const { stepSpring, PRESS } = load('vendor/liquid-glass/controls/glass/physics')
 
 test('cast shadow grows with the pressed bevel using H5 design units', () => {
   assert.equal(motion.pressShadow(48, 0), '0 4.40px 8.16px rgba(0,0,0,0.066)')
   assert.equal(motion.pressShadow(48, 1), '0 8.80px 13.60px rgba(0,0,0,0.120)')
   assert.equal(motion.pressShadow(44, .5), '0 6.05px 9.97px rgba(0,0,0,0.093)')
+})
+
+test('only the opted-in clear header icons replace the default border and hover with a lens', () => {
+  const component = name => readFileSync(new URL('../../packages/mobile-core/src/components/' + name + '.vue', import.meta.url), 'utf8')
+  const header = component('MobileTopBar')
+  const buttons = header.match(/<MobileAction\b[^>]+>/g)
+  assert.equal(buttons.length, 2)
+  for (const button of buttons) {
+    assert.match(button, /variant="icon" glass-material="clear" native-round-icon/)
+    assert.match(button, /native-hover-class="top-bar__icon--pressed"/)
+    assert.doesNotMatch(button, /\shover-class=/)
+  }
+  const action = component('MobileAction')
+  const read = Function('props', 'lens', 'palette', 'pressStyle', 'computed', 'pressShadow',
+    action.slice(action.indexOf('const neutralClear ='), action.indexOf('const singleRowCard =')) +
+    '\nreturn { roundIcon, actionStyle }')
+  const enabled = ref(true), press = ref()
+  const palette = ref({ '--mobile-header-accessory-size': '44px', '--mobile-workspace-canvas': '#eaedf1' })
+  const make = props => read({ nativeRoundIcon:true, variant:'icon', glassMaterial:'clear', ...props },
+    enabled, palette, press, computed, motion.pressShadow)
+  const headerIcon = make()
+  const rest = headerIcon.actionStyle.value
+  assert.equal(rest.backgroundColor, '#eaedf1')
+  assert.equal(rest.borderWidth, '0px')
+  assert.equal(rest.boxShadow, motion.pressShadow(44, 0))
+  press.value = { transform:'scale(1.08)', boxShadow: motion.pressShadow(44, 1) }
+  assert.deepEqual(headerIcon.actionStyle.value, { ...rest, ...press.value })
+  for (const change of [{nativeRoundIcon:false}, {variant:'link'}, {tone:'primary'}, {glassMaterial:'tinted'}, {glassTint:0}, {block:true}]) {
+    const icon = make(change)
+    assert.equal(icon.roundIcon.value, false)
+    assert.deepEqual(icon.actionStyle.value, press.value)
+  }
+  palette.value['--mobile-glass-track'] = '#34353b'
+  assert.equal(headerIcon.roundIcon.value, false)
+  palette.value['--mobile-glass-track'] = '#c6c5c9'
+  enabled.value = false
+  assert.equal(headerIcon.roundIcon.value, false)
+  assert.match(action, /<MobileGlassRim[^>]*:round-icon="roundIcon"/)
+})
+
+test('one circular bevel keeps its logical size and lights the actual contact across densities', () => {
+  function draw(density, press, paper) {
+    const layers = [], arcs = []
+    let fills = 0
+    function gradient(...points) {
+      const stops = []
+      layers.push({ points, stops })
+      return { addColorStop(offset, color) {
+        assert.ok(offset >= (stops.at(-1)?.offset ?? 0) && offset <= 1)
+        stops.push({ offset, color })
+      } }
+    }
+    const ctx = {
+      canvas: { width: 44*density, height: 44*density },
+      save() {}, restore() {}, clip() {}, beginPath() {}, clearRect() {}, stroke() {}, fillRect() { fills++ },
+      scale(x, y) { assert.deepEqual([x, y], [density, density]) },
+      arc(x, y, r) { assert.deepEqual([x, y], [22, 22]); arcs.push(r) },
+      createLinearGradient: gradient, createRadialGradient: gradient
+    }
+    assert.equal(paintRoundIcon(ctx, 44, 44, press, paper), true)
+    assert.ok(fills <= 5, 'vector press and fallback must keep constant bridge work')
+    return { layers, arcs, line: ctx.lineWidth }
+  }
+  const rest = draw(1)
+  assert.deepEqual(draw(2.625), rest)
+  assert.equal(rest.arcs[0], 22)
+  assert.ok(rest.arcs[1] + rest.line/2 < 22)
+  const lens = glassButtonMotion()
+  lens.down(44, 44, 34, 13, true)
+  lens.step(.04)
+  const contact = lens.lighting(false), active = draw(3, contact, '#f2f3f7')
+  assert.deepEqual(active.layers.at(-1).points.slice(0, 2), [contact.x, contact.y])
+  assert.notDeepEqual(active.layers[1], rest.layers[1])
+  lens.release()
+  lens.step(.016)
+  draw(3, lens.lighting(false), '#f2f3f7')
+  assert.deepEqual(draw(3, undefined, 'var(--surface)'), rest)
+  assert.deepEqual(draw(3), rest)
+})
+
+test('resting circular glass preserves the logical light, coverage and paper on each native backing size', () => {
+  function render(width, height, paper, side = 44) {
+    const image = new Uint8ClampedArray(width * height * 4)
+    const colors = new Set()
+    let fills = 0, color
+    const ctx = {
+      canvas: { width, height },
+      save() {}, restore() {}, clearRect() { image.fill(0) },
+      getImageData() { assert.fail('native pixels must stay private') },
+      putImageData() { assert.fail('Android can drop native image writes') },
+      set fillStyle(value) {
+        assert.ok(!colors.has(value))
+        colors.add(value)
+        color = value.slice(5, -1).split(',').map(Number)
+        color[3] = Math.round(color[3] * 255)
+      },
+      fillRect(x, y, w, h) {
+        fills++
+        assert.ok([x, y, w, h].every(Number.isInteger))
+        assert.ok(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= width && y + h <= height)
+        for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) {
+          const p = (j * width + i) * 4
+          assert.equal(image[p + 3], 0)
+          image.set(color, p)
+        }
+      }
+    }
+    assert.equal(paintRoundIcon(ctx, side, side, undefined, paper), true)
+    assert.ok(fills < side * side && colors.size < fills / 2)
+    const pixel = (x, y) => {
+      const i = Math.floor((x + .5) * width / side), j = Math.floor((y + .5) * height / side)
+      const p = 4 * (j * width + i)
+      return Array.from(image.subarray(p, p + 4))
+    }
+    return Array.from({ length: side }, (_, y) => Array.from({ length: side }, (_, x) => pixel(x, y)))
+  }
+  const paper = '#f2f3f7'
+  const reference = render(44, 44, paper)
+  assert.deepEqual(reference[0][0], [0, 0, 0, 0])
+  assert.deepEqual(reference[1][13], [184, 185, 194, 122])
+  assert.deepEqual(reference[16][2], [233, 234, 244, 255])
+  assert.deepEqual(reference[16][6], [196, 197, 207, 255])
+  assert.deepEqual(reference[16][16], [216, 217, 228, 255])
+  assert.deepEqual(reference[16][40], [255, 255, 255, 255])
+  assert.deepEqual(render(116, 115, paper), reference)
+  assert.deepEqual(render(154, 154, paper), reference)
+  assert.notDeepEqual(render(44, 44, '#e9f0ff')[16][16], reference[16][16])
+  assert.deepEqual(render(144, 144, paper, 48), render(48, 48, paper, 48))
+  assert.deepEqual(render(44, 44, paper), reference)
 })
 
 test('native press tuning follows the React example without loading the DOM engine', () => {
@@ -118,6 +249,137 @@ test('Harmony draws light at logical control size without reading content', () =
   assert.equal(night[1].at(-1), 'rgba(255,255,255,0.000)')
   assert.equal(paintNativeSurface(ctx, 0, 48, {}, false, ''), false)
   assert.equal(paintNativeSurface(ctx, 328, 48, {card: true}, false, ''), false)
+})
+
+test('clear glass finds the painted ancestor outside its own rim, ignoring transparent wrappers', () => {
+  const layer = (value, parentElement) => ({
+    parentElement, style: { getPropertyValue: name => name === 'background-color' && value }
+  })
+  const canvas = ancestor => layer('transparent', layer('#123456', layer('#ffffff', ancestor)))
+  const page = layer('#f2f3f7', null)
+  assert.equal(actionPaper(canvas(layer('rgba(0, 0, 0, 0)', layer('transparent', page)))), '#f2f3f7')
+  assert.equal(actionPaper(canvas(layer('rgba(255, 255, 255, 0.85)', page))), 'rgb(255,255,255)')
+  assert.equal(actionPaper(canvas(layer('#21233300', page))), '#f2f3f7')
+  assert.equal(actionPaper(canvas({ get style() { throw Error('unmounted') } })), undefined)
+  assert.equal(actionPaper(null), undefined)
+})
+
+test('light action material follows the GlassLayer attenuation and keeps press light over the same pigment', () => {
+  function paint(height, tinted, press) {
+    const passes = [], arcs = []
+    function gradient() {
+      const stops = []
+      passes.push(stops)
+      return { addColorStop(t, value) {
+        assert.ok(t >= (stops.at(-1)?.[0] ?? 0) && t <= 1)
+        assert.match(value, /^rgba\(\d+,\d+,\d+,[01]\.\d{3}\)$/)
+        stops.push([t, ...value.slice(5, -1).split(',').map(Number)])
+      } }
+    }
+    const ctx = {
+      canvas: { width: 960, height: height * 3 }, scale() {}, save() {}, restore() {},
+      clearRect() {}, fillRect() {}, createLinearGradient: gradient, createRadialGradient: gradient,
+      beginPath() {}, stroke() {},
+      arc(x, y, r, start, end) {
+        assert.ok(r > 0 && r < height / 2)
+        assert.equal(y, height / 2)
+        assert.equal(end - start, Math.PI)
+        arcs.push(x)
+      }
+    }
+    assert.equal(paintNativeSurface(ctx, 320, height,
+      { action: true, tinted, frost: !tinted }, false, '#0F6B5B', press), true)
+    const count = tinted ? 3 : 2
+    assert.deepEqual(arcs, [...Array(count).fill(height / 2), ...Array(count).fill(320 - height / 2)])
+    assert.equal(ctx.globalAlpha, 1)
+    return passes
+  }
+  for (const height of [36, 48, 64, 96]) for (const tinted of [true, false]) {
+    const rest = paint(height, tinted)
+    const bands = rest.slice(0, -4)
+    for (const [index, band] of bands.entries()) {
+      assert.equal(band.length, 5)
+      if (index) assert.deepEqual(band[0].slice(1), bands[index - 1].at(-1).slice(1))
+    }
+    const body = bands.flatMap((band, index) => band.map(([t, ...rgba]) => [(index + t) / bands.length, ...rgba]))
+    const middle = body.find(([t]) => t === .5)
+    const top = (1 - (.05 / .8) ** 2 * (3 - 2 * .05 / .8)) * .18 + .02
+    const dim = 1 - (1 - top * (tinted ? .8 : 1)) ** (1 / 2.2)
+    assert.ok(Math.abs(middle[4] - dim) < .001)
+    assert.equal(middle[1], 0)
+    assert.equal(middle[2], 0)
+    assert.ok(middle[3] > 0)
+    assert.ok(body[0][4] > middle[4])
+    assert.ok(body.find(([t]) => t >= .75)[4] < middle[4])
+    for (const recess of [rest.at(-4), rest.at(-2)]) assert.equal(recess.at(-1)[4], 0)
+    for (const line of [rest.at(-3), rest.at(-1)]) {
+      assert.equal(line[0][4], 0)
+      assert.ok(line[4][4] > 0, 'the lower edge must continue around the end')
+      if (tinted) assert.ok(line[2][4] > line[1][4] && line[2][4] > line[3][4])
+      else assert.deepEqual(line[4].slice(1), [255, 255, 255, 1])
+    }
+    if (tinted) assert.ok(rest.at(-1)[2][4] > rest.at(-3)[2][4])
+    else assert.deepEqual(rest.at(-1)[2].slice(1), [255, 255, 255, 1])
+    const held = paint(height, tinted, { lift: .7, amount: .1, shine: .1, x: 50, y: 20, reach: 85, span: 120 })
+    assert.notDeepEqual(held[0], rest[0])
+    assert.equal(held.length, rest.length + 1)
+    assert.deepEqual(paint(height, tinted), rest)
+  }
+})
+
+test('clear actions add the lower rim to the paper on two logical rows at every backing density', () => {
+  function render(height, physical, paper, tint) {
+    const strips = [], strokes = []
+    function gradient() {
+      const stops = []
+      return { stops, addColorStop(offset, value) { stops.push(value) } }
+    }
+    const ctx = {
+      canvas: { width: 320 * physical / height, height: physical },
+      clearRect() {}, scale() {}, save() {}, restore() {}, beginPath() {},
+      createLinearGradient: gradient, createRadialGradient: gradient,
+      fillRect(x, y, w, h) {
+        if (typeof this.fillStyle !== 'string' || !x) return
+        assert.equal(x, height / 2)
+        assert.equal(w, 320 - height)
+        const start = Math.round(physical * y / height), end = Math.round(physical * (y + h) / height)
+        assert.ok(end > start)
+        assert.equal(end, strips.at(-1)?.start ?? physical)
+        strips.push({ start, end, value: this.fillStyle })
+      },
+      arc(x, y, radius) { this.radius = radius },
+      stroke() { strokes.push({ radius: this.radius, width: this.lineWidth, alpha: this.globalAlpha, stops: this.strokeStyle.stops }) }
+    }
+    assert.equal(paintNativeSurface(ctx, 320, height,
+      { action: true, tinted: !!tint, frost: !tint }, false, tint || '', undefined, paper), true)
+    return { strips, strokes }
+  }
+  for (const [height, physical] of [[44, 44], [44, 115], [44, 116], [48, 126], [48, 168], [64, 224]]) {
+    for (const paper of ['#ffffff', '#f2f3f7', 'rgb(242,243,247)']) {
+      const { strips, strokes } = render(height, physical, paper)
+      assert.equal(strips.length, 4)
+      const white = strips.filter(s => s.value === 'rgba(255,255,255,1.000)')
+      assert.deepEqual(white, strips.slice(1, 3))
+      assert.equal(white[0].end, Math.round((height - 1) * physical / height))
+      assert.equal(white[1].start, Math.round((height - 3) * physical / height))
+      const [shoulder, centre] = strokes.slice(-2)
+      assert.equal(centre.radius, shoulder.radius)
+      assert.equal(centre.width * 2, shoulder.width)
+      assert.ok(centre.alpha > shoulder.alpha)
+      assert.equal(centre.stops.at(-1), white[0].value)
+    }
+  }
+  const cool = render(48, 126, undefined, '#0f6b5b')
+  const warm = render(48, 126, undefined, '#c14b13')
+  assert.notDeepEqual(cool.strips, warm.strips)
+  assert.notDeepEqual(cool.strokes, warm.strokes)
+  for (const { strips, strokes } of [cool, warm]) {
+    assert.ok(strips.every(s => !s.value.endsWith(',1.000)')))
+    const shoulder = strokes.at(-2), centre = strokes.at(-1)
+    assert.equal(centre.radius, 24 - 1.8 * 1.1)
+    assert.equal(shoulder.width, 2 * 1.6 * 1.1)
+    assert.ok(centre.stops[2] !== 'rgba(255,255,255,1.000)')
+  }
 })
 
 test('touch growth follows the reference spring at every frame for both icons and actions', () => {

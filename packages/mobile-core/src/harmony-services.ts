@@ -1,7 +1,9 @@
 import {
-  abortJsonRequest, getSystemFontScale, reserveJsonRequest, sendJsonRequest, watchSystemFontScale,
-  abortMultipartUpload, reserveMultipartUpload, sendMultipartUpload,
+  abortJsonRequest, getHarmonyWashBounds, getSystemFontScale, reserveJsonRequest, sendJsonRequest, watchSystemFontScale,
+  abortMultipartUpload, reserveMultipartUpload, sendMultipartUpload, decodeDockInk, paintHarmonyDock, paintHarmonyWash,
 } from '@/uni_modules/mobile-pro-harmony'
+import { setHarmonyDockRenderer } from './native-harmony-dock'
+import { setHarmonyWashReader, setHarmonyWashPainter } from './native-workspace-wash'
 import { setMultipartUpload } from './upload-progress'
 import { harmonyNarrowTextWidth, harmonyTypeRoles } from './harmony-type-roles'
 import { setJsonTransport } from './json-request'
@@ -32,6 +34,9 @@ export function installHarmonyTextScale() {
 }
 
 export function installHarmonyServices() {
+  setHarmonyWashReader(getHarmonyWashBounds)
+  setHarmonyWashPainter(paintHarmonyWash)
+  setHarmonyDockRenderer({ decode: decodeDockInk, paint: paintHarmonyDock })
   installHarmonyTextScale()
   setMultipartUpload(options => {
     const id = reserveMultipartUpload()

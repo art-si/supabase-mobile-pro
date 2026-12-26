@@ -4,9 +4,10 @@ import { computed } from 'vue'
 import { provide } from 'vue'
 // #endif
 // #ifdef APP && VUE3-VAPOR
-import { inject } from 'vue'
+import { inject, type ComputedRef } from 'vue'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
 const systemInsets = inject(systemInsetsKey, useSystemInsets, true)
+const singleRowCard = inject<ComputedRef<boolean> | null>('mobile-single-row-card', null)
 // #endif
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
@@ -31,10 +32,15 @@ provide('mobile-equal-column-gap', () => props.hasAction && props.fieldGrow === 
   props.fieldBasis === props.actionBasis ? props.gap : undefined)
 // #endif
 
+// #ifdef APP && VUE3-VAPOR
+// A non-wrapping card needs only a horizontal gutter. Extra column
+// padding can increase the intrinsic height before margins are applied.
+const nativeRowGap = computed(() => singleRowCard?.value ? 0 : (props.rowGap ?? props.gap))
+// #endif
 const rowStyle = computed(() => {
   let spacing: Record<string, string> = { gap: props.rowGap === undefined ? `${props.gap}px` : `${props.rowGap}px ${props.gap}px` }
   // #ifdef APP && VUE3-VAPOR
-  spacing = { margin: props.rowGap === undefined ? `${-props.gap / 2}px` : `${-props.rowGap / 2}px ${-props.gap / 2}px` }
+  spacing = { margin: `${-nativeRowGap.value / 2}px ${-props.gap / 2}px` }
   // #endif
   return { ...spacing, alignItems: props.stretch ? 'stretch' : props.align === 'center' ? 'center' : 'flex-start' }
 })
@@ -52,7 +58,7 @@ function columnStyle(basis: number, grow: number) {
   // #ifdef APP && VUE3-VAPOR
   const inputSize = Number.parseFloat(systemInsets.value['--mobile-type-input'] || '16')
   flexBasis = `${(props.scaleBasis ? Math.max(basis, basis / 16 * inputSize) : basis) + props.gap}px`
-  padding = props.rowGap === undefined ? `${props.gap / 2}px` : `${props.rowGap / 2}px ${props.gap / 2}px`
+  padding = `${nativeRowGap.value / 2}px ${props.gap / 2}px`
   // #endif
   return { flexBasis, flexGrow: grow, flexShrink: 1, padding }
 }

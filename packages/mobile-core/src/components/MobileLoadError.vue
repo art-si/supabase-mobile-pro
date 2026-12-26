@@ -7,7 +7,10 @@ import { computed } from 'vue'
 // #ifdef APP && VUE3-VAPOR
 import { inject } from 'vue'
 import { systemInsetsKey, useSystemInsets } from '../system-insets'
+import { useControlGlass } from '../display-settings'
+import MobileGlassRim from './MobileGlassRim.vue'
 const systemInsets = inject(systemInsetsKey, useSystemInsets, true)
+const glass = useControlGlass()
 // #endif
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 import MobileIcon from './MobileIcon.vue'
@@ -18,6 +21,24 @@ const props = withDefaults(defineProps<{ message: string; title?: string; retryT
   retryText: '重试'
 })
 const emit = defineEmits<{ retry: [] }>()
+// Reading panels use the same solid backing and single reflection as
+// GlassCard. Leave compact notices and non-glass layouts in their host theme.
+const panelStyle = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  if (props.inline || !glass.value) return
+  const vars = systemInsets.value
+  if (!vars['--mobile-workspace-surface'] || !vars['--mobile-workspace-accent']) return
+  return {
+    position: 'relative' as const,
+    backgroundImage: 'none',
+    backgroundColor: vars['--mobile-glass-card-paper'] || vars['--mobile-workspace-surface'],
+    borderBottomColor: vars['--mobile-glass-track'] === '#34353b' ? 'rgba(0,0,0,.22)' : 'transparent'
+  }
+  // #endif
+  // #ifndef APP && VUE3-VAPOR
+  return undefined
+  // #endif
+})
 const copyStyle = computed(() => {
   // #ifdef APP && VUE3-VAPOR
   if (props.inline) {
@@ -34,7 +55,13 @@ function retry() {
 </script>
 
 <template>
-  <view class="mobile-load-error" :class="{ 'mobile-load-error--inline': inline, 'mobile-load-error--panel': !inline }">
+  <view class="mobile-load-error" :class="{ 'mobile-load-error--inline': inline, 'mobile-load-error--panel': !inline }" :style="panelStyle">
+    <!-- #ifdef APP && VUE3-VAPOR -->
+    <view v-if="panelStyle" class="mobile-load-error__material" aria-hidden="true">
+      <MobileGlassRim panel card />
+      <view v-if="systemInsets['--mobile-glass-track'] !== '#34353b'" class="mobile-load-error__shade" />
+    </view>
+    <!-- #endif -->
     <view v-if="!inline" class="mobile-icon-box mobile-load-error__icon" aria-hidden="true"><MobileIcon name="notice" size="20px" color="var(--tms-orange-strong, var(--smis-orange-strong))" /></view>
     <view class="mobile-load-error__body" :class="{ 'mobile-load-error__body--inline': inline }">
       <view class="mobile-load-error__copy" :class="{ 'mobile-load-error__copy--inline': inline }" :style="copyStyle" role="alert">
@@ -44,7 +71,7 @@ function retry() {
       <!-- #ifdef APP && VUE3-VAPOR -->
 <MobileAction
         class="mobile-action mobile-action--link mobile-load-error__retry"
-        :class="{ 'mobile-load-error__retry--inline': inline }"
+        :class="{ 'mobile-load-error__retry--inline': inline, 'mobile-load-error__retry--panel': !inline }"
         role="button"
         tabindex="0"
         hover-class="mobile-action--pressed"
@@ -169,6 +196,12 @@ function retry() {
   line-height: 1.25;
 }
 
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-load-error__retry--panel {
+  padding: 0;
+  align-self: flex-start;
+}
+/* #endif */
 .mobile-load-error__retry {
   --mobile-action-link-padding: 0;
   min-width: 44px;
@@ -218,6 +251,26 @@ function retry() {
 }
 
 /* #ifdef APP && VUE3-VAPOR */
+// Clip the inset separately from the card's outer shadow. The canvas is
+// height-limited on long messages, so anchor the lower rim to the panel.
+.mobile-load-error__material {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+  border-radius: var(--mobile-glass-card-radius, 28px);
+  overflow: hidden;
+}
+.mobile-load-error__shade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background-image: linear-gradient(to bottom, rgba(22,23,58,0), rgba(22,23,58,.03), rgba(22,23,58,.072), rgba(22,23,58,.10));
+}
 .mobile-load-error--inline {
   box-sizing: border-box;
   padding-left: 13px;

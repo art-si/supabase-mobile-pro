@@ -1,3 +1,9 @@
 export type BindGlass = (railId: string, lensId: string, enabled: boolean) => number
 
+export type UpdateGlassWash = (host: string, width: number, height: number, base: number, layers: string) => number
+export type UpdateGlassDockShadow = (host: string, rail: string, enabled: boolean, dark: boolean) => number
+
+export type UpdateGlassDock = (host: string, width: number, center: number, w: number, h: number, up: number, zoom: number, dark: number,
+  size: number, railHeight: number, page: number, track: number) => number
+
 export type UpdateGlassWave = (host: string, width: number, x: number, y: number, spine: number, radius: number, squash: number, time: number, swell: number, tilt: number, hold: number, amplitude: number, lensWidth: number, gravity: number, aberration: number, blur: number) => number

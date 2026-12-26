@@ -1,13 +1,61 @@
 import { HarmonyJson } from './HarmonyJson.ets'
+import { HarmonyDock } from './HarmonyDock.ets'
 import { HarmonyMultipart } from './HarmonyMultipart.ets'
 import { HarmonyVideoFrames } from './HarmonyVideoFrames.ets'
 import { HarmonyJsonResponse, HarmonyVideoFrameResponse } from '../interface.uts'
 import { AbilityConstant, Configuration, EnvironmentCallback } from '@kit.AbilityKit'
 import deviceInfo from '@ohos.deviceInfo'
+import window from '@ohos.window'
 
 let currentFontScale: number | null = null
 let fontEnvironmentId: number | null = null
 let onFontScaleChanged: (() => void) | null = null
+
+export async function decodeDockInk(png: ArrayBuffer, width: number, height: number): Promise<ArrayBuffer> {
+  return HarmonyDock.decode(png, width, height)
+}
+
+export async function paintHarmonyDock(ink: ArrayBuffer, args: number[], sample: number): Promise<ArrayBuffer> {
+  return HarmonyDock.paint(ink, args, sample)
+}
+
+export async function paintHarmonyWash(args: number[]): Promise<ArrayBuffer> {
+  return HarmonyDock.wash(args)
+}
+
+// Physical coordinates for the wash only. Keep page layout and the keyboard
+// on Vapor's own insets. Never cache a window across a display change.
+export function getHarmonyWashBounds(): number[] {
+  try {
+    // The canvas can mount before the page stack is published. Use the
+    // current window, then require its entire body to match the workspace.
+    const current = UTSHarmony.getCurrentWindow()
+    const properties = current.getWindowProperties()
+    const rect = properties.windowRect
+    if (rect.left !== 0 || rect.top !== 0) return []
+    const keyboard = current.getWindowAvoidArea(window.AvoidAreaType.TYPE_KEYBOARD)
+    if (keyboard.bottomRect.height > 0 || keyboard.topRect.height > 0 ||
+      keyboard.leftRect.width > 0 || keyboard.rightRect.width > 0) return []
+
+    // Match the system, navigation indicator and cutout union in Vapor
+    // helper/navigator.ets before it rounds each inset to a whole vp.
+    const system = current.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM)
+    const nav = current.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR)
+    const cutout = current.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT)
+    let top = system.topRect.height
+    let bottom = nav.bottomRect.height
+    if (cutout.topRect.height > 0) top = Math.max(top, cutout.topRect.top + cutout.topRect.height)
+    if (cutout.bottomRect.height > 0) bottom = Math.max(bottom, rect.height - cutout.bottomRect.top)
+    const density = current.getUIContext().vp2px(1)
+    if (!Number.isFinite(density) || density <= 0 || !(rect.width > 0 && top >= 0 && bottom >= 0 && rect.height > top + bottom)) return []
+
+    // The calling workspace validates these values against its own viewport
+    // and insets, which can differ from the window during a transition.
+    return [rect.width, rect.height, top, bottom, density]
+  } catch (_) {
+    return []
+  }
+}
 
 export function isX64HarmonyEmulator(): boolean {
   return deviceInfo.productModel === 'emulator' && deviceInfo.abiList.includes('x86_64')

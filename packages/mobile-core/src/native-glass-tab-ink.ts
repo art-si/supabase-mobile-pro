@@ -8,6 +8,7 @@ export type TabLabel = {
   icon?:string
   size:number
   sizeToken:string
+  weight?:'500'|'600'
 }
 export type TabLabelBox = TabLabel & { x:number; y:number; width:number }
 type Context = CanvasRenderingContext2D
@@ -124,7 +125,7 @@ export function tabInkLayer() {
           const {label,glyph,size}=item
           const center=d*(item.x+16), mid=d*(item.y+top)
           const font=size*d
-          const fontSpec='600 '+font+'px '
+          const fontSpec=(item.weight ?? '600')+' '+font+'px '
           // Match the host system face. A native host accepting a single
           // family only can keep its own mobile sans-serif.
           ctx.font=fontSpec+'sans-serif'

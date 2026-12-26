@@ -124,6 +124,59 @@ test('the business travelling lens uses the dedicated tab optics without paintin
   assert.match(paint,/front\.drawImage\(railInk,20,16,width,height\)/)
   assert.match(renderer,/faceOf\('frosted', hx \* 2, hy \* 2, darkSurface\)/)
   assert.match(renderer,/tab: \{ lift: Math\.max\(p,\.0001\), size: swell, zoom: 1 \+ TAB_BAR\.magnify \* swell/)
+  assert.ok(renderer.includes("if (rail) engine.prepare('tab')"))
+})
+
+test('the small tab shader includes only the original texture and tab optics functions', () => {
+  const body = engineSource.slice(engineSource.indexOf('const FRAGMENT ='), engineSource.indexOf('function createEngine()'))
+  const { shader, full } = moduleOf(body + '\nexport const shader=tabFragment(), full=FRAGMENT')
+  const tab = full.indexOf('float tabProfile(')
+  assert.ok(shader.includes(full.slice(tab,full.indexOf('\n#endif',tab))))
+  assert.match(shader,/^#version 300 es/)
+  assert.match(shader,/outColor = tabFace\(/)
+  assert.match(shader,/vec3 backdrop\(/)
+  assert.doesNotMatch(shader,/uNear|uGlow|uFrostPass|#ifdef/)
+  assert.ok(shader.length < full.length / 4)
+  for (const uniform of new Set(shader.match(/\bu[A-Z]\w+/g))) {
+    assert.ok(new RegExp('uniform [^;]*\\b'+uniform+'\\b').test(shader), uniform)
+  }
+})
+
+test('a pending tab never requests synchronous link status, paints plain or claims a successful frame', () => {
+  const select = engineSource.slice(engineSource.indexOf('const parallel = gl.getExtension'), engineSource.indexOf('const u = (name: string)'))
+  const draw = engineSource.slice(engineSource.indexOf('const wanted = face'), engineSource.indexOf('v.drawn?.()'))
+  assert.match(draw, /facedOf\(r\?\.tab/)
+  assert.match(draw, /if \(r\?\.tab && wanted === plain\) \{[^}]*return/)
+  for (const linked of [false, true]) {
+    let checks = 0, warnings = 0, complete = false, refresh = 0
+    const frames = []
+    const { choose } = moduleOf('let drawing; const programs={tab:{started:1},face:{started:2}};' + select + '\nexport const choose = facedOf', {}, {
+      plain: 'plain', dead:false, prepare(){}, drawingOf:()=> 'tab',
+      console:{warn(){ warnings++ }}, requestAnimationFrame:fn=>frames.push(fn), invalidateAll(){refresh++},
+      gl:{LINK_STATUS:35714,getExtension:()=>({COMPLETION_STATUS_KHR:37297}), getProgramParameter(program,key){
+        if (key===37297) return program===1 && complete
+        assert.equal(program,1)
+        assert.equal(key,35714)
+        checks++
+        return linked
+      },getAttachedShaders:()=>[]}
+    })
+    assert.equal(choose('tab'), 'plain')
+    assert.equal(choose('tab'), 'plain')
+    assert.equal(frames.length,1)
+    frames.shift()()
+    assert.equal(refresh,0)
+    assert.equal(choose('face'),'plain')
+    assert.equal(checks,0)
+    complete = true
+    frames.shift()()
+    assert.equal(refresh,1)
+    assert.equal(choose('tab'),linked ? 'tab' : 'plain')
+    assert.equal(choose('tab'),linked ? 'tab' : 'plain')
+    assert.equal(choose('face'),'plain')
+    assert.equal(warnings,Number(!linked))
+    assert.equal(checks,1)
+  }
 })
 
 test('mixed icon-only business docks keep the real label inside the optical rim', () => {

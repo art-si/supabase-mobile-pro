@@ -76,9 +76,13 @@ Pro 仅管理 API 调用边界、超时和数据响应校验。应用自行维�
 
 从工作台进入时，受管 H5 子页面在当前页面内继承工作台外观。打包时设置 `VITE_MOBILE_WORKSPACE_ORIGIN` 为工作台来源，保留 `enableManagedWorkspaceAppearance()` 或 `useBusinessAppearance()`。内嵌页只接收指定父窗口和来源的消息。直接跳转的业务页面校验来源后读取一次显示参数并从地址栏移除。嵌入期间的调整不会覆盖独立启动的本机设置。钓友集和时光记事继续使用各自的外观方案。
 
-工作台和司机端由 Pro 统一启用 H5 与 Android Vapor 的 `travel` 动效，钓友集保留原模式。三者在 `mobile-x.json` 开启 `"nativeGlass": true`。沿用 `MobileBottomNav` 的 `liquid` 属性、当前选项和导航事件。主入口优先使用 `in-place`，让底栏在切换内容时保持挂载。路由、权限和是否接受切换由业务应用决定。
+工作台、司机端和钓友集通过 `installMobilePlugins(app, { glassStorage })` 启用 Pro 的 `travel` 动效，覆盖 H5、Android Vapor 和 HarmonyOS Vapor。三者在 `mobile-x.json` 开启 `"nativeGlass": true`。沿用 `MobileBottomNav` 的 `liquid` 属性、当前选项和导航事件。主入口优先使用 `in-place`，让底栏在切换内容时保持挂载。路由、权限和是否接受切换由业务应用决定。
 
-`travel` 参考 [Liquid Glass UI 的 GlassLens](https://github.com/bilalgursen/liquid-glass/blob/38ed8b9b2792e80cc6878230f395318a9c1d4d61/src/components/liquid-glass/glass-lens.tsx) 的交互。镜片在按压和移动时放大，停下后恢复选中色。按钮热区保持不变，标记为 `action` 的入口只接受点按或键盘激活。移动端复用 Pro 的弹簧、滤镜和原生插件，无需安装 React 依赖。鸿蒙和微信沿用静态选中样式。
+`travel` 使用 [GlassTabBar 的运动模型](https://github.com/bilalgursen/liquid-glass/blob/38ed8b9b2792e80cc6878230f395318a9c1d4d61/src/components/liquid-glass/glass-tab-bar-motion.ts)。镜片在按压和移动时放大，停下后恢复选中色。按钮热区保持不变，标记为 `action` 的入口只接受点按或键盘激活。鸿蒙由 `mobile-pro-harmony` 在 TaskPool 中计算镜片，微信沿用静态选中样式。移动端复用 Pro 的弹簧、滤镜和原生插件，无需安装 React 依赖。
+
+普通阅读卡片可在 `mobile-x.json` 设置 `"nativePanelClass": "panel"`，类名与 `workspace.glass-panels` 的面板选择器对应，省略开头的点。构建安卓和鸿蒙时，Pro 为使用 `script setup` 的静态 `view` 和 `MobileAction variant="card"` 添加不拦截触摸的背景光。已有光效、循环列表和标记 `data-glass-skip` 的面板保留原有材质。H5 继续使用主题里的卡片选择器。
+
+页面背景由 `MobileWorkspaceWash` 按可用区域的物理像素计算渐变，复用同一套主题和光源参数。高密度位图最多包含 4,194,304 个像素。超过上限、原生插件不可用或窗口尺寸无法确认时，组件保留逻辑像素或画布渐变路径。修改 Android 插件或鸿蒙 C++ 模块后需要重新构建原生包。
 
 Pro 在 Android 构建时引入 `mobile-pro-glass` UTS 插件。新增或升级此插件后须重建原生安装包。Android 13 及以上使用 AGSL 在底栏图层内折射图标与文字。H5 在开启玻璃且设备支持时按需加载上游 MIT 授权的 WebGL2 引擎，为单行分类、底栏和主操作绘制镜片。分类与底栏只重绘自身文字和图标。浏览器不支持时使用 CSS，底栏在可用时使用 SVG 位移。H5 尊重减少透明度、减少动态效果和高对比度偏好。「体验液态玻璃组件」只在 Pro 工作台（Workspace）的外观设置中提供。业务应用复用显示模式、主题和玻璃开关。参考[官方组件与 Pro 接口对照](../.agents/skills/mobile-liquid-glass/references/kit.md)。详见[公共控件与验收](../.agents/skills/mobile-liquid-glass/references/pro-controls.md)。
 

@@ -12,6 +12,34 @@
 
 标准 uni-app 构建用于 H5 和微信小程序。需要 **uni-app x 蒸汽模式（Vapor）** 时，使用独立的构建命令和 HBuilderX 工具链。
 
+## 钓友集三端渲染验收
+
+完整的 `pnpm check:cross-platform` 在预览构建和样式检查后运行 `pnpm check:render`。直接给 `scripts/check-mobile-css.mjs` 传编译日志时仅检查日志。原生采集只接受明确指定的本地模拟器，不自动安装应用、同意隐私条款或授予权限。
+
+1. 安装钓友集依赖，配置 `HBUILDERX_ROOT` 和 `MOBILE_AMAP_PLUGIN_DIR`，运行 `pnpm prepare:render`。它在 `artifacts/render-check/build-*` 生成独立的访客 H5 和两份 Vapor 构建。将输出中的 `MOBILE_RENDER_H5` 路径设为同名环境变量。
+2. 用与编译器匹配的 SDK 将本次产物装入禁用网络的独立 QA 宿主。Android 使用 `local.review.vapor.fishingqa`，包含 `uni-canvas-dom2` 与 `uni-canvas-component`。HarmonyOS 使用 `com.diaoyouji.fishing.renderqa`。启动后停在浅色、默认字号的「钓友圈」访客页。检查包名和前台状态无法证明宿主内的代码版本，换版本时需重新打包。
+3. 确保 Chrome、`adb` 和 `hdc` 可用。设置 `MOBILE_RENDER_ANDROID`（如 `emulator-5580`）、`MOBILE_RENDER_HARMONY`（如 `127.0.0.1:5555`）和 `MOBILE_RENDER_HARMONY_DPI`（该模拟器实际逻辑密度，如 560）。运行 `pnpm check:render`。若内存不足，使用 `pnpm check:render --sequential` 先测鸿蒙，收到提示后关闭鸿蒙并启动安卓，在 10 分钟内按提示创建本轮目录的 `android.ready` 空文件。
+
+也可以用 `--sequential --android-first` 先测安卓，再按提示创建 `harmony.ready`。两个参数同样适用于 `pnpm check:cross-platform`。
+
+鸿蒙本地导出会把镜片的 C++ 源码、CMake 配置和 Node-API 类型声明放入 `mobile-pro-harmony` 模块。同步模块后在 DevEco 宿主安装本地依赖，再构建 HAP。检查包内目标架构的 `libs/<abi>/libmobile_pro_dock.so`。计算只读取底栏的透明图文层，在 TaskPool 中运行，页面和触摸仍由原生 Vapor 处理。直接使用 UTS 插件的工程保留同一算法的 ArkTS 实现。
+
+报告中的 `coverage.expected` 固定为 18。缺帧和重复帧分别列在 `missing` 和 `duplicates` 中。手势前的两张原图保存为 `*-before-gesture-*.png`。松手复位时在逻辑像素之外，还直接比较原生底栏的物理像素，结果写入 `motion[].changes.frame.physicalFromInitial`。同一渲染器复位和跨平台一致是两项独立检查。
+
+同一批原生截图还会与同密度的 H5 原图逐通道对比。浏览器按模拟器的实际像素密度和内容区尺寸重新渲染，按本轮触摸间隔回放手势。原图覆盖整个可用区域，保留不足一个逻辑像素的边缘。查看 `physical/report.json` 与 `physical/*-h5.png` 可核查每一帧。缩图会混合相邻像素，因此逻辑像素和物理像素分别报告。两组都须 18 项零差异，缺失或失败不能互相抵消。
+
+必须将同一次 `prepare:render` 的产物配套使用。独立 QA 包在松手后记录本次构建编号和底栏收到、应用触摸事件的时间，不记录坐标。生产构建不启用该记录。验收核对前台进程、构建编号和事件顺序。缺少有效记录时保留图片用于排查，手势验收失败。浏览器按模拟器收到的触摸间隔和取帧偏移回放。查看 `report.json` 的 `gestures` 可核对注入命令、应用事件和浏览器时间。鸿蒙静态截图遇到明确的文件写入错误时，最多重试两次并记录在 `snapshotRetries`。手势中途不重拍。
+
+按住、有效拖动和松手三个阶段分别记录首次原生折射提交时间 `gestures[平台].input.submitted`。安卓记录着色器请求被原生桥接收的时刻，鸿蒙记录工作线程的折射纹理写入画布的时刻。若截图开始时仍未提交，或只有备用矢量动画，该帧失败。最终画面仍由系统截图逐像素核对。
+
+Chrome 验收进程关闭局部栅格复用，避免回到同一页面时沿用上一帧的局部图块。各区域的 `histogram` 按像素最大通道差统计，`bounds` 是差异像素的包围框。额外的 `diagnostics` 将原有缩放结果与物理像素中心采样对照，帮助定位缩放造成的差异。验收始终使用原有缩放结果，所有非零差异都计入失败。
+
+钓友集在 `mobile-x.json` 选择 `"nativeTypography": "noto-sc"`。Pro 为鸿蒙打包 [Pro SC 的 400、500 和 700 三个静态字重](packages/mobile-core/assets/fonts/README.md#pro-sc)，Android 使用系统中文字体，H5 保留原有字体选择。其他应用可以按各自 H5 的实际字体选择是否启用。
+
+脚本按系统栏和密度换算可用视口，以每个逻辑像素一个采样点对照 H5。从钓友圈开始，依次点击找钓位、举报、我的并返回钓友圈。随后在第一个底栏入口内连续触摸，采集按住、拖动、松手回弹和稳定复位的画面。两端都要验证底栏发生变化并回到初始状态。H5 还会检查 WebGL 玻璃绘制标记。使用 Android 的 `input touchscreen motionevent` 和鸿蒙的 `uinput -T -g`，不依赖鼠标模拟或替换手势逻辑。
+
+每轮在 `artifacts/render-check/run-*` 保存原图、H5 图、三联图（右侧为放大 4 倍的色差）、`index.html` 和 `report.json`。整页及玻璃区域逐像素统计。返回钓友圈时，H5 和原生各自与首次进入的截图再比一次，以区分跨端差异和页面自身的复位差异。十组静态和八组动态样本中，任何像素差异、缺图、时间窗口无效或执行异常均失败。动态样本按手势阶段配对，报告保留两端时间戳和采集耗时。四个采样点不能证明整个动画逐帧一致。当前场景为离线访客，登录态和在线地图需另验。
+
 ## 界面预览
 
 | 外观与主题 | 日期选择 · 深色 | 移动工作台 · 账号登录 |

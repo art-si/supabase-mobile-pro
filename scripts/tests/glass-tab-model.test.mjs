@@ -16,14 +16,74 @@ const b={x:120,y:24,w:80,h:40}
 const c={x:198,y:24,w:68,h:40}
 const advance=(motion,n)=>{for(let i=0;i<n;i++)motion.step(1/60,false)}
 
+test('native equal-width glass segments share the entire track between its outer insets',()=>{
+  const raw=readFileSync(new URL('../../packages/mobile-core/src/components/MobileSegmented.vue',import.meta.url),'utf8')
+  const script=raw.slice(raw.indexOf('const insets = inject('),raw.indexOf('let resize: ResizeObserver'))
+  const {outputText}=ts.transpileModule(script,{compilerOptions:{target:ts.ScriptTarget.ES2022}})
+  const options=[{value:'a',label:'举报指引'},{value:'b',label:'我的上报记录'}]
+  const props={options,modelValue:'a'}
+  const insets={value:{'--mobile-segmented-label-size':'19.5px'}}
+  const computed=fn=>({get value(){return fn()}})
+  const tabs={enabled:true,trackStyle:{borderRadius:'24px'},itemStyle:()=>({borderRadius:'22px'})}
+  const setup=Function('props','inject','systemInsetsKey','computed','useNativeGlassTabs','glass',
+    outputText+'; return {trackStyle, optionLayout, label:tabs.label, hybrid:tabs.hybrid}')
+  const glass={value:true}
+  const row=setup(props,()=>insets,{},computed,(_on,_active,_count,_vertical,_select,label,_canvas,hybrid)=>({...tabs,label,hybrid}),glass)
+  assert.equal(row.hybrid(),false)
+  props.surface='hybrid'
+  assert.equal(row.hybrid(),true)
+  glass.value=false
+  assert.equal(row.hybrid(),false)
+  glass.value=true
+  assert.equal(row.trackStyle.value.padding,'4px')
+  assert.equal(row.optionLayout(options[0],0).margin,'0px')
+  assert.equal(row.label(0).size,19.5)
+  assert.equal(row.label(0).weight,'600')
+  assert.equal(row.label(1).weight,'500')
+  props.modelValue='b'
+  assert.equal(row.label(0).weight,'500')
+  props.vertical=true
+  assert.equal(row.trackStyle.value.padding,undefined)
+  assert.equal(row.optionLayout(options[0],0).margin,undefined)
+  assert.equal(row.label(0).sizeToken,'--mobile-type-name')
+})
+
+test('native hybrid tabs use the same track, mark and neutral ink in static and interactive groups',()=>{
+  const raw=readFileSync(new URL('../../packages/mobile-core/src/native-glass-tabs.ts',import.meta.url),'utf8')
+  const {outputText}=ts.transpileModule(raw,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
+  const api={},ref=value=>({value}),palette=ref({})
+  const vue={ref,shallowRef:ref,inject:()=>palette,computed:fn=>({get value(){return fn()}}),
+    getCurrentInstance:()=>({uid:1}),onMounted(){},onBeforeUnmount(){},watch(){}}
+  const imports={vue,'./native-glass-tab-ink':{tabInkLayer(){}},'./native-glass-tracks':{trackLight(){}},
+    './frame-scheduler':{createFrameScheduler(){}}}
+  Function('exports','require',outputText)(api,id=>imports[id]??(id==='./glass-tab-model'?load(id):{}))
+  let hybrid=true, enabled=true
+  const tabs=api.useNativeGlassTabs(()=>enabled,()=>0,()=>2,()=>false,()=>{},()=>({}),true,()=>hybrid)
+  for (enabled of [false,true]) for (const dark of [false,true]) {
+    palette.value['--mobile-glass-track']=dark?'#34353b':'#ddd'
+    assert.equal(tabs.trackStyle.backgroundColor,dark?'rgba(38,38,38,0.7)':'rgba(255,255,255,0.7)')
+    assert.equal(tabs.itemStyle(true).backgroundColor,dark?'rgba(0,0,0,0.34)':'rgba(0,0,0,0.075)')
+    assert.equal(tabs.itemStyle(false).backgroundColor,'transparent')
+    for (const active of [false,true]) assert.equal(tabs.textStyle(active,0).color,dark?'#fff':'#171717')
+  }
+  hybrid=false
+  assert.equal(tabs.trackStyle.backgroundColor,'#27272a')
+  assert.equal(tabs.itemStyle(true).backgroundColor,'rgba(64,64,64,1)')
+  enabled=false
+  assert.equal(tabs.trackStyle,undefined)
+  assert.equal(tabs.itemStyle(true),undefined)
+})
+
 test('first native drag follows the finger while the canvas is missing, late or unusable',()=>{
   const raw=readFileSync(new URL('../../packages/mobile-core/src/native-glass-tabs.ts',import.meta.url),'utf8')
   const {outputText}=ts.transpileModule(raw,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
-  for (const mode of ['live','loading','resizing','failed']) {
+  for (const proSC of [false,true]) for (const mode of ['live','loading','resizing','failed']) {
     const api={}, changes=[]
     let render, mount, sync, now=1, selected=0
     const ref=value=>({value})
-    const vue={ref,shallowRef:ref,inject:()=>null,computed:fn=>({get value(){return fn()}}),
+    const palette=proSC?null:ref({'--mobile-segmented-label-size':'13px',
+      '--mobile-segmented-label-size-advance':'0.125','--mobile-type-name-advance':'0.75'})
+    const vue={ref,shallowRef:ref,inject:()=>palette,computed:fn=>({get value(){return fn()}}),
       getCurrentInstance:()=>({uid:5}),onMounted:f=>{mount=f},onBeforeUnmount(){},watch:(source,f)=>{if(!Array.isArray(source))sync=f}}
     const imports={vue,'./system-insets':{},'./glass-binding':{bindGlass:()=>1},
       './native-glass-tab-ink':{tabInkLayer:()=>({layout(){}})},
@@ -36,12 +96,17 @@ test('first native drag follows the finger while the canvas is missing, late or 
     const uni={getElementById:id=>({getBoundingClientRect:()=>({
       left: id.endsWith('-1') ? 100 : 0, top:0, width:id==='glass-tabs-5'?200:100,height:44
     })})}
-    Function('exports','require','uni','Date',outputText)(api,id=>imports[id]??load(id),uni,{now:()=>now})
+    Function('exports','require','uni','Date','__MOBILE_PRO_SC__',outputText)(api,id=>imports[id]??load(id),uni,{now:()=>now},proSC)
     const tabs=api.useNativeGlassTabs(()=>true,()=>selected,()=>2,()=>false,
-      i=>{changes.push(i);selected=i;sync(i)},()=>({label:'Tab',size:14}),mode!=='live')
+      i=>{changes.push(i);selected=i;sync(i)},i=>({label:'Tab',size:13,sizeToken:'--mobile-segmented-label-size',weight:i===selected?'600':'500'}),mode!=='live')
     const tick=n=>{for(let i=0;i<n;i++){now+=16;render()}}
     const touch=x=>({touches:[{clientX:x,clientY:20,identifier:7}]})
     mount()
+    assert.equal(tabs.textStyle(true,0).fontSize,'13px')
+    assert.equal(tabs.textStyle(true,0).letterSpacing,proSC?undefined:'0.125')
+    assert.equal(tabs.textStyle(false,1).fontWeight,'500')
+    assert.equal(tabs.textStyle(true,0).fontFamily,proSC?'ProSC700':undefined)
+    assert.equal(tabs.textStyle(false,1).fontFamily,proSC?'ProSC500':undefined)
     tabs.down(touch(50))
     tick(10)
     assert.ok(parseFloat(tabs.liveStyle.height)>44)
@@ -52,6 +117,9 @@ test('first native drag follows the finger while the canvas is missing, late or 
     tabs.end({touches:[]})
     tabs.tap(0)
     assert.deepEqual(changes,[1])
+    assert.equal(tabs.textStyle(true,1).fontWeight,'600')
+    assert.equal(tabs.textStyle(false,0).fontFamily,proSC?'ProSC500':undefined)
+    assert.equal(tabs.textStyle(true,1).fontFamily,proSC?'ProSC700':undefined)
     tick(140)
     assert.equal(tabs.liveStyle,undefined)
     tabs.down(touch(150))

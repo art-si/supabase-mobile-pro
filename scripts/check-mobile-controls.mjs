@@ -8,7 +8,6 @@ const root = resolve(process.argv[2])
 const output = resolve(process.argv[3] || join(root, '..', 'evidence'))
 assert.ok(existsSync(join(root, 'index.html')))
 mkdirSync(output, { recursive: true })
-const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome' })
 const results = []
 const errors = []
 const reference = process.argv[4] ? JSON.parse(readFileSync(process.argv[4], 'utf8')) : undefined
@@ -26,8 +25,11 @@ function compareWithH5(actual) {
   for (const key of ['titleSize', 'actionStyle', 'submitStyle'])
     assert.deepEqual(actual[key], expected[key], key + ' differs from H5')
 }
+let browser
 try {
   for (const [width, height, scheme] of [[375, 812, 'light'], [320, 568, 'light'], [440, 956, 'dark'], [812, 375, 'light']]) {
+    // Isolate WebGL contexts across viewports, including a renderer timeout.
+    browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome' })
     const page = await browser.newPage({
       viewport: { width, height }, isMobile: true, hasTouch: true, colorScheme: scheme, reducedMotion: 'reduce'
     })
@@ -71,7 +73,7 @@ try {
     })
     try {
       await page.goto('http://localhost/')
-      await visible('.bottom-nav__item')
+      await item('.bottom-nav__item').waitFor({ state: 'visible', timeout: 45000 })
       await page.evaluate(() => document.fonts.ready)
       const search = await geometry('.mobile-search')
       await checkSearchCorners()
@@ -157,11 +159,12 @@ try {
       errors.push(width + ' ' + error.message)
       console.error(width, error.message.slice(0, 440))
     } finally {
-      await page.close()
+      await browser.close()
+      browser = undefined
     }
   }
 } finally {
-  await browser.close()
+  await browser?.close()
   writeFileSync(join(output, 'geometry.json'), JSON.stringify({ results, errors }, null, 2) + '\n')
 }
 if (errors.length) process.exitCode = 1

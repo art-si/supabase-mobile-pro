@@ -5,8 +5,11 @@ description: Design, implement or audit Liquid Glass navigation, controls and mo
 
 # Mobile Liquid Glass · 移动端液态玻璃
 
-Work in the user's language. Follow the host's design system and platform constraints. This skill can run offline.
-使用用户的语言。沿用项目的组件、品牌、字号、动效变量和平台约束。可离线使用。
+## 唯一视觉和交互基准
+
+使用工作台「外观 → 体验液态玻璃组件 → React 示例」中的全套示例。每次新增、修改和验收控件，先在[组件对照表](references/kit.md)定位示例，查阅 [Liquid Glass UI 官方文档](https://liquidglass.onemorethink.dev/docs)的对应组件页，再核对 [GitHub 示例](https://github.com/bilalgursen/liquid-glass/tree/38ed8b9b2792e80cc6878230f395318a9c1d4d61/src/docs/demos) 和[同版本实现](https://github.com/bilalgursen/liquid-glass/tree/38ed8b9b2792e80cc6878230f395318a9c1d4d61/src/components/liquid-glass)。记录具体文件、提交和参数。官网有更新时先核对差异，再同步版本。
+
+逐项复用 React 示例的几何、材质、折射、按压、拖动、释放与取消行为。用工作台 React 原例对照 Pro H5，再用同数据、同字号的 H5 对照 Android 与 HarmonyOS 实际渲染。检查静止、移动中和复位帧，亮暗、降低透明度和减少动态分别验收。其他示例只用于补足官方未覆盖的功能。保留业务语义、品牌、权限与无障碍。通过 Pro 公共组件接入，原生只引入可移植的计算和渲染实现。缺少源码、原例或目标端证据时明确列出，不能判为一致。
 
 ## Workflow
 

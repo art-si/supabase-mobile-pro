@@ -1,3 +1,18 @@
+// Android Vapor 5.38 uses an integer AbsoluteSizeSpan, so full-width glyphs
+// lose the fractional part of one physical em on every advance. TextPaint
+// accepts fractional tracking. A unitless string preserves physical fractions
+// which a positive px or rpx length would round up to one device pixel.
+export function androidTextAdvances(styles: Record<string, string>, density: number) {
+  if (!Number.isFinite(density) || density <= 0) return
+  for (const key of Object.keys(styles)) {
+    if (key.endsWith('-advance') || !/^--(?:mobile-type-[\w-]+|[\w-]+-(?:title|text|heading|name|action|caption|label|small|nav|value)-size)$/.test(key)) continue
+    const size = styles[key]
+    if (!/^\d+(?:\.\d+)?px$/.test(size)) continue
+    const physical = Math.round(Number.parseFloat(size) * density * 1e5) / 1e5
+    if (physical >= 1) styles[key + '-advance'] = String(Math.round((physical % 1) * 1e5) / 1e5)
+  }
+}
+
 // Native counterpart of typography.reading-type(). Prefer the explicit
 // accessibility scale: the action role also changes with viewport width.
 export function nativeReadingMetrics(insets: Readonly<Record<string, string>>, tabbed: boolean) {
@@ -7,6 +22,14 @@ export function nativeReadingMetrics(insets: Readonly<Record<string, string>>, t
   const px = (base: number) => Math.round(base * scale * 100) / 100 + 'px'
   const padding = Math.min(16, Math.max(14, width * .04))
   return {
+    // reading.tokens() applies typography.tokens() before its reading overrides.
+    // Android doesn't install Harmony's system font reader. Ensure every base
+    // role can be resolved to a concrete length before exporting page aliases.
+    '--mobile-type-input': insets['--mobile-type-input'] || px(16),
+    '--mobile-type-name': insets['--mobile-type-name'] || px(14),
+    '--mobile-type-label': insets['--mobile-type-label'] || px(13),
+    '--mobile-type-caption': insets['--mobile-type-caption'] || px(12),
+    '--mobile-type-value': insets['--mobile-type-value'] || px(width <= 360 ? 20 : 22),
     '--mobile-type-title': px(16), '--mobile-type-subtitle': px(15),
     '--mobile-type-heading': px(15), '--mobile-type-body': px(14),
     '--mobile-type-action': px(14), '--mobile-type-nav': px(11),
@@ -49,8 +72,9 @@ export function nativeReadingStyle(
   }
 ): Record<string, string> {
   const metrics = nativeReadingMetrics(insets, tabbed)
-  const aliases = resolveNativeStyleAliases(insets, {
+  const aliases = resolveNativeStyleAliases({ ...insets, ...metrics }, {
     '--mobile-action-link-font-size': '--mobile-type-label',
+    '--mobile-segmented-label-size': '--mobile-type-label',
     '--mobile-header-padding-left': '--mobile-page-inset-left',
     '--mobile-header-padding-right': '--mobile-page-inset-right',
     '--mobile-workspace-inset': '--mobile-page-inset-left'
@@ -100,6 +124,30 @@ export function nativeReadingStyle(
     '--mobile-select-options-top': '8px', '--mobile-select-option-border-width': '0px',
     '--mobile-sheet-close-size': '48px'
   }
+}
+
+// Resolve workspace.scss's feed-rail color-mix() in sRGB before binding
+// Vapor styles. The same paintDock inputs feed the two native optical paths.
+export function nativeDockPalette(vars: Readonly<Record<string, string>>, dark: boolean) {
+  function color(role: string, fallback: number) {
+    const value = vars['--mobile-workspace-' + role] || ''
+    return /^#[\da-f]{6}$/i.test(value) ? Number.parseInt(value.slice(1), 16) : fallback
+  }
+  function mix(a: number, b: number, weight: number) {
+    let rgb = 0
+    for (const shift of [16, 8, 0]) {
+      rgb |= Math.round((a >> shift & 255) * weight + (b >> shift & 255) * (1 - weight)) << shift
+    }
+    return rgb
+  }
+  const hex = (value: number) => '#' + value.toString(16).padStart(6, '0')
+  const ink = color('ink', dark ? 0xf5f5f7 : 0x172033)
+  const muted = color('muted', dark ? 0xc1c1c8 : 0x566174)
+  const page = color('canvas', dark ? 0x000000 : 0xffffff)
+  const surface = color('surface', dark ? 0x2c2c2e : 0xffffff)
+  // The panel contributes .6 * .75 and the solid surface contributes .25.
+  const fill = mix(dark ? 0 : 0xffffff, surface, .45 / .7)
+  return { page, track: mix(fill, page, .7), fill: hex(fill), muted: hex(mix(ink, muted, .85)), edge: hex(ink) + '1f' }
 }
 
 // Runtime counterpart of styles/native-layout.scss for rows whose final border

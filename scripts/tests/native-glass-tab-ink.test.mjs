@@ -59,6 +59,36 @@ test('ink uses label bounds, works without font bounds and redraws on size or co
   assert.equal(layer.read(ctx,2,18),undefined)
 })
 
+test('the refracted reading label uses the same weight and scaled size as the native text',()=>{
+  const {ctx}=host()
+  const layer=tabInkLayer()
+  for(const weight of ['500','600']){
+    layer.layout([{...item,size:19.5,weight}])
+    layer.read(ctx,2,18)
+    assert.ok(ctx.font.startsWith(weight+' 39px '))
+  }
+})
+
+test('Harmony measures and paints each refracted label with its own weight and the default fallback',()=>{
+  const {paintVectorLens}=load('native-glass-vector')
+  const {ctx}=host()
+  const measured=[], painted=[]
+  Object.assign(ctx,{
+    save(){},restore(){},fill(){},fillRect(){},clip(){},translate(){},scale(){},
+    createLinearGradient(){return {addColorStop(){}}},
+    measureText(label){measured.push([label,this.font]);return {width:28}},
+    fillText(label){painted.push([label,this.font])}
+  })
+  const lens={x:86,y:42,hx:80,hy:22,radius:999,stretchX:1,stretchY:1,
+    bevel:17,refract:8,mag:.12,disp:.12,frost:0,inner:.1,topRefl:.3,rim:.55,
+    shadowOpacity:.12,shadowSoftness:20,shadowOffset:12}
+  const items=[{...item,x:31,weight:'600'}, {...item,label:'车辆',weight:'500'}, {...item,x:109,label:'默认'}]
+  const expected=[['运输','600 14px sans-serif'],['车辆','500 14px sans-serif'],['默认','600 14px sans-serif']]
+  assert.equal(paintVectorLens(ctx,lens,2,false,{strength:0},2,{items,top:18}),true)
+  assert.deepEqual(measured,expected)
+  assert.deepEqual(painted,expected)
+})
+
 test('unsupported text or icon capabilities cannot leave partial ink over native labels',()=>{
   const layer=tabInkLayer()
   for(const mode of ['missing','blank','unknown']){

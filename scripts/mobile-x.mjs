@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import {
   closeSync,
+  cpSync,
   existsSync,
   openSync,
   readFileSync,
@@ -67,9 +68,17 @@ export function verifyOutput(platform, directory, nativePlugins = []) {
       const prefix = 'uni_modules/' + plugin + '/utssdk/' + platform + '/'
       if (platform === 'app-harmony') {
         ensure(prefix + 'index.ets')
-        if (plugin === 'uni-map-amap' &&
-            /\bfrom\s*['"]@uni_modules\/uni-map-tencent['"]/.test(readFileSync(join(directory, prefix, 'index.ets'), 'utf8'))) {
-          throw new MixedMapBindingsError('HarmonyOS AMap output incorrectly imports uni-map-tencent in ' + directory)
+        if (plugin === 'uni-map-amap') {
+          const source = readFileSync(join(directory, prefix, 'index.ets'), 'utf8')
+          if (/\bfrom\s*['"]@uni_modules\/uni-map-tencent['"]/.test(source))
+            throw new MixedMapBindingsError('HarmonyOS AMap output incorrectly imports uni-map-tencent in ' + directory)
+          // Some local exports retain the failure handlers but omit their
+          // definitions. Catch that before passing a broken HAR to DevEco.
+          for (const symbol of ['MapContextFailImpl', 'getErrcode']) {
+            if (new RegExp('\\b' + symbol + '\\s*\\(').test(source) &&
+                !new RegExp('(?:\\b(?:class|function|let|const|var)\\s+|\\bimport\\s*\\{[^}]*\\b)' + symbol + '\\b').test(source))
+              throw new MixedMapBindingsError('HarmonyOS AMap output missing ' + symbol + ' in ' + directory)
+          }
         }
         continue
       }
@@ -81,6 +90,8 @@ export function verifyOutput(platform, directory, nativePlugins = []) {
       if (plugin === 'mobile-pro-glass') {
         ensure(nativeSource + 'GlassEffect.java')
         ensure(nativeSource + 'GlassWave.java')
+        ensure(nativeSource + 'GlassWash.java')
+        ensure(nativeSource + 'GlassDockShadow.java')
       }
     }
     return { target: 'bytecode', bundles: bundles.size }
@@ -157,6 +168,37 @@ async function runCompiler(node, args, options, log) {
   }
 }
 
+// HBuilderX emits the local Harmony module as a HAR. Give that module its
+// own CMake target so DevEco builds the host's ABIs from the pinned source.
+// Direct UTS consumers without this export keep the equivalent ArkTS worker.
+export function stageHarmonyDock(directory) {
+  const plugin = join(directory, 'uni_modules/mobile-pro-harmony')
+  const source = join(import.meta.dirname, '../packages/mobile-core/native/harmony-dock')
+  const worker = join(plugin, 'utssdk/app-harmony/HarmonyDock.ets')
+  const profilePath = join(plugin, 'build-profile.json5')
+  const packagePath = join(plugin, 'oh-package.json5')
+  const profile = JSON.parse(readFileSync(profilePath, 'utf8'))
+  const pkg = JSON.parse(readFileSync(packagePath, 'utf8'))
+  const before = readFileSync(worker, 'utf8')
+  const after = before.replace("from './DockLens.ets'", "from './DockNative.ets'")
+  if (before === after || profile.buildOption?.externalNativeOptions)
+    throw Error('Unexpected Harmony dock module layout in ' + plugin)
+  const cpp = join(plugin, 'src/main/cpp')
+  cpSync(join(source, 'cpp'), cpp, { recursive: true, force: false, errorOnExist: true })
+  cpSync(join(source, 'DockNative.ets'), join(dirname(worker), 'DockNative.ets'))
+  profile.buildOption ??= {}
+  // HARs default to arm64 even when the enclosing entry targets x86_64.
+  // Provide both variants in the module, leaving the host's own filters alone.
+  profile.buildOption.externalNativeOptions = {
+    path: './src/main/cpp/CMakeLists.txt', abiFilters: ['arm64-v8a', 'x86_64']
+  }
+  pkg.dependencies ??= {}
+  pkg.dependencies['libmobile_pro_dock.so'] = 'file:./src/main/cpp/types/libmobile_pro_dock'
+  writeFileSync(profilePath, JSON.stringify(profile, null, 2) + '\n')
+  writeFileSync(packagePath, JSON.stringify(pkg, null, 2) + '\n')
+  writeFileSync(worker, after)
+}
+
 export async function runMobileX(applicationRoot, args, retryMixedMap = true) {
   const [operation, platform, ...extra] = args
   const testMiniProgram = extra.length === 1 && extra[0] === '--test-mini-program'
@@ -221,12 +263,13 @@ export async function runMobileX(applicationRoot, args, retryMixedMap = true) {
   try {
     views = verifyOutput(platform, out, nativePlugins)
   } catch (error) {
-    // HBuilderX can emit Tencent imports in an AMap-only build. Recompile
+    // HBuilderX can emit foreign imports or incomplete map bindings. Recompile
     // once in a fresh project and never publish the mixed build as usable.
     if (!retryMixedMap || !(error instanceof MixedMapBindingsError)) throw error
     console.warn(error.message + '. Retrying in a fresh project.')
     return runMobileX(applicationRoot, args, false)
   }
+  if (platform === 'app-harmony' && nativePlugins.includes('mobile-pro-harmony')) stageHarmonyDock(out)
   const nativeManifest = platform.startsWith('app-')
     ? JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8'))['uni-app-x']
     : undefined

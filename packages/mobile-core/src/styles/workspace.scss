@@ -585,7 +585,8 @@
   /* #ifdef APP && VUE3-VAPOR */
   .mobile-glass-controls {
     --mobile-glass-card-radius: 28px;
-    --mobile-glass-card-stroke: 1px;
+    // A native border increases the measured stack height on every card.
+    --mobile-glass-card-stroke: 0px;
     --mobile-glass-card-elevation: 0 2px 8px rgba(18, 27, 48, 0.05);
     --mobile-glass-panel-fill: rgba(255, 255, 255, 0.85);
     --mobile-glass-panel-edge: rgba(255, 255, 255, 0.72);
@@ -605,6 +606,7 @@
   }
   .mobile-load-error--panel {
     @include native-panel(var(--mobile-workspace-card-radius, 16px));
+    border-width: 1px;
   }
   @if $surface {
     #{$surface} { @include native-panel(); }
@@ -620,9 +622,7 @@
 }
 
 @mixin native-panel($radius: var(--mobile-workspace-card-radius, 20px)) {
-  /* #ifdef APP-HARMONY */
   background-image: var(--mobile-glass-corner, none);
-  /* #endif */
   border-radius: var(--mobile-glass-card-radius, $radius);
   background-color: var(--mobile-glass-panel-fill, var(--mobile-workspace-surface, #ffffff));
   border-width: var(--mobile-glass-card-stroke, 0px);

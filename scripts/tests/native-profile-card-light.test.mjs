@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import ts from 'typescript'
 import * as Vue from 'vue'
@@ -15,6 +16,80 @@ function evaluate(name, load = () => assert.fail('Unexpected import')) {
   return result
 }
 const material = evaluate('glass-surface.ts')
+const { preprocess } = createRequire(import.meta.url)('@dcloudio/uni-cli-shared/lib/preprocess')
+
+test('plain reading panels spread a single light over the trailing half and keep the text backing opaque', () => {
+  const workspace = src('components/MobileWorkspace.vue')
+  const source = workspace.slice(workspace.indexOf('const accent = styles[\'--mobile-workspace-accent\']'),
+    workspace.indexOf('// Vapor can retain the light class'))
+  function corner(platform, { enabled=true, dark=false, monochrome=false, accent='#0f6b5b' } = {}) {
+    const script = preprocess(source, { APP:true, VUE3_VAPOR:true, ...platform }, { type:'js' })
+    const run = Function('styles', 'controlGlass', 'display', 'dark', script + '\nreturn styles["--mobile-glass-corner"]')
+    return run({ '--mobile-workspace-accent':accent }, { value:enabled }, { settings:{ style:monochrome?'单色':'彩色' } }, dark)
+  }
+  const android = { APP_ANDROID:true }, harmony = { APP_HARMONY:true }
+  const stops = Array.from(corner(android).matchAll(/rgba\(([^)]+)\)/g), m=>m[1].split(',').map(Number))
+  assert.equal(stops.length, 3)
+  assert.deepEqual(stops[0], stops[1])
+  const [red, green, blue, opacity] = stops[0]
+  assert.deepEqual([red,green,blue], [255,255,255])
+  assert.ok(opacity >= .95)
+  // Source-over on a light page. The H5 reading card has a solid base,
+  // then transmits a tenth of its two upper reflections.
+  const redOver = ([r,,,a]) => r*a + 238*(1-a)
+  const far = redOver(stops[2])
+  assert.ok(far > 232 && far < 238)
+  assert.equal(corner(harmony), 'linear-gradient(to top right,#0f6b5b00,#0f6b5b00,#0f6b5b14)')
+  assert.equal(corner(harmony, {dark:true}), 'linear-gradient(to top right,#0f6b5b00,#0f6b5b00,#0f6b5b00,#0f6b5b12)')
+  assert.equal(corner(harmony, {monochrome:true}), 'linear-gradient(to top right,#0f6b5b00,#0f6b5b00,#0f6b5b00,#0f6b5b06)')
+  assert.equal(corner(android, {enabled:false}), 'none')
+  assert.equal(corner(harmony, {accent:'invalid'}), 'none')
+})
+
+test('load errors share the reading surface only in standalone glass panels', () => {
+  const source = src('components/MobileLoadError.vue')
+  const setup = source.slice(source.indexOf('const panelStyle ='), source.indexOf('const copyStyle ='))
+  const js = ts.transpileModule(setup, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+  const makeStyle = Function('props', 'glass', 'systemInsets', 'computed', js + '\nreturn panelStyle')
+  const props = Vue.reactive({ inline: false })
+  const glass = Vue.ref(true)
+  const palette = Vue.ref({ '--mobile-workspace-surface': '#fefefe', '--mobile-workspace-accent': '#156052' })
+  const style = makeStyle(props, glass, palette, Vue.computed)
+  assert.equal(style.value.backgroundColor, '#fefefe')
+  assert.equal(style.value.backgroundImage, 'none')
+  palette.value['--mobile-workspace-surface'] = '#ffffff'
+  palette.value['--mobile-glass-card-paper'] = '#fefefe'
+  assert.equal(style.value.backgroundColor, '#fefefe')
+  delete palette.value['--mobile-glass-card-paper']
+  assert.equal(style.value.backgroundColor, '#ffffff')
+  const edge = style.value.borderBottomColor
+  assert.equal(edge, 'transparent')
+  palette.value['--mobile-workspace-surface'] = '#212124'
+  palette.value['--mobile-glass-track'] = '#34353b'
+  assert.equal(style.value.backgroundColor, '#212124')
+  assert.notEqual(style.value.borderBottomColor, edge)
+  props.inline = true
+  assert.equal(style.value, undefined)
+  props.inline = false
+  glass.value = false
+  assert.equal(style.value, undefined)
+  glass.value = true
+  palette.value = {}
+  assert.equal(style.value, undefined)
+  assert.match(source, /<view v-if="panelStyle" class="mobile-load-error__material"[^>]*>\s*<MobileGlassRim panel card \/>/)
+  assert.match(source, /<view v-if="systemInsets\['--mobile-glass-track'\] !== '#34353b'" class="mobile-load-error__shade"/)
+  const css = source.slice(source.indexOf('<style'))
+  assert.doesNotMatch(preprocess(css, { H5:true }, { type:'css' }), /mobile-load-error__shade/)
+  const native = preprocess(css, { APP:true, VUE3_VAPOR:true }, { type:'css' })
+  assert.match(native, /\.mobile-load-error__material\s*\{[^}]*pointer-events:\s*none[^}]*overflow:\s*hidden/)
+  assert.match(native, /\.mobile-load-error__shade\s*\{[^}]*position:\s*absolute[^}]*bottom:\s*0;[^}]*height:\s*3px/)
+  const edgeRule = native.match(/\.mobile-load-error__shade\s*\{[^}]*\}/)[0]
+  const stops = [...edgeRule.matchAll(/rgba\(22,23,58,([.\d]+)\)/g)].map(m => Number(m[1]))
+  assert.equal(stops.length, 4)
+  assert.equal(stops[0], 0)
+  assert.ok(stops[1] > 0 && stops[1] < stops[2] && stops[2] < stops[3])
+  assert.ok(stops[3] <= 0x1a / 255, 'The inner shade stays within the H5 #16173a1a tint')
+})
 const { paintNativeSurface } = evaluate('native-glass-surface.ts', name => {
   if (name === './glass-surface') return material
   if (name === './glass-press-gradient') return { pressGradient: () => assert.fail('A static card must not start press lighting') }

@@ -1,4 +1,8 @@
 declare module '@/uni_modules/mobile-pro-harmony' {
+  export function decodeDockInk(png: ArrayBuffer, width: number, height: number): Promise<ArrayBuffer>
+  export function paintHarmonyDock(ink: ArrayBuffer, args: number[], sample: number): Promise<ArrayBuffer>
+  export function getHarmonyWashBounds(): number[]
+  export function paintHarmonyWash(args: number[]): Promise<ArrayBuffer>
   export function isX64HarmonyEmulator(): boolean
   export function getSystemFontScale(): number
   export function watchSystemFontScale(callback: () => void): void

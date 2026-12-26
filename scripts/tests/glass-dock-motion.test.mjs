@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { test } from 'node:test'
+import { parse } from '@vue/compiler-sfc'
 import * as vue from 'vue'
 import ts from 'typescript'
-import { prepareTabBarMotion } from '../mobile-x-project.mjs'
+import { prepareDockShader, prepareNativeTemplate, prepareTabBarMotion } from '../mobile-x-project.mjs'
 
 const src = name => readFileSync(new URL('../../packages/mobile-core/src/' + name + '.ts', import.meta.url), 'utf8')
 function moduleOf(source, deps = {}, globals = {}) {
@@ -21,6 +26,312 @@ function moduleOf(source, deps = {}, globals = {}) {
 const base = 'vendor/liquid-glass/'
 const model = src(base + 'glass-tab-bar-motion')
 const engine = src(base + 'engine')
+const { dockProjection, paintDockFace } = moduleOf(src('native-dock-face'))
+
+test('native optical layers are siblings of the rounded material and never inherit its clip', () => {
+  const filename = 'MobileBottomNav.vue'
+  const source = readFileSync(new URL('../../packages/mobile-core/src/components/' + filename, import.meta.url), 'utf8')
+  const staged = prepareNativeTemplate(source, filename)
+  function hostFor(target) {
+    const active = [true]
+    const platform = staged.split('\n').filter(line => {
+      const directive = line.match(/^\s*<!-- #(ifdef|ifndef|endif)\s*(.*?)\s*-->/)
+      if (!directive) return active.at(-1)
+      const [, op, name] = directive
+      if (op === 'endif') active.pop()
+      else active.push(active.at(-1) && (name === 'APP && VUE3-VAPOR' || name === target) === (op === 'ifdef'))
+      return false
+    }).join('\n')
+    const { descriptor, errors } = parse(platform, { filename })
+    assert.deepEqual(errors, [])
+    return find(descriptor.template.ast, 'bottom-nav__plate')
+  }
+  const element = (node, name) => node.children?.find(child =>
+    child.props?.some(prop => prop.name === 'class' && prop.value?.content.split(' ').includes(name)))
+  function find(node, name) {
+    if (element(node, name)) return node
+    for (const child of node.children ?? []) {
+      const owner = find(child, name)
+      if (owner) return owner
+    }
+  }
+  const host = hostFor('APP-ANDROID')
+  assert.ok(element(host, 'bottom-nav__ink'))
+  assert.ok(element(hostFor('APP-HARMONY'), 'bottom-nav__face'))
+  assert.equal(element(host, 'bottom-nav__underlay'), undefined)
+  const shadow = element(host, 'bottom-nav__shadow')
+  assert.equal(shadow.tag, 'view')
+  assert.equal(shadow.props.find(prop => prop.arg?.content === 'flatten').exp.content, 'false')
+  assert.ok(host.children.indexOf(shadow) > host.children.indexOf(element(host, 'bottom-nav__plate')))
+  for (const name of ['bottom-nav__indicator', 'bottom-nav__indicator--travel', 'bottom-nav__ink'])
+    assert.ok(host.children.indexOf(shadow) < host.children.indexOf(element(host, name)))
+  assert.match(source, /\.bottom-nav__shadow\s*\{[^}]*pointer-events:\s*none/)
+  assert.equal(element(hostFor('APP-HARMONY'), 'bottom-nav__shadow'), undefined)
+  assert.match(host.props.find(prop => prop.arg?.content === 'style').exp.content, /\bbarStyle\b/)
+  assert.ok(element(hostFor('APP-HARMONY'), 'bottom-nav__underlay'))
+  assert.ok(element(host, 'bottom-nav__indicator--travel').isSelfClosing)
+  assert.match(host.props.find(prop => prop.arg?.content === 'class').exp.content, /floating && !layered/)
+  const ink = element(host, 'bottom-nav__ink')
+  const feedback = element(ink, 'bottom-nav__item').props.find(prop => prop.arg?.content === 'native-hover-class')
+  const select = Function('canLift', 'item', 'return ' + feedback.exp.content)
+  // Stop at the actual view. An undeclared hover-class on a component
+  // loses to the default press class that the component binds itself.
+  const action = readFileSync(new URL('../../packages/mobile-core/src/components/MobileAction.vue', import.meta.url), 'utf8')
+  assert.match(action, /nativeHoverClass\?: string/)
+  const binding = action.match(/<view\s+class="mobile-action"[\s\S]*?:hover-class="([^"]+)"/)
+  const actual = Function('nativeHoverClass', 'loading', 'disabled', 'lens', 'return ' + binding[1])
+  const hover = (lift, item) => actual(select(lift, item), false, false, false)
+  assert.equal(actual(undefined, false, false, false), 'mobile-action--pressed')
+  assert.equal(actual('custom', false, true, false), 'none')
+  assert.equal(hover(true, {}), 'none')
+  assert.equal(hover(true, { action:true }), 'bottom-nav__item--pressed')
+  assert.equal(hover(false, {}), 'bottom-nav__item--pressed')
+})
+
+test('Android excludes the whole dock from blur capture, suspends for stacked sheets and lets the lifted lens overflow', () => {
+  const source = readFileSync(new URL('../../packages/mobile-core/src/components/MobileBottomNav.vue', import.meta.url), 'utf8')
+  function branch(platform) {
+    const active = [true]
+    return source.split('\n').filter(line => {
+      const directive = line.match(/^\s*(?:\/\/|\/\*)\s*#(ifdef|ifndef|endif)\s*(.*?)(?:\s*\*\/)?\s*$/)
+      if (!directive) return active.at(-1)
+      const [, op, name] = directive
+      if (op === 'endif') active.pop()
+      else active.push(active.at(-1) && (name === 'APP && VUE3-VAPOR' || name === platform) === (op === 'ifdef'))
+      return false
+    }).join('\n')
+  }
+  const covers = vue.ref(0)
+  const display = vue.reactive({ settings: { glass: '标准' } })
+  const dock = { railTransform: vue.ref('scaleX(1)') }
+  const props = {
+    computed: vue.computed, covers, display, dock, layered: vue.ref(true), railHeight: vue.ref(62),
+    railWidth: vue.ref(387), palette: vue.ref({ muted: '#333', fill: '#ffffff' }), moving: vue.ref(true), fluid: 'travel',
+    nativeInsets: vue.ref({}), shadowFallback: vue.ref(false),
+    floating: vue.ref(true), glassStyle: vue.ref({})
+  }
+  function styles(platform) {
+    const s = branch(platform)
+    const css = s.match(/\.bottom-nav__bar--layered\s*\{([^}]+)\}/)[1]
+    const script = parse(s).descriptor.scriptSetup.content
+    const ast = ts.createSourceFile('dock.ts', script, ts.ScriptTarget.ES2022)
+    const code = ast.statements.filter(node => ts.isVariableStatement(node) &&
+      ['underlayStyle', 'barStyle', 'inkFrame', 'castShadow', 'plateStyle', 'glassAlpha'].includes(node.declarationList.declarations[0].name.getText(ast)))
+      .map(node => 'export ' + node.getText(ast)).join('\n')
+    return { css, ...moduleOf(code, {}, { ...props, materialFrame: vue.ref({}) }) }
+  }
+  const android = styles('APP-ANDROID'), harmony = styles('APP-HARMONY')
+  assert.match(android.css, /border-radius:\s*spacing\.\$pill/)
+  assert.match(android.css, /overflow:\s*visible/)
+  assert.doesNotMatch(harmony.css, /border-radius/)
+  assert.equal(harmony.barStyle.value.backdropFilter, undefined)
+  assert.equal(harmony.underlayStyle.value.backdropFilter, 'blur(14px)')
+  assert.equal(android.barStyle.value.backdropFilter, 'blur(14px)')
+  assert.equal(android.castShadow.value, true)
+  assert.equal(android.plateStyle.value.boxShadow, 'none')
+  props.shadowFallback.value = true
+  assert.equal(android.plateStyle.value.boxShadow, '0 4px 18px rgba(12,42,35,.12)')
+  props.shadowFallback.value = false
+  assert.equal(android.plateStyle.value.backgroundColor, '#ffffffb3')
+  assert.equal(harmony.plateStyle.value.boxShadow, undefined)
+  props.nativeInsets.value['--mobile-glass-shadow'] = 'none'
+  assert.equal(android.castShadow.value, false)
+  props.nativeInsets.value['--mobile-glass-shadow'] = '0 6px 12px #10101040'
+  assert.equal(android.plateStyle.value.boxShadow, '0 6px 12px #10101040')
+  assert.equal(android.castShadow.value, false)
+  delete props.nativeInsets.value['--mobile-glass-shadow']
+  covers.value = 2
+  assert.equal(android.barStyle.value.backdropFilter, 'none')
+  display.settings.glass = '极致'
+  covers.value = 1
+  assert.equal(android.barStyle.value.backdropFilter, 'none')
+  covers.value = 0
+  assert.equal(android.barStyle.value.backdropFilter, 'blur(22px)')
+  assert.equal(android.plateStyle.value.backgroundColor, '#ffffff99')
+  dock.railTransform.value = 'scaleX(1.04)'
+  assert.equal(android.barStyle.value.transform, 'scaleX(1.04)')
+  const frame = android.inkFrame.value
+  // 1px bar border, 8px row inset, 4px pill overhang, 16px lift.
+  const w = props.railWidth.value, h = props.railHeight.value, cell = (w - 16) / 4
+  const rx = (cell + 8 + 16) / 2, ry = (h - 8 + 16) / 2
+  const left = parseFloat(frame.left) + 1, top = parseFloat(frame.top) + 1
+  for (const cx of [8 + cell / 2, w - 8 - cell / 2]) {
+    assert.ok(cx - rx < 0 || cx + rx > w)
+    assert.ok(cx - rx >= left && cx + rx <= left + parseFloat(frame.width))
+    assert.ok(h / 2 - ry < 0 && h / 2 + ry > h)
+    assert.ok(h / 2 - ry >= top && h / 2 + ry <= top + parseFloat(frame.height))
+  }
+  props.layered.value = false
+  assert.equal(android.barStyle.value.backdropFilter, undefined)
+  assert.equal(android.castShadow.value, false)
+})
+
+test('Android attaches one ordinary shadow view, handles late mounts, old hosts and page transitions', async () => {
+  const updates = [], timers = new Set(), ticks = []
+  let mount, unmount, show, hide, status = -1
+  const { useDockShadow } = moduleOf(src('native-dock-shadow'), {
+    vue: { ...vue, onMounted: cb => { mount = cb }, onBeforeUnmount: cb => { unmount = cb },
+      nextTick: cb => ticks.push(cb) },
+    '@dcloudio/uni-app': { onPageShow: cb => { show = cb }, onPageHide: cb => { hide = cb } },
+    './glass-bridge': { updateGlassDockShadow(...args) {
+      updates.push(args)
+      if (status == null) throw Error('older plugin')
+      return status
+    } }
+  }, { setTimeout: cb => { timers.add(cb); return cb }, clearTimeout: cb => timers.delete(cb) })
+  const active = vue.ref(true), dark = vue.ref(false), w = vue.ref(387), h = vue.ref(62)
+  const { style, fallback } = useDockShadow('shadow', 'rail', active, dark, w, h)
+  assert.deepEqual(style.value, { width: '449px', height: '124px', top: '-32px', left: '-32px' })
+  mount()
+  hide()
+  ticks.shift()()
+  assert.equal(updates.length, 0)
+  show()
+  ticks.shift()()
+  assert.deepEqual(updates, [['shadow', 'rail', true, false]])
+  const [retry] = timers
+  hide()
+  assert.equal(timers.size, 0)
+  retry()
+  assert.equal(updates.length, 1)
+  show()
+  status = 1
+  ticks.shift()()
+  assert.equal(fallback.value, false)
+  w.value = 342
+  h.value = 66
+  assert.equal(style.value.width, '404px')
+  assert.equal(style.value.height, '128px')
+  assert.equal(updates.length, 2)
+  dark.value = true
+  await vue.nextTick()
+  ticks.shift()()
+  assert.deepEqual(updates.at(-1), ['shadow', 'rail', true, true])
+  active.value = false
+  await vue.nextTick()
+  assert.deepEqual(updates.at(-1), ['shadow', 'rail', false, true])
+  active.value = true
+  await vue.nextTick()
+  status = null
+  ticks.shift()()
+  assert.equal(fallback.value, true)
+  hide()
+  show()
+  status = 1
+  ticks.shift()()
+  assert.equal(fallback.value, false)
+  unmount()
+  assert.deepEqual(updates.at(-1), ['shadow', 'rail', false, true])
+  assert.equal(timers.size, 0)
+})
+
+test('Android outer shadow clears the measured rail before publishing to its padded overlay', t => {
+  const java = readFileSync(new URL('../../packages/mobile-core/uni_modules/mobile-pro-glass/utssdk/app-android/GlassDockShadow.java', import.meta.url), 'utf8')
+  assert.doesNotMatch(java, /set(?:Background|Foreground|RenderEffect)\(/)
+  assert.match(java, /canvas\.translate\(0f, 4f \* grid.density\)[^]+canvas\.restore\(\)[^]+PorterDuff\.Mode\.CLEAR[^]+canvas\.drawRoundRect\(box/)
+  assert.match(java, /box\.inset\(rim\.inset, rim\.inset\)[^]+canvas\.clipPath\(outside\)[^]+Path\.FillType\.EVEN_ODD/)
+  assert.match(java, /-rim\.inset\)[^]+paint\.setColor\(rim\.shade\)[^]+blur\(paint, 2f,[^]+2f \* rim\.inset\)[^]+paint\.setColor\(rim\.light\)[^]+blur\(paint, 1f,/)
+  assert.match(java, /mounted\.get\(host\) != this[^]+host\.getOverlay\(\)\.add/)
+  assert.match(java, /onViewDetachedFromWindow\(View host\) \{ remove\(host\)/)
+  const grid = java.slice(java.indexOf('static final class Grid'), java.indexOf('private void refresh'))
+  const rim = java.slice(java.indexOf('static final class Rim'), java.indexOf('private static void blur'))
+  const dir = mkdtempSync(join(tmpdir(), 'shadow-grid-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = join(dir, 'Check.java')
+  writeFileSync(file, `class Check {
+    ${grid}
+    ${rim}
+    public static void main(String[] args) {
+      Grid physical = new Grid(1180,326,-82,-81,1017,163,2.625f);
+      if (!physical.valid() || physical.left != 82 || physical.right != 1099 ||
+          physical.top != 81 || physical.bottom != 244) throw new AssertionError("physical border box");
+      Grid wrapped = new Grid(1180,326,0,0,1017,163,2.625f);
+      if (!wrapped.valid() || wrapped.left != 81 || wrapped.top != 81 || wrapped.same(physical))
+        throw new AssertionError("wrapped border box");
+      if (!physical.same(new Grid(1180,326,-82,-81,1017,163,2.625f)) ||
+          new Grid(0,0,0,0,1017,163,2.625f).valid() ||
+          new Grid(1017,163,0,0,1017,163,2.625f).valid() ||
+          new Grid(4500,800,0,0,4100,400,4f).valid()) throw new AssertionError("bounds");
+      Rim light = new Rim(physical.density, false), dark = new Rim(3.5f, true);
+      if (light.shade != 0x1a16173a || light.light != 0xb0ffffff || light.inset != 2.625f ||
+          dark.shade != 0x55000000 || dark.light != 0x24ffffff || dark.inset != 3.5f)
+        throw new AssertionError("light and dark CSS rim");
+      if (Rim.blurRadius(1f, 1f) != 0f) throw new AssertionError("one pixel edge");
+      for (float d : new float[]{1f, 2.625f, 3.5f}) for (float css : new float[]{1f, 2f, 18f}) {
+        double sigma = Rim.blurRadius(css, d) / Math.sqrt(3) + .5;
+        if (Math.abs(sigma - css * d / 2) > 1e-5) throw new AssertionError("CSS blur conversion");
+      }
+    }
+  }`)
+  const result = spawnSync('java', ['-Xmx96m', file], { windowsHide: true, encoding: 'utf8' })
+  if (result.error?.code === 'ENOENT') return t.skip('The Android JDK is unavailable')
+  assert.equal(result.status, 0, result.error?.message || result.stderr)
+})
+
+test('Harmony samples live icon and text positions separately and keeps distant items still', () => {
+  const face = { x:54, w:112, h:70, up:1, size:1, zoom:1.16 }
+  const project = (x, y) => dockProjection(face, x, y, 16).transform
+  assert.match(project(0, -6), /translateY\(-0\.960px\) scale\(1\.16000\)/)
+  assert.match(project(0, 15), /translateY\(2\.400px\) scale\(1\.16000\)/)
+  assert.notEqual(project(48, -6), project(48, 15))
+  assert.equal(project(90, 15), 'scale(1)')
+  face.up = 0
+  assert.equal(project(0, 15), 'scale(1)')
+})
+
+test('Harmony paints the lens at the shared optical centre, handling dark, large and narrow bars', () => {
+  for (const dark of [false, true]) for (const ratio of [1, 2.625, 3.5]) for (const h of [62, 88]) {
+    const face = { x:42, w:71, h:h + 8, up:1, size:1, zoom:1.16 }
+    const colors = dark ? {page:0x0d0d0d, track:0x151515} : {page:0xeff1f5, track:0xfafbfc}
+    const stops = [], calls = [], rim = [], contours = []
+    let arcs = 0
+    const numbers = (...values) => assert.ok(values.every(Number.isFinite))
+    const gradient = (...args) => {
+      numbers(...args)
+      return { addColorStop(at, color) {
+        assert.ok(at >= 0 && at <= 1)
+        if (color.startsWith('rgba(')) {
+          const alpha = Number(color.slice('rgba(0,0,0,'.length, -1))
+          assert.ok(alpha >= 0 && alpha <= 1)
+          rim.push(alpha)
+          return
+        }
+        assert.match(color, /^rgb\(\d+,\d+,\d+\)$/)
+        stops.push(color)
+      }}
+    }
+    const ctx = {
+      canvas: { width:320*ratio, height:Math.round((h+32)*ratio) },
+      save(){calls.push('save')}, restore(){calls.push('restore')}, scale:numbers,
+      translate(x,y){calls.push([x,y])}, clearRect:numbers, arc(...args){numbers(...args); arcs++}, fillRect:numbers,
+      createLinearGradient:gradient, createRadialGradient:gradient, beginPath(){arcs = 0}, closePath(){}, fill(){}, stroke(){contours.push(arcs)}
+    }
+    assert.equal(paintDockFace(ctx,296,h,face,colors,dark),true)
+    assert.deepEqual(calls, ['save', [55,h/2+16], 'restore'])
+    assert.deepEqual(contours, [2, 2])
+    assert.equal(rim[0], rim.at(-1))
+    assert.ok(rim[0] < rim[4])
+    assert.ok(new Set(stops).size > 1)
+    ctx.canvas.height = 0
+    assert.equal(paintDockFace(ctx,296,h,face,colors,dark),false)
+  }
+})
+
+test('Android translates H5 tabFace, including its two optical paths and spectral split', () => {
+  const shader = prepareDockShader(engine)
+  assert.match(shader, /float4 tabFace\(float2 p\)/)
+  assert.match(shader, /ground = backdrop\(tabUv\(p \+ f.xy/)
+  assert.match(shader, /label = inkAt\( tabUv\(\(p - f.xy/)
+  assert.equal(shader.match(/= tabSeen\(/g)?.length, 7)
+  assert.match(shader, /faceHairline\(backdrop/)
+  assert.doesNotMatch(shader, /sampler|textureLod|uFront|uFaceCast|uDevicePx|uCssPx|uLightDir|\bvec[234]\b/)
+  const plugin = readFileSync(new URL('../../packages/mobile-core/uni_modules/mobile-pro-glass/utssdk/app-android/GlassEffect.java', import.meta.url),'utf8')
+  assert.match(plugin, /if \(inactive \|\| w <= 0 \|\| h <= 0\) \{\s+if \(effect.applied\) ink.setRenderEffect\(null\);\s+effect.applied = false;\s+if \(inactive\) return;/)
+  for (const uniform of new Set(shader.match(/\bu[A-Z]\w+/g))) {
+    assert.ok(plugin.includes('setFloatUniform("' + uniform + '"'), uniform)
+  }
+  assert.throws(() => prepareDockShader(engine.replace('vec4 tabFace(', 'vec4 unknown(')), /shader changed/)
+})
 const springs = moduleOf(engine.slice(engine.indexOf('export type Spring ='), engine.indexOf('\n}', engine.indexOf('export function stepSpring(')) + 2)
   + '\n' + engine.match(/^export const clamp = .*$/m)[0])
 const reference = moduleOf(model, { './engine': springs })
@@ -61,35 +372,100 @@ test('Vapor follows the upstream tab model frame for frame through a tap, interr
   }
 })
 
-// Run the native gesture adapter with a deterministic frame clock. The
-// browser-only event bindings are inside onMounted, never invoked here.
-function harness(command = -1) {
-  let callback, now=0
+// Run the native gesture adapter with a deterministic frame clock.
+function harness(command = -1, bridge, viewport, webStyle = false) {
+  let callback, now=0, dispose, timer, reads=0
   const active=vue.ref(0), covered=vue.ref(false), selected=[]
-  const { useLiquidDock } = moduleOf(src('use-liquid-dock'), {
-    vue:{...vue, onMounted(){}, onBeforeUnmount(){}},
+  const source = src('use-liquid-dock')
+  // The bridge test reads both the H5 custom properties and the native
+  // arguments from a single tick. Ordinary native tests strip H5 blocks.
+  const { useLiquidDock } = moduleOf(webStyle || bridge ? source : source.replace(/\/\/ #ifdef H5\r?\n[\s\S]*?\/\/ #endif/g, ''), {
+    vue:{...vue, onMounted(fn){ if (bridge) fn() }, onBeforeUnmount(fn){ dispose = fn }},
     './glass-physics':moduleOf(src('glass-physics')),
     './vendor/liquid-glass/glass-tab-bar-motion':portable,
-    './glass-filter':{}, './glass-binding':{},
+    './glass-filter':{}, './glass-binding':bridge ?? {},
     './frame-scheduler':{ createFrameScheduler(render) {
       return {get pending(){return !!callback},schedule(){callback=render},cancel(){callback=undefined}}
     }}
-  }, {Date:{now:()=>now},uni:{getWindowInfo:()=>({windowWidth:360})}})
+  }, {Date:{now:()=>now},uni:{getWindowInfo(){reads++;return {windowWidth:360}}},document:{ getElementById:()=>null },
+    setTimeout(fn){timer=fn;return 1},clearTimeout(){timer=undefined}})
   const dock=useLiquidDock({
     fluid:'travel', active:()=>active.value, key:()=>String(active.value),
-    covered:()=>covered.value, count:()=>4, width:()=>336,height:()=>60,
-    isAction:i=>i===command,enabled:()=>true,glass:()=>true,
+    covered:()=>covered.value, count:()=>4, width:()=>336,height:()=>62,viewport,
+    isAction:i=>i===command,enabled:()=>true,glass:()=>true,palette:()=>({page:0xeff1f5,track:0xfafbfc}),
     select:i=>{selected.push(i);active.value=i}
   })
   const point=(x,y=730)=>({clientX:x,clientY:y})
-  return {dock, selected, covered,
+  return {dock, selected, covered, dispose,
+    prepare(){const fn=timer;timer=undefined;fn?.()},
     start:x=>dock.touchStart({touches:[point(x)]}),
     move:(x,y)=>dock.touchMove({touches:[point(x,y)]}),
     end:x=>dock.touchEnd({changedTouches:[point(x)]}),
-    run(n){for(let i=0;i<n;i++){now+=16;const frame=callback;callback=undefined;frame?.()}},
+    wait(ms){now+=ms},
+    run(n,ms=16){for(let i=0;i<n;i++){now+=ms;const frame=callback;callback=undefined;frame?.()}},
+    get windowReads(){return reads},
     get pending(){return !!callback}
   }
 }
+test('web releases a resting identity transform and keeps translations and travelling frames', () => {
+  const h = harness(-1, undefined, undefined, true)
+  assert.equal(h.dock.style.value.transform, 'none')
+  h.start(55)
+  h.run(12)
+  assert.match(h.dock.style.value.transform, /scaleX\(/)
+  h.move(138)
+  h.end(138)
+  h.run(180)
+  assert.match(h.dock.style.value.transform, /^translateX\([1-9]/)
+  h.start(137)
+  h.move(56)
+  h.end(56)
+  h.run(180)
+  assert.equal(h.dock.style.value.transform, 'none')
+})
+test('late native frames and a MOVE followed by UP between draws retain the official spring phase', () => {
+  const steady = harness(), busy = harness(-1, undefined, () => 360)
+  for (const h of [steady, busy]) h.start(60)
+  steady.run(6,15)
+  busy.run(1,90)
+  assert.deepEqual(busy.dock.face.value, steady.dock.face.value)
+  assert.equal(busy.dock.railTransform.value, steady.dock.railTransform.value)
+  for (const h of [steady, busy]) h.move(78)
+  steady.run(8,15)
+  busy.wait(120)
+  for (const h of [steady, busy]) {
+    h.end(78)
+    h.run(1)
+    assert.ok(h.dock.face.value.x > 60)
+  }
+  assert.deepEqual(busy.dock.face.value, steady.dock.face.value)
+  assert.equal(busy.dock.railTransform.value, steady.dock.railTransform.value)
+  assert.equal(busy.windowReads, 0)
+  assert.equal(steady.windowReads, 1)
+  steady.run(150)
+  busy.run(1, 2400)
+  assert.equal(busy.pending, false)
+  assert.equal(busy.dock.face.value, undefined)
+  assert.deepEqual(busy.dock.restingStyle.value, steady.dock.restingStyle.value)
+  assert.equal(busy.dock.railTransform.value, steady.dock.railTransform.value)
+})
+test('a delayed release draw does not lower the glass for the entire interval before arrival', () => {
+  const steady = harness(), busy = harness()
+  for (const h of [steady, busy]) {
+    h.start(60)
+    h.run(24)
+    h.move(93)
+    h.run(48)
+    h.end(93)
+  }
+  for (let i = 0; i < 6; i++) {
+    steady.run(3, 16)
+    busy.run(1, 48)
+    assert.deepEqual(busy.dock.face.value, steady.dock.face.value)
+    assert.equal(busy.dock.railTransform.value, steady.dock.railTransform.value)
+  }
+})
+
 test('a dock follows and magnifies the moving tab, then lands under the finger with a single navigation', async () => {
   const h=harness()
   const rest=h.dock.railTransform.value
@@ -108,7 +484,162 @@ test('a dock follows and magnifies the moving tab, then lands under the finger w
   assert.equal(h.pending,false)
   assert.equal(h.dock.refracting.value,false)
   assert.equal(h.dock.railTransform.value,rest)
-  assert.match(h.dock.style.value.transform,/translateX\(163px\) scaleX\(1\) scaleY\(1\)/)
+  // Four slots inside the React rail's 8px insets, plus 4px overhang at each end.
+  assert.equal(h.dock.style.value.width, '88px')
+  assert.equal(h.dock.style.value.height, '54px')
+  assert.match(h.dock.style.value.transform,/translateX\(160px\) scaleX\(1\) scaleY\(1\)/)
+})
+
+test('Android sends only the foreground layer the H5 optical frame and releases it when covered', async () => {
+  const frames = []
+  const h = harness(-1, {
+    bindGlass(_bar, _id, enabled) { assert.equal(enabled, false); return 1 },
+    paintGlassDock(...args) { frames.push(args); return 1 }
+  })
+  try {
+    h.start(60)
+    for (let i = 0; i < 80; i++) {
+      if (i === 12) h.move(182)
+      if (i === 22) h.end(182)
+      h.run(1)
+      await vue.nextTick()
+      const style = h.dock.style.value
+      const up = Number(style['--mobile-dock-up'])
+      if (up <= .002) break
+      assert.deepEqual(frames.at(-1), [
+        h.dock.inkId, 320, Number(style['--mobile-dock-center']) - 8, Number(style['--mobile-dock-width']),
+        Number(style['--mobile-dock-height']), up, 1 + reference.TAB_BAR.magnify * Number(style['--mobile-dock-size']), false,
+        Number(style['--mobile-dock-size']), 62, 0xeff1f5, 0xfafbfc
+      ])
+      assert.equal(h.dock.inkStyle(0).transform, 'scale(1)')
+      assert.equal(h.dock.raisedStyle.value.opacity, Math.min(1, up / .25))
+      assert.equal(h.dock.restingStyle.value.opacity + h.dock.raisedStyle.value.opacity, 1)
+    }
+    assert.ok(frames.length > 22)
+    assert.equal(frames.at(-1)[1], 0)
+    h.start(60)
+    h.run(9)
+    await vue.nextTick()
+    assert.equal(frames.at(-1)[1], 320)
+    h.covered.value = true
+    await vue.nextTick()
+    assert.equal(frames.at(-1)[1], 0)
+    assert.equal(h.dock.restingStyle.value.opacity, 1)
+  } finally { h.dispose() }
+})
+
+test('a retained Android or Harmony dock is covered until its own page returns', () => {
+  const { preprocess } = createRequire(import.meta.url)('@dcloudio/uni-cli-shared/lib/preprocess')
+  const file = new URL('../../packages/mobile-core/src/components/MobileBottomNav.vue', import.meta.url)
+  const setup = parse(readFileSync(file, 'utf8')).descriptor.scriptSetup.content
+  for (const target of ['APP_ANDROID', 'APP_HARMONY']) {
+    const source = preprocess(setup, { APP: true, VUE3_VAPOR: true, [target]: true }, { type: 'js' })
+    const hooks = source.split('\n').filter(line => /^(const dockPageVisible = |onPage(?:Hide|Show)\()/.test(line))
+    const covered = source.match(/covered: (\(\) => \{[^}]*\})/)[1]
+    let hide, show
+    const covers = vue.ref(0)
+    const dock = moduleOf([...hooks, 'export const covered = ' + covered].join('\n'), {}, {
+      ref: vue.ref, covers, detach() {}, onPageHide(fn) { hide = fn }, onPageShow(fn) { show = fn }
+    })
+    assert.equal(dock.covered(), false)
+    hide()
+    assert.equal(dock.covered(), true)
+    covers.value = 1
+    show()
+    assert.equal(dock.covered(), true)
+    covers.value = 0
+    assert.equal(dock.covered(), false)
+  }
+})
+
+test('Android retries a missed dock clear on return without erasing a newer gesture', async () => {
+  for (const resume of ['idle', 'press', 'unmount']) {
+    const frames = []
+    let visible = true
+    const h = harness(-1, {
+      bindGlass() { return 1 },
+      paintGlassDock(...args) { frames.push(args); return visible ? 1 : -1 }
+    })
+    h.prepare()
+    h.start(60)
+    h.run(9)
+    await vue.nextTick()
+    assert.ok(frames.at(-1)[3] > 0)
+    visible = false
+    h.covered.value = true
+    await vue.nextTick()
+    const clear = [h.dock.inkId, 0, 0, 0, 0, 0, 1, false]
+    assert.deepEqual(frames.at(-1), clear)
+    assert.equal(h.dock.shader.value, false)
+    assert.equal(h.pending, false)
+    visible = true
+    h.covered.value = false
+    await vue.nextTick()
+    if (resume === 'press') { h.start(140); h.run(8) }
+    if (resume === 'unmount') h.dispose()
+    const count = frames.length
+    await vue.nextTick()
+    if (resume === 'idle') {
+      assert.deepEqual(frames.slice(count), [clear])
+      h.prepare()
+      assert.equal(frames.length, count + 1)
+    } else if (resume === 'press') {
+      assert.ok(frames.at(-1)[3] > 0)
+      assert.ok(frames.slice(count).every(frame => frame[1] > 0))
+    } else assert.equal(frames.length, count)
+    if (resume !== 'unmount') h.dispose()
+  }
+})
+
+test('Android prepares without drawing, coalesces a steady hold and resumes on a single MOVE', async () => {
+  const frames = []
+  const h = harness(-1, {
+    bindGlass(){ return 1 },
+    paintGlassDock(...args){frames.push(args);return 1}
+  })
+  try {
+    h.prepare()
+    assert.deepEqual(frames, [[h.dock.inkId, 320, 0, 0, 0, 0, 1, false]])
+    assert.equal(h.dock.shader.value, false)
+    h.start(60)
+    const tick = async n => {
+      for (let i=0; i<n; i++) { h.run(1); await vue.nextTick() }
+    }
+    await tick(300)
+    const count = frames.length
+    assert.equal(h.dock.shader.value, true)
+    assert.equal(frames.at(-1)[2], 40)
+    await tick(100)
+    assert.equal(frames.length, count)
+    assert.equal(h.pending, true)
+    h.dock.touchMove({ touches:[], changedTouches:[{clientX:78,clientY:730}] })
+    await tick(6)
+    assert.ok(frames.at(-1)[2] > 50)
+    h.end(78)
+    await tick(150)
+    assert.equal(frames.at(-1)[1], 0)
+    assert.equal(h.dock.shader.value, false)
+    assert.equal(h.pending, false)
+  } finally { h.dispose() }
+})
+
+test('a shaderless lens applies the same zoom only to content under its moving cap', () => {
+  const h = harness()
+  h.start(60)
+  h.run(30)
+  const zoom = index => Number(h.dock.inkStyle(index).transform.match(/scale\(([\d.]+)\)/)[1])
+  assert.equal(zoom(0), 1.16)
+  assert.equal(zoom(1), 1)
+  h.move(100)
+  h.run(180)
+  assert.ok(zoom(0) > 1 && zoom(0) < 1.16)
+  assert.equal(zoom(0), zoom(1))
+  assert.equal(zoom(2), 1)
+  h.dock.cancel()
+  h.run(180)
+  assert.equal(zoom(0), 1)
+  assert.equal(zoom(1), 1)
+  assert.deepEqual(h.selected, [])
 })
 test('tap-only actions, vertical scroll, cancellation and a covering sheet never trigger a drag route', async () => {
   for (const reason of ['action','scroll','cancel','sheet']) {

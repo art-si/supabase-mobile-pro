@@ -775,6 +775,7 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
   // dividers on grouped settings and list rows.
   if (frosted && !fold) host.prepend(canvas)
   else host.append(canvas)
+  if (rail) engine.prepare('tab')
   engine.add(view)
   // bindAccordion dispatches this after all pill/tile positions are written,
   // including when only margins or corners changed and ResizeObserver is silent.

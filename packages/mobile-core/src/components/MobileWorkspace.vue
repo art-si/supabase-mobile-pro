@@ -12,6 +12,10 @@ import { revealGlassPage, takeGlassTab } from '../glass-sweep'
 import { watch } from 'vue'
 // #ifdef APP && VUE3-VAPOR
 import { nativeWorkbenchMetrics } from '../native-style-tokens'
+// #ifdef APP-ANDROID
+import { androidTextAdvances } from '../native-style-tokens'
+declare const __MOBILE_PRO_CJK_ADVANCE__: boolean
+// #endif
 import { onResize } from '@dcloudio/uni-app'
 import { nativeSweepKey } from '../glass-sweep'
 import type { NativeSweep } from '../native-glass-wave'
@@ -23,9 +27,12 @@ import { nativeOverlayHostKey, nextWorkspaceOverlayId } from '../overlay-identit
 // #ifdef APP-HARMONY && VUE3-VAPOR
 import { harmonyBackHint, resetRootBack } from '../root-back'
 import MobilePageReveal from './MobilePageReveal.vue'
-import MobileWorkspaceWash from './MobileWorkspaceWash.vue'
+import { harmonyWashViewport } from '../native-workspace-wash'
 import { workspaceScrollBodyKey } from '../form-focus'
 onPageHide(resetRootBack)
+// #endif
+// #ifdef APP && VUE3-VAPOR
+import MobileWorkspaceWash from './MobileWorkspaceWash.vue'
 // #endif
 import { createNativeOverlayStack } from '../native-overlay-stack'
 import { useAppearancePreference, usesManagedWorkspaceAppearance } from '../appearance-preference'
@@ -197,9 +204,14 @@ const providedStyles = computed<Record<string, string>>(() => {
   let styles = themedStyles.value
   // #ifdef APP && VUE3-VAPOR
   styles = { ...styles }
+  // #ifdef APP-ANDROID
+  if (typeof __MOBILE_PRO_CJK_ADVANCE__ !== 'undefined' && __MOBILE_PRO_CJK_ADVANCE__) {
+    androidTextAdvances(styles, uni.getWindowInfo().pixelRatio)
+  }
+  // #endif
   const classes = String(props.containerClass).split(/[ ,]+/)
   const dark = classes.includes('mobile-appearance-dark') || (!classes.includes('mobile-appearance-light') && appearance?.isDark.value)
-  // #ifdef APP-HARMONY
+  styles['--mobile-dock-selection'] = dark ? 'rgba(0,0,0,.34)' : 'rgba(0,0,0,.075)'
   const accent = styles['--mobile-workspace-accent']
   if (controlGlass.value && accent) {
     styles['--mobile-header-background'] = 'transparent'
@@ -211,29 +223,47 @@ const providedStyles = computed<Record<string, string>>(() => {
   styles['--mobile-glass-indicator'] = controlGlass.value && accent && /^#[0-9a-f]{6}$/i.test(accent)
     ? accent + (dark ? '28' : '1a') : styles['--mobile-directory-active-fill'] || 'transparent'
   if (controlGlass.value && accent && /^#[0-9a-f]{6}$/i.test(accent)) {
-    // Vapor spreads the last stop over the diagonal. Compensate for its
-    // falloff at the H5 highlight centre, without washing out the labels.
-    const opacity = display?.settings.style === '单色' ? '06' : dark ? '12' : '14'
-    styles['--mobile-glass-corner'] = 'linear-gradient(to top right,' + accent + '00,' + accent + '00,' + accent + '00,' + accent + opacity + ')'
+    // Reading cards show the two upper reflections through a 10% lens.
+    // Start their combined falloff halfway across the diagonal, keeping
+    // the leading half of the card clear for text.
+    const monochrome = display?.settings.style === '单色'
+    const lightCard = !dark && !monochrome
+    const strength = monochrome ? .024 : dark ? .07 : .08
+    // Android replaces the underlying colour with the gradient. Bake the
+    // same translucent base into its stops so the shadow cannot show through.
+    let base = accent + '00'
+    let corner = accent + Math.round(strength * 255).toString(16).padStart(2, '0')
+    // #ifdef APP-ANDROID
+    const channel = dark ? 40 : 255
+    const alpha = dark ? .53 : lightCard ? .96 : .88
+    const opacity = alpha * (1 - strength) + strength
+    const rgb = [1, 3, 5].map(i => Math.round(channel +
+      (parseInt(accent.slice(i, i + 2), 16) - channel) * strength / opacity))
+    base = 'rgba(' + [channel, channel, channel, alpha].join(',') + ')'
+    corner = 'rgba(' + [...rgb, opacity.toFixed(3)].join(',') + ')'
+    // #endif
+    const stops = lightCard ? [base, base, corner] : [base, base, base, corner]
+    styles['--mobile-glass-corner'] = 'linear-gradient(to top right,' + stops.join(',') + ')'
   } else {
     styles['--mobile-glass-corner'] = 'none'
   }
-  // #endif
   // Vapor can retain the light class's fill when switching a mounted page to dark.
   if (controlGlass.value || styles['--mobile-glass-track'] || styles['--mobile-workspace-accent']) {
     styles['--glass-option-highlight'] = dark ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.08)'
     // The native bottom bar reads this palette directly, outside the CSS cascade.
     const surface = styles['--mobile-workspace-surface'] || (dark ? '#2c2c2e' : '#ffffff')
     styles['--mobile-workspace-surface'] = surface
+    // The hybrid GlassCard face transmits a little of the page canvas.
+    // Use the same white point under both the panel and its corner light.
+    styles['--mobile-glass-card-paper'] = controlGlass.value && !dark && /^#(?:fff|ffffff)$/i.test(surface)
+      ? '#fefefe' : surface
     styles['--mobile-glass-panel-fill'] = controlGlass.value
-      ? (dark ? 'rgba(40,40,40,0.53)' : 'rgba(255,255,255,0.68)')
+      ? (dark ? 'rgba(40,40,40,0.53)' : 'rgba(255,255,255,0.88)')
       : surface
     styles['--mobile-glass-panel-edge'] = !controlGlass.value ? styles['--mobile-workspace-line'] || 'transparent'
       : dark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.52)'
-    // #ifdef APP-HARMONY
     styles['--mobile-glass-field-fill'] = controlGlass.value && dark ? surface : styles['--mobile-glass-panel-fill']
     styles['--mobile-glass-field-edge'] = styles['--mobile-workspace-line'] || styles['--mobile-glass-panel-edge']
-    // #endif
     styles['--mobile-glass-card-highlight'] = !controlGlass.value ? 'transparent'
       : dark ? 'rgba(255,255,255,0.16)' : '#ffffff'
     styles['--mobile-glass-control-edge'] = dark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.36)'
@@ -249,19 +279,32 @@ const rootStyles = computed(() => {
   return { ...providedStyles.value, backgroundColor: providedStyles.value['--mobile-workspace-canvas'] }
 })
 provide(systemInsetsKey, providedStyles)
-// #ifdef APP-HARMONY && VUE3-VAPOR
+// #ifdef APP && VUE3-VAPOR
 const pageGlass = computed(() => {
   const styles: Record<string, string> = providedStyles.value
   const classes = String(props.containerClass).split(/[ ,]+/)
   if (!controlGlass.value || !styles['--mobile-workspace-accent']) return
+  // H5 radial gradients are relative to the usable viewport. Vapor's
+  // edge-to-edge window includes the status bar and gesture inset.
+  const top = parseFloat(styles['--mobile-safe-top'] || '0')
+  const bottom = parseFloat(styles['--mobile-safe-bottom'] || '0')
+  const width = parseFloat(styles['--mobile-window-width'] || '360')
+  const height = parseFloat(styles['--mobile-window-height'] || '800')
+  let area = { top, width, height: Math.max(1, height - top - bottom) }
+  // #ifdef APP-HARMONY
+  area = harmonyWashViewport(width, height, top, bottom) ?? area
+  // #endif
   return {
+    base:styles['--mobile-workspace-canvas'],
     accent:styles['--mobile-workspace-accent'],
     dark:styles['--mobile-glass-track'] === '#34353b',
     tabbed:!!props.reserveBottomNav || classes.includes('mobile-scene-feed'),
-    width:parseFloat(styles['--mobile-window-width'] || '360'),
-    height:parseFloat(styles['--mobile-window-height'] || '800')
+    auth:classes.includes('mobile-workbench-auth'),
+    ...area
   }
 })
+// #endif
+// #ifdef APP-HARMONY && VUE3-VAPOR
 provide(workspaceScrollBodyKey, () => props.scrollBodyId)
 // #endif
 const overlayHostId = nextWorkspaceOverlayId()
@@ -327,8 +370,8 @@ onBeforeUnmount(() => { overlayReady.value = false })
     <!-- #ifdef MP-WEIXIN -->
     <view v-if="protectWeixinCapsule" class="mobile-workspace__capsule-cover" aria-hidden="true" />
     <!-- #endif -->
-    <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
-    <MobileWorkspaceWash v-if="pageGlass && providedStyles['--mobile-workspace-canvas'] !== '#000000'" :accent="pageGlass.accent" :dark="pageGlass.dark" :tabbed="pageGlass.tabbed" :width="pageGlass.width" :height="pageGlass.height" />
+    <!-- #ifdef APP && VUE3-VAPOR -->
+    <MobileWorkspaceWash v-if="pageGlass && pageGlass.base !== '#000000'" :base="pageGlass.base" :accent="pageGlass.accent" :dark="pageGlass.dark" :tabbed="pageGlass.tabbed" :auth="pageGlass.auth" :top="pageGlass.top" :width="pageGlass.width" :height="pageGlass.height" />
     <!-- #endif -->
     <slot name="header" />
     <!-- #ifdef APP && VUE3-VAPOR -->

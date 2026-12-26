@@ -1,12 +1,13 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-// #ifdef APP-HARMONY || H5
+// #ifdef APP || H5
 import { shallowRef } from 'vue'
 import { createTabBarMotion, TAB_BAR, type TabBarFrame } from './vendor/liquid-glass/glass-tab-bar-motion'
 // #endif
 import { createFrameScheduler } from './frame-scheduler'
 import { clamp, createLens, releaseTab, rubberBand, travelScale } from './glass-physics'
 // #ifdef APP-ANDROID && VUE3-VAPOR
-import { bindGlass } from './glass-binding'
+import { nextTick } from 'vue'
+import { bindGlass, paintGlassDock } from './glass-binding'
 // #endif
 // #ifdef H5
 import { mountGlassFilter } from './glass-filter'
@@ -24,6 +25,11 @@ interface Dock {
   enabled: () => boolean
   covered: () => boolean
   glass: () => boolean
+  dark?: () => boolean
+  palette?: () => { page: number; track: number }
+  // #ifdef APP && VUE3-VAPOR
+  viewport?: () => number
+  // #endif
   width: () => number
   height: () => number
   select: (index: number) => void
@@ -32,20 +38,71 @@ interface Dock {
 type Point = { clientX: number; clientY: number }
 type Contact = { touches: ArrayLike<Point>; changedTouches: ArrayLike<Point> }
 
+// #ifdef APP && VUE3-VAPOR
+declare const __MOBILE_PRO_QA_DOCK__: string | false
+let qaSequence = 0
+
+// Only the isolated render QA hosts receive a build identifier. Capture
+// the JS clock at consumption, without retaining touch events or positions.
+function dockInputTrace(build: string) {
+  let down = 0, firstRaw = 0, lastRaw = 0, firstApplied = 0, lastApplied = 0, count = 0
+  let submitted: number[] | undefined
+  return {
+    start(time: number) {
+      down = time
+      submitted = [0, 0, 0]
+      firstRaw = lastRaw = firstApplied = lastApplied = count = 0
+    },
+    // Only the Android foreground shader and the Harmony texture renderer
+    // may report here. A vector fallback can move without refracting ink.
+    submitted() {
+      const phase = !down ? 2 : firstApplied ? 1 : 0
+      if (submitted && !submitted[phase]) submitted[phase] = Date.now()
+    },
+    raw() {
+      if (!down) return
+      lastRaw = Date.now()
+      if (!count++) firstRaw = lastRaw
+    },
+    applied(time: number) {
+      if (!down) return
+      if (!firstApplied) firstApplied = time
+      lastApplied = time
+    },
+    finish(cancelled: boolean) {
+      if (!down) return
+      const up = Date.now()
+      const line = ['PRO_DOCK_QA_V2', build, ++qaSequence, down, firstRaw, lastRaw,
+        firstApplied, lastApplied, up, count, Number(cancelled)]
+      const frames = submitted!
+      down = 0
+      // The spring can continue after UP. A second touch gets its own
+      // array so it cannot supply a missing frame from this interaction.
+      setTimeout(() => {
+        if (submitted === frames) submitted = undefined
+        console.info([...line, ...frames].join(' '))
+      }, 450)
+    }
+  }
+}
+// #endif
+
 export function useLiquidDock(dock: Dock) {
   const id = 'mobile-lens-' + ++sequence
   const barId = id + '-rail'
+  // #ifdef APP && VUE3-VAPOR
+  const inkId = id + '-ink'
+  const shader = ref(false)
+  const trace = typeof __MOBILE_PRO_QA_DOCK__ === 'string' ? dockInputTrace(__MOBILE_PRO_QA_DOCK__) : undefined
+  // #endif
   const reduced = ref(false)
   const clear = ref(false)
   const measured = ref({ width: 0, height: 0, left: 0 })
   const width = computed(() => measured.value.width || dock.width())
   const height = computed(() => measured.value.height || dock.height())
-  // H5 reference: 8px row inset, resting selection overhangs its slot by 4px.
-  // Native keeps its own measured border/padding contract.
-  let rowInset=5, pillOver=0
-  // #ifdef H5
-  if (dock.fluid === 'travel' && typeof document !== 'undefined') {rowInset=8; pillOver=4}
-  // #endif
+  // GlassTabBar ROW_IN / PILL_OVER, measured from the outside of the rail.
+  const rowInset = dock.fluid === 'travel' ? 8 : 5
+  const pillOver = dock.fluid === 'travel' ? 4 : 0
   const cell = computed(() => (width.value - 2 * rowInset) / Math.max(1, dock.count()))
   const optical = computed(() => dock.glass() && !clear.value)
   // Limit refraction to interaction. A persistent Android RenderEffect on
@@ -55,7 +112,7 @@ export function useLiquidDock(dock: Dock) {
   const state = createLens(dock.active())
   const position = ref(dock.active()), lift = ref(0), stretch = ref(0)
   const preview = ref(-1)
-  // #ifdef APP-HARMONY || H5
+  // #ifdef APP || H5
   const journey = shallowRef<TabBarFrame>()
   let motion: ReturnType<typeof createTabBarMotion> | undefined
   const canLift = computed(() => dock.fluid === 'travel' && dock.enabled() && optical.value &&
@@ -76,7 +133,7 @@ export function useLiquidDock(dock: Dock) {
   const geometry = computed(() => {
     const x = position.value * cell.value
     const w = cell.value + 2*pillOver, h = height.value - (pillOver ? 8 : 10)
-    // #ifdef APP-HARMONY || H5
+    // #ifdef APP || H5
     const lens = journey.value?.lens
     if (lens) return { x: lens.x - rowInset + pillOver - w / 2, w, h, sx: lens.w / w, sy: (h + lens.grow) * lens.sy / h }
     // #endif
@@ -89,6 +146,14 @@ export function useLiquidDock(dock: Dock) {
   })
   const style = computed(() => {
     const { x, w, h, sx, sy } = geometry.value
+    let transform = 'translateX(' + x + 'px) scaleX(' + sx + ') scaleY(' + sy + ')'
+    // #ifdef H5
+    // Drop an identity transform only once the spring is at rest. Keeping
+    // the old composited pill can change its arc coverage after a gesture.
+    // Fractional positions in the other slots still need the transform.
+    if (dock.fluid === 'travel' && !journey.value && !interacting.value && x === 0 && sx === 1 && sy === 1)
+      transform = 'none'
+    // #endif
     return {
       // #ifdef H5
       // Share the spring's centre in bar coordinates with the glass renderer.
@@ -98,24 +163,78 @@ export function useLiquidDock(dock: Dock) {
       '--mobile-dock-size': String(journey.value?.size ?? clamp(lift.value,0,1)),
       // #endif
       width: w + 'px', height: h + 'px',
-      transform: 'translateX(' + x + 'px) scaleX(' + sx + ') scaleY(' + sy + ')'
+      transform
     }
   })
+  // #ifdef APP && VUE3-VAPOR
+  // Match the WebGL canvas entering over the neutral selection. The
+  // release spring clears later than it shrinks, especially on a short tap.
+  const cover = computed(() => refracting.value ? Math.min(1, (journey.value?.up ?? 0) / .25) : 0)
+  const restingStyle = computed(() => cover.value === 1 ? { opacity: 0 } : { ...style.value, opacity: 1 - cover.value })
+  const raisedStyle = computed(() => ({ ...style.value, opacity: cover.value }))
+  const face = computed(() => {
+    const sample = journey.value
+    if (!sample || !refracting.value) return
+    const g = geometry.value
+    return { x: sample.lens.x, w: g.w * g.sx, h: g.h * g.sy, up: sample.up,
+      size: sample.size, zoom: 1 + TAB_BAR.magnify * sample.size }
+  })
+  // #endif
   let down = false, dragging = false, target = dock.active()
   let startX = 0, startY = 0, previous = 0, speed = 0, sampled = 0
   let ignoreUntil = 0, lastFrame = 0
   const frame = createFrameScheduler(render)
   let dispose = () => {}
+  // #ifdef APP && VUE3-VAPOR
+  const railLeft = computed(() => ((dock.viewport?.() || uni.getWindowInfo().windowWidth) - width.value) / 2)
+  // A busy native compositor may deliver several touches between frames.
+  // Advance the old goal up to each input, so a MOVE followed by UP cannot
+  // erase the whole drag. On a late draw replay missed display intervals
+  // through the original GlassTabBar springs, submitting just the last one.
+  function advanceTravel(now: number, drawing = false) {
+    if (!motion || !canLift.value || now <= lastFrame) return
+    const elapsed = now - lastFrame
+    // A single step crossing TAB_BAR.near also lowers the glass for the
+    // whole step. Replay missed ticks even below the 50 ms render clamp.
+    const interval = Math.ceil(1000 / 60)
+    if (drawing && elapsed <= interval) return
+    // Bound background/resume work. Two seconds covers even the longest
+    // damped spring and avoids one loop per missed frame of an absent app.
+    const duration = Math.min(elapsed, 2000)
+    const count = Math.ceil(duration / interval)
+    const step = duration / count
+    const remaining = drawing ? 1 : 0
+    for (let i = remaining; i < count; i++) motion.step(step / 1000)
+    lastFrame = now - remaining * step
+  }
+  // #endif
   function render() {
     if (reduced.value || !dock.enabled()) return
     const now = Date.now()
+    // #ifdef APP && VUE3-VAPOR
+    advanceTravel(now, true)
+    // #endif
     const dt = clamp((now - lastFrame) / 1000, .001, .05)
     lastFrame = now
-    // #ifdef APP-HARMONY || H5
+    // #ifdef APP || H5
     if (motion && canLift.value) {
       // A guarded route may reject a choice. Follow the value accepted by the host.
       if (!down) motion.select(dock.active())
       const sample = motion.step(dt)
+      // #ifdef APP && VUE3-VAPOR
+      // GlassTabBar stays alive while held even when every spring has
+      // stopped. Tick its clock but don't queue identical native effects.
+      const last = journey.value
+      if (shader.value && motion.held && last && sample.moving &&
+          last.up === sample.up && last.size === sample.size &&
+          last.lens.x === sample.lens.x && last.lens.w === sample.lens.w &&
+          last.lens.grow === sample.lens.grow && last.lens.sy === sample.lens.sy &&
+          last.bar.x === sample.bar.x && last.bar.y === sample.bar.y &&
+          last.bar.sx === sample.bar.sx && last.bar.sy === sample.bar.sy) {
+        frame.schedule()
+        return
+      }
+      // #endif
       journey.value = sample.moving ? sample : undefined
       position.value = state.x.value = sample.moving ? (sample.lens.x - rowInset) / cell.value - .5 : dock.active()
       lift.value = sample.size
@@ -146,7 +265,11 @@ export function useLiquidDock(dock: Dock) {
     frame.schedule()
   }
   function cancel() {
-    // #ifdef APP-HARMONY || H5
+    // #ifdef APP && VUE3-VAPOR
+    trace?.finish(true)
+    advanceTravel(Date.now())
+    // #endif
+    // #ifdef APP || H5
     motion?.release(false)
     // #endif
     if (dragging) ignoreUntil = Date.now() + 350
@@ -155,18 +278,22 @@ export function useLiquidDock(dock: Dock) {
     move(dock.active())
   }
   function at(p: Point) {
+    // #ifdef APP && VUE3-VAPOR
+    if (dock.fluid === 'travel') return (p.clientX - railLeft.value - rowInset) / cell.value - .5
+    // #endif
     const left = measured.value.width ? measured.value.left : (uni.getWindowInfo().windowWidth - width.value) / 2
     return (p.clientX - left - rowInset) / cell.value - .5
   }
   function start(p: Point) {
     if (!dock.enabled()) return
-    // #ifdef H5
     if (dock.fluid === 'travel' && reduced.value) return
-    // #endif
     ignoreUntil = speed = 0
     startX = p.clientX
     startY = p.clientY
     sampled = Date.now()
+    // #ifdef APP && VUE3-VAPOR
+    advanceTravel(sampled)
+    // #endif
     previous = at(p)
     down = true
     dragging = false
@@ -176,7 +303,10 @@ export function useLiquidDock(dock: Dock) {
       preview.value = -1
       return
     }
-    // #ifdef APP-HARMONY || H5
+    // #ifdef APP && VUE3-VAPOR
+    if (trace && canLift.value) trace.start(sampled)
+    // #endif
+    // #ifdef APP || H5
     if (canLift.value) {
       const size = layout()
       if (!motion) motion = createTabBarMotion(size, dock.active())
@@ -205,23 +335,32 @@ export function useLiquidDock(dock: Dock) {
     sampled = now
     const index = releaseTab(raw, 0, dock.count() - 1)
     preview.value = dock.isAction(index) ? -1 : index
-    // #ifdef APP-HARMONY || H5
+    // #ifdef APP && VUE3-VAPOR
+    trace?.applied(now)
+    advanceTravel(now)
+    // #endif
+    // #ifdef APP || H5
     motion?.move({ x: rowInset + (raw + .5) * cell.value, y: (height.value - 2) / 2 + p.clientY - startY })
     // #endif
     move(rubberBand(raw, dock.count() - 1))
   }
   function end(p?: Point) {
     if (!down) return
+    // #ifdef APP && VUE3-VAPOR
+    // The final point synthesized below is not a received MOVE.
+    trace?.finish(false)
+    // #endif
     if (!dragging && p) track(p)
     if (!down) return
     const velocity = Date.now() - sampled > 80 ? 0 : clamp(speed, -8, 8)
     let projection = velocity
-    // #ifdef H5
     // Keep velocity in the visual spring, but commit the slot under the pointer.
     if (dock.fluid === 'travel') projection = 0
-    // #endif
     let dest = releaseTab(p ? at(p) : previous, projection, dock.count() - 1)
-    // #ifdef APP-HARMONY || H5
+    // #ifdef APP && VUE3-VAPOR
+    advanceTravel(Date.now())
+    // #endif
+    // #ifdef APP || H5
     if (motion?.held) {
       // Match GlassTabBar's release under the finger, even for a quick reversal.
       if (dragging && p) motion.move({ x: rowInset + (at(p) + .5) * cell.value, y: (height.value - 2) / 2 + p.clientY - startY })
@@ -240,7 +379,7 @@ export function useLiquidDock(dock: Dock) {
     // A command in the middle of the rail is tap-only, never a drag target.
     if (dock.isAction(dest)) { move(dock.active()); return }
     state.x.velocity = velocity
-    // #ifdef APP-HARMONY || H5
+    // #ifdef APP || H5
     if (motion) state.x.velocity = 0
     // #endif
     move(dest)
@@ -253,6 +392,10 @@ export function useLiquidDock(dock: Dock) {
     else if (down) cancel()
   }
   function touchMove(e: Contact) {
+    // #ifdef APP && VUE3-VAPOR
+    trace?.raw()
+    if (!e.touches?.length && e.changedTouches?.length === 1) return track(e.changedTouches[0])
+    // #endif
     if (e.touches.length === 1) track(e.touches[0])
   }
   function touchEnd(e: Contact) { end(e.changedTouches?.[0]) }
@@ -262,9 +405,12 @@ export function useLiquidDock(dock: Dock) {
   }
   watch(dock.active, value => { if (!down) move(value) })
   watch(dock.enabled, cancel)
-  // #ifdef APP-HARMONY || H5
+  // #ifdef APP || H5
   watch([canLift, cell, height], () => {
     if (!motion) return
+    // #ifdef APP && VUE3-VAPOR
+    trace?.finish(true)
+    // #endif
     motion = undefined
     journey.value = undefined
     frame.cancel()
@@ -287,18 +433,56 @@ export function useLiquidDock(dock: Dock) {
     }
     // #ifdef APP-ANDROID && VUE3-VAPOR
     let timer: ReturnType<typeof setTimeout>
-    const stopNative = watch([dock.enabled, refracting], ([enabled, glass]) => {
+    let prepared = false, attached = false
+    const clearInk = () => {
+      // The bridge resolves IDs on the current page. A hidden page can
+      // still own the effect even though its ink host is no longer found.
+      if (attached) attached = paintGlassDock(inkId, 0, 0, 0, 0, 0, 1, false) === -1
+      shader.value = false
+    }
+    const stopNative = watch([dock.enabled, refracting, dock.covered], ([enabled, glass, hidden], _, cleanup) => {
       clearTimeout(timer)
-      if (!enabled) return
+      if (hidden && dock.fluid === 'travel') return
+      if (!glass && attached) {
+        let current = true
+        cleanup(() => { current = false })
+        void nextTick(() => {
+          if (current && !down && !interacting.value && !dock.covered()) clearInk()
+        })
+      }
+      if (!enabled) { bindGlass(barId, id, false); return }
+      // The moving tab bar has its own foreground renderer. Only probe
+      // motion preferences at rest, never run two RenderEffects together.
+      if (dock.fluid === 'travel' && glass) return
       let attempts = 0
       const bind = () => {
         const mode = bindGlass(barId, id, glass)
         if (mode === -1 && ++attempts < 10) timer = setTimeout(bind, 75)
         reduced.value = mode === 0
+        if (mode === 1 && (!prepared || attached) && canLift.value && !refracting.value) {
+          // A zero-sized lens prepares the program without applying a
+          // RenderEffect to the resting labels or sampling a covered page.
+          prepared = paintGlassDock(inkId, width.value - 2 * rowInset, 0, 0, 0, 0, 1, false) === 1
+          if (prepared) attached = false
+        }
       }
       timer = setTimeout(bind, glass ? 0 : 12)
     }, { immediate: true })
-    dispose = () => { stopNative(); clearTimeout(timer) }
+    // The ink host is persistent. Decide whether it owns the foreground
+    // before Vue can mount a second (fallback) lens for the same frame.
+    const stopInk = watch([face, () => dock.palette?.(), () => dock.dark?.()], ([sample, colors, dark]) => {
+      if (!sample) { clearInk(); return }
+      const mode = paintGlassDock(inkId, width.value - 2 * rowInset, sample.x - rowInset,
+        sample.w, sample.h, sample.up, sample.zoom, !!dark,
+        sample.size, height.value, colors?.page, colors?.track)
+      if (mode === 0) reduced.value = true
+      shader.value = mode === 1
+      if (shader.value) {
+        attached = prepared = true
+        trace?.submitted()
+      }
+    }, { flush: 'pre' })
+    dispose = () => { stopNative(); stopInk(); clearTimeout(timer); clearInk() }
     // #endif
     // #ifdef H5
     const bar = document.getElementById(barId)
@@ -361,29 +545,50 @@ export function useLiquidDock(dock: Dock) {
     // #endif
   })
   onBeforeUnmount(() => {
+    // #ifdef APP && VUE3-VAPOR
+    trace?.finish(true)
+    // #endif
     dispose()
     frame.cancel()
   })
-  // #ifdef APP-HARMONY
+  // #ifdef APP && VUE3-VAPOR
   // Follow the spring centre continuously, including the gap between icons.
   function inkStyle(index: number) {
-    if (!refracting.value) return { transform: 'scale(1)' }
+    if (!refracting.value || shader.value) return { transform: 'scale(1)' }
     const dx = position.value - index
+    const sample = journey.value
+    if (sample) {
+      // A native view without a shader has one transform for the whole
+      // label. Sample the same tabSeen profile at the artwork centre and
+      // feather across its width as the cap runs over it.
+      const g = geometry.value
+      const diameter = Math.min(g.w * g.sx, g.h * g.sy)
+      const x = -dx * cell.value
+      const inset = sample.lens.w / 2 - Math.abs(x)
+      const extent = Math.min(diameter, cell.value) / 4
+      const t = clamp((inset + extent) / (2 * extent), 0, 1)
+      const weight = t * t * (3 - 2 * t) * cover.value
+      const within = clamp(inset, 0, diameter / 2)
+      const profile = (depth: number, band: number) => {
+        const u = clamp(depth / Math.max(.0001, band), 0, 1)
+        return 1 - Math.sqrt(u * (2 - u))
+      }
+      const bend = .2 * diameter * sample.up * profile(within, .16 * diameter)
+      const content = 17.5 * sample.up * profile(within + bend, 11.2)
+      const zoom = 1 + TAB_BAR.magnify * sample.size * weight
+      const shift = x * (zoom - 1) + Math.sign(x) * weight * (bend + content)
+      return { transform: 'translateX(' + shift.toFixed(3) + 'px) scale(' + zoom.toFixed(4) + ')' }
+    }
     const t = Math.max(0, 1 - Math.abs(dx) * 1.5)
     const strength = t * t * (3 - 2 * t) * Math.min(1, lift.value)
-    if (journey.value) {
-      const zoom = 1 + TAB_BAR.magnify * strength
-      // Zoom about the moving lens centre instead of each item's own origin.
-      return { transform: 'translateX(' + (-dx * cell.value * (zoom - 1)).toFixed(3) + 'px) scale(' + zoom.toFixed(4) + ')' }
-    }
     return { transform: 'translateX(' + (dx * strength * 8) + 'px) scale(' + (1 + .12 * strength) + ')' }
   }
   // #endif
   return { id, barId, style,
-    // #ifdef APP-HARMONY
-    inkStyle,
+    // #ifdef APP && VUE3-VAPOR
+    inkStyle, inkId, restingStyle, raisedStyle, shader, face, canLift, cover, reportRefraction: trace?.submitted,
     // #endif
-    // #ifdef APP-HARMONY || H5
+    // #ifdef APP || H5
     railTransform,
     // #endif
     preview: computed(() => reduced.value ? -1 : preview.value), optical, refracting, touchStart, touchMove, touchEnd, cancel, remember,

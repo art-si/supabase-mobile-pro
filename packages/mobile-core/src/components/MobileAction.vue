@@ -3,8 +3,11 @@ import { computed } from 'vue'
 import { activateActionKey, preventActionKey } from '../action-keyboard'
 import MobileIcon from './MobileIcon.vue'
 // #ifdef APP && VUE3-VAPOR
+import { inject, provide } from 'vue'
 import MobileGlassRim from './MobileGlassRim.vue'
 import { useNativeGlassPress } from '../native-glass-press'
+import { pressShadow } from '../glass-button-motion'
+import { systemInsetsKey } from '../system-insets'
 // #endif
 import { useWechatGlassPress } from '../wechat-glass-press'
 import { useControlGlass } from '../display-settings'
@@ -34,6 +37,12 @@ const props = withDefaults(defineProps<{
   loading?: boolean
   /** In H5 Vapor, use the existing UniButton keyboard activation instead of a second handler. */
   nativeButtonKeys?: boolean
+  // #ifdef APP && VUE3-VAPOR
+  /** A parent that paints the complete press response can own the hover class. */
+  nativeHoverClass?: string
+  /** A circular header action has its own edge, unlike grouped map buttons. */
+  nativeRoundIcon?: boolean
+  // #endif
 }>(), { glassPull: undefined, wrap: undefined, ariaPressed: undefined, ariaExpanded: undefined, ariaBusy: undefined })
 const emit = defineEmits<{ click: [] }>()
 
@@ -44,6 +53,32 @@ const lens = computed(() => glass.value && !props.disabled && !props.loading && 
 const tinted = computed(() => props.tone === 'primary' || props.glassMaterial === 'tinted')
 const { pressStyle, gleam, startPress, movePress, endPress, cancelPress } = useNativeGlassPress(
   () => lens.value, () => props.glassPull !== false, () => tinted.value)
+// The default clear GlassButton has a frosted body beneath its moving
+// reflection. An explicit tint, variant or tone owns its own material.
+const palette = inject(systemInsetsKey, null)
+const neutralClear = computed(() => lens.value && props.glassMaterial === 'clear' &&
+  props.glassTint == null && !props.tone && (!props.variant || props.variant === 'plain'))
+const roundIcon = computed(() => lens.value && props.nativeRoundIcon && props.variant === 'icon' &&
+  !props.block && !props.tone && props.glassMaterial === 'clear' && props.glassTint == null &&
+  palette?.value['--mobile-glass-track'] !== '#34353b')
+const lightFrost = computed(() => neutralClear.value && palette?.value['--mobile-glass-track'] !== '#34353b')
+const clearBlock = computed(() => neutralClear.value && props.block)
+// A scoped border can override the component's border-width rule. Keep
+// horizontal content insets, but let the inner rim own the vertical edge.
+const actionStyle = computed(() => clearBlock.value || lightFrost.value ? {
+  ...(clearBlock.value ? { borderTopWidth: '0px', borderBottomWidth: '0px', borderColor: 'transparent' } : {}),
+  // Like web-glass's light clearButton, keep the ink's accent out of the
+  // glass. A consumer's .secondary fill would otherwise tint the entire lens.
+  ...(lightFrost.value ? { backgroundColor: '#ffffff' } : {}),
+  ...pressStyle.value
+} : roundIcon.value ? {
+  borderWidth: '0px', borderColor: 'transparent',
+  backgroundColor: palette?.value['--mobile-workspace-canvas'] || '#f2f3f6',
+  boxShadow: pressShadow(Number.parseFloat(palette?.value['--mobile-header-accessory-size'] || '44') || 44, 0),
+  ...pressStyle.value
+} : pressStyle.value)
+const singleRowCard = computed(() => props.variant === 'card' && props.wrap === false)
+if (props.variant === 'card') provide('mobile-single-row-card', singleRowCard)
 // #endif
 
 // #ifndef APP && VUE3-VAPOR
@@ -82,14 +117,14 @@ const buttonKeyup = computed(() => delegateButtonKeys.value ? undefined :
     :aria-expanded="ariaExpanded"
     :aria-controls="ariaControls"
     :aria-busy="loading || ariaBusy"
-    :hover-class="loading || disabled || lens ? 'none' : 'mobile-action--pressed'"
-    :style="pressStyle"
+    :hover-class="loading || disabled || lens ? 'none' : (nativeHoverClass ?? 'mobile-action--pressed')"
+    :style="actionStyle"
     @touchstart="startPress" @touchmove="movePress" @touchend="endPress" @touchcancel="cancelPress"
     @click="activate"
     @keydown="preventActionKey"
     @keyup="activateActionKey($event, activate)"
   >
-    <MobileGlassRim v-if="lens" action :gleam="gleam" :field="glassMaterial === 'clear'" :tinted="tinted" />
+    <MobileGlassRim v-if="lens" action :gleam="gleam" :field="glassMaterial === 'clear'" :tinted="tinted" :round-icon="roundIcon" :frost="lightFrost" />
     <loading v-if="loading" />
     <view v-if="leadingIcon && label" class="mobile-action__icon-label">
       <MobileIcon :name="leadingIcon" :size="iconSize" :tone="iconTone" />
@@ -202,10 +237,18 @@ const buttonKeyup = computed(() => delegateButtonKeys.value ? undefined :
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-start;
-  gap: var(--mobile-space-1, 4px) var(--mobile-action-card-gap, 12px);
   box-sizing: border-box;
   width: 100%;
+  /* #ifdef APP && VUE3-VAPOR */
+  // Vapor adds padding outside the content minimum. Let the largest
+  // child set the row height and use the page's resolved inset directly.
+  min-height: 44px;
+  padding: var(--mobile-workspace-card-padding, 16px);
+  /* #endif */
+  /* #ifndef APP && VUE3-VAPOR */
+  gap: var(--mobile-space-1, 4px) var(--mobile-action-card-gap, 12px);
   padding: var(--mobile-action-card-inset, 16px);
+  /* #endif */
   color: var(--mobile-workspace-ink, var(--tms-text, #182d27));
   text-align: left;
   white-space: normal;
@@ -243,15 +286,13 @@ const buttonKeyup = computed(() => delegateButtonKeys.value ? undefined :
 // the centre at the brand colour, including when the label uses dark ink.
 .mobile-action--lens {
   box-sizing: border-box;
-  border: 1px solid var(--mobile-glass-control-edge, rgba(255,255,255,.34));
-  border-bottom-color: var(--mobile-glass-control-reflection, rgba(255,255,255,.5));
+  // MobileGlassRim paints the edge inside the button. A flow border adds
+  // two pixels to Vapor's minimum height and moves every following row.
+  border-width: 0;
   box-shadow: 0 4px 8px rgba(0,0,0,.066);
 }
-/* #ifdef APP-HARMONY */
 .mobile-action--frost {
   background-color: var(--mobile-glass-panel-fill, var(--mobile-workspace-surface, #fff));
-  border-color: var(--mobile-glass-panel-edge, transparent);
 }
-/* #endif */
 /* #endif */
 </style>
