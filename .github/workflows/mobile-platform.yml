@@ -29,7 +29,12 @@ jobs:
       - name: Install the locked compiler and test dependencies
         run: pnpm install --frozen-lockfile
       - name: Audit Pro, starter and registered mobile applications
-        run: pnpm check:quality
+        run: |
+          # Consumer tests import Pro scripts and extend its tsconfig. Use
+          # this checkout for both without installing every app's pinned Pro.
+          ln -sT "$GITHUB_WORKSPACE" node_modules/supabase-mobile-pro
+          trap 'unlink node_modules/supabase-mobile-pro' EXIT
+          pnpm check:quality
       - name: Build the independently installed starter
         run: pnpm test:starter
 
