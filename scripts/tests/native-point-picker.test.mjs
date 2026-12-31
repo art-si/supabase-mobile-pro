@@ -1,12 +1,11 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
 import * as vue from 'vue'
 
-const file = new URL('../../packages/mobile-core/src/components/MobileNativePointPicker.vue', import.meta.url)
-const script = compileScript(parse(readFileSync(file, 'utf8')).descriptor, { id: 'point-picker' }).content
+const script = compileScript(parse(coreSource('components/MobileNativePointPicker.vue')).descriptor, { id: 'point-picker' }).content
 const { outputText } = ts.transpileModule(script, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 })

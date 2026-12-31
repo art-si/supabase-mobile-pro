@@ -1,9 +1,10 @@
+import { clients, management } from '../workspace-clients.mjs'
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
-import { createMobileOAuth } from '../../packages/mobile-core/src/mobile-oauth.ts'
+import { createMobileOAuth } from '../../packages/mobile-core/src/api/auth/mobile-oauth.ts'
 
 const host = 'http://workspace.localhost:5176'
 const origin = 'http://platform.workspace.localhost:5176'
@@ -27,21 +28,66 @@ test('OAuth accepts only the configured workspace preview root in development', 
   }
 })
 
-const read = file => readFileSync(new URL('../../packages/mobile-core/src/' + file, import.meta.url), 'utf8')
-function load(window, env) {
+const read = file => coreSource(file)
+function load(window, env, uni = {}, preview = true) {
   const modules = {}
-  for (const file of ['workspace-preview', 'workspace-delivery', 'application-directory', 'workspace-sso']) {
+  for (const file of ['workspace-preview', 'workspace-delivery', 'application-directory', 'workspace-sso', 'application-navigation']) {
     const source = read(file+'.ts').replaceAll('import.meta.env', 'env')
       .replace(/\/\/ #ifdef (?:APP-\w+|MP-WEIXIN)[\s\S]*?\/\/ #endif/g, '')
     const output = ts.transpileModule(source, { compilerOptions: { module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ESNext } })
     const exports = modules['./'+file] = {}
     runInNewContext(output.outputText, {
-      env, window, URL, URLSearchParams, exports, require: path => modules[path],
+      ...(preview ? { __MOBILE_PREVIEW_HOSTS__: management, __MOBILE_PREVIEW_CLIENTS__: clients } : {}),
+      env, window, uni, history:window.history, URL, URLSearchParams, exports, require: path => modules[path],
       crypto, MessageChannel, clearTimeout, setTimeout, document: { documentElement: { classList: { add() {} } } }
     })
   }
-  return { directory: modules['./application-directory'], sso: modules['./workspace-sso'] }
+  return { directory: modules['./application-directory'], sso: modules['./workspace-sso'], navigation: modules['./application-navigation'] }
 }
+
+test('standalone navigation uses the configured workbench and an app-provided hash', () => {
+  const assigned = []
+  const alerts = []
+  const window = { location: { assign: url => assigned.push(url) } }
+  window.parent = window
+  const env = {
+    VITE_MOBILE_WORKSPACE_ORIGIN: 'https://example.test',
+    VITE_MOBILE_WORKSPACE_URL: 'https://example.test/mobile/',
+    VITE_MOBILE_WORKSPACE_RETURN_URL: 'https://example.test/return/'
+  }
+  const { navigation, sso } = load(window, env, { showToast: options => alerts.push(options.title) })
+  const path = '/pages/home/index?next=' + encodeURIComponent('目录 a&b')
+  navigation.openWorkspacePage(path)
+  assert.equal(assigned.pop(), 'https://example.test/mobile/#' + path)
+  assert.equal(sso.configuredWorkspaceReturn(), 'https://example.test/return/')
+  for (const foreign of ['https://other.test/', 'https://invalid@example.test/', 'https://example.test/?redirect=1']) {
+    env.VITE_MOBILE_WORKSPACE_URL = env.VITE_MOBILE_WORKSPACE_RETURN_URL = foreign
+    navigation.openWorkspacePage(path)
+    assert.equal(assigned.pop(), 'https://example.test/#' + path)
+    assert.equal(sso.configuredWorkspaceReturn(), '')
+  }
+  for (const invalid of ['', 'http://example.test', 'https://example.test/path/', 'https://example.test/#']) {
+    env.VITE_MOBILE_WORKSPACE_ORIGIN = invalid
+    navigation.openWorkspacePage(path)
+    assert.equal(assigned.length, 0)
+    assert.equal(alerts.pop(), '请先配置移动工作台地址')
+  }
+})
+
+test('a launch marker cannot authorize a parent or trigger top-level navigation', () => {
+  const changes = []
+  const window = {
+    parent: { postMessage: () => assert.fail('Unverified parent') },
+    history: { state: 'current', replaceState: (state, title, url) => changes.push([state, url]) },
+    location: new URL('https://child.test/app/?workspaceLaunch=1&lang=zh#/pages/home/index')
+  }
+  const { navigation, sso } = load(window, { VITE_MOBILE_WORKSPACE_ORIGIN: 'https://example.test' })
+  assert.ok(sso.hasWorkspaceLaunch())
+  assert.equal(navigation.workspaceFrameOrigin(), '')
+  navigation.openWorkspacePage('/pages/home/index', { type: 'open' })
+  sso.removeWorkspaceMarker()
+  assert.deepEqual(changes, [['current', '/app/?lang=zh#/pages/home/index']])
+})
 
 test('only the explicitly built local child may use the development directory and loopback addresses', () => {
   const window = {location:new URL(origin)}
@@ -101,6 +147,17 @@ test('the local workbench opens MDM only on the matching preview host and port',
   assert.equal(child.directory.directoryRequest().p_environment,'development')
   window.location = new URL(host.replace('workspace.localhost','localhost'))
   assert.equal(open(mdm), null)
+})
+
+test('a build without preview definitions cannot grant a local frame handoff', () => {
+  const window = { location: new URL(host) }
+  const env = { DEV: true, VITE_MOBILE_LOCAL_SOURCE_APPS: clients.join(',') }
+  const { sso } = load(window, env, {}, false)
+  assert.equal(sso.openWorkspaceApp({
+    frame: { contentWindow: {} }, destination: origin + '/', app: 'platform',
+    api: 'https://qa.invalid/', trustedOrigin: origin, isCurrent: () => true,
+    readAccess: () => assert.fail('An unconfigured build cannot grant access')
+  }), null)
 })
 
 test('field sessions require a mounted client, its exact preview path and the correct workbench', () => {
@@ -190,6 +247,12 @@ test('a hosted client follows the verified shell directory without switching to 
   assert.equal(hosted.directory.directoryRequest().p_client, 'h5')
   assert.equal(await hosted.sso.requestWorkspaceAccess({ app:'mdm', api }), 'test-session-only')
   assert.equal(hosted.directory.directoryRequest().p_client, 'android')
+  assert.equal(hosted.navigation.workspaceFrameOrigin(), shellOrigin)
+  const messages = []
+  child.parent.postMessage = (message, origin) => messages.push({ message, origin })
+  const message = { type: 'open', key: 'details' }
+  hosted.navigation.openWorkspacePage('/pages/home/index', message)
+  assert.deepEqual(messages, [{ message, origin: shellOrigin }])
   assert.equal(hosted.sso.bundledAppUrl('mdm'), destination)
   assert.equal(load({ location:child.location }, env).directory.directoryRequest().p_client, 'h5')
   stop()

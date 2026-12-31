@@ -7,14 +7,13 @@ const browser=await chromium.launch(process.env.GLASS_CHROME?{channel:'chrome'}:
 try {
   for(const colorScheme of ['light','dark']){
     const page=await browser.newPage({viewport:{width:1040,height:980},hasTouch:true,colorScheme})
+    page.setDefaultTimeout(Number(process.env.GLASS_TIMEOUT) || 30000)
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     const wait=ms=>page.waitForTimeout(ms)
     const session=await page.context().newCDPSession(page)
     const seen=[]
-    await page.goto('http://127.0.0.1:18780/#slide-to-confirm',{waitUntil:'domcontentloaded'})
-    await page.selectOption('#choose','slide-to-confirm')
-    await page.selectOption('#demo','glass-slide-to-confirm-compact')
+    await page.goto('http://127.0.0.1:'+(process.env.GLASS_REFERENCE_PORT || 18780)+'/?demo=glass-slide-to-confirm-compact#slide-to-confirm',{waitUntil:'domcontentloaded'})
     for(const side of ['left','right','release']){
       if(side==='release'){
         await page.locator('#right').evaluate(el=>{
@@ -24,7 +23,8 @@ try {
         })
       }
       const frame=page.frameLocator(side==='left'?'#left':'#right')
-      const track=frame.locator(side==='release'?'#send-message[role=button][data-state]':'[role=slider][data-state]').first()
+      const track=frame.locator(side==='release'?'#send-message[role=button][data-state]':'[data-glass-value][data-state]').first()
+      const slider=side==='left' ? track.locator('input[type=range]') : track
       await track.waitFor()
       await wait(600)
       let rect=await track.boundingBox()
@@ -37,7 +37,10 @@ try {
       }
       const shot=state=>page.screenshot({path:join(out,'slide-'+colorScheme+'-'+side+'-'+state+'.png'),clip:{x:rect.x-62,y:rect.y-72,width:380,height:240}})
       const state=()=>track.getAttribute('data-state')
-      const until=async target=>frame.locator('[data-state="'+target+'"] [data-glass-slide="thumb"]').first().waitFor({state:'attached',timeout:8000})
+      const atRest=()=>frame.locator('[data-state="idle"][data-glass-value="0"] [data-glass-slide="thumb"]').first().waitFor({state:'attached'})
+      // The upstream hold advances by at most 1/30 s per animation frame.
+      // A slow renderer needs enough wall time to deliver at least 27 frames.
+      const until=async target=>frame.locator('[data-state="'+target+'"] [data-glass-slide="thumb"]').first().waitFor({state:'attached'})
       await track.evaluate(el=>{
         el.history=[]
         new MutationObserver(()=>el.history.push(el.dataset.state)).observe(el,{attributes:true,attributeFilter:['data-state']})
@@ -61,24 +64,24 @@ try {
       assert.deepEqual(metrics.slice(-2),['visible',1])
       seen.push(metrics)
       await touch('touchCancel')
-      await wait(950)
+      await atRest()
       assert.equal(await state(),'idle')
-      assert.equal(await track.getAttribute('aria-valuenow'),'0')
+      assert.equal(await track.getAttribute('data-glass-value'),'0')
       await shot('rest')
       await start(36)
       await touch('touchEnd')
-      await wait(850)
+      await atRest()
       assert.equal(await state(),'idle')
       if(side==='release'){
         await start(162)
         await wait(500)
         assert.equal(await state(),'idle')
         await touch('touchCancel')
-        await wait(850)
+        await atRest()
         assert.equal(await state(),'idle')
         await track.press('Enter')
         const dialog=frame.locator('.mobile-confirm:visible')
-        await dialog.waitFor({timeout:5000})
+        await dialog.waitFor()
         await dialog.getByText('返回检查',{exact:true}).tap()
         await dialog.waitFor({state:'hidden'})
         await wait(640)
@@ -99,11 +102,11 @@ try {
       await wait(710)
       await shot('success')
       await until('idle')
-      await wait(1300)
-      assert.equal(await track.getAttribute('aria-valuenow'),'0')
+      await atRest()
+      assert.equal(await track.getAttribute('data-glass-value'),'0')
       assert.deepEqual(await track.evaluate(el=>el.history),['pending','success','idle'])
       if(side!=='release'){
-        await track.focus()
+        await slider.focus()
         await page.keyboard.down('Space')
         await until('pending')
         await page.keyboard.up('Space')

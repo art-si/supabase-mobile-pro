@@ -1,10 +1,10 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 
-const source = readFileSync(new URL('../../packages/mobile-core/src/glass-binding.ts', import.meta.url), 'utf8')
+const source = coreSource('glass-binding.ts')
 function adapter(bindGlass) {
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }

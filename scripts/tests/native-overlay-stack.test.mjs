@@ -1,8 +1,8 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import ts from 'typescript'
-const source = readFileSync(new URL('../../packages/mobile-core/src/native-overlay-stack.ts', import.meta.url), 'utf8')
+const source = coreSource('native-overlay-stack.ts')
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
 const { createNativeOverlayStack } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'))
 

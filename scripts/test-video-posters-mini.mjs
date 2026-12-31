@@ -1,6 +1,6 @@
+import { coreSource } from './mobile-core-source.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import { inflateSync } from 'node:zlib'
@@ -16,7 +16,7 @@ function miniSource(source) {
   }).join('\n')
 }
 function load(name, globals = {}) {
-  const source = miniSource(readFileSync(new URL(`../packages/mobile-core/src/${name}.ts`, import.meta.url), 'utf8'))
+  const source = miniSource(coreSource(`${name}.ts`))
   const names = [...source.matchAll(/export function (\w+)/g)].map(match => match[1])
   const code = stripTypeScriptTypes(source.replace(/^import .*$/gm, '').replace(/export /g, ''))
   const exports = {}

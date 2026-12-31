@@ -1,3 +1,4 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -6,7 +7,9 @@ import { computed, effectScope, nextTick, reactive, ref, watch } from 'vue'
 
 function source(file, deps = {}, uni = {}, clock = Date) {
   const path = new URL('../../packages/mobile-core/' + file, import.meta.url)
-  const value = readFileSync(path, 'utf8').replace(/^@Concurrent$/m, '')
+  const value = file.startsWith('src/')
+    ? coreSource(file.slice(4))
+    : readFileSync(path, 'utf8').replace(/^@Concurrent$/m, '')
   const { outputText } = ts.transpileModule(value, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   })
@@ -24,6 +27,48 @@ const next = () => new Promise(resolve => setImmediate(resolve))
 const palette = { page: 0xebf0f5, track: 0xf0f0f0 }
 const lens = x => ({ x, w: 100, h: 70, up: 1, size: 1, zoom: 1.16 })
 const png = new ArrayBuffer(1)
+test('the optical texture colours only labelled slots and retains premultiplied glyph coverage', () => {
+  const { tintDockLabels } = source(helper)
+  const bytes = new Uint8Array(12 * 52 * 4)
+  const point = (x, y) => (12 * y + x) * 4
+  for (const [x, y] of [[2, 12], [2, 39], [7, 39], [10, 39]]) bytes.set([15, 20, 25, 128], point(x, y))
+  const original = bytes.slice()
+  tintDockLabels(bytes.buffer, 12, 52, 1, [true, false, true], 0x0f6b5b)
+  original.set([8, 54, 46, 128], point(2, 39))
+  original.set([8, 54, 46, 128], point(10, 39))
+  assert.deepEqual(bytes, original)
+})
+test('the visual installer registers native ink, wash and type without replacing app transports', () => {
+  const calls = []
+  const bridge = {
+    decodeDockInk() {}, paintHarmonyDock() {}, getHarmonyWashBounds() {}, paintHarmonyWash() {},
+    watchSystemFontScale() { calls.push('scale') }
+  }
+  const { installHarmonyVisuals, installHarmonyServices } = source('src/harmony-services.ts', {
+    '@/uni_modules/mobile-pro-harmony': bridge,
+    './native-harmony-dock': {
+      setHarmonyDockRenderer(api) {
+        assert.equal(api.decode, bridge.decodeDockInk)
+        assert.equal(api.paint, bridge.paintHarmonyDock)
+        calls.push('dock')
+      }
+    },
+    './native-workspace-wash': {
+      setHarmonyWashReader: reader => assert.equal(reader, bridge.getHarmonyWashBounds),
+      setHarmonyWashPainter: painter => assert.equal(painter, bridge.paintHarmonyWash)
+    },
+    './system-insets': { setNativeTextStyles() {} },
+    './harmony-type-roles': {},
+    './upload-progress': { setMultipartUpload() { calls.push('upload') } },
+    './json-request': { setJsonTransport() { calls.push('request') } }
+  })
+  installHarmonyVisuals()
+  assert.deepEqual(calls, ['dock', 'scale'])
+  calls.length = 0
+  installHarmonyServices()
+  assert.deepEqual(calls, ['upload', 'request'])
+})
+
 function ink(width = 320, height = 52) {
   const data = new Uint8Array(width * height * 4)
   for (const t of [.125, .375, .625, .875]) {
@@ -47,7 +92,7 @@ test('only the lifted foreground inherits the rail border, without wrapping adja
   }
 })
 
-function harness(canvas = { width: 360, height: 94 }, submitMs = 0) {
+function harness(canvas = { width: 360, height: 94 }, submitMs = 0, readPhase) {
   const snapshots = [], removed = [], decode = [], tasks = [], reads = [], writes = [], visibility = []
   let now = 0
   const tick = ms => { now += ms }
@@ -90,7 +135,7 @@ function harness(canvas = { width: 360, height: 94 }, submitMs = 0) {
       }))
     }
   })
-  const dock = api.harmonyDock('ink-only', value => visibility.push(value))
+  const dock = api.harmonyDock('ink-only', value => visibility.push(value), readPhase)
   const prepare = () => dock.prepare(ctx, 336, 62, [true, true, true, true])
   const deliver = i => snapshots[i].success({ tempFilePath: filePath })
   const start = async () => {
@@ -135,6 +180,25 @@ test('warm-up uses a small real tile exactly once, never presents it and does no
   h.tasks[0].finish(9)
   await warm
   assert.deepEqual(h.writes, [[0, 0, 360, 94], [7, 0, 0]])
+  assert.deepEqual(h.visibility, [true])
+})
+
+test('release invalidates held requests before the next frame even under budget', async () => {
+  let phase = 1
+  const h = harness(undefined, 0, () => phase)
+  await h.start()
+  h.dock.paint(lens(40), palette, false)
+  h.dock.paint(lens(60), palette, false)
+  phase++
+  h.tick(5)
+  h.tasks[0].finish()
+  await next()
+  assert.equal(h.tasks.length, 1)
+  assert.deepEqual(h.writes, [])
+  assert.deepEqual(h.visibility, [])
+  h.dock.paint(lens(50), palette, false)
+  h.tasks[1].finish()
+  await next()
   assert.deepEqual(h.visibility, [true])
 })
 
@@ -307,8 +371,7 @@ test('TaskPool retains the input on consecutive frames and propagates dispatch f
 })
 
 test('the native dock binds after mount, stays transparent initially and invalidates on every foreground change', async () => {
-  const file = new URL('../../packages/mobile-core/src/components/MobileBottomNav.vue', import.meta.url)
-  const sfc = readFileSync(file, 'utf8')
+  const sfc = coreSource('components/MobileBottomNav.vue')
   const block = sfc.split('const owner = getCurrentInstance()!')[1].split('// #endif')[0]
   const { outputText } = ts.transpileModule('const owner = getCurrentInstance()!\n' + block, {
     compilerOptions: { target: ts.ScriptTarget.ES2022 }
@@ -341,7 +404,7 @@ test('the native dock binds after mount, stays transparent initially and invalid
           rest() { show(false) },
           prepare() { events.push('sample'); return true },
           prime() { events.push('idle') },
-          paint() { events.push('paint') }
+          paint() { events.push('paint'); show(true) }
         }
       },
       dockSurface: () => ({})
@@ -370,6 +433,30 @@ test('the native dock binds after mount, stays transparent initially and invalid
     }
     assert.deepEqual(events, enabled ? Array(4).fill(['sample', 'idle']).flat() : [])
     assert.equal(shader.value, false)
+    if (enabled) {
+      // Keep the real lens over a rapid reversal. Only capture the final
+      // selection when the old projected artwork is off the live row.
+      events.length = 0
+      api.refracting.value = true
+      api.dock.cover.value = 1
+      face.value = lens(48)
+      await nextTick()
+      for (const active of ['one', 'two']) {
+        props.active = active
+        api.palette.value = { ...api.palette.value }
+        await nextTick()
+        assert.equal(host.surfaceStyle.value.opacity, 1)
+        assert.equal(timers.size, 0)
+      }
+      face.value = undefined
+      api.refracting.value = false
+      await nextTick()
+      assert.equal(host.surfaceStyle.value.opacity, 0)
+      assert.equal(timers.size, 1)
+      for (const [id, timer] of timers) { timers.delete(id); timer() }
+      await nextTick()
+      assert.deepEqual(events, ['paint', 'sample', 'idle'])
+    }
     canLift.value = false
     await nextTick()
     assert.equal(timers.size, 0)
@@ -385,4 +472,50 @@ test('the native dock binds after mount, stays transparent initially and invalid
     scope.stop()
     assert.equal(timers.size, 0)
   }
+})
+
+test('a new gesture cannot keep a displaced texture from the previous phase', async () => {
+  let phase = 1
+  const h = harness(undefined, 0, () => phase)
+  await h.start()
+  h.dock.paint(lens(42), palette, false)
+  h.tasks[0].finish()
+  await next()
+  phase++
+  h.dock.paint(lens(42), palette, false)
+  assert.deepEqual(h.visibility, [true])
+  h.dock.paint(lens(99), palette, false)
+  assert.deepEqual(h.visibility, [true, false])
+})
+
+test('a late ink snapshot cannot replace the texture prepared for the latest selection', async () => {
+  const h = harness()
+  const old = h.prepare()
+  h.deliver(0)
+  await next()
+  const current = h.prepare()
+  h.deliver(1)
+  await next()
+  h.decode[1]()
+  assert.equal(await current, true)
+  h.decode[0]()
+  assert.equal(await old, false)
+  assert.equal(h.reads.length, 1)
+  assert.equal(h.removed.length, 2)
+})
+
+test('a slow Harmony drag keeps the refracted frame aligned across a one-pixel move', async () => {
+  const h = harness()
+  await h.start()
+  h.dock.paint(lens(42), palette, false)
+  h.tick(40)
+  h.dock.paint(lens(43), palette, false)
+  h.tasks[0].finish(9)
+  await next()
+  assert.deepEqual(h.writes, [[0, 0, 360, 94], [9, 1, 0]])
+  h.tick(45)
+  h.dock.paint(lens(44), palette, false)
+  assert.deepEqual(h.visibility, [true])
+  h.dock.paint(lens(53), palette, false)
+  assert.deepEqual(h.visibility, [true, false])
 })

@@ -1,12 +1,13 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { computed, ref } from 'vue'
+import { glassScript } from './glass-platform.mjs'
 
-function load(name) {
-  const source = readFileSync(new URL('../../packages/mobile-core/src/' + name + '.ts', import.meta.url), 'utf8')
-  const { outputText } = ts.transpileModule(source, { compilerOptions: {
+function load(name, platform) {
+  const source = coreSource(name + '.ts')
+  const { outputText } = ts.transpileModule(platform ? glassScript(source, platform) : source, { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022
   } })
   const api = {}
@@ -16,9 +17,25 @@ function load(name) {
 const motion = load('glass-button-motion')
 const { glassButtonMotion } = motion
 const { glassGrowth } = load('glass-growth')
-const { actionPaper, paintNativeSurface, paintPressLight } = load('native-glass-surface')
+const { actionPaper, actionTint, hybridActionShadow, paintNativeSurface, paintPressLight } = load('native-glass-surface', 'APP_HARMONY')
 const { paintRoundIcon } = load('native-glass-icon')
 const { stepSpring, PRESS } = load('vendor/liquid-glass/controls/glass/physics')
+
+test('Harmony segmented rails in a sheet use page paper while ordinary controls sample their parent', () => {
+  const rim = coreSource('components/MobileGlassRim.vue')
+  const pick = rim.slice(rim.indexOf('const useCanvas ='), rim.indexOf('const pigment ='))
+  const page = ref('#f2f3f6')
+  const rail = { rail: true, frost: true }
+  for (const platform of ['APP_HARMONY', 'APP_ANDROID']) {
+    const sample = Function('props', 'enclosingSheet', 'canvasColor', 'actionPaper', 'canvas',
+      glassScript(pick, platform) + '\nreturn paper')
+    const read = (props, sheet) => sample(props, sheet, page, () => '#797d88', null)
+    assert.equal(read(rail, ref(true)), platform === 'APP_HARMONY' ? page.value : '#797d88')
+    assert.equal(read(rail, null), '#797d88')
+    assert.equal(read({ frost: true }, ref(true)), '#797d88')
+    assert.equal(read({ card: true }, null), page.value)
+  }
+})
 
 test('cast shadow grows with the pressed bevel using H5 design units', () => {
   assert.equal(motion.pressShadow(48, 0), '0 4.40px 8.16px rgba(0,0,0,0.066)')
@@ -26,8 +43,163 @@ test('cast shadow grows with the pressed bevel using H5 design units', () => {
   assert.equal(motion.pressShadow(44, .5), '0 6.05px 9.97px rgba(0,0,0,0.093)')
 })
 
+test('light clear actions and round icons share the H5 face and shadow during tab transitions', () => {
+  const component = name => coreSource('components/' + name + '.vue')
+  const action = component('MobileAction'), rim = component('MobileGlassRim'), header = component('MobileTopBar')
+  const styles = action.slice(action.indexOf('const neutralClear ='), action.indexOf('const singleRowCard =')) +
+    action.match(/const lensStyle = computed\([\s\S]*?^}\)/m)[0]
+  const material = rim.slice(rim.indexOf('const hybrid ='), rim.indexOf('const corner ='))
+  const departing = header.match(/const departingIconStyle = computed\([\s\S]*?^\} : \{\}\)/m)[0]
+  const press = ref({ transform:'scale(1.05)', boxShadow:motion.pressShadow(44, 1) })
+  const palette = ref({ '--mobile-glass-track':'#c6c5c9' })
+  for (const platform of ['APP_HARMONY', 'APP_ANDROID']) {
+    const read = Function('props','lens','palette','pressStyle','computed','pressShadow','hybridActionShadow',
+      glassScript(styles, platform) + '\nreturn { lightFrost, roundIcon, lensStyle }')
+    const outgoing = Function('roundIcon','systemInsets','computed','hybridActionShadow',
+      glassScript(departing, platform) + '\nreturn departingIconStyle.value')
+    assert.equal(outgoing(ref(true), palette, computed, hybridActionShadow).boxShadow, '0 7px 4.4px rgba(0,0,0,.012)')
+    assert.deepEqual(outgoing(ref(false), palette, computed, hybridActionShadow), {})
+    const face = Function('props','dark','computed', glassScript(material, platform) + '\nreturn hybrid.value')
+    for (const props of [{}, {block:true}, {variant:'icon',nativeRoundIcon:true}, {tone:'primary'}, {glassTint:0}, {variant:'link'}]) {
+      for (const dark of [false, true]) {
+        palette.value['--mobile-glass-track'] = dark ? '#34353b' : '#c6c5c9'
+        const { lightFrost, roundIcon, lensStyle } = read({glassMaterial:'clear', ...props}, ref(true), palette, press, computed, motion.pressShadow, hybridActionShadow)
+        const hybrid = !dark && !props.tone && props.glassTint == null && props.variant !== 'link'
+        assert.equal(face({action:true, frost:lightFrost.value, roundIcon:roundIcon.value}, ref(dark), computed), hybrid)
+        assert.equal(lensStyle.value.boxShadow, hybrid ? '0 7px 4.4px rgba(0,0,0,.012)' : press.value.boxShadow)
+        assert.equal(lensStyle.value.transform, press.value.transform)
+      }
+    }
+    assert.equal(face({field:true}, ref(false), computed), false)
+    assert.equal(face({action:true, tinted:true, frost:true}, ref(false), computed), false)
+  }
+})
+
+test('hybrid actions match the H5 7px shade on white and page paper and keep the press light local', () => {
+  function draw(width, density, paper, press) {
+    const layers = []
+    function gradient(...points) {
+      const stops = []
+      layers.push({points, stops})
+      return { addColorStop(at, value) { stops.push([at, value]) } }
+    }
+    const ctx = {
+      canvas:{width:width * density, height:44 * density}, clearRect(){}, save(){}, restore(){},
+      beginPath(){}, closePath(){}, arc(){}, stroke(){}, fillRect(){},
+      scale(x, y) { assert.deepEqual([x, y], [density, density]) },
+      createLinearGradient:gradient, createRadialGradient:gradient
+    }
+    assert.equal(paintNativeSurface(ctx, width, 44, {action:true}, false, '#008060', press, paper, true), true)
+    return layers
+  }
+  for (const width of [44, 120]) {
+    const page = draw(width, 1, '#f2f3f7')
+    assert.deepEqual(draw(width, 3.5, 'rgb(242,243,247)'), page)
+    assert.deepEqual(page[0].points, [0, 0, 0, 18])
+    assert.deepEqual(page[0].stops[1], [7 / 18, 'rgb(242,243,248)'])
+    assert.deepEqual(draw(width, 1, '#ffffff')[0].stops, [
+      [0, 'rgb(253,253,253)'], [7 / 18, 'rgb(248,248,248)'], [1, 'rgb(253,253,253)']
+    ])
+    const pressed = draw(width, 2, '#f2f3f7', {x:9,y:28,amount:.25,shine:.4,span:33,reach:50,lift:1})
+    assert.deepEqual(pressed.slice(0, -1), page)
+    assert.deepEqual(pressed.at(-1).points.slice(0,5), [9,28,0,9,28])
+  }
+})
+
+test('the lookup summary shares the list reflection but keeps the 16px inset plus web border', () => {
+  const component = name => coreSource('components/' + name + '.vue')
+  const lookup = component('MobileLookupHome')
+  const card = component('MobileGlassCard')
+  assert.match(lookup, /<MobileGlassCard v-if="spec.summary && rows.length" class="lookup-block" framed>/)
+  assert.match(card, /\(props.grouped \|\| props.framed\) && props.surface === 'frosted' && !props.live && !props.backdrop && !dark.value/)
+  assert.match(card, /'glass-card--framed': glass && framed && !grouped/)
+  const style = card.split('<style scoped>')[1].split('</style>')[0]
+  assert.match(style, /#ifdef APP-HARMONY(?:(?!#endif)[\s\S])*?\.glass-card--framed \{ padding:17px;/)
+})
+
+test('a light grouped list tones its theme reflection before the fade reaches the page paper', () => {
+  const { lightFrostedPaper } = load('native-glass-surface', 'APP_HARMONY')
+  function draw(density, theme, dark = false, frost = true) {
+    const layers = []
+    const ctx = {
+      canvas: { width: 327 * density, height: 220 * density },
+      scale() {}, clearRect() {}, save() {}, restore() {}, translate() {}, fillRect() {},
+      createRadialGradient(...points) {
+        const stops = []
+        layers.push({ points, stops })
+        return { addColorStop(at, value) { stops.push([at, value]) } }
+      }
+    }
+    assert.equal(paintNativeSurface(ctx, 327, 220, { card: true, frost }, dark, theme, undefined, '#f2f3f9'), true)
+    return layers
+  }
+  const layers = draw(3.5, '#5145bf')
+  assert.deepEqual(layers, draw(1, '#5145bf'))
+  const [corner, arc] = layers
+  assert.equal(corner.stops.length, 9)
+  assert.equal(corner.stops.at(-1)[1], lightFrostedPaper('#f2f3f9'))
+  assert.equal(corner.stops[0][1].split(',').at(-1), '255)')
+  assert.ok(corner.points[1] + corner.points[5] < 220)
+  assert.match(arc.stops.at(-1)[1], /,0\)$/)
+  assert.notDeepEqual(draw(3.5, '#0f6b5b')[0].stops[0], corner.stops[0])
+  assert.deepEqual(draw(3.5, '#5145bf', true), draw(3.5, '#5145bf', true, false))
+  assert.equal(draw(3.5, '#5145bf', false, false)[0].stops[0][1], '#5145bf')
+})
+
+test('Harmony keeps the grey outline on header lenses and wide clear actions', () => {
+  const android = load('native-glass-surface', 'APP_ANDROID').paintNativeSurface
+  function contours(width, roundIcon, density, paint = paintNativeSurface) {
+    const strokes = []
+    const ctx = {
+      canvas: { width: width * density, height: 44 * density },
+      scale() {}, save() {}, restore() {}, clearRect() {}, fillRect() {},
+      beginPath() {}, arc() {}, closePath() {},
+      createLinearGradient() {
+        const stops = []
+        return { stops, addColorStop(at, value) { stops.push([at, value]) } }
+      },
+      stroke() { strokes.push([this.lineWidth, this.strokeStyle.stops]) }
+    }
+    const surface = { action: true, roundIcon, frost: !roundIcon }
+    assert.equal(paint(ctx, width, 44, surface, false, '#008060', undefined, '#ffffff', true), true)
+    return strokes
+  }
+  const icon = contours(44, true, 3.5)
+  assert.deepEqual(icon, contours(44, true, 1))
+  assert.equal(icon.length, 2)
+  assert.deepEqual(icon[0], [.85, [[0, 'rgb(239,239,239)'], [.5, 'rgb(205,205,205)'], [1, 'rgb(239,239,239)']]])
+  const button = contours(120, false, 3.5)
+  assert.deepEqual(button, icon)
+  assert.deepEqual(contours(329, false, 3), button)
+  const search = contours(44, false, 3.5)
+  assert.equal(search[0][1][1][1], 'rgba(0,0,0,.19)')
+  assert.deepEqual(contours(329, false, 3.25, android), search)
+  assert.deepEqual(search[1], button[1])
+})
+
+test('an explicit 16px corner reflects round four quarter arcs with a straight run on either side', () => {
+  for (const tinted of [false,true]) {
+    const arcs = [], lines = []
+    const gradient = () => ({addColorStop(position) { assert.ok(position>=0 && position<=1) }})
+    const ctx = {
+      canvas:{width:390,height:128}, scale(){}, save(){}, restore(){}, clearRect(){}, fillRect(){},
+      createLinearGradient:gradient, createRadialGradient:gradient, beginPath(){}, stroke(){},
+      arc(x,y,r,start,end) {
+        assert.ok(r>0 && r<16)
+        assert.equal(end-start,Math.PI/2)
+        arcs.push([x,y])
+      },
+      lineTo(x,y) { lines.push([x,y]) }
+    }
+    assert.equal(paintNativeSurface(ctx,195,64,{action:true,tinted,frost:!tinted,radius:16},false,'#171717'),true)
+    assert.deepEqual([...new Set(arcs.map(point=>point.join(',')))],['16,48','16,16','179,16','179,48'])
+    assert.equal(lines.length,tinted ? 6 : 4)
+    for (const [x,y] of lines) assert.equal(y,x<16 ? 16 : 48)
+  }
+})
+
 test('only the opted-in clear header icons replace the default border and hover with a lens', () => {
-  const component = name => readFileSync(new URL('../../packages/mobile-core/src/components/' + name + '.vue', import.meta.url), 'utf8')
+  const component = name => coreSource('components/' + name + '.vue')
   const header = component('MobileTopBar')
   const buttons = header.match(/<MobileAction\b[^>]+>/g)
   assert.equal(buttons.length, 2)
@@ -156,7 +328,7 @@ test('resting circular glass preserves the logical light, coverage and paper on 
 })
 
 test('native press tuning follows the React example without loading the DOM engine', () => {
-  const source = readFileSync(new URL('../../packages/mobile-core/src/vendor/liquid-glass/engine.ts', import.meta.url), 'utf8')
+  const source = coreSource('vendor/liquid-glass/engine.ts')
   const ast = ts.createSourceFile('engine.ts', source, ts.ScriptTarget.Latest, true)
   for (const name of ['GLOW', 'GLOW_SMALL', 'PULL', 'LIGHT']) {
     const literal = ast.statements.filter(ts.isVariableStatement).flatMap(s => s.declarationList.declarations)
@@ -257,6 +429,10 @@ test('clear glass finds the painted ancestor outside its own rim, ignoring trans
   })
   const canvas = ancestor => layer('transparent', layer('#123456', layer('#ffffff', ancestor)))
   const page = layer('#f2f3f7', null)
+  assert.equal(actionTint(canvas(page)), '#ffffff')
+  assert.equal(actionTint(layer('', layer('', layer('rgb(236, 0, 63)', page)))), '#ec003f')
+  assert.equal(actionTint(layer('', layer('', layer('transparent', page)))), undefined)
+  assert.equal(actionTint(null), undefined)
   assert.equal(actionPaper(canvas(layer('rgba(0, 0, 0, 0)', layer('transparent', page)))), '#f2f3f7')
   assert.equal(actionPaper(canvas(layer('rgba(255, 255, 255, 0.85)', page))), 'rgb(255,255,255)')
   assert.equal(actionPaper(canvas(layer('#21233300', page))), '#f2f3f7')
@@ -289,7 +465,7 @@ test('light action material follows the GlassLayer attenuation and keeps press l
     }
     assert.equal(paintNativeSurface(ctx, 320, height,
       { action: true, tinted, frost: !tinted }, false, '#0F6B5B', press), true)
-    const count = tinted ? 3 : 2
+    const count = tinted ? 14 : 2
     assert.deepEqual(arcs, [...Array(count).fill(height / 2), ...Array(count).fill(320 - height / 2)])
     assert.equal(ctx.globalAlpha, 1)
     return passes
@@ -324,6 +500,45 @@ test('light action material follows the GlassLayer attenuation and keeps press l
     assert.notDeepEqual(held[0], rest[0])
     assert.equal(held.length, rest.length + 1)
     assert.deepEqual(paint(height, tinted), rest)
+  }
+})
+
+test('Harmony fades the tinted capsule ends into the face at rest and during a press', () => {
+  const android = load('native-glass-surface', 'APP_ANDROID').paintNativeSurface
+  function render(paint, surface, dark = false, lift = 0, width = 311) {
+    const strokes = []
+    const gradient = () => ({ addColorStop() {} })
+    const ctx = {
+      canvas: { width: Math.round(width * 3.5), height: 168 }, globalAlpha: 1,
+      scale() {}, save() {}, restore() {}, clearRect() {}, fillRect() {}, beginPath() {}, lineTo() {},
+      createLinearGradient: gradient, createRadialGradient: gradient,
+      arc(x, y, r) { this.cap = x; this.radius = r },
+      stroke() { strokes.push({ x: this.cap, r: this.radius, width: this.lineWidth, alpha: this.globalAlpha }) }
+    }
+    assert.equal(paint(ctx, width, 48, surface, dark, '#126b5d', lift ? { lift } : undefined), true)
+    assert.equal(ctx.globalAlpha, 1)
+    return strokes
+  }
+  const tinted = { action: true, tinted: true }
+  for (const lift of [0, .5, 1]) {
+    const legacy = render(android, tinted, false, lift)
+    const arcs = render(paintNativeSurface, tinted, false, lift)
+    assert.equal(legacy.length, 6)
+    for (const x of [24, 311 - 24]) {
+      const before = legacy.filter(a => a.x === x), after = arcs.filter(a => a.x === x)
+      assert.deepEqual(after.slice(-2), before.slice(-2), 'keep the narrow reflection')
+      const depth = before[0].width, bands = after.slice(0, -2)
+      assert.ok(bands.every(b => Math.abs(b.r + b.width / 2 - 24) < 1e-8))
+      for (const t of [0, .25, .5, .75, .99, 1]) {
+        const amount = bands.filter(b => b.width / depth > t + 1e-8)
+          .reduce((alpha, b) => alpha + (1 - alpha) * b.alpha, 0)
+        assert.ok(Math.abs(amount - .2 * (1 - t * t * (3 - 2 * t))) < .005)
+      }
+    }
+  }
+  for (const args of [[tinted, true], [{ action: true }], [{ action: true, frost: true }],
+    [{ ...tinted, radius: 16 }], [tinted, false, 0, 48]]) {
+    assert.deepEqual(render(paintNativeSurface, ...args), render(android, ...args))
   }
 })
 

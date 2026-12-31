@@ -1,1 +1,2 @@
 export type OpenDeviceLink = (url: string) => Promise<boolean>
+export type OpenModuleLink = (bundle: string, uri: string) => Promise<boolean>

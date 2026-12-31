@@ -3,15 +3,12 @@
 #include "WorkspaceWash.h"
 #include <stdio.h>
 #include <string.h>
+#include "harmony-raster-host.h"
 
 constexpr size_t limit = 4 * 4 * 1024 * 1024;
 static uint8_t pixels[limit + 32];
 
-#ifdef WASH_SDK_HOST
-extern "C" { int _fltused = 0; }
-extern "C"
-#endif
-int main() {
+static int renderRaster() {
     auto input = fopen("plan.bin", "rb");
     auto output = fopen("wash.bin", "wb");
     if (!input || !output) return 1;

@@ -1,5 +1,5 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import ts from 'typescript'
 
@@ -13,7 +13,7 @@ function fixture(options = {}) {
     createElement: () => ({ remove() { this.removed = true } }),
     head: { appendChild: script => scripts.push(script) }
   }
-  const source = readFileSync(new URL('../../packages/mobile-core/src/browser-sdk.ts', import.meta.url), 'utf8')
+  const source = coreSource('browser-sdk.ts')
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
   })

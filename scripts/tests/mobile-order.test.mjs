@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { indexOrder, orderUpdates, moveOrder, dragDestination } from '../../packages/mobile-core/src/mobile-order.ts'
+import { indexOrder, orderUpdates, moveOrder, dragDestination } from '../../packages/mobile-core/src/utils/data/collections/mobile-order.ts'
 const source=[
   {id:'a',label:'系统',container:true},
   {id:'a1',label:'菜单',parentId:'a',container:true},

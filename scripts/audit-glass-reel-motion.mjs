@@ -9,18 +9,20 @@ mkdirSync(dir,{recursive:true})
 const browser=await chromium.launch(process.env.GLASS_CHROME?{channel:'chrome'}:{})
 async function exercise(colorScheme,reducedMotion,date){
   const page=await browser.newPage({viewport:{width:1040,height:1000},hasTouch:true,colorScheme,reducedMotion,locale:'zh-CN',timezoneId:'Asia/Shanghai'})
+  const record=[]
+  try{
   const name=colorScheme+'-'+reducedMotion
-  page.setDefaultTimeout(35000)
+  page.setDefaultTimeout(Number(process.env.GLASS_TIMEOUT)||35000)
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
   const start=Date.parse(date+'T14:20:00+08:00')
   await page.clock.install({time:new Date(start)})
-  await page.goto('http://127.0.0.1:18780/#date-reel',{waitUntil:'domcontentloaded'})
+  await page.goto('http://127.0.0.1:'+(process.env.GLASS_REFERENCE_PORT||18780)+'/#date-reel',{waitUntil:'domcontentloaded'})
   const frames=['#left','#right'].map(id=>page.frameLocator(id))
   const each=async fn=>Promise.all(frames.map(fn))
   await each(f=>f.locator('[data-reel]').first().waitFor())
   await page.waitForTimeout(360)
-  await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+1100))
+  await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+30000))
   const tick=ms=>page.clock.runFor(ms)
   await tick(3700)
   const cdp=await page.context().newCDPSession(page)
@@ -41,7 +43,6 @@ async function exercise(colorScheme,reducedMotion,date){
   const preset=async text=>{
     for(const f of frames)await hit(f.getByText(text,{exact:true}).first())
   }
-  const record=[]
   const capture=async phase=>{
     const [ref,pro]=await visible()
     record.push({phase,ref,pro})
@@ -57,7 +58,6 @@ async function exercise(colorScheme,reducedMotion,date){
       assert.ok(sample.every(([,y])=>Math.abs(y)<.1),phase+' center')
     }
   }
-  try{
     await verify('initial')
     await preset('In an hour')
     let cursor=0
@@ -141,7 +141,7 @@ async function exercise(colorScheme,reducedMotion,date){
     console.log('PASS',name,record.length)
 
   }finally{
-    writeFileSync(join(dir,name+'.json'),JSON.stringify(record,null,2))
+    writeFileSync(join(dir,colorScheme+'-'+reducedMotion+'.json'),JSON.stringify(record,null,2))
     await page.close()
   }
 }

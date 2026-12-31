@@ -8,6 +8,10 @@ import { installedMobileProRoot, loadMobilePro, resolveMobileProRoot } from './c
 const applicationRoot = process.cwd()
 const [command, ...args] = process.argv.slice(2)
 
+if (command === 'cap') {
+  throw new Error('请使用 Vapor 构建原生应用：mobile-pro x build <app-android|app-harmony|app-ios>。')
+}
+
 const platformRoot = resolve(import.meta.dirname, '..')
 if (command === 'x') {
   const driver = resolve(resolveMobileProRoot(applicationRoot), 'scripts/mobile-x.mjs')
@@ -27,21 +31,25 @@ if (command === 'x') {
   }
   const { scaffoldMobileApp } = await import('./mobile-scaffold.mjs')
   console.log(scaffoldMobileApp(platformRoot, target, source))
+} else if (command === 'check-scaffold') {
+  if (args.length) throw new Error('用法：mobile-pro check-scaffold')
+  const { checkMobileScaffold } = await import('./mobile-scaffold.mjs')
+  const { pkg, pages } = checkMobileScaffold(applicationRoot)
+  console.log(pkg.name + '：Pro 依赖、Vapor 配置和 ' + pages.length + ' 个页面通过检查。')
 } else if (command === 'prepare' || command === 'typecheck') {
   const { prepareMobileCore } = await loadMobilePro(applicationRoot)
   prepareMobileCore(applicationRoot)
 }
 
 const tools = {
-  cap: ['@capacitor/cli', 'cap'],
   uni: ['@dcloudio/vite-plugin-uni', 'uni'],
   vite: ['vite', 'vite'],
   typecheck: ['vue-tsc', 'vue-tsc']
 }
 
-if (!['design', 'init', 'prepare', 'x'].includes(command)) {
+if (!['design', 'init', 'check-scaffold', 'prepare', 'x'].includes(command)) {
   if (!Object.hasOwn(tools, command)) {
-    throw new Error('用法：mobile-pro <design|init|prepare|uni|vite|typecheck|cap|x> [参数]')
+    throw new Error('用法：mobile-pro <design|init|check-scaffold|prepare|uni|vite|typecheck|x> [参数]')
   }
   const [name, bin] = tools[command]
   const require = createRequire(resolve(installedMobileProRoot(applicationRoot), 'package.json'))

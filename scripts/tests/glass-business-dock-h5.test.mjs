@@ -1,10 +1,10 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import * as vue from 'vue'
 import ts from 'typescript'
 
-const source = file => readFileSync(new URL('../../packages/mobile-core/src/' + file + '.ts', import.meta.url), 'utf8')
+const source = file => coreSource(file + '.ts')
 function browserSource(text) {
   const levels = [true]
   return text.split('\n').filter(line => {
@@ -124,62 +124,146 @@ test('the business travelling lens uses the dedicated tab optics without paintin
   assert.match(paint,/front\.drawImage\(railInk,20,16,width,height\)/)
   assert.match(renderer,/faceOf\('frosted', hx \* 2, hy \* 2, darkSurface\)/)
   assert.match(renderer,/tab: \{ lift: Math\.max\(p,\.0001\), size: swell, zoom: 1 \+ TAB_BAR\.magnify \* swell/)
-  assert.ok(renderer.includes("if (rail) engine.prepare('tab')"))
+  assert.ok(renderer.includes("if (rail) view.parts = ['tab', 'lit']"))
 })
 
-test('the small tab shader includes only the original texture and tab optics functions', () => {
-  const body = engineSource.slice(engineSource.indexOf('const FRAGMENT ='), engineSource.indexOf('function createEngine()'))
-  const { shader, full } = moduleOf(body + '\nexport const shader=tabFragment(), full=FRAGMENT')
-  const tab = full.indexOf('float tabProfile(')
-  assert.ok(shader.includes(full.slice(tab,full.indexOf('\n#endif',tab))))
-  assert.match(shader,/^#version 300 es/)
-  assert.match(shader,/outColor = tabFace\(/)
-  assert.match(shader,/vec3 backdrop\(/)
-  assert.doesNotMatch(shader,/uNear|uGlow|uFrostPass|#ifdef/)
-  assert.ok(shader.length < full.length / 4)
-  for (const uniform of new Set(shader.match(/\bu[A-Z]\w+/g))) {
-    assert.ok(new RegExp('uniform [^;]*\\b'+uniform+'\\b').test(shader), uniform)
+test('cards request their visible shader before engine.add and only reprepare when the face changes', () => {
+  const renderer = source('web-glass')
+  const helpers = renderer.slice(renderer.indexOf('function isDarkSurface('), renderer.indexOf('function bind('))
+  const registration = renderer.slice(renderer.indexOf('  if (rail) view.parts ='), renderer.indexOf('  const tabLens = tabs'))
+  const { mount, refresh } = moduleOf(helpers + `
+    export function mount(host, engine, view) {
+      const rail = false, fold = false, frosted = true
+      ${registration}
+    }
+    export function refresh(host, engine, view, css) {
+      setCardParts(view, engine, cardHasFace(host, isDarkSurface(host, css)))
+    }
+  `, {}, { getComputedStyle: host => host.css })
+  assert.match(renderer, /const face = cardHasFace\(host, dark\)\s+setCardParts\(view, engine, face\)\s+host\.toggleAttribute\('data-glass-face', face\)/)
+  assert.match(renderer, /const hybrid = \(frosted && !fold && cardHasFace\(host, darkCard\)\)/)
+  const face = ['face', 'lit', 'bend', 'pass']
+  const liquid = ['bend', 'pass']
+  for (const [surface, scheme, darkClass, first, next] of [
+    [undefined, 'light', false, face, liquid],
+    [undefined, 'dark', false, liquid, face],
+    ['hybrid', 'light', true, liquid, face],
+    ['liquid', 'light', false, liquid, liquid],
+    ['liquid', 'dark', false, liquid, liquid],
+    ['frosted', 'dark', false, face, face],
+    ['frosted', 'light', false, face, face],
+  ]) {
+    const host = { dataset: { surface }, css: { colorScheme: scheme }, darkClass,
+      closest(selector) { return this.darkClass && selector === '.mobile-appearance-dark' ? this : null } }
+    const view = {}, requests = []
+    const engine = { add(v) { requests.push(['add', v.parts]) }, prepare(parts) { requests.push(['prepare', parts]) } }
+    mount(host, engine, view)
+    refresh(host, engine, view, host.css)
+    assert.deepEqual(requests, [['add', first]])
+    host.darkClass = false
+    const css = { colorScheme: darkClass || scheme === 'dark' ? 'light' : 'dark' }
+    refresh(host, engine, view, css)
+    refresh(host, engine, view, css)
+    assert.deepEqual(view.parts, next)
+    assert.deepEqual(requests.slice(1), next === first ? [] : [['prepare', next]])
   }
 })
 
-test('a pending tab never requests synchronous link status, paints plain or claims a successful frame', () => {
-  const select = engineSource.slice(engineSource.indexOf('const parallel = gl.getExtension'), engineSource.indexOf('const u = (name: string)'))
-  const draw = engineSource.slice(engineSource.indexOf('const wanted = face'), engineSource.indexOf('v.drawn?.()'))
-  assert.match(draw, /facedOf\(r\?\.tab/)
-  assert.match(draw, /if \(r\?\.tab && wanted === plain\) \{[^}]*return/)
-  for (const linked of [false, true]) {
-    let checks = 0, warnings = 0, complete = false, refresh = 0
-    const frames = []
-    const { choose } = moduleOf('let drawing; const programs={tab:{started:1},face:{started:2}};' + select + '\nexport const choose = facedOf', {}, {
-      plain: 'plain', dead:false, prepare(){}, drawingOf:()=> 'tab',
-      console:{warn(){ warnings++ }}, requestAnimationFrame:fn=>frames.push(fn), invalidateAll(){refresh++},
-      gl:{LINK_STATUS:35714,getExtension:()=>({COMPLETION_STATUS_KHR:37297}), getProgramParameter(program,key){
-        if (key===37297) return program===1 && complete
-        assert.equal(program,1)
-        assert.equal(key,35714)
-        checks++
-        return linked
-      },getAttachedShaders:()=>[]}
-    })
-    assert.equal(choose('tab'), 'plain')
-    assert.equal(choose('tab'), 'plain')
-    assert.equal(frames.length,1)
-    frames.shift()()
-    assert.equal(refresh,0)
-    assert.equal(choose('face'),'plain')
-    assert.equal(checks,0)
-    complete = true
-    frames.shift()()
-    assert.equal(refresh,1)
-    assert.equal(choose('tab'),linked ? 'tab' : 'plain')
-    assert.equal(choose('tab'),linked ? 'tab' : 'plain')
-    assert.equal(choose('face'),'plain')
-    assert.equal(warnings,Number(!linked))
-    assert.equal(checks,1)
-  }
+test('the dock requests the upstream tab program, without unrelated shader features', () => {
+  const fragment = engineSource.slice(engineSource.indexOf('const FRAGMENT ='), engineSource.indexOf('function createEngine()'))
+  const start = engineSource.slice(engineSource.indexOf('  const PARTS:'), engineSource.indexOf('  const compiled = (program:'))
+  const variants = []
+  const { make } = moduleOf(fragment + start + '\nexport const make = () => start(whole(PARTS.tab | PARTS.lit))', {}, {
+    beside: {}, attr: 0, vs: {},
+    compile(_, source) { variants.push(source); return {} },
+    gl: { createProgram: () => ({}), attachShader() {}, bindAttribLocation() {}, linkProgram() {} }
+  })
+  assert.equal(make(), make(), 'one program per requested variant')
+  assert.equal(variants.length, 1)
+  const [shader] = variants
+  assert.match(shader, /^#version 300 es/)
+  assert.deepEqual(shader.match(/^#define \w+$/gm), ['#define FACE', '#define TAB', '#define LIT'])
+  assert.match(shader, /vec4 tabFace\(/)
+  assert.match(shader, /vec3 backdrop\(/)
 })
 
-test('mixed icon-only business docks keep the real label inside the optical rim', () => {
-  const component = readFileSync(new URL('../../packages/mobile-core/src/components/MobileBottomNav.vue', import.meta.url), 'utf8')
-  assert.match(component, /bottom-nav__bar--tab-travel:has\(\.bottom-nav__content--only\) \.bottom-nav__label\s*\{[^}]*top: -\.25em;/)
+test('pending glass waits for the initial program, releasing on readiness or interaction', () => {
+  const gate = engineSource.slice(engineSource.indexOf('  const needFor = (v:'), engineSource.indexOf('  const waitsOn = (v:'))
+  const dock = { visible: true, parts: ['tab', 'lit'] }
+  const early = new Map(), released = new Map()
+  let ready = false
+  const { waits, hurry } = moduleOf('let hurried = false;\n' + gate + '\nexport { waits }; export const hurry = () => { hurried = true }', {}, {
+    asyncGlass: false, early, released, HOLD: { most: 20000 }, needOfParts: parts => parts, awaited: () => ({}),
+    warmed: () => ready, holding: () => early.size > 0, follow() {}
+  })
+  early.set(dock, { since: 0 })
+  assert.equal(waits(dock, 10), true)
+  assert.equal(waits(dock, 50), true)
+  assert.equal(released.size, 0)
+  ready = true
+  assert.equal(waits(dock, 100), false)
+  assert.ok(released.has(dock))
+  ready = false
+  early.set(dock, { since: 0 })
+  assert.equal(waits(dock, 110), true)
+  hurry()
+  assert.equal(waits(dock, 120), false)
+  assert.equal(early.size, 0)
+})
+
+test('asynchronous glass keeps input responsive and releases each ready program independently', () => {
+  const startAt = engineSource.indexOf('  const onInput = (e:', engineSource.indexOf('  const released = new Map<GlassView'))
+  const endAt = engineSource.indexOf('  const u = ({ at, program }', startAt)
+  assert.ok(startAt > 0 && endAt > startAt)
+  const early = new Map(), released = new Map(), programs = new Map(), listeners = new Map()
+  const target = new EventTarget()
+  const dock = {visible: true, parts: 1}, button = {visible: true, parts: 2}
+  const flushes = []
+  let now = 10
+  const gate = engineSource.slice(startAt, endAt)
+  const { waits, waitsOn, resumePaint } = moduleOf('let pressed = false, hurried = false;\n' + gate + '\nexport { waits, waitsOn, resumePaint }', {}, {
+    early, released, asyncGlass: true, HOLD: { most: 20000 }, performance: { now: () => now },
+    Node: EventTarget, hostOf: () => ({ contains: node => node === target }),
+    window: { addEventListener: (type, handler) => listeners.set(type, handler), removeEventListener: type => listeners.delete(type) },
+    needOfParts: parts => parts,
+    lightest: (key, predicate) => programs.has(key) && predicate(programs.get(key)) ? programs.get(key) : undefined,
+    warmed: p => p.ready, holding: () => early.size > 0, follow() {}, wake() {},
+    start: key => { programs.set(key, {ready: false}); return true },
+    gl: { flush: () => flushes.push(now) },
+  })
+  programs.set(1, { ready: false })
+  programs.set(2, { ready: true })
+  early.set(dock, { since: 0 })
+  early.set(button, { since: 0 })
+  for (const type of ['pointerdown', 'keydown']) {
+    listeners.get(type)({type, target})
+    assert.equal(waits(dock, now), true)
+  }
+  assert.equal(waits(button, now), false)
+  assert.equal(waitsOn(button, 2), false)
+  programs.get(1).ready = true
+  assert.equal(waits(dock, ++now), false)
+  assert.equal(waitsOn(dock, 1), false)
+  assert.equal(waitsOn(dock, 3), true)
+  assert.deepEqual(flushes, [now])
+  now += 20001
+  assert.equal(waits(dock, now), false)
+  assert.equal(waitsOn(dock, 3), true)
+  assert.equal(early.size, 0)
+  dock.dirty = false
+  resumePaint()
+  assert.equal(dock.dirty, false)
+  programs.get(3).ready = true
+  resumePaint()
+  assert.equal(dock.dirty, true)
+  dock.dirty = false
+  resumePaint()
+  assert.equal(dock.dirty, false)
+  assert.equal(waitsOn(dock, 3), false)
+})
+
+test('travel docks keep all labels inside the optical rim and leave standalone icons centred', () => {
+  const component = coreSource('components/MobileBottomNav.vue')
+  assert.match(component, /bottom-nav__bar--tab-travel \.bottom-nav__label\s*\{[^}]*position: relative;[^}]*top: -\.25em;/)
+  assert.match(component, /\.bottom-nav__content--only\s*\{[^}]*justify-content: center;/)
 })

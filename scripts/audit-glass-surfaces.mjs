@@ -4,7 +4,7 @@ import { chromium } from 'playwright'
 import { strict as assert } from 'node:assert'
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
-const out = join(import.meta.dirname,'../artifacts/glass-controls')
+const out = process.env.GLASS_SURFACES_DIR || join(import.meta.dirname,'../artifacts/glass-controls')
 const browser = await chromium.launch(process.env.GLASS_CHROME ? {channel:'chrome'} : {})
 const report = {}
 const item = '[data-glass-accordion-item]'
@@ -12,7 +12,7 @@ async function check(colorScheme, fallback) {
   const name = colorScheme+(fallback ? '-fallback' : '')
   const page = await browser.newPage({viewport:{width:1040,height:980},hasTouch:true,colorScheme,
     reducedMotion:fallback?'reduce':'no-preference'})
-  page.setDefaultTimeout(70000)
+  page.setDefaultTimeout(Number(process.env.GLASS_TIMEOUT) || 70000)
   const errors = []
   page.on('pageerror',e=>errors.push(e.message))
   if (fallback) await page.addInitScript(()=>{
@@ -21,7 +21,7 @@ async function check(colorScheme, fallback) {
       return type.startsWith('webgl') ? null : get.call(this,type,...args)
     }
   })
-  await page.goto('http://127.0.0.1:18780/#card',{waitUntil:'domcontentloaded'})
+  await page.goto('http://127.0.0.1:'+(process.env.GLASS_REFERENCE_PORT || '18780')+'/#card',{waitUntil:'domcontentloaded'})
   const sides = ['left','right'].map(s=>page.frameLocator('#'+s))
   const data = report[name] = {}
   async function scene(demo) {
@@ -78,7 +78,23 @@ async function check(colorScheme, fallback) {
     for(const list of rows) {
       if (index>=0) await list.nth(index).evaluate(el=>{if(!el.hasAttribute('data-open')) throw Error('accordion has not opened')})
     }
-    await page.waitForTimeout(fallback?350:1200)
+    // Springs advance per animation frame. On a busy machine the nominal
+    // transition time can elapse while only a few frames have been painted.
+    await Promise.all(rows.map(list=>list.evaluateAll(async els=>{
+      const deadline=performance.now()+60000
+      let previous, stable=0
+      do {
+        await new Promise(requestAnimationFrame)
+        const bounds=els.map(el=>{
+          const b=el.getBoundingClientRect()
+          return [b.x,b.y,b.width,b.height].join(',')
+        }).join('/')
+        stable=previous===bounds ? stable+1 : 0
+        previous=bounds
+        if(stable>=8 && els.every(el=>el.getAnimations().every(a=>a.playState!=='running')))return
+      }while(performance.now()<deadline)
+      throw Error('Accordion bounds did not settle: '+previous)
+    })))
   }
   await geometry('idle',rows)
   data.pillPaint = await painted(rows[1])

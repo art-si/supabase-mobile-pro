@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { textFonts } from './mobile-text.mjs'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -34,8 +35,19 @@ try {
     '.agents/skills/uni-app-x-compatibility/references/targets.md', '.agents/skills/uni-app-x-compatibility/references/sources.json',
     '.agents/skills/uni-app-x-compatibility/scripts/compare-controls.mjs',
     'scripts/mobile-weixin-view.mjs', 'scripts/mobile-page-back.mjs', 'scripts/workspace-local-preview.mjs',
+    'scripts/mobile-core-source.mjs', 'scripts/mobile-core-sync.mjs', 'scripts/mobile-pages.mjs', 'docs/mobile-source-layout.md',
     'scripts/workspace-clients.mjs',
-    'packages/mobile-core/src/root-back.ts', 'packages/mobile-core/src/app-back.ts',
+    'packages/mobile-core/src/static/auth-icons/github-fill.png',
+    'packages/mobile-core/src/static/app-icons/forest/apps-2-line.png',
+    'packages/mobile-core/src/static/RemixIcon-LICENSE.txt',
+    'packages/mobile-core/src/assets/icons/auth/auth-icons.json',
+    'packages/mobile-core/src/composables/navigation/back/root-back.ts', 'packages/mobile-core/src/composables/navigation/back/app-back.ts',
+    'packages/mobile-core/src/composables/layout/native-motion.ts', 'packages/mobile-core/src/utils/platform/native/interaction/native-scroll-position.ts',
+    'packages/mobile-core/src/composables/navigation/web-tab-transition.ts', 'packages/mobile-core/src/styles/layout/tab-transition.scss',
+    'packages/mobile-core/src/utils/platform/harmony-visual-bridge.ts', 'packages/mobile-core/src/utils/platform/harmony-services.ts',
+    'packages/mobile-core/native/harmony-dock/DockNative.ets', 'packages/mobile-core/native/harmony-dock/cpp/DockModule.cpp',
+    'packages/mobile-core/uni_modules/mobile-pro-harmony/utssdk/app-harmony/HarmonyDock.ets',
+    'packages/mobile-core/uni_modules/mobile-pro-glass/utssdk/app-android/GlassEffect.java',
     '.agents/skills/mobile-keyboard/SKILL.md', '.agents/skills/mobile-keyboard/agents/openai.yaml',
     '.agents/skills/mobile-liquid-glass/SKILL.md', '.agents/skills/mobile-liquid-glass/agents/openai.yaml',
     '.agents/skills/mobile-liquid-glass/references/materials.md', '.agents/skills/mobile-liquid-glass/references/motion.md',
@@ -50,9 +62,13 @@ try {
     '.agents/references/apple-mobile-visual.md', 'docs/mobile-consumer.md',
     'scripts/mobile-runtime.mjs', 'scripts/mobile-dev-port.mjs', 'scripts/mobile-scaffold.mjs', 'scripts/mobile-x.mjs', 'scripts/mobile-x-project.mjs',
     'scripts/mobile-x-wot.mjs', 'templates/starter/mobile-x.json', 'templates/starter/src/pages/home/index.vue',
-    'packages/mobile-core/src/latest-request.ts', 'packages/mobile-core/assets/fonts/NotoSansSC-OFL.txt'
+    'packages/mobile-core/src/utils/data/latest-request.ts', 'packages/mobile-core/assets/fonts/NotoSansSC-OFL.txt',
+    'scripts/mobile-text.mjs', 'packages/mobile-core/assets/fonts/mobile-pro-icons.ttf',
+    'packages/mobile-core/uni_modules/mobile-pro-links/utssdk/app-android/AndroidPkce.java'
   ]
   for (const file of expected) assert.ok(existsSync(join(pkg, file)), `缺少包内文件：${file}`)
+  for (const name of [...textFonts('harmony'), ...textFonts('tms-sc')])
+    assert.ok(existsSync(join(pkg, 'packages/mobile-core/assets/fonts', name)), '缺少原生文字字体 ' + name)
   const skillLock = JSON.parse(readFileSync(join(pkg, 'skills-lock.json'), 'utf8'))
   assert.equal(skillLock.entryHashNormalization, 'LF')
   for (const [name, entry] of Object.entries(skillLock.skills)) {
@@ -65,8 +81,16 @@ try {
   const recipe = JSON.parse(readFileSync(join(app, 'mobile-x.json'), 'utf8'))
   const scripts = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).scripts
   assert.equal(recipe.manifest['uni-app-x'].vapor, true)
+  assert.match(recipe.androidDebug.bundle, /^dev\.mobileworkspace\.app_[a-z0-9_]+\.debug$/)
   assert.equal(scripts.postinstall, 'mobile-pro design --link')
+  assert.equal(scripts['check:scaffold'], 'mobile-pro check-scaffold')
+  run(process.execPath, [cli, 'check-scaffold'], app)
   assert.equal(scripts['build:h5'], 'mobile-pro uni build -p h5 --outDir docs')
+  for (const target of ['android', 'harmony']) {
+    assert.ok(recipe.platforms.includes('app-' + target))
+    assert.equal(scripts['build:native:' + target], 'mobile-pro x build app-' + target)
+    assert.equal(scripts['build:' + target], scripts['build:native:' + target])
+  }
   for (const target of recipe.platforms) assert.equal(scripts['build:x:' + target], 'mobile-pro x build ' + target)
   const design = run(process.execPath, [cli, 'design'], app, true)
   assert.equal(design.split(/\r?\n/)[0], join(pkg, '.agents/skills/mobile-platform/SKILL.md'))
@@ -76,7 +100,9 @@ try {
   // Read and run inside the unpacked artifact, not the repository.
   const { prepareMobileCore: preparePacked } = await import(pathToFileURL(join(pkg, 'scripts/mobile-runtime.mjs')).href)
   const core = preparePacked(app)
-  assert.ok(existsSync(join(core, 'h5-boot.html')))
+  assert.ok(existsSync(join(core, 'assets/boot/h5-boot.html')))
+  assert.ok(existsSync(join(core, 'components/MobileAction.vue')))
+  assert.ok(!existsSync(join(core, 'android')))
   assert.ok(!existsSync(join(core, '.agents')))
   if (!packOnly) {
     run('pnpm', ['install', '--no-frozen-lockfile'], app)

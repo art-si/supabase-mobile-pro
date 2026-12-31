@@ -22,7 +22,7 @@ SOFTWARE. */
 // glass-date-reel.tsx at eb79ea7. Keep the upstream geometry, draw and
 // motion loop intact. The Vue adapter supplies segment labels and ISO values.
 import { rubberBand, stepSpring, type Spring } from './engine'
-import { bindReelInput } from '../../web-glass-reel-input'
+import { bindReelInput } from '../../utils/glass/web/web-glass-reel-input'
 
 export const DATE_REEL = {
   row: 36,
@@ -102,8 +102,10 @@ class Reels {
     this.last = now
     let moving = false
     for (const reel of this.reels.values()) {
+      const was = reel.pos
       if (this.step(reel, dt)) moving = true
-      this.draw(reel)
+      // (A reel that has not moved is laid out as it is: whatever else moves one draws it there.)
+      if (reel.pos !== was) this.draw(reel)
     }
     if (moving) this.wake()
   }

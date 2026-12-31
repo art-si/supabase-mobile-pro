@@ -1,12 +1,15 @@
+import { coreSource } from '../mobile-core-source.mjs'
+import '../fixtures/use-render-control.mjs'
+import { review } from '../render-review.mjs'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import test from 'node:test'
 import ts from 'typescript'
 import * as vue from 'vue'
 import { createMobileViteConfig } from '../mobile-runtime.mjs'
-import { readInputTrace, refractionSubmitted } from '../render-input-trace.mjs'
+import { readInputTrace, readTabTaps, refractionSubmitted } from '../render-input-trace.mjs'
 
 const build = 'build-testQA'
 const root = resolve(import.meta.dirname, '../..')
@@ -31,7 +34,12 @@ test('the native define requires both an isolated QA stage and its current build
     })
     rmSync(context, { recursive: true, force: true })
   })
-  const qa = join(root, 'artifacts/render-check', build)
+  // H5 resolves the real project folder when selecting its icon pipeline.
+  const stages = join(root, 'artifacts/render-check')
+  mkdirSync(stages, { recursive: true })
+  const qa = mkdtempSync(join(stages, 'build-'))
+  t.after(() => rmdirSync(qa))
+  const token = basename(qa)
   function flag(platform, app = qa, project = app) {
     process.env.UNI_CLI_CONTEXT = context
     process.env.UNI_PLATFORM = platform
@@ -41,19 +49,19 @@ test('the native define requires both an isolated QA stage and its current build
   }
   delete process.env.MOBILE_PRO_QA_DOCK
   assert.equal(flag('app-harmony'), false)
-  process.env.MOBILE_PRO_QA_DOCK = build
-  assert.equal(flag('app-harmony'), JSON.stringify(build))
-  assert.equal(flag('app-android'), JSON.stringify(build))
+  process.env.MOBILE_PRO_QA_DOCK = token
+  assert.equal(flag('app-harmony'), JSON.stringify(token))
+  assert.equal(flag('app-android'), JSON.stringify(token))
   assert.equal(flag('app-ios'), false)
   assert.equal(flag('h5'), undefined)
-  assert.equal(flag('app-harmony', join(context, build)), false)
+  assert.equal(flag('app-harmony', join(context, token)), false)
   assert.equal(flag('app-android', qa, context), false)
   process.env.MOBILE_PRO_QA_DOCK = 'build-old123'
   assert.equal(flag('app-android'), false)
 })
 
 function load(name, deps = {}, globals = {}) {
-  const source = readFileSync(join(root, 'packages/mobile-core/src', name + '.ts'), 'utf8')
+  const source = coreSource(name + '.ts')
   const { outputText } = ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022
   } })
@@ -62,7 +70,7 @@ function load(name, deps = {}, globals = {}) {
   return api
 }
 
-function gesture(flag, cancel = false) {
+function gesture(flag, cancel = false, shortTaps = false) {
   let now = start + 15
   const timers = [], logs = []
   const { useLiquidDock } = load('use-liquid-dock', {
@@ -70,7 +78,7 @@ function gesture(flag, cancel = false) {
     './frame-scheduler': { createFrameScheduler: () => ({ schedule() {}, cancel() {} }) },
     './glass-physics': load('glass-physics'),
     './vendor/liquid-glass/glass-tab-bar-motion': {
-      createTabBarMotion: () => ({ press() {}, step() {}, move() {}, held: true, over: 0, release() {} })
+      createTabBarMotion: () => ({ layout() {}, press() {}, step() {}, move() {}, held: true, over: 0, release() {} })
     }
   }, {
     ...(flag === undefined ? {} : { __MOBILE_PRO_QA_DOCK__: flag }),
@@ -78,11 +86,21 @@ function gesture(flag, cancel = false) {
     setTimeout(fn, delay) { assert.ok(delay > 400); timers.push(fn) }
   })
   const dock = useLiquidDock({
-    fluid: 'travel', active: () => 0, count: () => 4, enabled: () => true,
+    fluid: 'travel', active: () => 0, key: () => '0', count: () => 4, enabled: () => true,
     width: () => 336, height: () => 62, viewport: () => 360, covered: () => false,
     glass: () => true, isAction: () => false, select() {}
   })
   const point = x => ({ clientX: x, clientY: 723.5, target: 'private' })
+  if (shortTaps) {
+    for (const x of [135, 298]) {
+      dock.touchStart({ touches: [point(x)] })
+      now += 18
+      dock.touchEnd({ changedTouches: [point(x)] })
+      now += 80
+    }
+    timers.forEach(fn => fn())
+    return logs
+  }
   dock.touchStart({ touches: [point(60)] })
   now = start + 36
   dock.reportRefraction?.()
@@ -134,11 +152,25 @@ const payload = gesture(build)[0]
 const row = (message, pid = 3637, tag = 'A03d00/JSAPP') =>
   '12-26 16:06:42.616  ' + pid + '  3754 I ' + tag + ': ' + message + ' at _mobile-core/use-liquid-dock.ts:53'
 
+test('real dock tap callbacks can certify a quick switch without accepting them as a drag', () => {
+  const lines = gesture(build, false, true).map(message => row(message))
+  assert.equal(lines.length, 2)
+  for (const platform of ['android', 'harmony']) {
+    const source = data => ({ platform, build, shell: cmd => cmd.startsWith('pidof ') ? '3637' : data.join('\n') })
+    const taps = readTabTaps(source(lines), start, start + 500, 2)
+    assert.deepEqual(taps.map(item => [item.up - start, item.count]), [[33, 0], [131, 0]])
+    assert.throws(() => readTabTaps(source(lines), start, start + 500, 1), /ambiguous/)
+    assert.throws(() => readTabTaps(source(lines.toReversed()), start, start + 500, 2), /sequence/)
+    assert.throws(() => readTabTaps(source([row(payload)]), start, times.releaseEnd, 1), /sequence/)
+    assert.throws(() => readInputTrace({ ...source([lines[0]]), times: { ...times, down: start } }), /Incomplete/)
+  }
+})
+
 test('Android and Harmony extract event epochs from the QA PID and ignore stale lines and log headers', () => {
   for (const platform of ['android', 'harmony']) {
     let reads = 0
     const shell = cmd => {
-      if (cmd.startsWith('pidof ')) return platform === 'android' ? '3637\n' : ' 3637 com.diaoyouji.fishing.renderqa\n'
+      if (cmd.startsWith('pidof ')) return platform === 'android' ? '3637\n' : ' 3637 ' + review.packages.harmony + '\n'
       assert.ok(cmd.includes(platform === 'android' ? 'logcat -d --pid=3637' : 'hilog -x -P 3637'))
       assert.ok(cmd.includes('-e PRO_DOCK_QA_V2'))
       if (!reads++) return ''

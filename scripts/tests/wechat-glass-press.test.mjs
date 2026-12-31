@@ -1,6 +1,6 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
 function harness(tinted = false) {
@@ -26,7 +26,7 @@ function harness(tinted = false) {
   }
   function load(name) {
     if (mocks[name]) return mocks[name]
-    const source = readFileSync(new URL('../../packages/mobile-core/src/' + name + '.ts', import.meta.url), 'utf8')
+    const source = coreSource(name + '.ts')
     const { outputText } = ts.transpileModule(source, { compilerOptions: {
       module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022
     } })

@@ -1,11 +1,31 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 
-const source = readFileSync(new URL('../../packages/mobile-core/src/native-map.ts', import.meta.url), 'utf8')
+const source = coreSource('native-map.ts')
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+test('overview zoom follows the measured longitude span at each screen width', () => {
+  const exports = {}
+  runInNewContext(compiled, { exports })
+  const fit = exports.nativeOverviewZoom
+  for (const width of [320, 361 + 1 / 3, 394, 740]) {
+    const span = width * 360 / (256 * 2 ** 4)
+    for (const factor of [Math.SQRT1_2, 1, Math.SQRT2]) {
+      const half = factor * span / 2
+      const zoom = fit(width, 4, 104 - half, 104 + half)
+      assert.ok(Math.abs(zoom - 4 - Math.log2(factor)) < 1e-6)
+    }
+  }
+  assert.equal(fit(361, 4, 90, 90), 4)
+  assert.equal(fit(361, 4, 178, -178), 4)
+  assert.equal(fit(0, 4, 80, 128), 4)
+  assert.equal(fit(361, 4, NaN, 123), 4)
+  assert.equal(fit(361, 4, -180, 180), 4)
+  assert.equal(fit(361, 4, 88, 119.8), 4)
+})
+
 function harness() {
   const exports = {}, callbacks = [], cancelled = new Set()
   runInNewContext(compiled, { exports, setTimeout(callback, delay) {

@@ -1,11 +1,11 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import * as vue from 'vue'
 
-const source = readFileSync(new URL('../../packages/mobile-core/src/glass-toasts.ts', import.meta.url),'utf8')
+const source = coreSource('glass-toasts.ts')
 const { outputText } = ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
 function fixture(t) {
   t.mock.timers.enable({apis:['Date','setTimeout'],now:1})
@@ -37,6 +37,29 @@ test('repeated copies stack independently, queued cards wait for a visible slot'
   advance(800)
   assert.deepEqual(Array.from(cards.value,c=>c.id),[1])
   advance(4200)
+  assert.equal(cards.value.length,0)
+})
+test('overlapping uploads update their own card and never revive a dismissed one', async t => {
+  const { cards, send, message, props, dismiss, advance } = fixture(t)
+  props.kind = 'loading'
+  await send('Upload A')
+  await send('Upload B')
+  props.kind = 'info'
+  await send('A new version is ready')
+  props.kind = 'success'
+  props.sequence = 1
+  message.value = 'Photos uploaded'
+  await vue.nextTick()
+  assert.deepEqual(Array.from(cards.value, card => [card.id,card.text]), [
+    [3,'A new version is ready'], [2,'Upload B'], [1,'Photos uploaded']
+  ])
+  dismiss(2)
+  props.sequence = 2
+  props.kind = 'error'
+  message.value = 'Upload failed'
+  await vue.nextTick()
+  assert.deepEqual(Array.from(cards.value, card => card.id), [3,1])
+  advance(5000)
   assert.equal(cards.value.length,0)
 })
 test('hover and focus pause independently without renewing a five-second timer',async t=>{
@@ -76,13 +99,17 @@ test('loading updates in place, preserves action identity and clears the whole q
 })
 
 test('business feedback follows the foreground page and falls back when glass is off', async () => {
-  const source = readFileSync(new URL('../../packages/mobile-core/src/mobile-notice.ts', import.meta.url), 'utf8')
-  const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } })
-  const api = {}, system = []
+  function compile(file) {
+    const source = coreSource(file + '.ts')
+    return ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+  }
+  const api = {}, system = [], host = {}
+  const uni = { showToast: item => system.push(item.title), hideToast: () => system.pop() }
+  runInNewContext(compile('notice-host'), { exports: host, uni })
   let events
-  runInNewContext(outputText, {
-    exports: api, uni: { showToast: item => system.push(item.title), hideToast: () => system.pop() },
-    require: name => name === 'vue'
+  runInNewContext(compile('mobile-notice'), {
+    exports: api, uni,
+    require: name => name === './notice-host' ? host : name === 'vue'
       ? { ...vue, onMounted: fn => { events.mount = fn }, onBeforeUnmount: vue.onScopeDispose }
       : { onPageShow: fn => { events.show = fn }, onPageHide: fn => { events.hide = fn } }
   })

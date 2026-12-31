@@ -26,6 +26,19 @@ public final class GlassWash {
     private static String lastKey;
     private static WeakReference<Bitmap> last = new WeakReference<>(null);
 
+    // The runtime can include a default title row even on custom-title pages.
+    // Measure the actual host window, using the same safe bounds as the wash.
+    public static double systemTop(android.app.Activity activity) {
+        if (activity == null || Build.VERSION.SDK_INT < 30) return -1;
+        View root = activity.getWindow().peekDecorView();
+        if (root == null) return -1;
+        WindowInsets window = root.getRootWindowInsets();
+        if (window == null) return -1;
+        float density = root.getResources().getDisplayMetrics().density;
+        int top = window.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()).top;
+        return density > 0 && top > 0 ? top / (double) density : -1;
+    }
+
     public static int update(View host, int width, int height, int base, String layers) {
         // Older consumers may still pass their canvas ID. A TextureView
         // cannot display an ordinary View foreground or background.

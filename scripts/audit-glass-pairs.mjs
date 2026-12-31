@@ -7,7 +7,7 @@ import { join } from 'node:path'
 const fixedClock=process.argv.includes('--fixed-clock')
 const sliderOnly=process.argv.includes('--slider-only')
 const switchOnly=process.argv.includes('--switch-only')
-const dir=join(import.meta.dirname,'../artifacts/glass-controls',switchOnly?'switch-live':sliderOnly?(fixedClock?'slider-clock':'slider-live'):'.')
+const dir=join(process.env.GLASS_AUDIT_DIR || join(import.meta.dirname,'../artifacts/glass-controls'),switchOnly?'switch-live':sliderOnly?(fixedClock?'slider-clock':'slider-live'):'.')
 mkdirSync(dir,{recursive:true})
 const fallback=process.argv.includes('--canvas2d')
 const doubleDensity=fallback && process.argv.includes('--dpr2')
@@ -128,17 +128,17 @@ async function run(colorScheme){
   const p=await browser.newPage({viewport:{width:1040,height:980},hasTouch:true,deviceScaleFactor:doubleDensity?2:1,colorScheme})
   const errors=[]
   p.on('pageerror',e=>errors.push(e.message))
-  p.setDefaultTimeout(45000)
+  p.setDefaultTimeout(Number(process.env.GLASS_TIMEOUT) || 45000)
   const left=p.frameLocator('#left'),right=p.frameLocator('#right')
-  if(fallback)await p.addInitScript(()=>{
-    if(location.port!=='18774')return
+  if(fallback)await p.addInitScript(port=>{
+    if(location.port!==port)return
     const normal=HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext=function(name,...args){
       return name==='webgl2'?null:normal.call(this,name,...args)
     }
-  })
+  },process.env.GLASS_KIT_PORT || '18774')
   if(fixedClock && sliderOnly)await p.clock.install()
-  await p.goto('http://127.0.0.1:18780/#switch',{waitUntil:'domcontentloaded'})
+  await p.goto('http://127.0.0.1:'+(process.env.GLASS_REFERENCE_PORT || 18780)+'/#switch',{waitUntil:'domcontentloaded'})
   const entry=report[colorScheme]={}
   const snap=async name=>{
     await p.waitForTimeout(850)
@@ -170,13 +170,14 @@ async function run(colorScheme){
       // Independent animation loops can be a few frames apart even when
       // started by the same tap. Wait for the actual canvas to stop changing.
       await lenses[side].first().evaluate(async canvas=>{
-        let identical=0,last=''
+        let identical=0,frames=0,last=''
         const start=performance.now()
-        while(performance.now()-start<12000){
+        while(performance.now()-start<120000){
           await new Promise(r=>requestAnimationFrame(r))
+          ++frames
           const frame=canvas.toDataURL()
           identical=last===frame?identical+1:0
-          if(identical>=5 && performance.now()-start>850)return
+          if(frames>=32 && identical>=12 && performance.now()-start>1000)return
           last=frame
         }
         throw Error('switch did not settle')
@@ -333,7 +334,16 @@ async function run(colorScheme){
       }
       await snap('card')
       assert.equal(await card.evaluate(c=>getComputedStyle(c).borderRadius),'28px')
-      assert.match(await card.evaluate(c=>getComputedStyle(c).boxShadow),/55.9px/)
+      // Frosted cards cast the shadow in their shader. Only liquid cards
+      // need a separate CSS shadow in the current React implementation.
+      const reference=left.locator('[data-glass-host]').filter({hasText:'Istanbul'}).first()
+      const cardText=el=>el.innerText.replace(/\s/g,'')
+      assert.equal(await reference.evaluate(cardText),'Istanbul16°CloudyH:19°L:15°')
+      assert.equal(await card.evaluate(cardText),await reference.evaluate(cardText))
+      const shadows=el=>[getComputedStyle(el).boxShadow,...[...el.children].filter(child=>getComputedStyle(child).boxShadow!=='none').map(child=>getComputedStyle(child).boxShadow)]
+      assert.equal(await card.getAttribute('data-surface'),'frosted')
+      assert.ok(await card.evaluate(el=>el.hasAttribute('data-glass-face')))
+      assert.deepEqual(await card.evaluate(shadows),await reference.evaluate(shadows))
     }else if(name==='input'){
       for(const frame of [left,right]){
         const input=frame.locator('input:visible').first()
@@ -382,23 +392,25 @@ async function run(colorScheme){
         await input.tap()
         await input.fill('cal')
         const result=frame.locator(side==='official'?'[role=option]':'.mobile-search__suggestion').filter({hasText:'Calendar'}).first()
-        await result.waitFor({timeout:9000})
+        await result.waitFor({timeout:Number(process.env.GLASS_TIMEOUT) || 9000})
         await snap(side+'-'+name)
         await result.tap()
         await p.waitForTimeout(500)
         if(side==='official')assert.match(await input.getAttribute('placeholder')||'',/Opened Calendar/)
-        else await frame.getByText('Opened Calendar. Search again',{exact:true}).first().waitFor({timeout:7500})
+        else await frame.locator('.uni-input-placeholder:visible,.glass-search__marquee:visible')
+          .filter({hasText:'Opened Calendar. Search again'}).first().waitFor({timeout:Number(process.env.GLASS_TIMEOUT) || 7500})
       }else{
         const pop=name==='popover'
         const trigger=frame===left ? frame.locator('#root button').first() : frame.locator(pop?'#glass-pop':'#glass-drop')
         await trigger.tap()
         const item=frame.getByText(pop?'In an hour':'Duplicate',{exact:true}).last()
-        await item.waitFor({timeout:9000})
+        await item.waitFor({timeout:Number(process.env.GLASS_TIMEOUT) || 9000})
         await snap(side+'-'+name)
         await item.tap()
-        await p.waitForTimeout(1000)
-        if(pop)assert.match((await trigger.textContent()).replace(/\s/g,''),/Inanhour/)
-        else assert.equal(await item.isVisible(),false)
+        if(pop){
+          await trigger.filter({hasText:/In\s*an\s*hour/}).waitFor()
+          assert.match((await trigger.textContent()).replace(/\s/g,''),/Inanhour/)
+        }else await item.waitFor({state:'hidden'})
       }
       console.log('PASS',colorScheme,name,side)
     }
@@ -444,15 +456,22 @@ async function run(colorScheme){
       await snap(id+'-reset')
     }
     if(id==='tabs'){
-      for(const label of ['Day','Month','Year']){
-        for(const frame of [left,right])await frame.getByText(label,{exact:true}).first().tap()
-        await p.waitForTimeout(420)
+      for(const [label,value] of [['Week','52.1'],['Day','8.4'],['Month','214'],['Year','2,480']]){
+        if(label!=='Week'){
+          for(const frame of [left,right])await frame.getByText(label,{exact:true}).first().tap()
+          await p.waitForTimeout(420)
+        }
+        for(const frame of [left,right]){
+          await frame.getByText('Distance this '+label.toLowerCase(),{exact:true}).waitFor()
+          await frame.getByText('km',{exact:true}).waitFor()
+        }
+        assert.equal(await left.locator('.t-reel + .sr-only').innerText(),value)
+        assert.equal(await right.locator('.distance .glass-counter').getAttribute('aria-label'),value+'km')
       }
       await snap('counter')
       const bounds=await Promise.all([left.locator('[role=radio]').first(),right.locator('.mobile-segmented__option').first()].map(async node=>await node.count()?node.evaluate(el=>[el.parentElement.offsetWidth,el.offsetWidth]):[]))
       assert.deepEqual(bounds[0],bounds[1])
       entry.tabs=bounds
-      for(const frame of [left,right])await frame.getByText('Distance this year',{exact:true}).waitFor()
     }
   }
   await p.selectOption('#choose','date-reel')

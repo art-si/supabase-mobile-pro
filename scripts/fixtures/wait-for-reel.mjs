@@ -1,6 +1,6 @@
 // Published values can precede the end of the spring by several frames.
 export async function waitForReel(page, wheels) {
-  const deadline = Date.now() + 12000
+  const deadline = Date.now() + (Number(process.env.GLASS_TIMEOUT) || 12000)
   for (;;) {
     const rows = await wheels.evaluateAll(cols => cols.map(col => {
       const reel = col.closest('[data-reel]')

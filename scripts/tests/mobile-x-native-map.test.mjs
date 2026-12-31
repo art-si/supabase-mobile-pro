@@ -1,9 +1,10 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { test } from 'node:test'
-import { nativeMapProvider, prepareHarmonyAmapKey, prepareNativeMapProvider, prepareNativeMapRuntimeProvider, verifyAmapPlugin, withoutTencentMapModule } from '../mobile-x-native-map.mjs'
+import { nativeMapProvider, prepareAndroidAmapKey, prepareHarmonyAmapKey, prepareNativeMapProvider, prepareNativeMapRuntimeProvider, verifyAmapPlugin, withoutTencentMapModule } from '../mobile-x-native-map.mjs'
 
 test('native provider selection keeps H5 and WeChat on their own engine', () => {
   for (const platform of ['app-harmony', 'app-android', 'app-ios']) {
@@ -30,11 +31,11 @@ test('switching one native platform removes its Tencent module without changing 
 })
 
 test('the shared native map stages the real AMap component and context together', () => {
-  const source = readFileSync(new URL('../../packages/mobile-core/src/components/MobileNativeMap.vue', import.meta.url), 'utf8')
+  const source = coreSource('components/MobileNativeMap.vue')
   assert.equal(prepareNativeMapProvider(source, 'tencent'), source)
   const amap = prepareNativeMapProvider(source, 'amap')
   assert.match(amap, /<amap\s/)
-  const runtime = readFileSync(new URL('../../packages/mobile-core/src/native-map.ts', import.meta.url), 'utf8')
+  const runtime = coreSource('native-map.ts')
   assert.equal(prepareNativeMapRuntimeProvider(runtime, 'tencent'), runtime)
   assert.ok(prepareNativeMapRuntimeProvider(runtime, 'amap').includes("configuredNativeMapProvider = 'amap' as NativeMapProvider"))
   assert.ok(amap.includes('v-if="canMount"'))
@@ -63,6 +64,39 @@ test('missing, old, or platform-incomplete AMap source cannot silently compile a
   assert.throws(() => verifyAmapPlugin(root, 'app-harmony'), /AMAP_NATIVE_PLATFORM_REQUIRED/)
   writeFileSync(join(native, 'presence-check.uts'), '// File presence fixture; never used to build or run a map.')
   assert.equal(verifyAmapPlugin(root, 'app-harmony'), root)
+})
+
+test('Android AMap replaces only staged SDK metadata, ignores commented examples and fails closed', t => {
+  const root = mkdtempSync(join(tmpdir(), 'mobile-pro-amap-'))
+  const file = join(root, 'AndroidManifest.xml')
+  t.after(() => {
+    assert.ok(root.startsWith(join(tmpdir(), 'mobile-pro-amap-')))
+    rmSync(root, { recursive: true, force: true })
+  })
+  const key = 'a'.repeat(32), next = 'b'.repeat(32)
+  const marker = 'com.amap.api.v2.apikey'
+  const example = '<meta-data android:name="' + marker + '" android:value="sample" />'
+  const other = '<meta-data android:name="other" android:value="retain" />'
+  const source = '<manifest><application android:label="name">' + other + '<!-- ' + example + ' --></application></manifest>'
+  assert.throws(() => prepareAndroidAmapKey(file, key), /AMAP_ANDROID_CONFIG_REQUIRED/)
+  writeFileSync(file, source)
+  for (const invalid of [undefined, '', key + '"', 'x'.repeat(32)]) {
+    assert.throws(() => prepareAndroidAmapKey(file, invalid), /AMAP_ANDROID_API_KEY_REQUIRED/)
+    assert.equal(readFileSync(file, 'utf8'), source)
+  }
+  prepareAndroidAmapKey(file, ' ' + key + ' ')
+  assert.ok(readFileSync(file, 'utf8').includes(example.replace('sample', key)))
+  prepareAndroidAmapKey(file, next)
+  const staged = readFileSync(file, 'utf8')
+  assert.equal(staged.split(marker).length, 2)
+  assert.ok(staged.includes(other) && staged.includes(example.replace('sample', next)))
+  assert.ok(!staged.includes(key))
+  assert.throws(() => prepareAndroidAmapKey(file), /AMAP_ANDROID_API_KEY_REQUIRED/)
+  for (const malformed of ['<manifest/>', source + source, '<application/>', '<application>' + marker + '</application>']) {
+    writeFileSync(file, malformed)
+    assert.throws(() => prepareAndroidAmapKey(file, key), /AMAP_ANDROID_CONFIG_INVALID/)
+    assert.equal(readFileSync(file, 'utf8'), malformed)
+  }
 })
 
 test('Harmony AMap requires a native SDK key and only updates staged JSON5 metadata', t => {

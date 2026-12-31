@@ -1,13 +1,13 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import ts from 'typescript'
 import * as vue from 'vue'
-import * as sessions from '../../packages/mobile-core/src/session-snapshot.ts'
-import * as rest from '../../packages/mobile-core/src/supabase-rest.ts'
-import * as errors from '../../packages/mobile-core/src/user-facing-error.ts'
+import * as sessions from '../../packages/mobile-core/src/stores/session/session-snapshot.ts'
+import * as rest from '../../packages/mobile-core/src/api/transport/supabase-rest.ts'
+import * as errors from '../../packages/mobile-core/src/utils/errors/user-facing-error.ts'
 
-const source = readFileSync(new URL('../../packages/mobile-core/src/business-auth.ts', import.meta.url), 'utf8')
+const source = coreSource('business-auth.ts')
 const script = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText
@@ -146,4 +146,20 @@ test('expired access retries once, one-use operations and business denials never
   assert.equal(calls, 2)
   assert.equal(refreshes, 1)
   assert.equal(auth.isLoggedIn.value, true)
+})
+
+test('Huawei goes through the same business checks and revokes only a denied grant', async () => {
+  const calls = []
+  const { auth, values } = client(assert.fail, {}, {
+    async verify(access) {
+      if (access === 'access-denied') throw Error('no business profile')
+      return () => calls.push(access)
+    },
+    async revoke(access, local) { calls.push([access, local]) },
+  })
+  await auth.loginWithHuawei(grant('allowed'))
+  assert.equal(JSON.parse(values.get('session')).user.id, 'allowed')
+  await assert.rejects(auth.loginWithHuawei(grant('denied')), /no business profile/)
+  assert.equal(auth.isLoggedIn.value, false)
+  assert.deepEqual(calls, ['access-allowed', ['access-denied', true]])
 })

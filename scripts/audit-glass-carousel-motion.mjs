@@ -15,12 +15,11 @@ async function compare(mode,colorScheme) {
   const key=mode+'-'+colorScheme
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
-  page.setDefaultTimeout(90000)
+  page.setDefaultTimeout(Number(process.env.GLASS_TIMEOUT)||90000)
   try {
     await page.clock.install()
-    await page.goto('http://127.0.0.1:18780/#carousel',{waitUntil:'domcontentloaded'})
     const demo='glass-carousel-'+mode
-    if (mode!=='basic') await page.selectOption('#demo',demo)
+    await page.goto('http://127.0.0.1:'+(process.env.GLASS_REFERENCE_PORT||18780)+'/?demo='+demo+'#carousel',{waitUntil:'domcontentloaded'})
     const sides=['#left','#right'].map(s=>page.frameLocator(s))
     const dots=sides.map((s,i)=>s.locator(i ? '.paired.'+demo+' .glass-carousel__step' : '[data-glass-carousel-dot]'))
     await Promise.all(dots.map(d=>d.last().waitFor()))
@@ -28,7 +27,7 @@ async function compare(mode,colorScheme) {
     await page.waitForTimeout(1100)
     const first=await page.locator('#left').boundingBox(),second=await page.locator('#right').boundingBox()
     const clip={x:first.x,y:first.y,width:second.x+second.width-first.x,height:560}
-    await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+1200))
+    await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+30000))
     const advance=ms=>page.clock.runFor(ms)
     // Give both renderers one complete frame for the first host movement.
     // Playwright schedules animation frames at multiples of 16ms.
@@ -59,7 +58,7 @@ async function compare(mode,colorScheme) {
         const error=Math.max(...left.faces.map((f,j)=>Math.abs(f.offset-right.faces[j].offset)))
         rows.push({action,index,time,left,right,error,image})
         if (left.selected!==index || right.selected!==index) throw Error(JSON.stringify(rows.at(-1)))
-        await page.screenshot({path:join(out,image),clip,timeout:60000})
+        await page.screenshot({path:join(out,image),clip,timeout:Number(process.env.GLASS_TIMEOUT)||90000})
         if (action==='back' && time===240) break
       }
       writeFileSync(join(out,key+'.json'),JSON.stringify(rows,null,2))

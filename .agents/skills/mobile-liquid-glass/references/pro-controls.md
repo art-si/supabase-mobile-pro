@@ -14,7 +14,7 @@ installMobilePlugins(app, { glassStorage: 'my-app.display.v1' })
 
 先在工作台运行对应的 React 示例，再对照官方组件页、示例文件和同版本实现。上游 [liquid-glass Skill](../../liquid-glass/SKILL.md) 用于定位组件。遇到平台限制时在 Pro 公共层适配，记录尚未还原的效果。
 
-底栏查阅 [Tab Bar 文档](https://liquidglass.onemorethink.dev/docs/tab-bar)、[React 基础示例](https://github.com/bilalgursen/liquid-glass/blob/38ed8b9b2792e80cc6878230f395318a9c1d4d61/src/docs/demos/glass-tab-bar-basic.tsx)、[布局与材质](https://github.com/bilalgursen/liquid-glass/blob/38ed8b9b2792e80cc6878230f395318a9c1d4d61/src/components/liquid-glass/glass-tab-bar.tsx)和[动效源码](https://github.com/bilalgursen/liquid-glass/blob/38ed8b9b2792e80cc6878230f395318a9c1d4d61/src/components/liquid-glass/glass-tab-bar-motion.ts)。三端的 travel 底栏通过 `use-liquid-dock.ts` 使用同一套尺寸与释放规则，行内缩 8px，选中面每侧外扩 4px。原生构建只适配弹簧依赖。页内选项卡另查 [Tabs 文档](https://liquidglass.onemorethink.dev/docs/tabs)。
+底栏查阅 [Tab Bar 文档](https://liquidglass.onemorethink.dev/docs/tab-bar)、[React 基础示例](https://github.com/bilalgursen/liquid-glass/blob/2107a389cc0afecacc98e94c3ebb935123eea4d9/src/docs/demos/glass-tab-bar-basic.tsx)、[布局与材质](https://github.com/bilalgursen/liquid-glass/blob/2107a389cc0afecacc98e94c3ebb935123eea4d9/src/components/liquid-glass/glass-tab-bar.tsx)和[动效源码](https://github.com/bilalgursen/liquid-glass/blob/2107a389cc0afecacc98e94c3ebb935123eea4d9/src/components/liquid-glass/glass-tab-bar-motion.ts)。三端的 travel 底栏通过 `use-liquid-dock.ts` 使用同一套尺寸与释放规则，行内缩 8px，选中面每侧外扩 4px。原生构建只适配弹簧依赖。页内选项卡另查 [Tabs 文档](https://liquidglass.onemorethink.dev/docs/tabs)。
 
 H5 由 `MobileWorkspace` 按需加载 `web-glass.ts`，多个控件共享上游 `vendor/liquid-glass/engine.ts` 的 WebGL2 上下文。升级时核对 `mobile-platform/sources.json` 的版本、MIT 许可和发布声明。常规控件只绘制自己的文字、图标和背景，画布忽略触控与读屏。整页 Sweep 只用于无敏感信息的展示页面。参考[完整组件映射及暗色验收](kit.md)。底栏沿用已有指示器和手势，避免创建第二套切页逻辑。
 

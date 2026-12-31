@@ -12,7 +12,7 @@
 | 同一提示中的两个短操作 | 主次明确，同高等宽并排，间隔至少 8px。窄屏或放大字体后空间不足时整组上下排列，保留 44px 触控高度 | `MobileEmptyState` 的 `action-label` 和 `alternative-label`，自定义布局复用 `MobileActionPair compact` |
 | 纯图标操作 | 图标在按钮的水平和垂直中心，点击区至少 44 × 44px | `MobileAction variant="icon"`；原生按钮配 `.mobile-action.mobile-action--icon` |
 | 非交互图标底板 | 图标在底板的水平和垂直中心，尺寸、圆角和底色由用途决定 | `.mobile-icon-box` |
-| 底部主导航 | 各项图标中心等高，标签首行对齐；短标签不随相邻入口换行移动。放大文字时也能点到第二行。 | `MobileBottomNav`；底栏与提交栏共用 `--mobile-nav-height` |
+| 底部主导航 | 普通字形统一 20px，不受相邻操作按钮影响。宽幅品牌图在悬浮栏可用 28px，独立 AI 按钮保留 44px。图标框与点击热区分开，热区至少 44px。各项图标中心等高，标签首行对齐；短标签不随相邻入口换行移动。放大文字时也能点到第二行。 | `MobileBottomNav`；底栏与提交栏共用 `--mobile-nav-height` |
 
 分组内的键盘焦点使用内缩轮廓。首末行的焦点轮廓沿分组圆角；单行分组四角沿用分组圆角。用真实 Tab 验收时，观察整圈轮廓以及控件与固定底栏之间的空间。
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { editingHeight, keyboardFrame, suggestionHeight } from '../../packages/mobile-core/src/keyboard-layout.ts'
+import { editingHeight, keyboardFrame, suggestionHeight } from '../../packages/mobile-core/src/utils/forms/keyboard-layout.ts'
 
 test('keyboard overlay, already resized and partially resized yield the same usable space', () => {
   for (const current of [852, 733, 463])

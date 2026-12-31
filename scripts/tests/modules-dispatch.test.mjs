@@ -43,7 +43,11 @@ before(() => {
   const shared = { 'dev:h5': 'starter h5', typecheck: 'checker', 'build:h5': 'builder', 'build:mp-weixin': 'mobile-pro uni build -p mp-weixin' }
   fixture('driver', { scripts: { ...shared, 'dev:h5': 'mobile-pro uni -p h5 --host 0.0.0.0' } })
   fixture('note', { scripts: { ...shared, 'dev:h5': 'uni -p h5 --host' } })
-  fixture('fishing', { scripts: { ...shared, 'dev:h5': 'mobile-pro uni -p h5 --host 0.0.0.0' } })
+  fixture('fishing', { scripts: {
+    ...shared, 'dev:h5': 'mobile-pro uni -p h5 --host 0.0.0.0',
+    'build:x:app-android': 'mobile-pro x build app-android',
+    'build:x:app-harmony': 'mobile-pro x build app-harmony'
+  } })
   fixture('workspace', { scripts: {
     ...shared, 'dev:h5': 'mobile-pro uni -p h5 --host', 'dev:mp-weixin': 'explicit weixin preview'
   } })
@@ -133,6 +137,25 @@ test('a standalone pnpm executable receives the subcommand directly', () => {
   const result = invoke(process.execPath, ['scripts/modules.mjs', 'typecheck', 'fishing'], root, env)
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /native command: typecheck/)
+})
+
+test('native builds dispatch only the selected Vapor target and propagate failures without a web fallback', () => {
+  const scripts = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).scripts
+  const fake = join(root, 'native-pnpm.mjs')
+  writeFileSync(fake, 'console.log(JSON.stringify(process.argv.slice(2))); process.exitCode = 37')
+  const env = { ...process.env, npm_execpath: fake, npm_config_user_agent: 'pnpm/test' }
+  for (const target of ['android', 'harmony']) {
+    const [command, ...args] = scripts['build:native:' + target].split(' ')
+    assert.equal(command, 'node')
+    const result = invoke(process.execPath, [...args, 'fishing'], root, env)
+    assert.equal(result.status, 37, result.stderr)
+    assert.deepEqual(JSON.parse(result.stdout.trim().split(/\r?\n/).at(-1)), ['run', 'build:x:app-' + target])
+    assert.doesNotMatch(result.stdout, /build:h5|native:sync|cap sync/)
+    const unsupported = invoke(process.execPath, [...args, 'note'], root, env)
+    assert.equal(unsupported.status, 1)
+    assert.match(unsupported.stderr, /未配置 build:x:app-/)
+    assert.doesNotMatch(unsupported.stdout, /pnpm run/)
+  }
 })
 
 test('batch rejects a shared output before spawning any child', () => {

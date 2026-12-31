@@ -18,7 +18,7 @@ The standard uni-app build targets H5 and WeChat Mini Programs. **uni-app x Vapo
 | :---: | :---: | :---: |
 | [![Appearance settings with three color themes](docs/images/pages/appearance.png)](docs/images/pages/appearance.png) | [![Calendar in a bottom sheet](docs/images/pages/date-picker.png)](docs/images/pages/date-picker.png) | [![Mobile workspace sign-in screen](docs/images/pages/workspace-login.png)](docs/images/pages/workspace-login.png) |
 
-The first two screenshots show the [interactive example](examples/pages/home.vue). The third shows the [mobile workspace](https://gitee.com/art-si/supabase-mobile-workspace) before sign-in. All three were captured in a browser from H5 builds. Select an image to see it at full size.
+The first two screenshots show the [interactive example](examples/pages/Home.vue). The third shows the [mobile workspace](https://gitee.com/art-si/supabase-mobile-workspace) before sign-in. All three were captured in a browser from H5 builds. Select an image to see it at full size.
 
 **First visit**　Sign in to the [workspace](https://art-si.github.io/supabase-mobile-pro/) with your organization account to see the apps you can access. The [component demo](https://art-si.github.io/supabase-mobile-pro/demo/) needs no account. Choose 暗色 (dark) and 青松绿 (pine green), then reload to check your settings. Try the date picker and the reset dialog.
 
@@ -89,16 +89,16 @@ Create `.env.development.local` in the workspace directory using its [sample con
 | --- | --- | --- |
 | H5 / WeChat Mini Program | uni-app + Vue 3 | Use the regular `dev:*` and `build:*` commands. Pages publishes the H5 output |
 | Web / WeChat / Android / iOS / HarmonyOS | uni-app x + Vapor | Check the app’s `mobile-x.json` and `build:x:*` scripts. Install HBuilderX with its compiler plugin and set `HBUILDERX_ROOT` |
-| Driver and shipper Android debug APKs | Capacitor 8 bundles each app’s H5 build | Install JDK 21, Android SDK Platform 36 and Build-Tools 35.0.0. Set `JAVA_HOME` and `ANDROID_HOME` |
+| Android debug APKs | uni-app x Vapor native host | Set `HBUILDERX_ROOT`, `UNI_APP_X_ANDROID_SDK` (matching offline SDK root), `JAVA_HOME` and `ANDROID_HOME`. Install Android SDK 36 |
 
 The [starter configuration](templates/starter/mobile-x.json) enables `"uni-app-x": { "vapor": true }`. In an app with the corresponding target, run `pnpm build:x:web`. From the Pro root, use a command such as `pnpm modules:dispatch build:x:app-harmony platform`. Each app owns its signing, permission settings and device tests.
 
 <details>
 <summary>Build an Android debug APK</summary>
 
-After checking out and installing the driver or shipper app, run `pnpm build:android driver` or `pnpm build:android shipper`. Run `pnpm build:android` to build both when both are installed. Debug APKs appear in `artifacts/android/driver/` and `artifacts/android/shipper/`. They use your local debug certificate and the version from each app’s `src/manifest.json`.
+All managed Android and HarmonyOS apps use Vapor. Note keeps its separate release workflow. Run `pnpm build:native:android driver` or `pnpm build:native:harmony driver` to export native assets. List aliases with `pnpm modules:list`. Use the app’s own DevEco project and signing identity for HarmonyOS.
 
-For Android Studio, run `pnpm android:sync driver` or `pnpm android:sync shipper`, then open `dist/mobile-pro-android/android` in that app. The build uses the Gradle Wrapper by default. Set `GRADLE_HOME` to use a matching local installation.
+Run `pnpm android:sync driver` to stage the Android Studio project or `pnpm build:android driver` for a debug APK. Omitting the alias selects driver and shipper. Each build has an isolated directory under `artifacts/android/<alias>/vapor-*/` with its own `host` project. `GRADLE_HOME` and `MOBILE_PRO_GRADLE_OFFLINE=1` are optional. Review `androidDebug` in the app’s `mobile-x.json` and the [consumer guide](docs/mobile-consumer.md). Missing app IDs receive local debug identities only.
 
 </details>
 
@@ -131,14 +131,14 @@ Use **Platform Management → Applications → Configure entry → Workspace** o
 
 1. Enable the production H5 endpoint and make it visible. Choose a bundled client, online service or standalone app. Configure login, maintenance and the fallback for a missing app. Standalone links must be registered by the target app. Browsers use the HTTPS link’s own landing page if the app is missing.
 2. Export the package plan on desktop or copy the saved plan on mobile. Save it as `workspace-plan.json`. The plan contains only a version and client IDs per target. Initialize the selected submodules, install dependencies and configure the public production workspace settings.
-3. Build from the Pro root. The first command generates WebView assets. The second builds a debug APK with JDK 21, Android SDK 36 and Build-Tools 35.0.0. It installs the pinned Capacitor 8 dependencies in `artifacts/workspace-android-host` on first use. Use `ios` or `harmony` in the first command to generate assets for a matching host with the correct secure origin, link handling and signing.
+3. Export the workspace from the Pro root. Android and HarmonyOS validate the plan and compile native Vapor pages. iOS retains its existing workflow.
 
 ```sh
 pnpm build:workspace android workspace-plan.json
-pnpm build:android workspace
+pnpm build:workspace harmony workspace-plan.json
 ```
 
-Inspect `artifacts/workspace-android/workspace-package.json` for bundled clients and lookup pages. Changes to bundled content require a rebuild and install. Online, standalone, audience and availability updates apply on directory reload. Old assets are removed on the next build. Set `PAGES_BASE_URL` and matching production endpoints for a different online deployment. GitHub Pages continues to publish the complete H5 site. Standalone apps receive no workspace credentials. Mini programs use the configured mini program entry.
+Inspect `artifacts/workspace-<target>-vapor-*/workspace-package.json` for native lookup pages. Clients listed under `unbundledClients` use standalone or online entry points. Verify packaging, installation and sign-in redirects separately. GitHub Pages continues to publish the H5 site.
 
 Choose **返回工作台** (Back to workspace) to return to the app list. Direct links such as the [standalone platform](https://art-si.github.io/supabase-mobile-pro/apps/platform/) keep their own sign-in flow and omit this button. The component demo remains at `demo/`.
 

@@ -44,7 +44,6 @@ try {
       }
     } else env.VITE_MOBILE_WORKSPACE_ORIGIN = origin('workspace')
     if (name === 'tms') env.VITE_MOBILE_SHIPPER_ORIGIN ||= origin('shipper')
-    if (name === 'shipper') env.VITE_TMS_MOBILE_URL ||= origin('tms')
     const child = spawn(process.execPath, [pnpm, 'run', 'modules:dispatch', 'dev:h5', name, '--port', String(port), '--strictPort', '--host', 'localhost'], {
       cwd: root, env, stdio: 'inherit', detached: process.platform !== 'win32', windowsHide: true,
     })

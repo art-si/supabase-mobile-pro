@@ -1,18 +1,39 @@
+import '../fixtures/use-render-control.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { physicalBounds, physicalGrid, physicalTable } from '../render-reference.mjs'
-import { injectedPoints, motionPath } from '../render-motion.mjs'
+import { physicalBounds, physicalGrid, physicalTable, physicalTiming } from '../render-reference.mjs'
+import { injectedPoints, motionPath, replayPath } from '../render-motion.mjs'
 
 test('the physical replay uses the same integer command points even if H5 rounded its CSS width differently', () => {
   const target = { scale: 2.625, top: 136, end: 2337 }
   const path = motionPath({ x: 17.5, y: 774.875, width: 101.5, height: 54 })
   const points = injectedPoints(path, target)
   assert.deepEqual(points.start, { x: 179, y: 2241 })
+  const replay = replayPath(points, target.scale, target.top)
+  assert.deepEqual(injectedPoints(replay, target), points)
+  assert.notEqual(replay.middle.x, path.middle.x)
   for (const [key, point] of Object.entries(points)) {
     assert.ok(Math.abs(point.x - path[key].x * target.scale) <= .5)
     assert.ok(Math.abs(point.y - target.top - path[key].y * target.scale) <= .5)
   }
   assert.throws(() => injectedPoints({ start: { x: 8, y: 840 } }, target))
+})
+
+test('physical frame skew uses the second H5 run and actual touchend, not the CDP request clock', () => {
+  const app = { down: 259, move: 1683, up: 2079, release: 2156, releaseEnd: 2402, settle: 7446 }
+  const web = { down: 4001, move: 5484, up: 5880, release: 5969, releaseEnd: 6059, settle: 7540, requested: { up: 5840 } }
+  const timing = physicalTiming('release', app, web)
+  assert.equal(timing.valid, true)
+  assert.equal(timing.nativeOffsetMs, 77)
+  assert.equal(timing.offsetMs, 89)
+  assert.equal(timing.offsetDifferenceMs, -12)
+  const early = physicalTiming('release', { ...app, endMove: app.up - 37 }, { ...web, endMove: web.up - 20 })
+  assert.equal(early.tailDifferenceMs, 17)
+  assert.equal(early.valid, false)
+  assert.equal(physicalTiming('release', { ...app, endMove: app.up - 37 }, { ...web, endMove: web.up - 21 }).valid, true)
+  assert.equal(physicalTiming('release', app, { ...web, release: web.release + 6 }).valid, false)
+  assert.equal(physicalTiming('release', { ...app, move: undefined }, web).valid, false)
+  assert.equal(physicalTiming('release', app, { ...web, move: undefined }).valid, false)
 })
 
 test('fractional DPR keeps the whole native body without expanding the screenshot or resampling', () => {

@@ -1,4 +1,34 @@
-import { BindGlass, UpdateGlassWave, UpdateGlassDock, UpdateGlassWash, UpdateGlassDockShadow } from '../interface.uts'
+import { ReadTabSlide, UpdateTabSlide, ReadSystemTop, BindGlass, UpdateGlassWave, UpdateGlassDock, UpdateGlassWash, UpdateGlassDockShadow } from '../interface.uts'
+
+export const readTabSlide: ReadTabSlide = ticket => GlassTabSlide.fraction(ticket.toInt()).toDouble()
+
+export const updateTabSlide: UpdateTabSlide = (id, previous, next, direction, from, duration, elapsed, ticket, cancel, retired) => {
+  if (direction == 0) {
+    GlassTabSlide.finish(ticket.toInt(), cancel)
+    return 1
+  }
+  const lookup = GlassTabSlide.clock()
+  const host = uni.getElementById(id)?.getAndroidView()
+  if (host == null) return -1
+  const oldPanel = uni.getElementById(id + '-' + previous)?.getAndroidView()
+  const nextPanel = uni.getElementById(id + '-' + next)?.getAndroidView()
+  const heading = uni.getElementById(id + '-title')?.getAndroidView()
+  const oldHeading = uni.getElementById(id + '-old-title')?.getAndroidView()
+  if (oldPanel == null || nextPanel == null || heading == null || oldHeading == null) return -1
+  const retiredPanel = retired == '' ? null : uni.getElementById(id + '-' + retired)?.getAndroidView()
+  return GlassTabSlide.start(host, oldPanel, nextPanel, heading, oldHeading, retiredPanel, direction.toInt(),
+    from.toFloat(), duration.toFloat(), elapsed.toInt(), ticket.toInt(), lookup).toDouble()
+}
+
+export const readSystemTop: ReadSystemTop = () => {
+  try {
+    const activity = UTSAndroid.getUniActivity()
+    if (activity == null) return -1
+    return GlassWash.systemTop(activity).toDouble()
+  } catch (_error) {
+    return -1
+  }
+}
 
 export const updateGlassDockShadow: UpdateGlassDockShadow = (host, rail, enabled, dark) => {
   const view = uni.getElementById(host)?.getAndroidView()
@@ -15,17 +45,21 @@ export const updateGlassWash: UpdateGlassWash = (host, width, height, base, laye
 
 // -1 means the renderer has not mounted the two views yet.
 export const bindGlass: BindGlass = (railId, lensId, enabled) => {
+  // Buttons and reels only query the system preference. They have no lens to attach.
+  if (!enabled && railId == '' && lensId == '') return GlassEffect.motionMode().toDouble()
   const rail = uni.getElementById(railId)?.getAndroidView()
   const lens = uni.getElementById(lensId)?.getAndroidView()
   if (rail == null || lens == null) return -1
   return GlassEffect.bind(rail, lens, enabled).toDouble()
 }
 
-export const updateGlassDock: UpdateGlassDock = (host, width, center, w, h, up, zoom, dark, size, railHeight, page, track) => {
+export const updateGlassDock: UpdateGlassDock = (host, width, center, w, h, up, zoom, dark, size, railHeight, page, track, label, labels, count, rail, x, y, sx, sy) => {
   const view = uni.getElementById(host)?.getAndroidView()
-  if (view == null) return -1
-  return GlassEffect.dock(view, width.toFloat(), center.toFloat(), w.toFloat(), h.toFloat(),
-    up.toFloat(), zoom.toFloat(), dark.toFloat(), size.toFloat(), railHeight.toFloat(), page.toInt(), track.toInt()).toDouble()
+  const bar = rail == '' ? view : uni.getElementById(rail)?.getAndroidView()
+  if (view == null || bar == null) return -1
+  return GlassEffect.dock(view, bar, width.toFloat(), center.toFloat(), w.toFloat(), h.toFloat(),
+    up.toFloat(), zoom.toFloat(), dark.toFloat(), size.toFloat(), railHeight.toFloat(), page.toInt(), track.toInt(),
+    label.toInt(), labels.toInt(), count.toInt(), x.toFloat(), y.toFloat(), sx.toFloat(), sy.toFloat()).toDouble()
 }
 
 export const updateGlassWave: UpdateGlassWave = (host, width, x, y, spine, radius, squash, time, swell, tilt, hold, amplitude, lensWidth, gravity, aberration, blur) => {

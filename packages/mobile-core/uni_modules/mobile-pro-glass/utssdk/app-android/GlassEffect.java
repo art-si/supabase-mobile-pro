@@ -17,13 +17,18 @@ public final class GlassEffect {
     // The observer belongs to the views, never to a process-wide Activity.
     private static final WeakHashMap<View, WeakReference<Lens>> bindings = new WeakHashMap<>();
 
+    public static int motionMode() {
+        return Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled() ? 0 : 1;
+    }
+
     public static int bind(View bar, View indicator, boolean enabled) {
+        int mode = motionMode();
         if (Build.VERSION.SDK_INT >= 33) {
             bar.post(() -> {
                 WeakReference<Lens> ref = bindings.remove(bar);
                 Lens old = ref == null ? null : ref.get();
                 if (old != null) old.dispose();
-                if (!enabled || !bar.isAttachedToWindow() || !bar.isHardwareAccelerated()) return;
+                if (!enabled || mode == 0 || !bar.isAttachedToWindow() || !bar.isHardwareAccelerated()) return;
                 try {
                     Lens next = new Lens(bar, indicator);
                     bindings.put(bar, new WeakReference<>(next));
@@ -32,21 +37,23 @@ public final class GlassEffect {
                 }
             });
         }
-        return Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled() ? 0 : 1;
+        return mode;
     }
 
     // This view contains only the rail's ink and transparent padding. The
     // two background colours are resolved by the workspace, never sampled
     // from other views on the page.
-    public static int dock(View ink, float width, float center, float w, float h,
-            float up, float zoom, float dark, float size, float railHeight, int page, int track) {
-        boolean reduced = Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled();
+    public static int dock(View ink, View bar, float width, float center, float w, float h,
+            float up, float zoom, float dark, float size, float railHeight, int page, int track,
+            int label, int labels, int count, float x, float y, float sx, float sy) {
+        boolean reduced = motionMode() == 0;
         if (Build.VERSION.SDK_INT < 33) return reduced ? 0 : -1;
-        return Dock.update(ink, width, center, w, h, up, zoom, dark, size, railHeight, page, track, reduced);
+        return Dock.update(ink, bar, width, center, w, h, up, zoom, dark, size, railHeight, page, track,
+            label, labels, count, x, y, sx, sy, reduced);
     }
 
     @TargetApi(33)
-    private static final class Dock implements View.OnAttachStateChangeListener {
+    private static final class Dock implements View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
         // mobile-x-project inserts engine.ts's tabProfile through tabFace
         // from the same revision as H5. Coordinates are CSS px, top left.
         private static final String PROGRAM =
@@ -54,10 +61,21 @@ public final class GlassEffect {
             "uniform float2 uCenter; uniform float2 uHalf; uniform float4 uTab;" +
             "uniform float4 uFaceLight; uniform float2 rail;" +
             "uniform float3 page; uniform float3 track;" +
+            "uniform float3 labelColor; uniform float2 labelLayout;" +
             "float2 toUv(float2 p) { return p; }" +
             // paintDock draws border-box-relative art into a client-sized
             // texture inside the 1px rail border. Offset just the front ray.
-            "float4 inkAt(float2 p, float lod) { return float4(source.eval((p-float2(1.0))*density)); }" +
+            // H5 paintDock tints the refracted label, never the base row or
+            // a standalone action. The 28px icon sits above the label band.
+            "float4 inkAt(float2 p, float lod) {" +
+            " float2 q=p-float2(1.0);" +
+            " float4 pixel=float4(source.eval(q*density));" +
+            " if (pixel.a>0.0 && q.y>=rail.y+5.0 && labelLayout.y>0.0) {" +
+            "   float slotIndex=floor(max(0.0,q.x-20.0)*labelLayout.x);" +
+            "   if (mod(floor(labelLayout.y*exp2(-slotIndex)+0.001),2.0)>0.5) pixel.rgb=labelColor*pixel.a;" +
+            " }" +
+            " return pixel;" +
+            "}" +
             "float3 backdrop(float2 p, float lod) {" +
             " float2 d=abs(p-rail)-rail+float2(13.0,17.0);" +
             " float r=rail.y-17.0;" +
@@ -89,8 +107,29 @@ public final class GlassEffect {
             if (latest != null) latest.run();
         }
 
-        static int update(View ink, float width, float center, float w, float h,
-                float up, float zoom, float dark, float size, float railHeight, int page, int track, boolean reduced) {
+        // Vapor may post a frame during layout, after this traversal's
+        // Handler callbacks. Consume it before drawing rather than waiting
+        // a second refresh. The queued callback then sees an empty slot.
+        @Override public boolean onPreDraw() {
+            if (pending.get() != null) drawLatest();
+            return true;
+        }
+
+        private WeakReference<View> rail;
+
+        private void resetRail() {
+            View bar = rail == null ? null : rail.get();
+            rail = null;
+            if (bar == null) return;
+            bar.setTranslationX(0f);
+            bar.setTranslationY(0f);
+            bar.setScaleX(1f);
+            bar.setScaleY(1f);
+        }
+
+        static int update(View ink, View bar, float width, float center, float w, float h,
+                float up, float zoom, float dark, float size, float railHeight, int page, int track,
+                int label, int labels, int count, float x, float y, float sx, float sy, boolean reduced) {
             Handler handler = ink.getHandler();
             if (handler == null) return reduced ? 0 : -1;
             Dock effect;
@@ -103,6 +142,7 @@ public final class GlassEffect {
                 // drains a pending clear. An empty lens must clear old ink even
                 // if its prepare operation superseded the explicit clear.
                 if (inactive || w <= 0 || h <= 0) {
+                    effect.resetRail();
                     if (effect.applied) ink.setRenderEffect(null);
                     effect.applied = false;
                     if (inactive) return;
@@ -116,6 +156,7 @@ public final class GlassEffect {
                             return;
                         }
                         effect.shader = new RuntimeShader(PROGRAM);
+                        ink.getViewTreeObserver().addOnPreDrawListener(effect);
                         Log.d("ProGlass", "Dock shader prepared");
                     }
                     // Prepare at mount without filtering or rasterizing any
@@ -134,7 +175,19 @@ public final class GlassEffect {
                     else effect.shader.setFloatUniform("uFaceLight", .198f, .099f, .38f, .3f);
                     setColor(effect.shader, "page", page);
                     setColor(effect.shader, "track", track);
+                    setColor(effect.shader, "labelColor", label);
+                    effect.shader.setFloatUniform("labelLayout", count / width, label < 0 ? 0f : (float) labels);
                     ink.setRenderEffect(RenderEffect.createRuntimeShaderEffect(effect.shader, "source"));
+                    // Both transforms must reach the compositor together. A Vapor
+                    // style commit can otherwise arrive after the release shader.
+                    if (effect.rail == null || effect.rail.get() != bar) {
+                        effect.resetRail();
+                        effect.rail = new WeakReference<>(bar);
+                    }
+                    bar.setTranslationX(x * density);
+                    bar.setTranslationY(y * density);
+                    bar.setScaleX(sx);
+                    bar.setScaleY(sy);
                     if (!effect.applied) {
                         effect.applied = true;
                         effect.start = center;
@@ -146,6 +199,7 @@ public final class GlassEffect {
                     }
                 } catch (RuntimeException error) {
                     effect.failed = true;
+                    effect.resetRail();
                     effect.applied = false;
                     ink.setRenderEffect(null);
                     Log.w("ProGlass", "Using the dock transform fallback", error);
@@ -164,7 +218,10 @@ public final class GlassEffect {
         }
 
         @Override public void onViewDetachedFromWindow(View ink) {
+            resetRail();
             ink.setRenderEffect(null);
+            ViewTreeObserver observer = ink.getViewTreeObserver();
+            if (observer.isAlive()) observer.removeOnPreDrawListener(this);
             ink.removeOnAttachStateChangeListener(this);
             pending.set(null);
             synchronized (active) { active.remove(ink); }

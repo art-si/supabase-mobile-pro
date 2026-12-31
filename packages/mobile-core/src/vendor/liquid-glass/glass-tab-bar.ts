@@ -1,7 +1,7 @@
 // GlassTabBar DOM binding adapted from bilalgursen/liquid-glass 38ed8b9 (MIT).
 // Only the demo scene may be captured. The host glass scales with the DOM.
 import { drawAround, drawDom } from './dom-snapshot'
-import { getGlassEngine, rgbCss, surfaceColorOf, type GlassView, type Rgb } from './engine'
+import { getGlassEngine, rgbCss, settled, surfaceColorOf, type GlassView, type Rgb } from './engine'
 import { paintOptions } from './glass-lens'
 import { TAB_BAR, createTabBarMotion, type TabBarFrame, type TabBarSize } from './glass-tab-bar-motion'
 import { faceOf } from './glass-surface'
@@ -39,7 +39,7 @@ export function bindTabBar(host: HTMLElement, pill: HTMLElement, canvas: HTMLCan
 
     // What the lens shows: the page behind the bar and the tabs, each pictured once a press.
     const page = { canvas: document.createElement('canvas'), stale: true }
-    const labels = { canvas: document.createElement('canvas'), stale: true }
+    const labels = { canvas: document.createElement('canvas'), stale: true, shown: false }
     let surface: Rgb = [1, 1, 1]
     let pillColor = ''
     const dprNow = () => Math.min(window.devicePixelRatio || 1, 2)
@@ -77,16 +77,15 @@ export function bindTabBar(host: HTMLElement, pill: HTMLElement, canvas: HTMLCan
       })
     }
     const takeLabels = () => {
-      labels.stale = false
+      labels.stale = labels.shown = false
       const st = getComputedStyle(pill)
       const accent = st.color
       pillColor = st.backgroundColor
       const lc = fit(labels.canvas, size.w, size.h)
-      const none = document.createElement('canvas').getContext('2d')!
       // The tabs are read as they are laid out, not as the bar is stretched on this frame.
       const { translate, scale } = host.style
       host.style.translate = host.style.scale = ''
-      paintOptions(lc, none, host, accent, () => accent, () => {
+      paintOptions(lc, null, host, accent, () => accent, () => {
         labels.stale = true
         again()
       })
@@ -189,7 +188,7 @@ export function bindTabBar(host: HTMLElement, pill: HTMLElement, canvas: HTMLCan
           surface,
           edgeClear: 0,
           refraction: {
-            paint: (back, front) => {
+            paint: (back, front, kept) => {
               if (page.stale) takePage()
               if (labels.stale) takeLabels()
               back.translate(PAD.x, PAD.top)
@@ -201,7 +200,7 @@ export function bindTabBar(host: HTMLElement, pill: HTMLElement, canvas: HTMLCan
               back.translate(-w / 2, -tall / 2)
               back.drawImage(page.canvas, -bar.x - PAD.x - ROOM, -bar.y - PAD.bottom - ROOM, w + 2 * (PAD.x + ROOM), tall + 2 * (PAD.bottom + ROOM))
               const glass = host.querySelector<HTMLCanvasElement>(':scope > canvas')
-              if (glass && glass !== canvas && glass.width > 1) back.drawImage(glass, parseFloat(glass.style.left), parseFloat(glass.style.top), parseFloat(glass.style.width), parseFloat(glass.style.height))
+              if (glass && glass !== canvas && glass.width > 1) back.drawImage(settled(glass), parseFloat(glass.style.left), parseFloat(glass.style.top), parseFloat(glass.style.width), parseFloat(glass.style.height))
               back.restore()
               if (up < 1) {
                 back.globalAlpha = 1 - up
@@ -212,6 +211,8 @@ export function bindTabBar(host: HTMLElement, pill: HTMLElement, canvas: HTMLCan
                 back.globalAlpha = 1
               }
               // The labels are bent by themselves: the lens magnifies them, and not the bar.
+              if (kept && labels.shown) return 'back'
+              labels.shown = true
               front.translate(PAD.x, PAD.top)
               front.drawImage(labels.canvas, 0, 0, w, tall)
             },
@@ -347,7 +348,7 @@ export function bindTabBar(host: HTMLElement, pill: HTMLElement, canvas: HTMLCan
     })
     ro.observe(host)
     engine.add(view)
-    engine.prepare()
+    engine.prepare(['tab', 'lit'])
 
     const dispose = () => {
       letGo()

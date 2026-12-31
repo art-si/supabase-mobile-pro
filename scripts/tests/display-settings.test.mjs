@@ -1,12 +1,12 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import ts from 'typescript'
 
 const require = createRequire(import.meta.url)
 function load(name) {
-  const source = readFileSync(new URL('../../packages/mobile-core/src/' + name + '.ts', import.meta.url), 'utf8')
+  const source = coreSource(name + '.ts')
   const compiled = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
   })
@@ -108,6 +108,26 @@ test('compact tabs keep the same title at system and custom font sizes', () => {
     for (const [key, value] of Object.entries(large)) assert.equal(custom[key], value)
   }
 })
+test('section links follow the compact label size without shrinking the tap target', () => {
+  const source = coreSource('components/MobileSectionHeading.vue')
+  const { preprocess } = require('@dcloudio/uni-cli-shared/lib/preprocess')
+  const { initScopedPreContext } = require('@dcloudio/uni-cli-shared/dist/preprocess/context')
+  const { preUVueContext } = initScopedPreContext('app-harmony', undefined, undefined, true)
+  const css = preprocess(source.split('<style scoped lang="scss">')[1].split('</style>')[0], {
+    ...preUVueContext, VUE3_VAPOR: true
+  }, { type: 'css' })
+  assert.match(css, /\.mobile-section-heading__link,\s*\.mobile-section-heading__arrow\s*\{[^}]*font-size:\s*var\(--mobile-type-label, 13px\)/)
+  assert.match(css, /\.mobile-section-heading__link\s*\{[^}]*font-weight:\s*700/)
+  assert.match(css, /\.mobile-section-heading__action\s*\{[^}]*min-height:\s*44px/)
+  assert.match(css, /\.mobile-section-heading__action\s*\{[^}]*min-width:\s*44px/)
+  for (const [scale, label, heading, title] of [[80, 12, 12, 14], [100, 13, 15, 18], [140, 18, 21, 25]]) {
+    const tokens = compactTypeTokens(scale, false)
+    assert.equal(tokens['--mobile-type-label'], label + 'px')
+    assert.equal(tokens['--mobile-type-heading'], heading + 'px')
+    assert.equal(tokens['--mobile-header-title-size'], title + 'px')
+  }
+})
+
 test('invalid local settings cannot become CSS or unsupported controls', () => {
   assert.deepEqual(normalizeDisplay(null), defaults)
   assert.deepEqual(normalizeDisplay({ scale: 500, color: 'url(data:)', motion: false, dock: 'unknown' }), defaults)

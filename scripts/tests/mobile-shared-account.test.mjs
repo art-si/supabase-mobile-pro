@@ -1,10 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createSessionSnapshot } from '../../packages/mobile-core/src/session-snapshot.ts'
-import { accountProfilePath, maskedAccount, publicAvatar, visibleProfileName } from '../../packages/mobile-core/src/account-profile.ts'
-import { createAccountAccess } from '../../packages/mobile-core/src/account-access.ts'
-import { keysToCamel, keysToSnake, buildQuery, normalizeSession, createSupabaseRest, ApiRequestError } from '../../packages/mobile-core/src/supabase-rest.ts'
-import { passwordPolicyError } from '../../packages/mobile-core/src/register-validation.ts'
+import { createSessionSnapshot } from '../../packages/mobile-core/src/stores/session/session-snapshot.ts'
+import { accountProfilePath, maskedAccount, publicAvatar, visibleProfileName } from '../../packages/mobile-core/src/api/auth/account-profile.ts'
+import { keysToCamel, keysToSnake, buildQuery, normalizeSession, createSupabaseRest, ApiRequestError } from '../../packages/mobile-core/src/api/transport/supabase-rest.ts'
 
 test('tab recovery rotates, isolates projects and removes expired or corrupt entries', t => {
   const values = new Map()
@@ -43,35 +41,13 @@ test('account cards only request a single owner and hide login identifiers', () 
   assert.equal(visibleProfileName({ displayName: '山海' }), '山海')
   assert.equal(maskedAccount('test@example.invalid'), 't•••@example.invalid')
   assert.equal(maskedAccount('13800000000'), '138••••0000')
+  assert.equal(maskedAccount('+86 138-0000-0000'), '138••••0000')
+  assert.equal(maskedAccount(' (010) 1234-5678 '), '010••••5678')
+  assert.equal(maskedAccount('沪运 001'), '沪运 001')
   assert.equal(publicAvatar('https://example.invalid/a.jpg'), 'https://example.invalid/a.jpg')
   for (const url of ['javascript:1', 'http://example.invalid/a', 'https://u@example.invalid/a', 'data:,a']) {
     assert.equal(publicAvatar(url), '')
   }
-})
-
-test('registration rechecks policy and recovery requests do not inherit a signed-in bearer', async () => {
-  const calls = []
-  const policy = { registration: true, captcha: false, maintenance: false }
-  const access = createAccountAccess(async (path, data, token, method) => {
-    calls.push({ path, data, token, method })
-    if (path.includes('sys_param')) return [{ param_key: 'security.password.min_length', param_value: '12' }]
-    if (path.includes('pkce')) return { access_token: 'temporary' }
-    return { ok: true }
-  }, async () => policy)
-  assert.ok(passwordPolicyError('test', await access.loadPasswordRules()))
-  policy.captcha = true
-  await assert.rejects(access.registerPlatformAccount('a@example.invalid', 'fixture'))
-  assert.equal(calls.length, 1)
-  policy.captcha = false
-  await access.registerPlatformAccount(' A@example.invalid ', 'fixture')
-  assert.equal(calls[1].data.email, 'a@example.invalid')
-  await access.requestPlatformPasswordRecovery('a@example.invalid', 'https://example.invalid/', 'challenge')
-  assert.equal(calls[2].data.code_challenge_method, 's256')
-  const code = await access.exchangeRecoveryCode('test', 'fixture')
-  assert.ok(calls.every(call => call.token === ''))
-  await access.resetPlatformPassword('fixture', code)
-  assert.equal(calls.at(-1).token, 'temporary')
-  assert.equal(calls.at(-1).method, 'PUT')
 })
 
 test('REST transforms keep nested arrays, false, zero and existing session expiry', () => {

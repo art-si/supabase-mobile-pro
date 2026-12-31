@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// LiquidGlass-Vue 0.7.1 ships a private, second copy of the lens engine.
+// LiquidGlass-Vue ships a private, second copy of the lens engine.
 // Use the page's renderer and the kit's normal moving-backdrop painter.
 // Its optional viewport atlas needs a shader extension unique to Vue.
 // Match both pieces or neither. Future distributions keep their own engine
@@ -16,8 +16,7 @@ export function shareGlassRenderer(code) {
     + code.replace(getter, 'function $1() { return mobileGlassEngine() }').replace(atlas, 'false')
 }
 
-// uni-h5-vue 3.4 lacks useId. Supply it only to the H5 kit, without
-// introducing another Vue runtime. Native Vapor never imports this library.
+// The H5 kit runs on the host's Vue, including uni-h5-vue 3.4.
 export function mobileVueGlass() {
   const require = createRequire(import.meta.url)
   const bridge = 'virtual:mobile-glass-vue-runtime'
@@ -36,6 +35,8 @@ export function mobileVueGlass() {
         "import * as runtime from 'vue'",
         'let sequence = 0',
         "export const useId = Reflect.get(runtime, 'useId') || (() => 'mobile-glass-' + (++sequence))",
+        // The kit's compiled render function passes the template ref object to the VNode directly.
+        "export const useTemplateRef = Reflect.get(runtime, 'useTemplateRef') || (() => runtime.shallowRef(null))",
       ].join('\n')
       if (id !== '\0' + style) return
       // The precompiled kit creates real DOM. Uni's CSS pass rewrites button,
@@ -64,7 +65,7 @@ export function mobileVueGlass() {
       if (path.includes('/@thegw/liquidglass-vue/dist-lib/') && code.includes('data-glass-viewport')) {
         code = shareGlassRenderer(code)
       }
-      if (/\/(?:@thegw\/liquidglass-vue|@ui-sdk\/vue)\/.*\.js$/.test(path) && code.includes('useId')) {
+      if (/\/(?:@thegw\/liquidglass-vue|@ui-sdk\/vue)\/.*\.js$/.test(path) && /\b(?:useId|useTemplateRef)\b/.test(code)) {
         return code.replace(/from (['"])vue\1/g, "from '" + bridge + "'")
       }
     },

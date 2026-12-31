@@ -1,6 +1,6 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { parse } from '@vue/compiler-sfc'
 import { createRequire } from 'node:module'
 import { normalizeScopedWxss, prepareWeixinView } from '../mobile-weixin-view.mjs'
@@ -39,7 +39,7 @@ test('isolated action styles cross the virtual host only when scoped', () => {
 })
 
 test('primary pending buttons stay readable and keep real disabled semantics', () => {
-  const component = name => readFileSync(new URL('../../packages/mobile-core/src/components/' + name + '.vue', import.meta.url), 'utf8')
+  const component = name => coreSource('components/' + name + '.vue')
   const source = component('MobileAction')
   assert.match(source, /:disabled="disabled \|\| undefined"/)
   assert.match(source, /mobile-action--disabled\.mobile-action--primary\s*\{[^}]*background-color: var\(--mobile-action-primary-fill/)
@@ -50,7 +50,7 @@ test('primary pending buttons stay readable and keep real disabled semantics', (
 })
 
 test('WeChat slotted auth actions and conversation prompts retain their H5 styles', () => {
-  const component = name => readFileSync(new URL('../../packages/mobile-core/src/components/' + name + '.vue', import.meta.url), 'utf8')
+  const component = name => coreSource('components/' + name + '.vue')
   assert.match(component('MobileAuthSupport'), /\.mobile-auth-support__stage\s*\{[^}]*--mobile-workspace-action-height:\s*var\(--mobile-auth-submit-height/)
   const conversation = component('MobileConversation')
   assert.match(compile(conversation) ?? conversation, /styleIsolation: 'shared'/)

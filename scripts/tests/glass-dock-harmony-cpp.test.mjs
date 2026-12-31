@@ -1,60 +1,12 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { compileRaster, runRaster } from './harmony-raster-host.mjs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import ts from 'typescript'
 
 const core = join(import.meta.dirname, '../../packages/mobile-core')
-const cpp = join(core, 'native/harmony-dock/cpp')
-const fixture = join(import.meta.dirname, 'glass-dock-harmony.cpp')
-const executable = process.platform === 'win32' ? 'dock.exe' : 'dock'
-const flags = ['-std=c++17', '-O3', '-fno-fast-math', '-ffp-contract=off', '-I', cpp]
-
-function run(cwd, command, args) {
-  const result = spawnSync(command, args, { cwd, windowsHide: true, encoding: 'utf8' })
-  if (result.error?.code === 'ENOENT') return false
-  assert.equal(result.status, 0, result.error?.message || result.stderr || result.stdout || command)
-  return true
-}
-
-// DevEco's Windows SDK bundles Clang and LLD but no MSVC runtime libraries.
-// Use its host target and the OS's C runtime for the binary fixture only.
-function devEco(cwd) {
-  const { OHOS_NATIVE_HOME, DEVECO_SDK_HOME } = process.env
-  const registry = spawnSync('reg.exe', ['query', 'HKLM\\SOFTWARE\\Huawei\\DevEco Studio', '/s', '/ve'],
-    { encoding: 'utf8', windowsHide: true })
-  const studio = registry.stdout?.match(/REG_SZ\s+(.+)/)?.[1].trim()
-  const sdk = DEVECO_SDK_HOME || (studio && join(studio, 'sdk'))
-  const native = OHOS_NATIVE_HOME || (sdk && join(sdk, 'default/openharmony/native'))
-  if (!native) return
-  const clang = join(native, 'llvm/bin/clang++.exe'), lld = join(native, 'llvm/bin/lld-link.exe')
-  if (!existsSync(clang) || !existsSync(lld)) return
-  const inc = join(native, 'sysroot/usr/include')
-  // Keep Clang's Win64 stdint.h and size_t rather than the sysroot's LP64 types.
-  assert.ok(run(cwd, clang, [...flags, '--target=x86_64-pc-windows-msvc', '-ffreestanding',
-    '-DDOCK_SDK_HOST', '-D__DEFINED_size_t', '-fno-stack-protector', '-fno-exceptions', '-fno-rtti',
-    '-idirafter', inc, '-idirafter', join(inc, 'x86_64-linux-ohos'), '-c', fixture, '-o', 'dock.obj']))
-  writeFileSync(join(cwd, 'crt.def'), 'LIBRARY msvcrt.dll\nEXPORTS\nfopen\nfread\nfwrite\nfclose\nmemset\nsqrt\nfabs\n')
-  assert.ok(run(cwd, lld, ['/dll', '/noentry', '/machine:x64', '/def:crt.def', '/implib:crt.lib']))
-  assert.ok(run(cwd, lld, ['/entry:main', '/subsystem:console', '/nodefaultlib', '/out:dock.exe', 'dock.obj', 'crt.lib']))
-  return clang
-}
-
-function compile(cwd) {
-  const { CXX } = process.env
-  const compilers = CXX ? [CXX] : ['c++', 'clang++', 'g++']
-  if (!CXX && process.platform === 'win32') compilers.push('cl.exe')
-  for (const compiler of compilers) {
-    const args = /(^|[\\/])cl(\.exe)?$/i.test(compiler)
-      ? ['/nologo', '/std:c++17', '/O2', '/fp:strict', '/utf-8', '/I', cpp, fixture, '/Fe:' + executable]
-      : [...flags, fixture, '-o', executable]
-    if (run(cwd, compiler, args)) return compiler
-  }
-  if (!CXX && process.platform === 'win32' && process.arch === 'x64') return devEco(cwd)
-}
-
 function* cases() {
   // Exact half-texels exercise both ties-to-even and transparent taps
   // outside the first and last columns, without wrapping onto another row.
@@ -101,7 +53,7 @@ function* cases() {
 test('Harmony C++ dock matches DockLens.ets byte for byte on warmup, raised and moving lenses', t => {
   const dir = mkdtempSync(join(tmpdir(), 'dock-lens-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const compiler = compile(dir)
+  const compiler = compileRaster(dir, 'glass-dock-harmony.cpp')
   if (!compiler) return t.skip('No supported host C++17 compiler available. Set CXX or OHOS_NATIVE_HOME.')
   const file = join(core, 'uni_modules/mobile-pro-harmony/utssdk/app-harmony/DockLens.ets')
   const { outputText } = ts.transpileModule(readFileSync(file, 'utf8'), {
@@ -113,7 +65,7 @@ test('Harmony C++ dock matches DockLens.ets byte for byte on warmup, raised and 
     assert.equal(args.length, 19)
     return [Buffer.from(Float64Array.from(args).buffer), ink]
   })))
-  assert.ok(run(dir, join(dir, executable), []))
+  runRaster(dir)
   const output = readFileSync(join(dir, 'tiles.bin'))
   let offset = 0
   for (const [ink, args] of frames) {

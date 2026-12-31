@@ -1,13 +1,53 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
-const source = readFileSync(new URL('../../packages/mobile-core/src/select-typeahead.ts',import.meta.url),'utf8')
+const source = coreSource('select-typeahead.ts')
 const js = ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
 const api={}
 new Function('exports',js.outputText)(api)
 const { createSelectTypeahead } = api
+
+test('same-name customers can be distinguished by code in a search or with a keyboard', () => {
+  const choices = [
+    { id: 'A', name: '同名客户', secondaryLabel: 'KH-010' },
+    { id: 'B', name: '同名客户', secondaryLabel: 'KH-020' },
+    { id: 'C', name: '独立客户' },
+  ]
+  const rows = api.glassSelectResults(choices, ' kh-02 ')
+  assert.deepEqual(rows.map(item => item.id), ['B'])
+  assert.equal(rows[0].match, undefined)
+  assert.deepEqual(rows[0].secondaryMatch, { before: '', hit: 'KH-02', after: '0' })
+  assert.deepEqual(api.glassSelectResults(choices, '同名').map(item => item.id), ['A', 'B'])
+  const keys = createSelectTypeahead()
+  let active = -1
+  for (const [index, key] of Array.from('kh-02').entries()) {
+    active = keys.find(choices, active, key, index * 40)
+  }
+  assert.equal(active, 1)
+})
+
+test('searchable glass selects use the entire phrase in one field and keep source lettering', () => {
+  const cities = [
+    {id: 'a', name: 'Ankara', group: 'Türkiye'},
+    {id: 'b', name: 'İstanbul', group: 'Türkiye'},
+    {id: 'c', name: 'İzmir', group: 'Türkiye'},
+    {id: 'd', name: 'Berlin', group: 'Germany'},
+    {id: 'e', name: 'Tokyo', group: 'Japan'},
+  ]
+  const search = q => api.glassSelectResults(cities, q)
+  assert.equal(search(' '), cities)
+  assert.deepEqual(search('an').map(item => item.match), [
+    {before:'',hit:'An',after:'kara'}, {before:'İst',hit:'an',after:'bul'},
+    undefined, undefined,
+  ])
+  assert.deepEqual(search('  izmir ').map(r=>r.name), ['İzmir'])
+  assert.deepEqual(search('turkiye'), cities.slice(0,3))
+  assert.deepEqual(search('Berlin Germany'), [])
+  assert.deepEqual(search('japan'), [cities[4]])
+  assert.equal(cities.some(c=>'match' in c), false)
+})
 
 test('single characters cycle and longer prefixes refine the current choice', () => {
   const lookup = createSelectTypeahead()

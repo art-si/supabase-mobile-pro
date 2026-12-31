@@ -1,12 +1,11 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 
 function load(name, globals = {}, transform = source => source) {
-  const src = new URL('../../packages/mobile-core/src/' + (name.endsWith('.vue') ? name : name + '.ts'), import.meta.url)
-  const { outputText } = ts.transpileModule(transform(readFileSync(src, 'utf8')), {
+  const { outputText } = ts.transpileModule(transform(coreSource((name.endsWith('.vue') ? name : name + '.ts'))), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   })
   const exports = {}
@@ -65,6 +64,34 @@ test('native Sweep applies the requested change once, even without a host or wit
     await useGlassSweep()('turn', () => { calls++ })
     assert.equal(calls, 1)
   }
+})
+
+test('leaving an H5 page cancels only its pending sweep and blocks a stale change', async () => {
+  let unmount, finish, wait, apply
+  const work = new Promise(resolve => { finish = resolve })
+  const vue = { onBeforeUnmount: fn => { unmount = fn }, nextTick: async () => {} }
+  const glassRenderer = { sweep: async () => (trigger, from, change, colors, pending) => {
+    wait = pending
+    apply = change
+    return true
+  } }
+  const { useGlassSweep } = load('glass-sweep', {
+    AbortController, matchMedia: () => ({ matches: false }),
+    document: {
+      getElementById: () => ({ isConnected: true, closest: () => true }),
+      querySelector: () => null
+    },
+    require: name => name === 'vue' ? vue : { glassRenderer }
+  }, source => source.replace(/\/\/ #ifdef APP && VUE3-VAPOR[\s\S]*?\/\/ #endif/g, ''))
+  let calls = 0
+  await useGlassSweep()('pay', () => { calls++ }, 'center', null, work)
+  const cancelled = assert.rejects(wait, { name: 'AbortError' })
+  unmount()
+  await cancelled
+  finish()
+  await work
+  await apply()
+  assert.equal(calls, 0)
 })
 
 function mountedLayer(update, from = 'bottom') {

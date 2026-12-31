@@ -1,12 +1,16 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
-const source = readFileSync(new URL('../../packages/mobile-core/src/web-glass-search.ts', import.meta.url), 'utf8')
-const compiled = ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
-const api = {}
-new Function('exports','require',compiled)(api,()=>({}))
+function compile(name) {
+  const source = coreSource(name + '.ts')
+  const compiled = ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
+  return new Function('exports','require',compiled)
+}
+const api = {}, timing = {}
+compile('search-reveal-motion')(timing)
+compile('web-glass-search')(api,key=>key === './search-reveal-motion' ? timing : {})
 const measure = (rowHeight, outerHeight, body) => {
   const css = new Map()
   if (body) css.set('--mobile-search-body-height',body)

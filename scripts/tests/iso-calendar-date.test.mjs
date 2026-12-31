@@ -1,9 +1,9 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
-const source = readFileSync(new URL('../../packages/mobile-core/src/iso-calendar-date.ts', import.meta.url),'utf8')
+const source = coreSource('iso-calendar-date.ts')
 const js = ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ESNext,module:ts.ModuleKind.ESNext}}).outputText
 const { isIsoCalendarDate, calendarCursor, localIsoCalendarDate, calendarBounds } = await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'))
 

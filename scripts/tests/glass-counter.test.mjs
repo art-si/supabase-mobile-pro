@@ -1,12 +1,11 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 
 function load(name, globals = {}) {
-  const src = new URL('../../packages/mobile-core/src/' + name + '.ts', import.meta.url)
-  const { outputText } = ts.transpileModule(readFileSync(src, 'utf8'), {
+  const { outputText } = ts.transpileModule(coreSource(name + '.ts'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   })
   const exports = {}
@@ -20,7 +19,13 @@ const { createNativeReel } = load('glass-counter-model')
 function webCounter() {
   const node = () => ({
     children: [], style: {},
-    appendChild(el) { this.children.push(el) },
+    appendChild(el) { el.parentElement = this; this.children.push(el) },
+    contains(el) { return !!el && (el === this || this.children.some(child => child.contains(el))) },
+    replaceWith(el) {
+      el.parentElement = this.parentElement
+      this.parentElement.children[this.parentElement.children.indexOf(this)] = el
+      this.parentElement = null
+    },
     replaceChildren() { this.children = [] }
   })
   const root = node()
@@ -28,6 +33,7 @@ function webCounter() {
   let tick
   const { mountCounter } = load('vendor/liquid-glass/glass-counter', {
     document: { getElementById: () => true, createElement: node },
+    getSelection: () => null,
     performance: { now: () => time },
     getComputedStyle: () => ({ fontSize: '44px' }),
     matchMedia: () => ({ matches: false }),

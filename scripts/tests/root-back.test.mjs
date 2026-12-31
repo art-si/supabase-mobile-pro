@@ -1,12 +1,12 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { weixinPageBack } from '../mobile-page-back.mjs'
 
-const read = file => readFileSync(new URL('../../packages/mobile-core/src/' + file, import.meta.url), 'utf8')
+const read = file => coreSource(file)
 
 test('Android gives overlays and stacked pages priority, then delegates a reloaded form to its visible Back button', async () => {
   const events = []
@@ -67,6 +67,21 @@ test('Android gives overlays and stacked pages priority, then delegates a reload
   forms.pop()
   await back()
   assert.deepEqual(events, ['overlay', 'reset', 'drawer', 'reset', 'reset', 'reset', 'pop', 'reset', 'form', 'root'])
+  const release = exports.bindAndroidFrameBack(canGoBack => {
+    events.push(canGoBack ? 'frame-pop' : 'close-frame')
+    return true
+  })
+  await back({ canGoBack: true })
+  await back({ canGoBack: false })
+  release()
+  await back()
+  assert.deepEqual(events.slice(-5), ['frame-pop', 'reset', 'close-frame', 'reset', 'root'])
+  const frameBack = exports.createAndroidBackHandler(() => events.push('close-frame'), true)
+  pages.push({})
+  await frameBack()
+  pages.pop()
+  await frameBack()
+  assert.deepEqual(events.slice(-3), ['reset', 'pop', 'close-frame'])
 })
 
 function runtime(harmony = false) {

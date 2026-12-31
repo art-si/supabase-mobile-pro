@@ -10,6 +10,33 @@ import {
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 
+// Wot 2.6 emits both CDN URLs and a relative TTF through Sass @use. Replace
+// the two faces after Sass, before Vite collects URLs, without editing Wot.
+export function embedWebWotIcons(applicationRoot) {
+  let src
+  return {
+    postcssPlugin: 'mobile-pro-web-wot-icons',
+    Once(root) {
+      let embedded = false
+      root.walkAtRules('font-face', face => {
+        const family = face.nodes?.find(node => node.prop === 'font-family')?.value
+        if (!/^['"]?wd-icons['"]?$/.test(family)) return
+        const sources = face.nodes.filter(node => node.prop === 'src')
+        if (!sources.some(node => /at\.alicdn\.com\/t\/c\/font_5024693_|\biconfont\.ttf\b/.test(node.value))) return
+        if (embedded) return face.remove()
+        if (!src) {
+          const local = join(applicationRoot, 'node_modules/@wot-ui/ui/components/wd-icon/iconfont.ttf')
+          const file = existsSync(local) ? local : createRequire(import.meta.url).resolve('@wot-ui/ui/components/wd-icon/iconfont.ttf')
+          src = "url('data:font/ttf;base64," + readFileSync(file).toString('base64') + "') format('truetype')"
+        }
+        sources[0].value = src
+        for (const duplicate of sources.slice(1)) duplicate.remove()
+        embedded = true
+      })
+    }
+  }
+}
+
 // Web Vapor does not emit the resolveComponent call that HBuilderX's easycom pass looks for.
 // Bind each Wot tag in the template so the compiler renders its component, including nested popups.
 export function importWebWotComponents(source, filename, parse) {
@@ -180,6 +207,11 @@ export function prepareWotForX(project, applicationRoot, platform, nativeTemplat
     ? runtimePropNames(root, require('typescript'))
     : undefined
 
+  const adapters = new Map(['Icon', 'Loading'].map(part => {
+    const tag = 'wd-' + part.toLowerCase()
+    return [join(root, 'components', tag, tag + '.vue'), new URL('../packages/mobile-core/native/wot/Wd' + part + '.vue', import.meta.url)]
+  }))
+
   function copyDirectory(from, to) {
     mkdirSync(to, { recursive: true })
     for (const entry of readdirSync(from, { withFileTypes: true })) {
@@ -189,10 +221,9 @@ export function prepareWotForX(project, applicationRoot, platform, nativeTemplat
       else if (entry.isFile() && entry.name.endsWith('.vue')) {
         // Wot's web spinner animations use masks and structural selectors that
         // Vapor rejects. Native shows Pro's circular indicator for every type.
-        const replacement = native && ['wd-loading', 'wd-icon'].find(name =>
-          file === join(root, 'components', name, name + '.vue'))
+        const replacement = native && adapters.get(file)
         let source = replacement
-          ? readFileSync(new URL('../packages/mobile-core/native/' + replacement + '.vue', import.meta.url), 'utf8')
+          ? readFileSync(replacement, 'utf8')
           : adaptComponent(readFileSync(file, 'utf8'), file, compiler, propsAt)
         if (platform === 'web') source = importWebWotComponents(source, file, compiler.parse)
         // Dependency templates also contain truthy strings, slot functions and optional props.

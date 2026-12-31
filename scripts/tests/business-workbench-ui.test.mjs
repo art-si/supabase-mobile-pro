@@ -1,11 +1,11 @@
+import { coreSource, coreStylePaths } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { compileString } from 'sass'
 
 const loadPaths = [
-  fileURLToPath(new URL('../../packages/mobile-core/src/styles/', import.meta.url)),
+  ...coreStylePaths(),
   fileURLToPath(new URL('../../node_modules/', import.meta.url))
 ]
 
@@ -67,6 +67,22 @@ test('workbench flex tiles reserve the H5 grid gutters inside their column width
   }
 })
 
+test('Vapor directory loading uses grid cells with an icon and two lines, without descendant selectors', () => {
+  const css = compileString(
+    "@use 'workbench-directory' as directory; @include directory.apply();",
+    { loadPaths }
+  ).css
+  const native = css.slice(css.indexOf('.mobile-native-directory-tabs {'))
+  assert.match(native, /\.directory-skeleton,\s*\.mobile-native-directory-grid\s*\{[^}]*flex-wrap: wrap/)
+  assert.match(native, /\.directory-skeleton\s*\{[^}]*border-radius: 20px/)
+  assert.match(native, /\.directory-placeholder__icon\s*\{[^}]*border-radius: 12px/)
+  assert.match(native, /\.directory-placeholder,\s*\.mobile-native-directory-tile\s*\{[^}]*width: 25%/)
+  assert.match(native, /\.directory-placeholder__icon\s*\{[^}]*38px[^}]*margin-bottom: 8px/)
+  assert.match(native, /\.directory-placeholder__title\s*\{[^}]*width: 62%[^}]*margin-bottom: 4px/)
+  assert.match(native, /\.directory-placeholder__code\s*\{[^}]*width: 35%/)
+  assert.match(native, /\.directory-placeholder__title,\s*\.directory-placeholder__code\s*\{[^}]*height: 8px/)
+})
+
 test('disabled module tiles use muted icons on web and WeChat and the unavailable style on Vapor', () => {
   const css = compileString(
     "@use 'workbench-directory' as directory; @include directory.apply();",
@@ -74,7 +90,7 @@ test('disabled module tiles use muted icons on web and WeChat and the unavailabl
   ).css
   assert.match(css, /\.tile\.mobile-action\.mobile-action--disabled \.tile-icon \{[^}]*\scolor: var\(--mobile-workspace-muted/)
   assert.match(css, /\.mobile-workbench-directory \.tile-icon \{[^}]*\scolor: var\(--mobile-workspace-accent\)/)
-  const module = readFileSync(new URL('../../packages/mobile-core/src/components/MobileModuleWorkbench.vue', import.meta.url), 'utf8')
+  const module = coreSource('components/MobileModuleWorkbench.vue')
   const tile = module.match(/<MobileAction\b[^>]*mobile-native-directory-tile[^>]*>/)?.[0] ?? ''
   assert.match(tile, /'mobile-workbench-entry--unavailable': !!availability\(item\)/)
   assert.match(tile, /:disabled="!!availability\(item\)"/)
@@ -127,6 +143,7 @@ test('native workbench login links remain readable without recoloring the submit
       const rule = css.split(`.mobile-workbench-${name}-${scheme} {`)[1]?.split('}')[0]
       assert.ok(rule?.includes(`--mobile-auth-link: ${link};`), `${name} ${scheme} link`)
       assert.ok(rule.includes(`--mobile-business-button: ${light};`), `${name} ${scheme} button`)
+      assert.ok(rule.includes('--mobile-control-icon-size: 24px;'), `${name} ${scheme} provider icon`)
     }
   }
 })
@@ -135,6 +152,17 @@ test('business consumers opt into workbench material explicitly', () => {
   const css = cssFor("'tms'")
   assert.match(css, /\.mobile-workspace\.mobile-appearance-dark \{/)
   assert.doesNotMatch(css, /login-page--workbench|bottom-nav__bar|prefers-reduced-motion/)
+})
+
+test('the H5 workbench reserves the full travel rail, its padding and one safe area', () => {
+  const css = cssFor("'smis', '.page-shell'")
+  const travel = css.match(/:has\(\.bottom-nav__bar--tab-travel\)\s*\{[^}]*--mobile-travel-nav-height:\s*([^;]+)/)?.[1] ?? ''
+  assert.match(travel, /max\(62px,\s*(?:calc\()?2 \* var\(--mobile-type-input, 16px\) \+ 30px/)
+  assert.match(travel, /\+ var\(--mobile-space-1\) \+ var\(--mobile-space-2\)/)
+  assert.doesNotMatch(travel, /safe-bottom/)
+  assert.match(css, /--mobile-nav-height:\s*calc\(max\(72px,[^;]*var\(--mobile-travel-nav-height, 0px\)\) \+ var\(--mobile-safe-bottom, 0px\)\);/)
+  const component = coreSource('components/MobileBottomNav.vue')
+  assert.match(component, /\.bottom-nav__bar\.bottom-nav__bar--tab-travel\s*\{[^}]*height: spacing\.\$travel-rail-height;/)
 })
 
 test('two to five nav destinations and category rails use the same symmetric slider', () => {
@@ -157,7 +185,7 @@ test('workbench buttons, portal close controls and fallback selections keep thei
   assert.doesNotMatch(css, /\.mobile-business-account\.mobile-page \.mobile-confirm__(title|message)\s*\{/)
   assert.match(css, /\.mobile-segmented__option--selected,[^{}]*\{\s*outline: 2px solid currentColor;/)
   assert.match(css, /\.tabs:has\(> \.tab\[aria-pressed=true\]\):has\(> :nth-child\(2\)\)/)
-  const sheet = readFileSync(new URL('../../packages/mobile-core/src/components/MobileBottomSheet.vue', import.meta.url), 'utf8')
+  const sheet = coreSource('components/MobileBottomSheet.vue')
   for (const role of ['--mobile-sheet-close-shadow', '--mobile-sheet-close-pressed']) {
     assert.ok(css.includes(role + ':'))
     assert.ok(sheet.includes("'" + role + "'") && sheet.includes('var(' + role + ','))
@@ -181,11 +209,11 @@ test('driver, shipper and safety use the same workbench glass controls and login
 })
 
 test('both workbench actions own their geometry on the rendered button or the Vapor view', () => {
-  const component = name => readFileSync(new URL('../../packages/mobile-core/src/components/' + name + '.vue', import.meta.url), 'utf8')
+  const component = name => coreSource('components/' + name + '.vue')
   const action = component('MobileAction')
   const submit = component('MobileLogin')
   assert.equal(action.match(/'mobile-action--auth': variant === 'auth'/g)?.length, 2)
-  assert.match(action, /'mobile-action--primary': tone === 'primary' && variant !== 'auth'/)
+  assert.match(action, /'mobile-action--primary': tone === 'primary' && variant !== 'link' && variant !== 'auth'/)
   assert.match(action, /@include auth.actions\(\)/)
   assert.match(submit, /class="login-form__workbench-submit" variant="auth"/)
   assert.match(submit, /v-if="!isWorkbench"\s+class="login-form__native-submit"/)

@@ -1,15 +1,17 @@
 // Build a relocatable uni_modules component from the same sources used by the apps.
 // Explicit entry points keep developer galleries, backends and business routes out.
-import { cpSync, mkdtempSync, renameSync, rmSync, readFileSync, writeFileSync, mkdirSync, statSync, existsSync, copyFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, renameSync, rmSync, readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { resolve, posix, dirname, join } from 'node:path'
 import { createRequire } from 'node:module'
 import { compile } from 'sass'
 import { normalizeMobileCss } from './mobile-runtime.mjs'
+import { coreSource, mobileCoreFiles } from './mobile-core-source.mjs'
 import { prepareNativeTemplate, prepareTabBarMotion } from './mobile-x-project.mjs'
 
 const core = fileURLToPath(new URL('../packages/mobile-core/', import.meta.url))
 const src = join(core, 'src')
+const modules = mobileCoreFiles()
 const kit = join(core, 'glass-kit')
 const spec = JSON.parse(readFileSync(join(kit, 'package.json'), 'utf8'))
 const components = [
@@ -24,7 +26,7 @@ const publicNames = new Map(components.map(n => ['components/Mobile' + n + '.vue
 const imports = /(\bfrom\s+|\bimport\s*\(\s*|\bimport\s+|@(?:use|forward|import)\s+)(['"])([^'"\r\n]+)\2/g
 const external = /^(?:vue|@dcloudio\/uni-app|@wot-ui\/ui\/components\/wd-root-portal\/wd-root-portal.vue|@thegw\/liquidglass-vue(?:\/style.css)?|sass:list)$/
 function original(file) {
-  const source = readFileSync(join(src, file), 'utf8')
+  const source = coreSource(file)
   if (file === 'vendor/liquid-glass/glass-tab-bar-motion.ts') return prepareTabBarMotion(source)
   if (file === 'components/MobileTopBar.vue') {
     return source.replace("uni.reLaunch({ url: props.backFallback || '/pages/home/index' })",
@@ -34,8 +36,11 @@ function original(file) {
     // A standalone component must not subscribe to the Pro host's postMessage channel.
     return source.replace(/^import \{ receiveWorkspaceDisplay \}.*$/m, '')
       .replace(/^if \(display && workspaceAppearance\) receiveWorkspaceDisplay\(display\).*$/m, '')
+      // The standalone host opts into scaled header metrics using the
+      // same page class as its exported glass controls stylesheet.
+      .replace(/let trackTitle = classes\.includes\('workspace-hub'\)\s*\/\/ #ifdef APP-HARMONY\s*trackTitle \|\|= [^\r\n]+\s*\/\/ #endif/,
+        "const trackTitle = classes.includes('lg-page')")
   }
-  if (file === 'styles/glass-controls.scss') return source.replace(':where(.workspace-hub,.fishing-page,.driver-page)', '.lg-page').replace(':is(.driver-page,.workspace-hub,.fishing-page)', '.lg-page')
   if (file === 'styles/workspace.scss') return source.replace(/^@forward '\.\/transport'.*$/m, '')
   return source
 }
@@ -57,7 +62,7 @@ function dependency(parent, name) {
   const file = name.startsWith('@mobile-core/') ? name.slice(13) : posix.join(posix.dirname(parent), name)
   if (/^\.\.|^\/|\\/.test(file)) throw Error('Non-local reference ' + name)
   for (const path of [file, file + '.ts', file + '.scss', file + '/index.ts']) {
-    if (statSync(join(src, path), {throwIfNoEntry:false})?.isFile()) return path
+    if (modules.has(path)) return path
   }
   throw Error('Cannot resolve ' + name + ' from ' + parent)
 }
@@ -147,7 +152,8 @@ function assemble(folder) {
   for (const file of ['LICENSE', 'LICENSE.vue.txt'])
     copyFileSync(join(src, 'vendor/liquid-glass', file), join(folder, 'lib/vendor/liquid-glass', file))
   copyFileSync(join(core, 'assets/fonts/BootstrapIcons-MIT.txt'), join(folder, 'BootstrapIcons-MIT.txt'))
-  copyFileSync(join(src, 'components/assistant-spark.png'), join(folder, 'lib/components/assistant-spark.png'))
+  mkdirSync(join(folder, 'lib/assets/images'), { recursive: true })
+  copyFileSync(join(src, 'assets/images/assistant-spark.png'), join(folder, 'lib/assets/images/assistant-spark.png'))
   writeFileSync(join(folder, 'vite.mjs'), readFileSync(join(kit, 'vite.mjs'), 'utf8')
     .replace('@mobile-core/vendor/liquid-glass/engine', 'virtual:lg-engine'))
   nativeSheet(folder)

@@ -3,16 +3,13 @@
 #include "DockLens.h"
 #include <stdio.h>
 #include <string.h>
+#include "harmony-raster-host.h"
 
 static_assert(sizeof(double) == 8 && sizeof(int64_t) == 8);
 constexpr size_t limit = 4 * 512000;
 static uint8_t ink[limit], tile[limit + 32];
 
-#ifdef DOCK_SDK_HOST
-extern "C" { int _fltused = 0; }
-extern "C"
-#endif
-int main() {
+static int renderRaster() {
     auto input = fopen("frames.bin", "rb");
     auto output = fopen("tiles.bin", "wb");
     if (!input || !output) return 1;

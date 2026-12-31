@@ -19,9 +19,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE. */
-// Port of glass-popup.tsx (38ed8b9). Vue owns activation, portal placement and dismissal.
+// Port of glass-popup.tsx (2107a38). Vue owns activation, portal placement and dismissal.
 // Keep both linked lenses and the original springs, with no page or form snapshots.
-import { FROSTED, faceOf, frameOf } from './glass-surface'
+import { FROSTED, PANEL_DARK, faceOf, frameOf } from './glass-surface'
 import { GLOW, GLOW_SMALL, GOOEY, HANDED_ON, MENU, MORPH, MORPH_GLOW, MORPH_GLOW_SMALL, QUICK, SPRINGS, TEMPO_CSS, clamp, getGlassEngine, lerp, mixRgb, rgbCss, smooth, stepSpring, surfaceColorOf, tempoOf, type GlassEngine, type GlassTempo, type GlassLens, type GlassView, type Rgb, type Spring } from './engine'
 
 const DESIGN_HEIGHT = 120
@@ -30,11 +30,11 @@ const TINT = 0.6
 /**
  * The surface wears the glass of everything that opens over the page (a dialog's pane has the same
  * values, glass-dialog.tsx), from the moment it leaves the control. It is tuned over a page of
- * text: a 60% tint, white on a light page and black on a dark one, a 10.25 px frost that lets
+ * text: a 60% tint, white on a light page and the controls’ grey on a dark one, a 10.25 px frost that lets
  * 11% of the sharp page through and is a little heavier at the rim, what shows through 1.5 times
  * as vivid, and a bend that stays close to the edge.
  */
-const CARD = { tint: 0.6, darkTint: 0.6, dark: [0, 0, 0] as Rgb, blur: 10.25, frostMix: 0.89, frostEdge: 1.15, saturation: 1.5, bendCurve: 12, bendDepth: 0.7 }
+const CARD = { tint: 0.6, blur: 10.25, frostMix: 0.89, frostEdge: 1.15, saturation: 1.5, bendCurve: 12, bendDepth: 0.7 }
 /** Under a control painted in its own colour, the surface's tint covers this much. */
 const FILLED = 0.92
 /** The surface has no light of its own: this 0.3 px line draws its edge (black at 8% on light glass, white at 79% on dark), a soft CSS shadow lifts it. */
@@ -874,8 +874,8 @@ export function createMorph(matchWidth: boolean, opening: GlassPopupOpening, fro
     let light = 0.2126 * s[0] + 0.7152 * s[1] + 0.0722 * s[2] > 0.5
     tint = light ? [1, 1, 1] : [0, 0, 0]
     cover = TINT
-    cardCover = light ? CARD.tint : CARD.darkTint
-    cardTint = light ? [1, 1, 1] : CARD.dark
+    cardCover = light ? CARD.tint : PANEL_DARK.controls.tint
+    cardTint = light ? [1, 1, 1] : PANEL_DARK.controls.rgb
     if ('glassFill' in host.dataset) {
       // A control painted in its own CSS background (`data-glass-fill`, as a tinted
       // GlassButtonGroup is): the glass takes that colour whole, and the surface follows it.
@@ -1140,7 +1140,14 @@ export function createMorph(matchWidth: boolean, opening: GlassPopupOpening, fro
         const snap = still || (now !== wasOpen && byKey)
         wasOpen = now
         // The popup first: the control's swell reads where it has got to.
+        const wasMoving = moving
         const morphing = advance(dt, snap)
+        // The last spring snaps to its target and reports no motion. Draw
+        // that frame so carry() clears the temporary fit and clip on the list.
+        if (morphs && now && wasMoving && !morphing) {
+          if (triggerView) triggerView.repaint = true
+          if (panelView) panelView.repaint = true
+        }
         return stepSwell(dt, snap) || morphing
       },
       lens: (refresh) => {
@@ -1250,7 +1257,11 @@ export function createMorph(matchWidth: boolean, opening: GlassPopupOpening, fro
       e.wake()
     }
     addEventListener('scroll', onScroll, { passive: true, capture: true })
+    const plain = 'glassFill' in el.dataset
+    view.parts = plain ? [] : ['face', 'lit']
     e.add(view)
+    e.prepare(grows ? ['frame', 'bend', 'pass'] : ['frame', 'pass'], plain)
+    if (!grows) e.prepare(['frame', 'blob'], true)
     return () => {
       removeEventListener('keydown', onKey, { capture: true })
       removeEventListener('pointerdown', onPointer, { capture: true })

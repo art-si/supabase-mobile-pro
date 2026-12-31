@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readPublicAuthBrand } from '../../packages/mobile-core/src/public-auth-brand.ts'
+import { readPublicAuthBrand } from '../../packages/mobile-core/src/utils/account/login/public-auth-brand.ts'
 
 test('public login branding prefers the configured short name, with safe fallback', () => {
   assert.deepEqual(readPublicAuthBrand({ siteShortName: '  业务台  ', siteName: '集团工作平台', logoUrl: ' https://assets.example.test/mark.png?v=3 ' }), {

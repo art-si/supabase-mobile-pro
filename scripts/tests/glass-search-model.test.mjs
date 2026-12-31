@@ -1,9 +1,9 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
-const source = readFileSync(new URL('../../packages/mobile-core/src/glass-search-model.ts',import.meta.url),'utf8')
+const source = coreSource('glass-search-model.ts')
 const js = ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
 const api={}
 new Function('exports',js.outputText)(api)
@@ -17,6 +17,28 @@ test('ranks prefix, word start, substring, keyword and description matches',()=>
  assert.deepEqual(scores,[5,4,3,2,1,0])
  assert.equal(searchScore({label:'Calendar'},'  '),0)
 })
+test('description matching can be disabled without losing subtitles, aliases or remote matches',()=>{
+ const items=[
+   {id:'muadh',label:'Muadh ibn Jabal',description:'Teacher of Yemen'},
+   {id:'calendar',label:'Calendar',keywords:['hijri']},
+ ]
+ const group={id:'apps',label:'Apps',items}
+ const remote={apps:[{id:'docs',label:'Friday notes',description:'Documents'}]}
+ assert.equal(api.searchRows([group],{},'Yemen','')[0].itemId,'muadh')
+ assert.deepEqual(api.searchRows([group],{},'Yemen','',false),[])
+ assert.equal(api.searchRows([group],{},'muad','',false)[0].description,'Teacher of Yemen')
+ assert.equal(api.searchRows([group],{},'hijri','',false)[0].itemId,'calendar')
+ assert.equal(api.searchRows([group],remote,'unrelated','',false)[0].itemId,'docs')
+ assert.equal(api.searchRows([group],{},'','apps',false).length,2)
+})
+test('layered search opens on a space and preserves the default item order until cleared',()=>{
+ const items=['Calendar','Maps','Notes'].map(label=>({id:label,label}))
+ const group={id:'apps',label:'Apps',items}
+ assert.deepEqual(api.searchRows([group],{},'',''),[])
+ assert.deepEqual(api.searchRows([group],{},' ','',false).map(row=>[row.label,row.score]),
+   items.map(({label})=>[label,1]))
+ assert.deepEqual(api.searchRows([group],{},'   map  ','',false).map(row=>row.label),['Maps'])
+})
 test('completion supplies only the remaining letters and preserves original case',()=>{
  assert.equal(searchCompletion('cal','Calendar'),'endar')
  assert.equal(searchCompletion('CAFE','Café Noir'),' Noir')
@@ -24,6 +46,11 @@ test('completion supplies only the remaining letters and preserves original case
  assert.equal(searchCompletion('东','杭州东站'),'')
  for(const text of ['', 'Calendar', 'Calendar!'])assert.equal(searchCompletion(text,'Calendar'),'')
  assert.equal(searchCompletion('a'.repeat(32),'a'.repeat(34)),'')
+})
+test('native search scopes fit at most four buttons and leave typing room',()=>{
+ assert.deepEqual([0,231,232,287,288,343,344,900].map(width=>api.searchScopeCount(width,5)),[0,0,2,2,3,3,4,4])
+ assert.equal(api.searchScopeCount(500,1),0)
+ assert.equal(api.searchScopeCount(500,3),3)
 })
 
 test('empty active scope lists all items, local matches win and server-ranked results survive',()=>{

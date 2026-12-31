@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createFrameScheduler } from '../../packages/mobile-core/src/frame-scheduler.ts'
+import { createFrameScheduler } from '../../packages/mobile-core/src/utils/layout/frame-scheduler.ts'
 
 test('repeated requests coalesce, rendering can schedule its next frame, unmount cancels it', async () => {
   let calls = 0

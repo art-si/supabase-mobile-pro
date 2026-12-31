@@ -3,13 +3,12 @@ const assert = require('node:assert/strict')
 const { readdirSync, readFileSync, existsSync, statSync } = require('node:fs')
 const { resolve, sep, extname, basename } = require('node:path')
 const { chromium } = require('playwright')
+const { coreSource } = require('./mobile-core-source.mjs')
 
 const root = resolve(__dirname, '..')
-const core = resolve(root, 'packages/mobile-core/src')
-const css = readFileSync(resolve(core, 'styles/h5-boot.css'), 'utf8')
-  + readFileSync(resolve(core, 'styles/h5-boot-recovery.css'), 'utf8')
-const markup = readFileSync(resolve(core, 'h5-boot.html'), 'utf8')
-const runtime = readFileSync(resolve(core, 'components/MobileStartup.vue'), 'utf8')
+const css = coreSource('styles/h5-boot.css') + coreSource('styles/h5-boot-recovery.css')
+const markup = coreSource('assets/boot/h5-boot.html')
+const runtime = coreSource('components/MobileStartup.vue')
   .match(/<style scoped>([\s\S]*?)<\/style>/)[1]
   .replace(/\/\* #ifdef APP && VUE3-VAPOR \*\/[\s\S]*?\/\* #endif \*\//g, '')
 const domain = 'http://127.0.0.1:62430'
@@ -18,11 +17,24 @@ const apps = readdirSync(resolve(root,'modules'), {withFileTypes:true})
   .filter(d=>d.isDirectory() && existsSync(resolve(root,'modules',d.name,'index.html')))
   .map(d=>d.name)
 const documents = new Map()
+// A host's pre-transform can replace Pro's placeholder entirely. In that
+// case measure the generated entry, with the application scripts held back.
+const builtEntries = JSON.parse(process.env.STARTUP_H5_ENTRIES || '{}')
+for (const app of Object.keys(builtEntries)) assert(apps.includes(app), 'Unknown startup entry: ' + app)
 for (const app of apps) {
-  let text = readFileSync(resolve(root,'modules',app,'index.html'),'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')
+  const entry = builtEntries[app]
+  if (app === 'supabase-mobile-fishing' && !entry) {
+    console.warn('Skipping the custom fishing splash. Provide its built index.html in STARTUP_H5_ENTRIES.')
+    continue
+  }
+  let text = readFileSync(entry || resolve(root,'modules',app,'index.html'),'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')
   const title = text.match(/<title>([^<]+)<\/title>/i)?.[1]
   if (!title) throw Error('Missing app title: '+app)
-  if (text.includes('<!-- mobile-boot -->')) {
+  if (entry) {
+    assert.match(text, /data-mobile-boot-root/)
+    assert.doesNotMatch(text, /<!-- mobile-boot -->/)
+    if (app === 'supabase-mobile-fishing') assert.match(text, /class="fish-mark__vector"/)
+  } else if (text.includes('<!-- mobile-boot -->')) {
     text = text.replace('<!-- mobile-boot -->',()=>markup.replace('{{title}}',()=>title))
       .replace('</head>',()=>'<style>'+css+'</style></head>')
   } else assert.equal(app,'supabase-mobile-note','Unknown independent boot screen')
@@ -36,7 +48,7 @@ documents.set('runtime', `<!doctype html><style>
  ${runtime}</style><div style="margin-top:48px;padding-bottom:85px">
  <div class="mobile-startup"><div class="mobile-startup__content">
  <div class="mobile-startup__mark"></div><strong class="mobile-startup__title">平台管理</strong>
- <span class="mobile-startup__message">正在恢复登录状态…</span><div class="mobile-startup__signal"></div>
+ <span class="mobile-startup__message">正在启动…</span><div class="mobile-startup__signal"></div>
  </div></div></div>`)
 function validFile(base, path) {
   const f = resolve(base, path)
@@ -68,7 +80,7 @@ function validFile(base, path) {
    for(const app of documents.keys()){
     await page.goto(domain+'/'+app+'/',{waitUntil:'load'})
     const data=await page.evaluate(()=>{
-     const group=document.querySelector('.app-boot__group,.mobile-startup__content')
+     const group=document.querySelector('.app-boot__group,.mobile-startup__content,.fishing-boot__content')
      if(group){const box=group.getBoundingClientRect();return [(box.left+box.right)/2,(box.top+box.bottom)/2,innerWidth,innerHeight]}
      const row=[...document.querySelector('.app-boot').children].map(e=>e.getBoundingClientRect())
      return [(Math.min(...row.map(e=>e.left))+Math.max(...row.map(e=>e.right)))/2,
@@ -76,7 +88,25 @@ function validFile(base, path) {
     })
     assert(Math.abs(data[0]-data[2]/2)<=1.5,app+' horizontal center: '+data)
     assert(Math.abs(data[1]-data[3]/2)<=1.5,app+' vertical center: '+data)
-    if(process.env.STARTUP_SCREENSHOTS&&['supabase-mobile-workspace','supabase-mobile-tms','supabase-mobile-vms','runtime'].includes(app)){
+    if(app==='supabase-mobile-fishing'){
+     assert(await page.locator('.fishing-boot__content .fish-mark__vector').isVisible())
+     assert.equal((await page.locator('.fishing-boot__title').textContent()).trim(),'钓友集')
+    }
+    if(app==='supabase-mobile-tms-driver'){
+     const boot=await page.locator('.app-boot__group').evaluate(group=>{
+      const mark=getComputedStyle(group.querySelector('.app-boot__mark'))
+      return {
+       title:group.querySelector('.app-boot__title').textContent.trim(),
+       message:group.querySelector('[data-mobile-boot-message]').textContent.trim(),
+       radius:mark.borderRadius, image:mark.backgroundImage,
+      }
+     })
+     assert.equal(boot.title,'TMS司机端')
+     assert.equal(boot.message,'正在启动…')
+     assert.equal(boot.radius,'12px')
+     assert.match(boot.image,/driver-mark\.png/)
+    }
+    if(process.env.STARTUP_SCREENSHOTS&&['supabase-mobile-workspace','supabase-mobile-tms-driver','supabase-mobile-fishing','supabase-mobile-tms','supabase-mobile-vms','runtime'].includes(app)){
      await page.screenshot({path:resolve(process.env.STARTUP_SCREENSHOTS,basename(app)+'-'+setting.width+'.png')})
     }
     checked++
@@ -95,6 +125,6 @@ function validFile(base, path) {
    }
    await context.close()
   }
-  console.log('PASS '+checked+' H5 layouts; '+apps.length+' app entry screens; shared runtime; short viewport recovery remains reachable')
+  console.log('PASS '+checked+' H5 layouts; '+(documents.size-1)+' app entry screens; shared runtime; short viewport recovery remains reachable')
  } finally { await browser.close() }
 })().catch(error=>{console.error(error);process.exitCode=1})

@@ -1,13 +1,23 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import ts from 'typescript'
 
-const component=readFileSync(new URL('../../packages/mobile-core/src/components/MobileSegmented.vue',import.meta.url),'utf8')
-const host=readFileSync(new URL('../../modules/supabase-mobile-fishing/src/components/SpotsView.vue',import.meta.url),'utf8')
-const shared=component.slice(component.indexOf('function onKeyDown('),component.indexOf('function onKeyUp('))
+const component=coreSource('components/MobileSegmented.vue')
+const host=readFileSync(new URL('../../modules/supabase-mobile-fishing/src/components/spots/SpotsView/index.vue',import.meta.url),'utf8')
+const keyboard=coreSource('action-keyboard.ts')
+const shared=keyboard.slice(keyboard.indexOf('function segmentKeyIndex('),keyboard.indexOf('function consumeActionKey('))
+  + component.slice(component.indexOf('function onKeyDown('),component.indexOf('function onKeyUp('))
 const code=ts.transpileModule(shared,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText
 const make=Function('props','glass','linear','group','preventActionKey','elementOf','select',code+';return onKeyDown')
+
+test('unselected segments announce the same alternative action in fixed and loop layouts',()=>{
+  for(const source of ['options[0]', 'options[1]', 'options[2]', 'option']){
+    const label=`:aria-label="${source}.value !== modelValue ? ${source}.actionLabel : undefined"`
+    assert.equal(component.split(label).length-1,source==='option'?2:1)
+  }
+})
 
 function simulate(settings,keys, count=5) {
   const options=['全部','自然水域','水库','钓场','其他'].slice(0,count).map(value=>({value}))

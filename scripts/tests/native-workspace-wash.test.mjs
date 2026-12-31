@@ -1,3 +1,4 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -5,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ts from 'typescript'
-import { harmonyWashViewport, paintWorkspaceWash, setHarmonyWashReader, workspaceWashPlan } from '../../packages/mobile-core/src/native-workspace-wash.ts'
+import { harmonyWashViewport, paintWorkspaceWash, setHarmonyWashReader, workspaceWashPlan } from '../../packages/mobile-core/src/utils/glass/dock/native-workspace-wash.ts'
 
 function canvas(width, height, maxBytes = 128 * 1024) {
   const pixels = new Uint8ClampedArray(width * height * 4)
@@ -114,7 +115,7 @@ test('native upload origins survive conversion to whole logical pixels, includin
 
 // Exercise the actual 1 MiB upload path and omit the non-Harmony alpha probe.
 function harmonyApi() {
-  const source = readFileSync(new URL('../../packages/mobile-core/src/native-workspace-wash.ts', import.meta.url), 'utf8')
+  const source = coreSource('native-workspace-wash.ts')
     .replace(/\/\/ #ifndef APP-HARMONY[\s\S]*?\/\/ #endif/g, '')
   const output = ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022
@@ -283,7 +284,7 @@ for (const mode of ['ignored', 'rejected']) test(mode + ' pixel uploads fall bac
 
 test('the Android bitmap has an ordinary host and cannot replace a TextureView drawable', () => {
   const root = new URL('../../packages/mobile-core/', import.meta.url)
-  const template = readFileSync(new URL('src/components/MobileWorkspaceWash.vue', root), 'utf8').split('<template>')[1]
+  const template = readFileSync(new URL('src/components/layouts/MobileWorkspace/modules/MobileWorkspaceWash.vue', root), 'utf8').split('<template>')[1]
   assert.match(template, /<view :id="materialId"[^>]*>\s*<canvas :id="id"[^>]*\/>\s*<\/view>/)
   assert.doesNotMatch(template, /<canvas[^>]*:id="materialId"/)
   const java = readFileSync(new URL('uni_modules/mobile-pro-glass/utssdk/app-android/GlassWash.java', root), 'utf8')
@@ -327,7 +328,7 @@ test('Android projects only full-window rounding errors onto the physical safe a
 })
 
 test('a wash mounted while covered rebinds on show, repaints after layout and ignores stale surfaces',()=>{
-  const source=readFileSync(new URL('../../packages/mobile-core/src/components/MobileWorkspaceWash.vue',import.meta.url),'utf8')
+  const source=coreSource('components/MobileWorkspaceWash.vue')
     .split('<script setup lang="ts">')[1].split('</script>')[0]
   const {outputText}=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
   const callbacks=[],timers=new Map(),ticks=[],updates=[],canvases=[]

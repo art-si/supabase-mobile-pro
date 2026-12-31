@@ -59,7 +59,7 @@ export async function buildUiFont(sourcePath) {
   }
 }
 `
-  await writeFile(resolve(core, 'src/styles/font.scss'), css)
+  await writeFile(resolve(core, 'src/styles/base/font.scss'), css)
   console.log(`Embedded ${font.byteLength} byte UI font`)
 }
 

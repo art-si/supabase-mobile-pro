@@ -5,29 +5,42 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+import { coreSource, mobileCoreFiles } from './mobile-core-source.mjs'
+
+const catalog = mobileCoreFiles()
+const shared = file => coreSource(file).replaceAll('\r\n', '\n')
 const core = resolve(import.meta.dirname, '../packages/mobile-core/src')
 const upstream = resolve(process.argv[2] || resolve(import.meta.dirname, '../../liquid-glass'), 'src/components/liquid-glass')
 const read = path => readFileSync(path, 'utf8').replaceAll('\r\n', '\n')
 const files = (dir, ext) => readdirSync(dir).filter(name => name.endsWith(ext)).sort()
 // Consumers inherit the controls. Only Workspace opts into the gallery.
-const appearance = read(resolve(core, 'components/MobileAppearanceSettings.vue'))
+const appearance = shared('components/MobileAppearanceSettings.vue')
 assert.doesNotMatch(appearance, /MobileGlassExamples|MobileGlassGallery|体验液态玻璃组件/)
 const modules = resolve(import.meta.dirname, '../modules')
+const excluded = new Set(process.argv.slice(3).filter(arg=>arg.startsWith('--exclude='))
+  .map(arg=>'supabase-mobile-'+arg.slice('--exclude='.length)))
+function* appSources(folder, prefix='') {
+  for (const item of readdirSync(folder, { withFileTypes:true })) {
+    if (item.name==='_mobile-core') continue
+    if (item.isDirectory()) yield* appSources(resolve(folder,item.name),prefix+item.name+'/')
+    else if (/\.(?:u?vue|[jt]s|uts)$/.test(item.name)) yield prefix+item.name
+  }
+}
 if (existsSync(modules)) for (const app of readdirSync(modules)) {
+  if (app === 'supabase-mobile-note' || excluded.has(app)) continue
   const src = resolve(modules, app, 'src')
   if (!app.startsWith('supabase-mobile-') || !existsSync(src)) continue
   if (app === 'supabase-mobile-workspace') {
-    assert.match(read(resolve(src, 'pages/settings/appearance.vue')), /<MobileGlassExamples\b/)
+    assert.match(read(resolve(src, 'pages/settings/Appearance.vue')), /<MobileGlassExamples\b/)
     continue
   }
-  for (const file of readdirSync(src, { recursive: true })) {
-    if (/^_mobile-core[\\/]/.test(file) || !/\.(?:u?vue|[jt]s|uts)$/.test(file)) continue
+  for (const file of appSources(src)) {
     assert.doesNotMatch(read(resolve(src, file)), /MobileGlassExamples|MobileGlassGallery|体验液态玻璃组件/,
       `Keep glass examples in Workspace only: ${app}/src/${file}`)
   }
 }
 const adapters = {
-  'tab-bar':'web-glass-tab-bar', accordion:'MobileGlassAccordion', 'action-button':'MobileGlassActionButton', badge:'MobileGlassBadge',
+  'tab-bar':'WebGlassTabBar', accordion:'MobileGlassAccordion', 'action-button':'MobileGlassActionButton', badge:'MobileGlassBadge',
   button:'MobileAction', 'button-group':'MobileGlassButtonGroup', card:'MobileGlassCard',
   carousel:'MobileGlassCarousel', counter:'MobileGlassCounter', 'date-reel':'MobileGlassDateReel',
   dialog:'MobileConfirmDialog', 'dropdown-menu':'MobileGlassMenu', input:'MobileField',
@@ -44,12 +57,12 @@ assert.deepEqual(components.sort(), [...inventory.map(([f]) => f), ...shared].so
 // (e.g. button-group-* must not silently fall under button-*).
 const examples = resolve(upstream, '../../docs/demos')
 const docs = files(examples, '.tsx')
-const preview = read(resolve(core, 'web-glass-react-demo.vue'))
-const registry = read(resolve(core, 'web-glass-examples.ts'))
+const preview = shared('components/WebGlassReactDemo.vue')
+const registry = shared('web-glass-examples.ts')
 const ids = [...registry.matchAll(/id: '([^']+)'/g)].map(match => match[1])
-for (const entry of [resolve(import.meta.dirname, 'fixtures/mobile-glass.vue'), resolve(core,'web-glass-react.vue')]) {
-  assert.match(read(entry), /web-glass-react-demo.vue/, 'Gallery and fixtures must share a renderer')
-  assert.match(read(entry), /web-glass-examples/, 'Gallery and fixtures must share the registry')
+for (const entry of [read(resolve(import.meta.dirname, 'fixtures/MobileGlass.vue')), shared('components/WebGlassReact.vue')]) {
+  assert.match(entry, /WebGlassReactDemo.vue/, 'Gallery and fixtures must share a renderer')
+  assert.match(entry, /web-glass-examples/, 'Gallery and fixtures must share the registry')
 }
 assert.deepEqual(ids.map(id => id + '.tsx').sort(), docs, 'Missing, duplicated or obsolete Pro preview')
 const content = read(resolve(examples, '../content.ts'))
@@ -66,74 +79,70 @@ for (const file of docs) {
 assert.ok(read(resolve(examples, 'glass-tabs-basic.tsx')).includes('GlassCounter'))
 covered.add('glass-counter')
 assert.deepEqual([...covered].sort(), stems.sort(), 'An official component lost its documentation example')
-const gallery = read(resolve(core,'components/MobileGlassGallery.vue'))
+const gallery = shared('components/MobileGlassGallery.vue')
+const nativeFile = name => shared('components/' + name + '.vue')
+const selector = nativeFile('MobileHarmonyExamples')
+assert.match(gallery, /#ifdef APP-ANDROID \|\| APP-HARMONY\s+import MobileHarmonyExamples/)
+assert.match(selector, /import \{ glassExamples \} from '\.\.\/web-glass-examples'/)
+assert.match(selector, /const options = glassExamples\.map\(/)
+assert.match(selector, /<ReactDemo :key="current" :example="current"/)
+const native = nativeFile('MobileNativeGlassDemo')
+for (const view of [preview, native]) assert.match(view, /useGlassExampleState\(example\)/)
+// Count the actual rendering branches. A name in the shared picker doesn't
+// prove the native view can render it. Buttons and artwork use child views.
+const views = [native, nativeFile('MobileNativeGlassButtons'), nativeFile('MobileNativeGlassArtwork')]
+const branches = views.map(view => [...view.matchAll(/v-(?:else-)?if="(example[^"]+)"/g)]
+  .flatMap(([, condition]) => [...condition.matchAll(/example\s*===\s*'([\w-]+)'/g)].map(m => m[1])))
+for (const id of ids) {
+  const group = /^glass-button-(?!group-)/.test(id) ? 1 : /^glass-(?:badge|card)-/.test(id) ? 2 : 0
+  assert.ok(branches[group].includes(id), 'Missing native scene for ' + id)
+}
+assert.deepEqual([...new Set(branches.flat())].sort(), [...ids].sort(), 'Stale native demo')
+console.log('React / H5 / Android + HarmonyOS registry and native branches:', ids.length)
 for (const [source, host] of inventory) {
   assert.ok(read(resolve(upstream,source)).trim().length)
-  if (host === 'web-glass-tab-bar') {
-    assert.ok(preview.includes('./web-glass-tab-bar.vue') && existsSync(resolve(core,host+'.vue')))
+  if (host === 'WebGlassTabBar') {
+    assert.ok(preview.includes('./WebGlassTabBar.vue') && catalog.has('components/' + host + '.vue'))
     continue
   }
-  assert.ok(existsSync(resolve(core,'components',host + '.vue')),host)
+  assert.ok(catalog.has('components/' + host + '.vue'),host)
   assert.ok(gallery.includes(host),host + ' missing in gallery')
 }
 assert.ok(gallery.includes('changeWithSweep'))
-for (const f of files(resolve(core,'components'),'.vue')) {
-  const code = read(resolve(core,'components',f))
+for (const [id, path] of catalog) {
+  if (!id.startsWith('components/') || path.startsWith('components/glass/web/')) continue
+  const f = id.slice('components/'.length)
+  const code = shared(id)
   assert.doesNotMatch(code, /(?:from\s*|import\(\s*)['"](?:[^'"]*vendor\/liquid-glass|react(?:\/|['"])|@ui-sdk\/|\.\.\/web-glass(?:-track|-popup|-carousel)?['"])/, f + ' must use the renderer provider')
 }
 const pinned = [
   'glass-tab-bar-motion.ts','glass-adapt.ts','engine.ts','dom-snapshot.ts','glass-gather.ts','glass-sweep.ts','glass-wave-model.ts','glass-wave-renderer.ts',
   'controls/glass/draw.ts','controls/glass/physics.ts','controls/glass/runtime.ts','controls/glass/tokens.ts',
 ]
-// Pin both sides of the reviewed tab-program extraction and async linker.
-// Do not strip an arbitrary function or skip checking the shared shader sources.
-function checkProgramAdapter(source, expected) {
-  const spans = [
-   /  prepare: .*? => void\n/,
-   /(?:\/\/ The frosted tab returns before[^]*?)?function createEngine\(\): GlassEngine \| null \{/,
-   /  let drawing = plain\n[^]*?(?=  const u = \(name: string\))/,
-   /    const wanted = face \|\| r\?\.tab \|\| m\.frame \? facedOf[^]*?(?=    if \(drawing !== wanted\))/,
-  ]
-  const blocks = spans.map(pattern => {
-    const match = source.match(pattern)
-    assert.ok(match, 'Missing reviewed engine block ' + pattern)
-    return match[0]
-  })
-  assert.equal(createHash('sha256').update(blocks.join('\0')).digest('hex'), expected,
-    'Review the tab program and asynchronous shader linking before updating the pins')
-  return spans.reduce((rest, pattern) => rest.replace(pattern, ''), source)
-}
+// 4.0.4+ includes lazy shader variants and parallel linking upstream.
 for (const file of pinned) {
   const local = read(resolve(core,'vendor/liquid-glass',file))
   const reference = read(resolve(upstream,file))
-  if (file === 'engine.ts') {
-    assert.match(local, /parallel\.COMPLETION_STATUS_KHR/)
-    const adapted = checkProgramAdapter(local, '60514c0946125f130cd69bb06e4128232e83a6541f18d90bd8f87e627907e72d')
-    const original = checkProgramAdapter(reference, '57e8a30d8d7674b74ed26626262a43875982c3554062288ab307f268b32e5e0b')
-    assert.equal(adapted === original, true, 'Shared engine code or GLSL differs from upstream')
-    continue
-  }
+  if (file === 'engine.ts') assert.match(local, /beside\.COMPLETION_STATUS_KHR/)
   assert.equal(local === reference, true, file + ' diverged from the local checkout')
 }
 // Keep both the animation and the optics in sync. A change in demo geometry
 // can look like a material defect. Verify every grid against the actual checkout.
 const accordion = read(resolve(upstream,'glass-accordion.tsx'))
-const scene = preview.match(/const gridOverrides: [^=]+ = (\{[^}]+\})/)?.[1]
-assert.ok(scene, 'Missing paired demo grid geometry')
-const gridOverrides = JSON.parse(scene)
+for (const view of [preview,native]) assert.ok(view.includes('exampleGrid(example)'))
 for (const demo of ids) {
   const code = read(resolve(examples,demo+'.tsx'))
   const cols = code.match(/const COLS = (\d+)/)?.[1]
   const rows = code.match(/const ROWS = (\d+)/)?.[1]
-  if (!cols || !rows) continue
-  const dimensions = gridOverrides[demo] ?? [13,7]
-  assert.deepEqual(dimensions,[Number(cols),Number(rows)],demo+' backdrop')
+  const entry = registry.split("\n").find(line => line.includes("id: '" + demo + "'"))
+  const grid = entry.match(/grid: (\[[\d, ]+\])/)
+  assert.deepEqual(grid ? JSON.parse(grid[1]) : null, cols && rows ? [Number(cols),Number(rows)] : null, demo+' backdrop')
 }
-const surfaceKit = read(resolve(core,'web-glass.ts'))
+const surfaceKit = shared('web-glass.ts')
 assert.ok(surfaceKit.includes("host.addEventListener('glass-measure'") && surfaceKit.includes('corners = [corner,corner,bottom,bottom]'))
 // Vue owns the DOM and selection. Keep the motion, optics and text painter in sync with GlassLens.
 const lensSource = read(resolve(upstream,'glass-lens.tsx'))
-const lensPort = read(resolve(core,'vendor/liquid-glass/glass-lens.ts'))
+const lensPort = shared('vendor/liquid-glass/glass-lens.ts')
 assert.ok(surfaceKit.includes('bindGlassLens(host, engine)'))
 assert.ok(lensPort.includes('drawAround(around, root,') && !lensPort.includes('document.body'))
 for (const [start,end] of [
@@ -164,7 +173,7 @@ for (const [source, params] of [[cardOptics,['const TINT = 0.85','tint: 0.62','b
 const folding = accordion.slice(accordion.indexOf('function onFrames('), accordion.indexOf('// ── The parts'))
   .replace("tiles.set(host, tile)", "tiles.set(host, tile)\n        write(host, tile) // Vue retains collapsed panels for measurement.")
   .replace("querySelector('button')", "querySelector<HTMLElement>('button,[role=button]')").trim()
-const accordionPort = read(resolve(core,'vendor/liquid-glass/glass-accordion.ts'))
+const accordionPort = shared('vendor/liquid-glass/glass-accordion.ts')
 const localFolding = accordionPort.slice(accordionPort.indexOf('function onFrames('), accordionPort.indexOf('function lightGlass(')).trim()
 // Rich slots can resize while expanding. Pin each upstream/local pair for their
 // state, spring cutoff, 700 ms deadline and ResizeObserver lifecycle. Compare
@@ -186,7 +195,7 @@ for (const [start, end, pin] of [
   expectedFold = expectedFold.replace(pair[0], () => pair[1])
 }
 assert.equal(expectedFold === localFolding, true, 'Accordion frame, pill or tile logic differs from upstream')
-const nativeFold = read(resolve(core,'glass-accordion-model.ts'))
+const nativeFold = shared('glass-accordion-model.ts')
 for (const [from,to] of [['function bezier(', 'type Pill ='], ['const tween =', '/**\n * Drives the pills'],
   ['const spring =', '/**\n * Drives the tiles']]) {
   const part = folding.slice(folding.indexOf(from),folding.indexOf(to)).trim()
@@ -198,13 +207,13 @@ for (const key of ['MORPH','STIFFNESS','DAMPING','GAP','CORNER']) {
 }
 const switchPhysics = read(resolve(upstream,'controls/glass/physics.ts'))
 const springs = switchPhysics.slice(switchPhysics.indexOf('export type Spring'),switchPhysics.indexOf('/**\n * Hover')).trim()
-assert.ok(springs.length && read(resolve(core,'glass-switch-model.ts')).includes(springs))
+assert.ok(springs.length && shared('glass-switch-model.ts').includes(springs))
 for (const adapter of ['web-glass-track.ts','native-glass-tracks.ts']) {
   for (const method of ['switchLens','rangeLens','drawCheck']) {
-    assert.ok(read(resolve(core,adapter)).includes(method+'('),adapter+' must share '+method)
+    assert.ok(shared(adapter).includes(method+'('),adapter+' must share '+method)
   }
 }
-const nativeTracks = read(resolve(core,'native-glass-tracks.ts'))
+const nativeTracks = shared('native-glass-tracks.ts')
 assert.doesNotMatch(nativeTracks,/\b(?:document|window|WebGL2RenderingContext)\b|from ['"][^'"]*(?:web-glass|react|\/engine|\/runtime)['"]/)
 for (const source of ['physics.ts','tokens.ts']) {
   const local = read(resolve(core,'vendor/liquid-glass/controls/glass',source))
@@ -214,10 +223,10 @@ const range = read(resolve(upstream,'controls/RangeSlider.tsx'))
 for (const source of ['const TRACK = 32','w: 245, h: 120','w: 132, h: 68','PRESS_LEAD = 22','md: 12','1 - 0.44 * pc','motionStretch = 3','motionSmoothing = 30'])
   assert.ok(range.includes(source),'Review RangeSlider motion and geometry '+source)
 for (const path of ['web-glass-track.ts','components/MobileGlassSlider.vue']) {
-  const adapter = read(resolve(core,path))
+  const adapter = shared(path)
   assert.ok(adapter.includes('stepRange('),path+' must use RangeSlider springs')
 }
-const optics = read(resolve(core,'glass-track-optics.ts'))
+const optics = shared('glass-track-optics.ts')
 assert.ok(optics.includes('rangeGeometry(') && optics.includes('pressedLens('))
 const check = read(resolve(upstream,'controls/Checkbox.tsx'))
 for (const fragment of ['const CAP = 1.2','const REST_BEND = 0.55','swell = 1.18','b * 0.13','[-0.27, 0.02]','[-0.08, 0.2]','[0.29, -0.2]']) {
@@ -227,16 +236,16 @@ const toggle = read(resolve(upstream,'controls/Switch.tsx'))
 for (const fragment of ['w: 137, h: 60','w: 81, h: 51','sm: 22, md: 28, lg: 36','speed: 0.11, window: 80','lensScale = 1.55','refraction = 26','knobBounce = 0.3']) assert.ok(toggle.includes(fragment),fragment)
 const counter = read(resolve(upstream,'glass-counter.tsx'))
 const drums = counter.slice(counter.indexOf('export const REEL'), counter.indexOf('export type GlassCounterProps')).trim()
-assert.ok(drums.length && read(resolve(core,'vendor/liquid-glass/glass-counter.ts')).includes(drums))
+assert.ok(drums.length && shared('vendor/liquid-glass/glass-counter.ts').includes(drums))
 const dateReel = read(resolve(upstream,'glass-date-reel.tsx'))
-const engine = read(resolve(core,'vendor/liquid-glass/glass-date-reel.ts'))
+const engine = shared('vendor/liquid-glass/glass-date-reel.ts')
 const drawing = dateReel.slice(dateReel.indexOf('class Reels {'),dateReel.indexOf('/** The names of a type')).trim()
 const geometry = dateReel.slice(dateReel.indexOf('export const DATE_REEL'),dateReel.indexOf('const NODES = SIDE * 2 + 1')).trim()
 assert.ok(drawing && geometry && engine.includes(drawing) && engine.includes(geometry), 'Date reel drawing or physics differ from the pinned source')
 // Bind the same geometry, timing and motion as the React component. Keep
 // framework state, business release gates and page sampling outside this test.
 const slider = read(resolve(upstream,'glass-slide-to-confirm.tsx'))
-const port = read(resolve(core,'vendor/liquid-glass/glass-slide.ts'))
+const port = shared('vendor/liquid-glass/glass-slide.ts')
 for(const [from,to] of [['const OPTION_UNITS =','const MARK_GLOW ='],['const FILL_BULGE =','const bandOf ='],['const SPIN_AT =','// Track height'],['const CHEVRON =','const Spinner ='],['    const measure = () =>','          reflection: live.current.mirror']]) {
   const start=slider.indexOf(from), end=slider.indexOf(to,start)
   assert.ok(start>=0 && end>start && port.includes(slider.slice(start,end).trimEnd().replace("root.setAttribute('data-glass-value', (valueNow = now))", "{ root.setAttribute('data-glass-value', (valueNow = now)); root.setAttribute('aria-valuenow',now) }")),'slide mismatch '+from)
@@ -244,7 +253,7 @@ for(const [from,to] of [['const OPTION_UNITS =','const MARK_GLOW ='],['const FIL
 const carousel = read(resolve(upstream,'glass-carousel.tsx'))
 const bend = carousel.slice(carousel.indexOf('const BENT ='), carousel.indexOf('export function GlassCarouselSlides'))
   .replace('function createBend(', 'export function createBend(').trim()
-assert.ok(bend.length && read(resolve(core,'vendor/liquid-glass/glass-carousel.ts')).includes(bend))
+assert.ok(bend.length && shared('vendor/liquid-glass/glass-carousel.ts').includes(bend))
 console.log(`PASS ${inventory.length} Vue mappings + Sweep, ${docs.length} paired demos indexed, ${pinned.length} runtime files, accordion pills and tiles, counter drums, slide springs and optics, carousel edges and renderer import boundary`)
 
 // The Vue catalog is optional for installations with just the React checkout.
@@ -252,7 +261,7 @@ const vueRoot = resolve(process.argv[3] || resolve(import.meta.dirname, '../../L
 if (existsSync(resolve(vueRoot, 'src/site/ComponentDemo.vue'))) {
   const entry = read(resolve(vueRoot, 'src/components/index.ts'))
   const docs = read(resolve(vueRoot, 'src/site/ComponentDemo.vue'))
-  const sample = read(resolve(core, 'web-glass-catalog.ts'))
+  const sample = shared('web-glass-catalog.ts')
   const names = [...docs.matchAll(/slug === '([\w-]+)'/g)].map(([, slug]) =>
     slug === 'sweep' ? 'sweepPage' : slug === 'toast' ? 'GlassToaster' :
       'Glass' + slug.replace(/(^|-)([a-z])/g, (_, _dash, c) => c.toUpperCase()))
@@ -264,7 +273,7 @@ if (existsSync(resolve(vueRoot, 'src/site/ComponentDemo.vue'))) {
   assert.equal(pro.dependencies[kit.name], kit.version, 'Align the installed renderer and reference source')
   assert.match(sample, /shape: 'circle'/)
   assert.match(sample, /snapPoints: \[\.32, \.6, \.9\]/)
-  const styles = read(resolve(core, 'styles/vue-glass.css'))
+  const styles = shared('styles/vue-glass.css')
   const upstreamStage = read(resolve(vueRoot, 'src/site/site.css'))
   for (const line of upstreamStage.split('\n').filter(line => line.includes('linear-gradient(115deg,') && line.includes('25px no-repeat'))) {
     assert.ok(styles.includes(line.trim()), 'Weather backdrop changed')

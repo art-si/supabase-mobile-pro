@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { staticMapSelection } from '../../packages/mobile-core/src/amap-static-point.ts'
+import { staticMapSelection } from '../../packages/mobile-core/src/utils/map/amap/amap-static-point.ts'
 
 const center = { latitude: 30.5, longitude: 114.3 }
 const frame = { left: 24, top: 370, width: 320, height: 210 }

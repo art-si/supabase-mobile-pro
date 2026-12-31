@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit'
+import { fileIo } from '@kit.CoreFileKit'
 import { relationalStore } from '@kit.ArkData'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { util } from '@kit.ArkTS'
@@ -10,30 +11,69 @@ export class SecureItems {
 
   static async prepare(context: common.UIAbilityContext): Promise<boolean> {
     if (SecureItems.store) return true
+    let step = 'asset'
     try {
-      // Keep the encryption key in the system store, without backup or device sync.
-      const key = await SecureItems.loadKey()
-      const config: relationalStore.StoreConfig = {
-        name: 'mobile-pro-credentials.db',
-        securityLevel: relationalStore.SecurityLevel.S4,
-        encrypt: true,
-        cryptoParam: { encryptionKey: key }
+      // The second alias is the durable cutover. A failed open must never revive
+      // a session from the original database after an account change or logout.
+      const nextName = 'mobile-pro-credentials-v2.db'
+      const nextAlias = util.TextEncoder.create().encodeInto('mobile-pro-credentials-key-v2')
+      const current = await SecureItems.findKey(nextAlias)
+      let store: relationalStore.RdbStore
+      if (current) {
+        step = 'open-v2'
+        store = await SecureItems.openStore(context, nextName, current)
+      } else {
+        // A missing Asset must not make an existing replacement look unused.
+        try {
+          await fileIo.stat(context.databaseDir + '/rdb/' + nextName)
+          return false
+        } catch (error) {
+          if ((error as BusinessError).code !== 13900002) throw error as Error
+        }
+        const alias = util.TextEncoder.create().encodeInto('mobile-pro-credentials-key-v1')
+        const original = await SecureItems.findKey(alias)
+        const key = original ?? await SecureItems.newKey(alias)
+        step = 'open'
+        try {
+          store = await SecureItems.openStore(context, 'mobile-pro-credentials.db', key)
+        } catch (error) {
+          // 14800011 is RDB corruption. Do not replace a store on a transient
+          // lock, a permission error, a full disk, or a failed key lookup.
+          if ((error as BusinessError).code !== 14800011) throw error as Error
+          step = 'asset-v2'
+          const fresh = await SecureItems.newKey(nextAlias)
+          step = 'open-v2'
+          store = await SecureItems.openStore(context, nextName, fresh)
+        }
       }
-      try {
-        const store = await relationalStore.getRdbStore(context, config)
-        await store.executeSql('CREATE TABLE IF NOT EXISTS credentials (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)')
-        SecureItems.store = store
-        return true
-      } finally {
-        key.fill(0)
-      }
-    } catch (_error) {
+      step = 'schema'
+      await store.executeSql('CREATE TABLE IF NOT EXISTS credentials (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)')
+      SecureItems.store = store
+      return true
+    } catch (error) {
+      // Only a fixed stage and a numeric OS code. Never log credential data.
+      console.warn('MobileCredentialStore', step, Number((error as BusinessError).code) || 0)
       return false
     }
   }
 
-  private static async loadKey(): Promise<Uint8Array> {
-    const alias = util.TextEncoder.create().encodeInto('mobile-pro-credentials-key-v1')
+  private static async openStore(context: common.UIAbilityContext, name: string,
+    key: Uint8Array): Promise<relationalStore.RdbStore> {
+    try {
+      const config: relationalStore.StoreConfig = {
+        name: name,
+        securityLevel: relationalStore.SecurityLevel.S4,
+        encrypt: true,
+        allowRebuild: false,
+        cryptoParam: { encryptionKey: key }
+      }
+      return await relationalStore.getRdbStore(context, config)
+    } finally {
+      key.fill(0)
+    }
+  }
+
+  private static async findKey(alias: Uint8Array): Promise<Uint8Array | undefined> {
     const query: asset.AssetMap = new Map()
     query.set(asset.Tag.ALIAS, alias)
     query.set(asset.Tag.RETURN_TYPE, asset.ReturnType.ALL)
@@ -44,20 +84,25 @@ export class SecureItems {
       return key
     } catch (error) {
       const code = (error as BusinessError).code
-      if (code !== asset.ErrorCode.NOT_FOUND) throw new Error('Could not load the database key')
+      if (code !== asset.ErrorCode.NOT_FOUND) throw error as Error
     }
+    return undefined
+  }
+
+  private static async newKey(alias: Uint8Array): Promise<Uint8Array> {
     const key = cryptoFramework.createRandom().generateRandomSync(32).data
     const attributes: asset.AssetMap = new Map()
     attributes.set(asset.Tag.ALIAS, alias)
     attributes.set(asset.Tag.SECRET, key)
+    attributes.set(asset.Tag.CONFLICT_RESOLUTION, asset.ConflictResolution.THROW_ERROR)
     attributes.set(asset.Tag.ACCESSIBILITY, asset.Accessibility.DEVICE_FIRST_UNLOCKED)
     attributes.set(asset.Tag.SYNC_TYPE, asset.SyncType.NEVER)
     try {
       await asset.add(attributes)
       return key
-    } catch (_error) {
+    } catch (error) {
       key.fill(0)
-      throw new Error('Could not store the database key')
+      throw error as Error
     }
   }
 
@@ -72,7 +117,8 @@ export class SecureItems {
       } finally {
         result.close()
       }
-    } catch (_error) {
+    } catch (error) {
+      console.warn('MobileCredentialStore', 'read', Number((error as BusinessError).code) || 0)
       return '{"ok":false,"value":null}'
     }
   }
@@ -83,7 +129,8 @@ export class SecureItems {
       if (!store) return false
       await store.executeSql('INSERT OR REPLACE INTO credentials (key, value) VALUES (?, ?)', [key, value])
       return true
-    } catch (_error) {
+    } catch (error) {
+      console.warn('MobileCredentialStore', 'write', Number((error as BusinessError).code) || 0)
       return false
     }
   }

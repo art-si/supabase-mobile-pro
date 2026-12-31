@@ -1,6 +1,6 @@
-@use './spacing';
-@use './glass-controls' as glass;
-@forward './transport' as transport-*;
+@use './base/spacing';
+@use './glass/glass-controls' as glass;
+@forward './layout/transport' as transport-*;
 
 @mixin limit-bottom-sheet($preferred-height: 100vh) {
   /* #ifdef MP-WEIXIN */
@@ -27,7 +27,7 @@
 
 // Shared inset workspace layout. The class prefix lets an app adopt it
 // without changing its route-specific selectors or its theme namespace.
-@mixin apply($class-prefix: 'mobile', $theme-prefix: 'tms', $page-class: '#{$class-prefix}-page') {
+@mixin apply($class-prefix: 'mobile', $theme-prefix: 'tms', $page-class: '#{$class-prefix}-page', $glass-error-panels: false) {
   /* #ifdef MP-WEIXIN */
   // A virtual-host button can lose flex sizing across a component boundary.
   .#{$page-class} .mobile-equal-actions {
@@ -99,7 +99,7 @@
     }
   }
   /* #endif */
-  @include glass.controls('.#{$page-class}', $theme-prefix, $class-prefix);
+  @include glass.controls('.#{$page-class}', $theme-prefix, $class-prefix, $glass-error-panels);
   /* #ifdef APP && VUE3-VAPOR */
   // Put this on each visible item after the first in a vertical flex stack.
   .mobile-stack-item { margin-top: var(--mobile-stack-gap, 16px); }
@@ -245,7 +245,7 @@
 
   // The H5 directory ships black masks. Keep coloured logos and native
   // preset assets intact when the workbench switches to dark mode.
-  .#{$page-class}.mobile-workspace.mobile-appearance-dark .top-bar__brand-mark:has([src*="/static/app-icons/"]) {
+  .#{$page-class}.mobile-workspace.mobile-appearance-dark .top-bar__brand-mark:has([src*="/app-icons/"]) {
     filter: brightness(0) invert(1);
     opacity: .92;
   }
@@ -253,7 +253,7 @@
   // Target the real H5 input. Uni rewrites an input tag selector to uni-input.
   // Clip the system fill to the text so it cannot cover the glass capsule.
   @media not (forced-colors: active) {
-    .#{$page-class}.mobile-workspace :is(.login-form__field, .mobile-field__input-wrap, .login-fields)
+    .#{$page-class}.mobile-workspace :is(.login-form__field, .mobile-field__input-wrap, .mobile-auth-fields)
       .uni-input-input:is(:autofill, :-webkit-autofill) {
       -webkit-background-clip: text !important;
       background-clip: text !important;
@@ -598,7 +598,7 @@
   .mobile-glass-off {
     --mobile-glass-panel-fill: var(--mobile-workspace-surface);
   }
-  .mobile-group, .mobile-list-card, .mobile-account-card, .account-list, .guide-card {
+  .mobile-group, .mobile-list-card, .mobile-account-card, .guide-card {
     @include native-panel(var(--mobile-group-radius, 16px));
   }
   .#{$prefix}-card {
@@ -618,6 +618,9 @@
   }
   // Transparent destructive rows must not cast a rectangular shadow.
   .mobile-settings-danger-row { background-color: transparent; box-shadow: none; border-width: 0; }
+  /* #ifdef APP-HARMONY */
+  .mobile-settings-danger-row { background-image: none; }
+  /* #endif */
   /* #endif */
 }
 

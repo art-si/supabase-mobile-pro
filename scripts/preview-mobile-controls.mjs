@@ -7,9 +7,11 @@ import { spawnSync } from 'node:child_process'
 const root = resolve(import.meta.dirname, '..')
 const glass = process.argv[2] === 'glass'
 const target = glass ? 'h5' : process.argv[2] || 'h5'
+const nativeGlass = process.argv.includes('--glass')
+if (nativeGlass && !['app-android','app-harmony'].includes(target)) throw Error('Use glass for H5, app-android --glass or app-harmony --glass')
 const platforms = ['h5', 'mp-weixin', 'app-android', 'app-harmony', 'web', 'x-mp-weixin']
 if (!platforms.includes(target)) throw Error('Expected one of ' + platforms.join(', '))
-const dependency = resolve(root, process.argv[3] || 'modules/supabase-mobile-workspace', 'node_modules')
+const dependency = resolve(root, process.argv.slice(3).find(arg => !arg.startsWith('--')) || 'modules/supabase-mobile-workspace', 'node_modules')
 if (!existsSync(join(dependency, 'supabase-mobile-pro/package.json')))
   throw Error('Provide a consumer with its pinned Pro dependency installed.')
 const parent = join(root, 'artifacts/controls')
@@ -24,13 +26,19 @@ config.name = '控件预览'
 config['mp-weixin'].appid = 'touristappid'
 config.uniStatistics = { enable: false }
 writeFileSync(manifest, JSON.stringify(config, null, 2))
-const main = join(app, 'src/App.vue')
-writeFileSync(main, readFileSync(main, 'utf8')
-  .replace('</style>', "@include workbench.interactions('.appearance-host');\n</style>"))
-copyFileSync(join(import.meta.dirname, glass ? 'fixtures/mobile-glass.vue' : 'fixtures/mobile-controls.vue'), join(app, 'src/pages/home/index.vue'))
+const fixture = nativeGlass ? 'MobileNativeGlass.vue' : glass ? 'MobileGlass.vue'
+  : target === 'h5' && process.argv.includes('--business') ? 'MobileBusinessGlass.vue' : 'MobileControls.vue'
+if (!process.argv.includes('--starter')) {
+  const page = target === 'h5' && process.argv.includes('--example')
+    ? join(root, 'examples/pages/Home.vue')
+    : join(import.meta.dirname, 'fixtures', fixture)
+  copyFileSync(page, join(app, 'src/pages/home/index.vue'))
+}
 const cli = join(root, 'scripts/mobile-cli.mjs')
 const classic = ['h5', 'mp-weixin'].includes(target)
-const args = glass ? ['uni', '-p', 'h5', '--host', '127.0.0.1', '--port', '18774'] : classic ? ['uni', 'build', '-p', target] : ['x', 'build', target.replace(/^x-/, '')]
+// A one-shot build lets a serial runner release the compiler before browser checks.
+const serve = glass && !process.argv.includes('--build')
+const args = serve ? ['uni', '-p', 'h5', '--host', '127.0.0.1', '--port', '18774'] : classic ? ['uni', 'build', '-p', target] : ['x', 'build', target.replace(/^x-/, '')]
 const out = join(app, 'dist', target)
 console.log('Preview project:', app)
 const result = spawnSync(process.execPath, [cli, ...args], {
@@ -39,4 +47,4 @@ const result = spawnSync(process.execPath, [cli, ...args], {
 })
 if (result.error) throw result.error
 if (result.status !== 0) process.exit(result.status ?? 1)
-if (classic && !glass) console.log('Preview output:', out)
+if (classic && !serve) console.log('Preview output:', out)

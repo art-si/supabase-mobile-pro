@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 const source = (path) => readFileSync(new URL('../../' + path, import.meta.url), 'utf8')
-const component = source('packages/mobile-core/src/components/MobileSegmented.vue')
-const styles = source('packages/mobile-core/src/styles/glass-controls.scss')
+const component = source('packages/mobile-core/src/components/navigation/MobileSegmented/index.vue')
+const styles = source('packages/mobile-core/src/styles/glass/glass-controls.scss')
 
 test('the hybrid surface is an explicit choice, independent from layout and selection', () => {
   assert.ok(component.includes("surface?: 'hybrid'"))

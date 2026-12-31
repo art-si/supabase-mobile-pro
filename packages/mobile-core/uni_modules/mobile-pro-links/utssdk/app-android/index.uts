@@ -1,7 +1,25 @@
 import Intent from 'android.content.Intent'
 import Uri from 'android.net.Uri'
-import { OpenDeviceLink } from '../interface.uts'
-import { isAllowedDeviceLink } from '../link-policy.uts'
+import { OpenDeviceLink, OpenModuleLink } from '../interface.uts'
+import { isAllowedDeviceLink, isModuleLink } from '../link-policy.uts'
+
+export function createAndroidPKCE(): string[] {
+  return AndroidPkce.create().split('.')
+}
+
+export const openModuleLink: OpenModuleLink = (bundle, uri) => {
+  try {
+    if (!isModuleLink(bundle, uri)) return Promise.resolve(false)
+    const activity = UTSAndroid.getUniActivity()
+    if (activity == null) return Promise.resolve(false)
+    const intent = new Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+    intent.setClassName(bundle, 'io.dcloud.uniappxv.UniAppActivity')
+    activity.startActivity(intent)
+    return Promise.resolve(true)
+  } catch (_error) {
+    return Promise.resolve(false)
+  }
+}
 
 export const openDeviceLink: OpenDeviceLink = (url) => {
   try {

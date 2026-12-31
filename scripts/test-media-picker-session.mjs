@@ -1,10 +1,10 @@
+import { coreSource } from './mobile-core-source.mjs'
 // Native API/page lifecycle contract only; no actual camera or hosted upload.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { runInNewContext } from 'node:vm'
-import { runtimeFailure } from '../packages/mobile-core/src/runtime-failure.ts'
+import { runtimeFailure } from '../packages/mobile-core/src/utils/errors/runtime-failure.ts'
 
 function nativeSource(source) {
  const stack=[true]
@@ -15,7 +15,7 @@ function harness() {
  let page={route:'pages/editor/index'}
  const uni={onAppHide:fn=>hideListeners.add(fn),offAppHide:fn=>hideListeners.delete(fn),chooseMedia:options=>calls.push(options)}
  function load(name,extra={}) {
-  const source=nativeSource(readFileSync(new URL(`../packages/mobile-core/src/${name}.ts`,import.meta.url),'utf8'))
+  const source=nativeSource(coreSource(`${name}.ts`))
   const names=[...source.matchAll(/export (?:async )?function (\w+)/g)].map(match=>match[1]),exports={}
   const code=stripTypeScriptTypes(source.replace(/^import .*$/gm,'').replace(/export /g,''))
   runInNewContext(`${code};Object.assign(exports,{${names.join(',')}})`,{exports,uni,getCurrentPages:()=>[page],...extra})

@@ -316,7 +316,22 @@ export function mountSlide(root:HTMLElement, options:SlideOptions) {
       back.restore()
     }
 
+    let turning: boolean | null = null
+    const turn = (on: boolean) => {
+      turning = on
+      for (const one of spinner.firstElementChild?.getAnimations?.() ?? [])
+        one.ready.then(
+          () => {
+            const began = one.startTime
+            one.playbackRate = on ? 1 : 0
+            one.startTime = began
+          },
+          () => {},
+        )
+    }
+
     const measure = () => {
+      rested = false
       W = root.offsetWidth
       h = root.offsetHeight
       d = thumb.offsetWidth
@@ -517,6 +532,15 @@ export function mountSlide(root:HTMLElement, options:SlideOptions) {
      */
     let early: DOMRect | null = null
     let active = false
+    /**
+     * The last step moved nothing and every spring is where it was going: until something it reads
+     * changes (whoever changes it calls `wake` or `measure`, and a render makes a new `live`), a step
+     * would write to the page what is there already. The engine steps every glass of the page on
+     * every frame of any of them.
+     */
+    let rested = false
+    let read: typeof live.current | null = null
+    let calm = false
     const tick = (dt: number, still: boolean) => {
       early = active && lensOn ? root.getBoundingClientRect() : null
       active = step(dt, still)
@@ -524,6 +548,9 @@ export function mountSlide(root:HTMLElement, options:SlideOptions) {
     }
     /** One step of every spring. Driven by the glass engine, or by our own loop without WebGL2. */
     const step = (dt: number, still: boolean) => {
+      if (rested && live.current === read && still === calm) return false
+      read = live.current
+      calm = still
       let goal = locked ? travel : 0
       if (input === 'drag') {
         // The finger may pass the start: the thumb follows it there ever less. It never passes
@@ -616,11 +643,15 @@ export function mountSlide(root:HTMLElement, options:SlideOptions) {
         const g = stepSpring(popY, 0, SPRINGS.hoverY, dt)
         marking = a || b || c || e || f || g
       }
+      const turns = now === 'pending' || spin.x > 0
+      if (turns !== turning) turn(turns)
       write()
       syncShimmer()
       // While the glass is clear over a shimmering label, its picture is taken on every frame: the band moves in it.
       const glinting = shimmering && lensOn && press.x > 0.05
-      return moving || closing || marking || freed || glinting || (input === 'hold' && !still)
+      const going = moving || closing || marking || freed || glinting || (input === 'hold' && !still)
+      rested = !going
+      return going
     }
 
     let raf = 0
@@ -633,6 +664,7 @@ export function mountSlide(root:HTMLElement, options:SlideOptions) {
       else last = 0
     }
     const wake = () => {
+      rested = false
       if (engine) engine.wake()
       else if (!raf) raf = requestAnimationFrame(loop)
     }
@@ -749,6 +781,7 @@ export function mountSlide(root:HTMLElement, options:SlideOptions) {
       // fill's text colour only while the glass is clear, never on the frosted glass at rest.
       drawn: () => {
         if (!lensOn || 'glassMoving' in root.dataset) return
+        rested = false
         root.dataset.glassMoving = ''
         if (input !== 'none' || press.x > 0.05) root.dataset.glassTraveling = ''
       },
@@ -792,6 +825,14 @@ export function mountSlide(root:HTMLElement, options:SlideOptions) {
       // Only the thumb starts a slide: a press elsewhere on the track does nothing.
       if (at < left - 10 || at > left + d + 10) return
       nudged = true
+      // The H5 track owns role="slider" in place of React's nested range input.
+      // Leave button-style confirmation and its release click untouched.
+      if (!options.releaseOnly) {
+        e.preventDefault()
+        root.dataset.touched = ''
+        root.focus({ preventScroll: true })
+        document.addEventListener('keydown', onAnyKey, { capture: true, once: true })
+      }
       input = 'drag'
       finger = e.pointerId
       grab = at - x.x
@@ -805,20 +846,24 @@ export function mountSlide(root:HTMLElement, options:SlideOptions) {
       startLens()
       wake()
     }
+    const onAnyKey = () => { delete root.dataset.touched }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (options.releaseOnly || !usable()) return
+      if (options.releaseOnly || e.isComposing || e.keyCode === 229) return
       const k = e.key
-      const step = k === 'ArrowRight' || k === 'ArrowUp' ? 0.1 : k === 'ArrowLeft' || k === 'ArrowDown' ? -0.1 : k === 'PageUp' ? 0.25 : k === 'PageDown' ? -0.25 : 0
+      // UI SDK Slider uses step=10 and largeStep=20 (also Shift+Arrow).
+      const arrow = e.shiftKey ? 20 : 10
+      const step = k === 'ArrowRight' || k === 'ArrowUp' ? arrow : k === 'ArrowLeft' || k === 'ArrowDown' ? -arrow : k === 'PageUp' ? 20 : k === 'PageDown' ? -20 : 0
       const holds = k === ' ' || k === 'Enter'
       if (!step && !holds && k !== 'Home' && k !== 'End') return
       e.preventDefault()
-      if (input === 'drag' || (holds && e.repeat)) return
+      if (!usable() || input === 'drag' || (holds && e.repeat)) return
       nudged = true
       if (holds) {
         input = 'hold'
         hold = clamp(x.x / travel)
       } else {
-        keyValue = k === 'Home' ? 0 : k === 'End' ? 1 : clamp((input === 'keys' ? keyValue : 0) + step)
+        const previous = input === 'keys' ? Math.round(keyValue * 100) : 0
+        keyValue = k === 'Home' ? 0 : k === 'End' ? 1 : clamp((previous + step) / 100)
         input = 'keys'
         if (keyValue >= 0.999) commit()
         else if (keyValue <= 0.001) input = 'none'
@@ -867,6 +912,7 @@ export function mountSlide(root:HTMLElement, options:SlideOptions) {
     root.addEventListener('keyup', onKeyUp)
     root.addEventListener('blur', letGo)
     const io = new IntersectionObserver(([entry]) => {
+      turning = null
       view.visible = entry.isIntersecting
       // The thumb is glass at rest too: white, then the fill's colour once confirmed.
       if (view.visible) {
@@ -894,7 +940,9 @@ export function mountSlide(root:HTMLElement, options:SlideOptions) {
     }, HINT_EVERY)
     measure()
     write()
+    view.parts = live.current.rests === 'liquid' ? [] : ['face', 'lit']
     engine?.add(view)
+    engine?.prepare([])
 
     const remove = () => {
       canvas.remove()
@@ -913,6 +961,8 @@ export function mountSlide(root:HTMLElement, options:SlideOptions) {
       root.removeEventListener('keydown', onKeyDown)
       root.removeEventListener('keyup', onKeyUp)
       root.removeEventListener('blur', letGo)
+      document.removeEventListener('keydown', onAnyKey, true)
+      delete root.dataset.touched
       root.style.cursor = ''
       delete root.dataset.glassMoving
       delete root.dataset.glassTraveling

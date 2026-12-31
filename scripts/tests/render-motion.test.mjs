@@ -1,6 +1,8 @@
+import '../fixtures/use-render-control.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { auditMotion, motionErrors, motionPath, motionPhases, motionReplay, motionTiming, observedInputTimes } from '../render-motion.mjs'
+import { auditMotion, motionErrors, motionPath, motionPhases, motionReplay, motionTiming, observedInputTimes,
+  sendWebRelease, verifyWebGesture } from '../render-motion.mjs'
 
 const times = { down: 0, press: 980, pressEnd: 1280, move: 3000, drag: 4950, dragEnd: 5370,
   up: 6000, release: 6050, releaseEnd: 6800, settle: 9000, settleEnd: 11000 }
@@ -9,6 +11,37 @@ const timing = { frame: { valid: true }, reference: { valid: true } }
 const delta = { fromPrevious: 200, fromInitial: 150 }
 const changes = { frame: delta, reference: delta }
 const optics = { lifted: true, painted: true }
+
+test('a fast release sends UP once on its original deadline before the last MOVE acknowledges', async () => {
+  const log = []
+  let acknowledge
+  await sendWebRelease(1683, { endMove: 377, up: 396 }, async deadline => log.push(deadline),
+    () => new Promise(resolve => { log.push('move'); acknowledge = resolve }),
+    async () => { log.push('up'); acknowledge() }, () => 2060)
+  assert.deepEqual(log, [2060, 'move', 2079, 'up'])
+  const failed = []
+  await assert.rejects(sendWebRelease(200, { endMove: 18, up: 18 }, async () => {},
+    async () => { failed.push('move'); throw Error('lost MOVE') },
+    async () => { failed.push('up') }), /lost MOVE/)
+  assert.deepEqual(failed, ['move', 'up'])
+})
+
+test('a late drag screenshot cannot collapse the last MOVE and UP onto the same tick', async () => {
+  const deadlines = []
+  await sendWebRelease(1000, { endMove: 688, up: 741 }, async t => deadlines.push(t),
+    async () => {}, async () => {}, () => 1881)
+  assert.deepEqual(deadlines, [1688, 1934])
+})
+
+test('browser callbacks are mandatory even when all four CDP commands succeeded', () => {
+  const trace = { starts: 1, ends: 1, count: 2, down: 259, move: 1683, endMove: 2060, up: 2079,
+    cancelled: false, requested: { down: 245, move: 1650, endMove: 2055, up: 2070 } }
+  verifyWebGesture('android', trace)
+  verifyWebGesture('harmony', { ...trace, count: 47 })
+  for (const invalid of [{ starts: 2 }, { ends: 0 }, { ends: 2 }, { count: 1 }, { count: 3 },
+    { up: undefined }, { move: 2060 }, { endMove: 2100 }, { cancelled: true }])
+    assert.throws(() => verifyWebGesture('android', { ...trace, ...invalid }), /H5 touch/)
+})
 
 test('replay uses callback clocks and preserves the shell evidence independently', () => {
   const commands = { ...times, down: 143, up: 6030 }
@@ -63,6 +96,13 @@ test('motion proof needs all four phase windows in order', () => {
   assert.ok(!motionTiming('drag', { ...times, dragEnd: times.up }).valid)
   assert.ok(!motionTiming('release', { ...times, release: times.up - 1 }).valid)
   assert.ok(!motionTiming('release', { ...times, release: times.up + 400 }).valid)
+})
+
+test('matching UP capture offsets cannot conceal late browser MOVE delivery', () => {
+  const frame = { valid: true, offsetMs: 82, tailMs: 37 }
+  const reference = { valid: true, offsetMs: 83, tailMs: 20 }
+  assert.deepEqual(motionErrors('release', { frame, reference }, changes, stats, optics),
+    ['last MOVE to UP skew exceeds one 60 Hz frame'])
 })
 
 test('zero pixel differences cannot certify missed, repeated or permanently lifted lenses', () => {

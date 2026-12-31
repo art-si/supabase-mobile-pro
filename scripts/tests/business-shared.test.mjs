@@ -1,19 +1,19 @@
-import { createRecoveryGrant, readRecoveryGrant, recoveryRedirect } from '../../packages/mobile-core/src/browser-pkce.ts'
+import { createRecoveryGrant, readRecoveryGrant, recoveryRedirect } from '../../packages/mobile-core/src/utils/account/recovery/browser-pkce.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { effectScope } from 'vue'
-import { useCursorList } from '../../packages/mobile-core/src/cursor-list.ts'
-import { runtimeFailure } from '../../packages/mobile-core/src/runtime-failure.ts'
-import { fetchPasswordPolicy, passwordPolicyError } from '../../packages/mobile-core/src/register-validation.ts'
-import { readRecord, readText } from '../../packages/mobile-core/src/api-values.ts'
-import { mediaSignature } from '../../packages/mobile-core/src/media-signature.ts'
-import { useOffsetList } from '../../packages/mobile-core/src/offset-list.ts'
+import { useCursorList } from '../../packages/mobile-core/src/composables/lists/cursor-list.ts'
+import { runtimeFailure } from '../../packages/mobile-core/src/utils/errors/runtime-failure.ts'
+import { fetchPasswordPolicy, passwordPolicyError } from '../../packages/mobile-core/src/api/auth/register-validation.ts'
+import { readRecord, readText } from '../../packages/mobile-core/src/utils/data/api-values.ts'
+import { mediaSignature } from '../../packages/mobile-core/src/utils/media/media-signature.ts'
+import { useOffsetList } from '../../packages/mobile-core/src/composables/lists/offset-list.ts'
 import { consumerMatches } from './consumer-sources.mjs'
-import { validCoordinates, distanceMeters } from '../../packages/mobile-core/src/coordinates.ts'
-import { mapLinks } from '../../packages/mobile-core/src/map-links.ts'
-import { readRecordPages } from '../../packages/mobile-core/src/record-pages.ts'
-import { batchSize, lookupPath, lookupTermLength, requireLookupPermission, LookupAccessDenied } from '../../packages/mobile-core/src/lookup-query.ts'
-import { createSupabaseRest } from '../../packages/mobile-core/src/supabase-rest.ts'
+import { validCoordinates, distanceMeters } from '../../packages/mobile-core/src/utils/map/location/coordinates.ts'
+import { mapLinks } from '../../packages/mobile-core/src/utils/map/links/map-links.ts'
+import { readRecordPages } from '../../packages/mobile-core/src/api/transport/record-pages.ts'
+import { batchSize, lookupPath, lookupTermLength, requireLookupPermission, LookupAccessDenied } from '../../packages/mobile-core/src/api/directory/lookup-query.ts'
+import { createSupabaseRest } from '../../packages/mobile-core/src/api/transport/supabase-rest.ts'
 
 test('discarding a failed sign-in revokes only its grant and explicit logout keeps the default scope', async t => {
   const urls = []
@@ -152,6 +152,33 @@ test('cursor refresh invalidates the older page, a transient append can retry an
   assert.equal(list.next.value, null)
   assert.equal(list.error.value, denied.message)
   assert.deepEqual(calls, [null, null, 'second', 'second', 'third'])
+})
+
+test('opt-in refresh retains an authorized list offline and clears it after denial', async () => {
+  const scope = effectScope()
+  const offline = new Error('offline')
+  const denied = new Error('denied')
+  let failure
+  const list = scope.run(() => useCursorList({
+    read: async () => {
+      if (failure) throw failure
+      return { items: [{ id: 'a' }], next: 'cursor' }
+    },
+    key: row => row.id, canRead: () => true, retryable: cause => cause === offline,
+    explain: cause => cause.message, preserveOnRefreshError: true
+  }))
+  try {
+    await list.load()
+    failure = offline
+    await list.load(false, true)
+    assert.deepEqual(list.items.value, [{ id: 'a' }])
+    assert.equal(list.next.value, 'cursor')
+    assert.equal(list.error.value, 'offline')
+    failure = denied
+    await list.load(false, true)
+    assert.deepEqual(list.items.value, [])
+    assert.equal(list.next.value, null)
+  } finally { scope.stop() }
 })
 
 test('native errors prefer structured reasons even when the accompanying text changes', () => {

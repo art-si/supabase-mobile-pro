@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { parseEnv } from 'node:util'
 import { clients } from './workspace-clients.mjs'
 
@@ -37,6 +38,21 @@ export function packageInput(args, file) {
   const api = process.env.VITE_WORKSPACE_API_URL || values.VITE_WORKSPACE_API_URL
   const key = process.env.VITE_WORKSPACE_API_PUBLIC_KEY || values.VITE_WORKSPACE_API_PUBLIC_KEY
   if (!api || !key) throw new Error('请先配置工作台的生产服务地址和公开密钥。')
+  if (target === 'harmony') {
+    // Preserve only the opt-in public callback and channels. The workspace
+    // still checks its exact callback, provider allowlist and current policy.
+    const configured = name => (process.env[name] ?? values[name] ?? '').trim()
+    const redirect = configured('VITE_WORKSPACE_HARMONY_OAUTH_REDIRECT_URL')
+    const channels = configured('VITE_WORKSPACE_HARMONY_OAUTH_CHANNELS').split(',').map(s => s.trim()).filter(Boolean)
+    if ((redirect && !/^[a-z][a-z0-9.-]+:\/\/auth\/callback$/.test(redirect)) ||
+        channels.some(name => !/^[a-z][a-z0-9_-]{1,39}$/.test(name))) {
+      throw new Error('请检查鸿蒙工作台的登录回调地址和渠道配置。')
+    }
+    return { ...selection, api, key, oauth: {
+      VITE_WORKSPACE_HARMONY_OAUTH_REDIRECT_URL: redirect,
+      VITE_WORKSPACE_HARMONY_OAUTH_CHANNELS: channels.join(',')
+    } }
+  }
   return { ...selection, api, key }
 }
 
@@ -45,4 +61,56 @@ export function packageQueries(definitions, selected) {
   // The actual workbench menu/pages of unselected modules stay out of the shell.
   return definitions.map(({features,...projection}) =>
     selected.includes(projection.code) ? { ...projection, features } : projection)
+}
+
+export function workspacePlatform(pack) {
+  if (pack?.target === 'android' || pack?.target === 'harmony') return 'app-' + pack.target
+}
+
+// Only accept runMobileX's own fresh receipt. A parallel export in the business
+// checkout must never supply this plan's assets, identity or native modules.
+export function collectWorkspaceExport(app, dist, pack, android) {
+  const platform = workspacePlatform(pack)
+  if (!platform) throw Error('请指定安卓或鸿蒙工作台。')
+  const parent = realpathSync(join(app, 'dist/uni-app-x'))
+  const read = file => JSON.parse(readFileSync(file, 'utf8'))
+  const report = read(join(parent, platform + '-last-build.json'))
+  const { compiler, views, nativePlugins, cssDiagnostics } = report
+  const glass = platform === 'app-android' ? 'mobile-pro-glass' : 'mobile-pro-harmony'
+  if (report.platform !== platform || compiler?.mode !== 'Vapor' || views?.target !== 'bytecode' ||
+      !Number.isInteger(views.bundles) || views.bundles < 1 || report.deviceVerified !== false ||
+      !Array.isArray(nativePlugins) || !nativePlugins.includes(glass) || !nativePlugins.includes('mobile-pro-links')) {
+    throw Error('工作台原生编译回执、玻璃组件或外部链接插件不完整。')
+  }
+  const project = resolve(report.project)
+  const directory = join(project, 'unpackage/dist/build', platform)
+  if (dirname(project) !== parent || resolve(report.directory) !== directory || realpathSync(directory) !== directory ||
+      read(join(directory, 'manifest.json'))['uni-app-x']?.vapor !== true ||
+      !statSync(join(directory, 'app-service.js')).size || !statSync(join(directory, 'bytes')).isDirectory()) {
+    throw Error('无法确认本次工作台的原生资源目录。')
+  }
+  const pages = readFileSync(join(directory, 'app-config.js'), 'utf8')
+  const definitions = read(join(app, 'src/assets/directory/workspace-directory-queries.json'))
+  if (!pages.includes('pages/home/index') || !pages.includes('pages/tools/Query') ||
+      pack.queries.some(code => !definitions.some(item => item.code === code && item.features?.length)) ||
+      definitions.some(item => item.features?.length && !pack.queries.includes(item.code))) {
+    throw Error('工作台原生页面或查询模块与打包清单不一致。')
+  }
+  mkdirSync(dist)
+  // The host reads this exact project's manifest, UTS modules and bytecode.
+  // Stage it before moving the resources out of the temporary compiler tree.
+  const host = platform === 'app-android' && android
+    ? { ...android.stageAndroid(app, report, join(dist, 'host'), android.sdk), directory: 'host' }
+    : undefined
+  renameSync(directory, join(dist, platform))
+  const configs = join(project, 'harmony-configs')
+  if (platform === 'app-harmony' && existsSync(configs)) renameSync(configs, join(dist, 'harmony-configs'))
+  // Do not serialize pack: it also contains the API configuration. A requested
+  // standalone client is not an embedded app and has no local /apps/ route.
+  const manifest = {
+    version: 2, target: pack.target, platform, directory: platform, compiler, views, nativePlugins, cssDiagnostics,
+    clients: [], queries: pack.queries, unbundledClients: pack.clients,
+    host, resourceExport: true, assembled: false, deviceVerified: false
+  }
+  writeFileSync(join(dist, 'workspace-package.json'), JSON.stringify(manifest, null, 2) + '\n')
 }

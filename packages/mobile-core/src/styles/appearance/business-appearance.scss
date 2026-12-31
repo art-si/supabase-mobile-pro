@@ -1,0 +1,399 @@
+@use 'sass:map';
+@use 'sass:list';
+@use '../base/presets.scss';
+@use '../workbench/workbench.scss';
+@use '../workbench/workbench-material.scss' as material;
+@use '../workbench/workbench-motion.scss' as motion;
+@use '../base/typography.scss';
+@use '../workbench/workbench-controls.scss' as controls;
+@use '../controls/grouped-list.scss' as groups;
+
+// Opt in at the consumer boundary so compact operational screens retain their density.
+@mixin account-pages($root) {
+  #{$root}.mobile-business-account.mobile-workspace {
+    @include typography.account-type();
+    @include groups.account();
+  }
+}
+
+// H5 apps with an in-place tab shell can share the native capsule's timing.
+@mixin fluid-tabs($root) {
+  /* #ifdef H5 */
+  @supports selector(:has(*)) {
+    #{$root} .bottom-nav__bar.bottom-nav__bar--liquid:has(> .bottom-nav__item--active):has(> :nth-child(2)):not(:has(> :nth-child(6))) {
+      --mobile-space-1: 3px;
+      --mobile-glass-slide-duration: 310ms;
+      --mobile-glass-slide-ease: cubic-bezier(.2,.86,.25,1);
+      --glass-light: rgba(255,255,255,.36);
+      --glass-shade: rgba(0,0,0,.09);
+      gap: 0;
+      @include material.positions(5, '.bottom-nav__item--active');
+      @include material.slider();
+      .bottom-nav__item--active { background-color: transparent; }
+    }
+  }
+  /* #endif */
+}
+
+// Opt-in business screens. Keep status, validation and danger colors semantic.
+@mixin operation-pages($host, $brand) {
+  /* #ifdef APP-ANDROID && VUE3-VAPOR */
+  .#{$host}-card { border-color: transparent; border-radius: 24px; }
+  /* #endif */
+  /* #ifdef APP && VUE3-VAPOR */
+  .#{$brand}-primary-action, .#{$brand}-secondary-action { border-radius: 24px !important; }
+  // The native business button keeps a dark fill in both schemes.
+  .#{$brand}-primary-action { --mobile-workspace-on-accent: #fff; }
+  // Match the sticky action surface without clipping the safe-area padding.
+  .mobile-dock--sticky {
+    border-top-left-radius: 24px;
+    border-top-right-radius: 24px;
+    background-color: var(--mobile-operation-dock-fill, #fff);
+  }
+  /* #endif */
+  /* #ifndef APP && VUE3-VAPOR */
+  .#{$host}-page.mobile-workspace {
+    --mobile-workspace-card-radius: 24px;
+    --mobile-group-radius: 24px;
+    --mobile-metric-grid-radius: 16px;
+    --mobile-action-primary-radius: 24px;
+    --#{$brand}-control-radius: 16px;
+    --mobile-field-focus-radius: 16px;
+    --mobile-field-surface-focus-radius: 16px;
+    --mobile-row-inset: 16px;
+
+    .#{$host}-card, .mobile-group { border-color: transparent; }
+    .#{$host}-card { padding: 16px; }
+    .mobile-group-title {
+      margin-inline-start: 10px;
+      color: var(--mobile-workspace-muted);
+      font-size: var(--mobile-type-name, 14px);
+      font-weight: 600;
+    }
+    .mobile-section-heading.section-title {
+      flex-wrap: nowrap;
+      gap: 8px;
+      min-width: 0;
+      .mobile-section-heading__copy { flex-basis: auto; }
+      .mobile-section-heading__title { font-size: var(--mobile-type-body, 16px); font-weight: 650; }
+    }
+    .#{$brand}-primary-action, .#{$brand}-secondary-action { --#{$brand}-control-radius: 24px; }
+    .mobile-field--grouped, .login-form {
+      --#{$brand}-control-height: 48px;
+      --mobile-field-background: var(--#{$brand}-surface-soft);
+    }
+    .login-form__field.login-wb-field { border-radius: 16px; }
+    .mobile-field--grouped .mobile-picker-trigger:not(.mobile-picker-trigger--compact):not(.mobile-picker-trigger--icon-only) {
+      border-radius: 16px;
+    }
+  }
+  /* #endif */
+
+  /* #ifdef H5 */
+  .#{$host}-page.mobile-workspace {
+    .mobile-field--grouped .mobile-field__control,
+    .mobile-field--grouped .mobile-picker-trigger:not(.mobile-picker-trigger--compact, .mobile-picker-trigger--icon-only),
+    .login-form__field.login-wb-field {
+      &:not([aria-invalid="true"], .mobile-field__control--error, .mobile-picker-trigger--invalid, .login-wb-field-error, :disabled) {
+        background-color: color-mix(in srgb, var(--mobile-workspace-accent) 6%, var(--mobile-workspace-surface));
+        border-color: var(--mobile-workspace-line);
+        &.mobile-picker-trigger:focus-within, &.mobile-picker-trigger[aria-expanded="true"] {
+          background-color: var(--mobile-workspace-surface);
+          border-color: var(--mobile-workspace-focus);
+          box-shadow: 0 0 0 3px var(--mobile-workspace-accent-surface);
+        }
+      }
+    }
+    .#{$host}-card .metric-grid {
+      background: color-mix(in srgb, var(--mobile-workspace-accent) 5%, var(--mobile-workspace-surface));
+      border-color: transparent;
+    }
+    .login-form__field.login-wb-field:not(.login-wb-field-error) {
+      background-color: var(--mobile-workspace-surface);
+      border-color: var(--mobile-workspace-muted);
+    }
+    .mobile-dock--sticky {
+      border-radius: 24px 24px 0 0;
+      box-shadow: 0 -2px 14px var(--mobile-directory-shadow);
+    }
+    // The opaque fallback should occupy the same columns as the glass track.
+    .mobile-segmented--enabled.mobile-segmented--single-row:has(> :nth-child(2)):not(:has(> :nth-child(4))) {
+      gap: 0;
+    }
+    // Only opt in to the moving track on wider screens with four short labels.
+    @supports selector(:has(*)) {
+      @media (min-width: 22em) {
+        .mobile-segmented--enabled.mobile-segmented--single-row:has(> :nth-child(4):last-child):has(> [aria-pressed="true"]) {
+          gap: 0;
+          @include material.segments(4);
+          .mobile-segmented__option--selected { background: transparent; box-shadow: none; }
+        }
+      }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .mobile-field__control, .mobile-picker-trigger, .login-form__field.login-wb-field {
+        transition: background-color 167ms cubic-bezier(.4,0,.2,1), border-color 167ms cubic-bezier(.4,0,.2,1), box-shadow 167ms ease;
+      }
+      .mobile-section-heading__icon { transition: background-color 167ms ease; }
+      .mobile-results, .#{$host}-content:not(.mobile-tab-body), .login-page__hero {
+        animation: mobile-reveal 220ms cubic-bezier(.2,.8,.2,1);
+      }
+    }
+    @media (prefers-contrast: more) {
+      .#{$host}-card, .mobile-group { border-color: var(--mobile-workspace-muted); }
+    }
+  }
+  @keyframes mobile-reveal { from { opacity: .45; translate: 0 6px; } }
+  /* #endif */
+}
+
+// Existing TMS/SMIS views still consume their own namespaces. Reuse the
+// workbench palette, without changing their layout or preset in light mode.
+@mixin shades($prefix, $preset) {
+  $ramp: map.get($preset, shades);
+  $tint: list.nth($ramp, 4);
+  $soft: workbench.opaque-tint($tint, map.get(workbench.$dark, surface), 12%);
+  --#{$prefix}-primary: #{$tint};
+  --#{$prefix}-primary-strong: #{$tint};
+  --#{$prefix}-primary-deep: #{$tint};
+  --#{$prefix}-primary-soft: #{$soft};
+  --#{$prefix}-primary-soft-strong: #{$soft};
+  --#{$prefix}-primary-rgb: #{map.get($preset, dark-rgb)};
+  --mobile-workspace-accent: #{$tint};
+  --mobile-workspace-focus: #{$tint};
+  --mobile-header-accessory-color: #{$tint};
+  --mobile-header-accessory-focus: #{$tint};
+  --mobile-directory-active-fill: #{$soft};
+  --mobile-workspace-accent-surface: #{$soft};
+  --mobile-header-pressed-background: #{$soft};
+  --mobile-status-accent-color: #{$tint};
+  --mobile-status-accent-background: #{$soft};
+  --mobile-business-button: #{list.nth($ramp, 6)};
+  /* #ifdef APP && VUE3-VAPOR */
+  --mobile-route-accent: #{$tint};
+  --mobile-segmented-selection: #{$soft};
+  --mobile-directory-selection: #{$soft};
+  /* #endif */
+}
+
+@mixin surfaces($prefix, $preset, $base: workbench.$dark) {
+  $surface: map.get($base, surface);
+  $muted: map.get($base, muted);
+  $ink: map.get($base, ink);
+  @if $base == workbench.$dark {
+    @include workbench.appearance($base, list.nth(map.get($preset, shades), 4), map.get($preset, dark-rgb), map.get($base, canvas), 12%);
+    @include shades($prefix, $preset);
+  } @else {
+    $accent: list.nth(map.get($preset, shades), 6);
+    @include workbench.appearance($base, $accent, map.get($preset, rgb), #fff);
+    --#{$prefix}-primary: #{$accent};
+    --#{$prefix}-primary-strong: #{$accent};
+    --mobile-workspace-accent: #{$accent};
+    --mobile-workspace-focus: #{$accent};
+    --mobile-workspace-accent-surface: #{workbench.opaque-tint($accent, $surface, 9%)};
+  }
+
+  --#{$prefix}-bg: #{map.get($base, canvas)};
+  @each $key in surface, panel, surface-raised, material-thin, material-regular, control-bg {
+    --#{$prefix}-#{$key}: #{$surface};
+  }
+  @each $key in text, text-strong { --#{$prefix}-#{$key}: #{$ink}; }
+  @each $key in text-secondary, muted, text-muted, light { --#{$prefix}-#{$key}: #{$muted}; }
+  @each $key in line, line-subtle, line-soft { --#{$prefix}-#{$key}: #{map.get($base, line)}; }
+  --#{$prefix}-surface-soft: #{workbench.opaque-tint($ink, $surface, 6%)};
+  --#{$prefix}-surface-muted: #{workbench.opaque-tint($ink, $surface, 4%)};
+  $info-step: 7;
+  @if $base == workbench.$dark { $info-step: 4; }
+  $info: list.nth(map.get(map.get(presets.$palettes, 'ocean'), shades), $info-step);
+  --#{$prefix}-info: #{$info};
+  --#{$prefix}-info-soft: #{workbench.opaque-tint($info, $surface, 12%)};
+  --#{$prefix}-control-border: #{map.get($base, boundary)};
+  @each $role, $token in ('green': success, 'red': danger, 'orange': warning) {
+    --#{$prefix}-#{$role}: #{map.get($base, $token)};
+    --#{$prefix}-#{$role}-strong: #{map.get($base, $token)};
+    --#{$prefix}-#{$role}-soft: #{map.get($base, '#{$token}-fill')};
+  }
+  --mobile-segmented-background: #{map.get($base, canvas)};
+  /* #ifdef APP && VUE3-VAPOR */
+  --mobile-segmented-background: #{workbench.opaque-tint($ink, $surface, 4%)};
+  /* #endif */
+  --mobile-field-background: #{$surface};
+  --mobile-field-line: #{map.get($base, boundary)};
+  --mobile-header-meta-color: #{$muted};
+  --mobile-header-accessory-background: #{$surface};
+  --mobile-header-accessory-border: #{map.get($base, line)};
+  @each $name, $value in presets.$palettes {
+    $step: 6;
+    @if $base == workbench.$dark { $step: 4; }
+    --mobile-theme-#{$name}-accent: #{list.nth(map.get($value, shades), $step)};
+  }
+}
+
+// Opt in per consumer. Keep business navigation, data and app identity; use
+// the same semantic surfaces and feedback as Workspace.
+@mixin workbench-style($prefix, $root) {
+  $shell: '.mobile-workspace';
+  $base-preset: map.get(presets.$palettes, 'indigo');
+  // Vapor reads the selected palette from its provider and uses native control metrics.
+  /* #ifndef APP && VUE3-VAPOR */
+  /* #ifndef APP */
+  :root, page, .wd-root-portal {
+    --#{$prefix}-bg: #{map.get(workbench.$light, canvas)};
+  }
+  /* #endif */
+  #{$root}#{$shell},
+  .login-page--workbench {
+    @include surfaces($prefix, $base-preset, workbench.$light);
+    @include workbench.control-metrics();
+    --mobile-segmented-background: var(--mobile-directory-segment-track);
+    --mobile-segmented-selection: var(--mobile-directory-active-fill);
+    --mobile-workspace-action-height: var(--mobile-touch-min);
+    --#{$prefix}-control-height: var(--mobile-workspace-action-height);
+    --#{$prefix}-control-radius: var(--mobile-control-radius);
+  }
+
+  @each $name, $preset in presets.$palettes {
+    .wot-theme-#{$prefix}-#{$name} #{$root}#{$shell},
+    .#{$prefix}-theme-#{$name}#{$root}#{$shell},
+    .login-page--workbench.login-page--#{$name} {
+      @include surfaces($prefix, $preset, workbench.$light);
+    }
+
+    .wot-theme-#{$prefix}-#{$name} #{$root}#{$shell}.mobile-appearance-dark,
+    .#{$prefix}-theme-#{$name}#{$root}#{$shell}.mobile-appearance-dark,
+    .mobile-appearance-dark .login-page--workbench.login-page--#{$name} {
+      @include surfaces($prefix, $preset);
+    }
+  }
+
+  #{$root}#{$shell}.mobile-appearance-dark {
+    @include surfaces($prefix, $base-preset);
+  }
+
+  #{$root}#{$shell} .mobile-segmented {
+    --mobile-segmented-background: var(--mobile-directory-segment-track);
+  }
+
+  #{$root}#{$shell}.mobile-appearance-dark .#{$prefix}-primary-action {
+    // Legacy Wot/native buttons keep their dark brand fill and white text.
+    --mobile-workspace-on-accent: #fff;
+  }
+  /* #endif */
+
+  /* #ifdef H5 */
+  // The legacy Wot actions also sit beside the round glass controls.
+  #{$root}#{$shell}.mobile-glass-controls {
+    --mobile-workspace-card-radius: 24px;
+    --mobile-action-primary-radius: 24px;
+    .#{$prefix}-primary-action, .#{$prefix}-secondary-action, .#{$prefix}-danger-action {
+      --#{$prefix}-control-radius: 24px;
+    }
+  }
+  html.mobile-appearance-dark .login-page--workbench { color-scheme: dark; }
+  .mobile-appearance-dark .login-page--workbench .mobile-checkbox[aria-checked="true"] .wd-checkbox__icon {
+    color: var(--mobile-workspace-accent) !important;
+  }
+  .login-page--workbench .login-form__input--plain::-ms-reveal,
+  .login-page--workbench .login-form__input--plain .uni-input-input::-ms-reveal { display: none; }
+  /* #endif */
+
+  @include typography.apply();
+  @include controls.apply($root, $shell);
+  @include controls.account();
+  @include material.apply($root, $shell);
+  @include material.liquid($root, $shell, $prefix);
+  @include motion.apply($root, $shell, $prefix);
+}
+
+@mixin apply($prefix, $workbench-root: null) {
+  $base-preset: map.get(presets.$palettes, 'forest');
+  .mobile-workspace.mobile-appearance-dark { @include surfaces($prefix, $base-preset); }
+  /* #ifdef H5 */
+  html.mobile-appearance-dark, html.mobile-appearance-dark page, html.mobile-appearance-dark .wd-root-portal {
+    @include surfaces($prefix, $base-preset);
+  }
+  /* #endif */
+  @each $name, $preset in presets.$palettes {
+    /* #ifndef APP && VUE3-VAPOR */
+    .wot-theme-#{$prefix}-#{$name} .mobile-workspace.mobile-appearance-dark,
+    /* #endif */
+    .#{$prefix}-theme-#{$name}.mobile-workspace.mobile-appearance-dark {
+      @include shades($prefix, $preset);
+    }
+  }
+  /* #ifndef APP && VUE3-VAPOR */
+  .mobile-workspace.mobile-appearance-dark .#{$prefix}-primary-action { background-color: var(--mobile-business-button) !important; }
+  .mobile-workspace.mobile-appearance-dark .#{$prefix}-danger-action { background-color: var(--#{$prefix}-red-soft) !important; }
+  /* #endif */
+  @if $workbench-root != null { @include workbench-style($prefix, $workbench-root); }
+}
+
+// Opt-in for native consumers of the H5 business workbench. Match the single
+// class emitted by MobileWorkspace, including when a visible page changes mode.
+// Vapor cannot resolve chained aliases or fractional RGB channel values.
+@mixin native-workbench($prefix) {
+  /* #ifdef APP && VUE3-VAPOR */
+  @each $name, $preset in presets.$palettes {
+    @each $scheme, $base in (light: workbench.$light, dark: workbench.$dark) {
+      $dark: $scheme == dark;
+      $step: 6;
+      $amount: 9%;
+      @if $dark { $step: 4; $amount: 12%; }
+      $accent: list.nth(map.get($preset, shades), $step);
+      $ink: map.get($base, ink);
+      $surface: map.get($base, surface);
+      $soft: workbench.opaque-tint($accent, $surface, $amount);
+      $track: workbench.opaque-tint($ink, $surface, 4%);
+      .mobile-workbench-#{$name}-#{$scheme} {
+        @include surfaces($prefix, $preset, $base);
+        --#{$prefix}-primary-soft: #{$soft};
+        --#{$prefix}-surface-muted: #{$track};
+        --#{$prefix}-surface-soft: #{workbench.opaque-tint($ink, $surface, 6%)};
+        --mobile-workspace-accent-surface: #{$soft};
+        // The login form's inner Wot provider resets the generic accent to the button fill.
+        --mobile-auth-link: #{$accent};
+        --mobile-row-icon-fill: #{$soft};
+        --mobile-directory-active-fill: #{$soft};
+        --mobile-directory-shadow: rgba(28, 28, 30, .07);
+        --mobile-segmented-background: #{$track};
+        --mobile-segmented-selection: #{$soft};
+        --mobile-inline-label-color: #{$ink};
+        --mobile-route-ink: #{$ink};
+        --mobile-header-accessory-color: #{$accent};
+        --mobile-header-pressed-background: #{$soft};
+        --mobile-header-accessory-gap: 4px;
+        --mobile-header-content-height: 44px;
+        --mobile-header-padding-bottom: 6px;
+        --mobile-control-radius: 12px;
+        --mobile-control-icon-size: 24px;
+        --mobile-action-primary-radius: 12px;
+        --mobile-workspace-action-height: 44px;
+        --mobile-touch-min: 44px;
+        // Vapor cannot resolve the grouped list's nested border fallback.
+        --mobile-list-border: #{map.get($base, line)};
+        --mobile-list-row-height: 27px;
+        --mobile-identity-inset: 8px;
+        --mobile-business-account-row: 32px;
+        --mobile-type-display: 26px;
+        --mobile-account-inset: 8px;
+        --mobile-row-text-gap: 4px;
+        --mobile-metric-grid-radius: 20px;
+        --mobile-group-radius: 20px;
+        --mobile-metric-stroke: 1px;
+        --mobile-action-text-size: 16px;
+        --mobile-field-line: #{map.get($base, line)};
+        --#{$prefix}-control-height: 44px;
+        --#{$prefix}-control-radius: 12px;
+        --mobile-identity-name-size: 18px;
+        --mobile-business-button: #{list.nth(map.get($preset, shades), 6)};
+        --mobile-header-elevation: 0 2px 6px rgba(0, 0, 0, .07);
+        --mobile-rail-elevation: 0 6px 18px rgba(28, 28, 30, .13);
+        --mobile-field-error: #{map.get($base, danger)};
+        --mobile-field-background: #{$track};
+        --mobile-workspace-on-accent: #fff;
+        background-color: #{map.get($base, canvas)};
+      }
+    }
+  }
+  /* #endif */
+}

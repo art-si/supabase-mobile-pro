@@ -1,13 +1,56 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
-const source = readFileSync(new URL('../../packages/mobile-core/src/native-search-reveal.ts', import.meta.url), 'utf8')
-const js = ts.transpileModule(source, { compilerOptions: { module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022 } })
+const read = name => coreSource(name + '.ts')
+function compile(source) {
+  const compilerOptions = { module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022 }
+  const {outputText} = ts.transpileModule(source, {compilerOptions})
+  return new Function('exports','require','Date','uni','performance',outputText)
+}
+const native = compile(read('native-search-reveal'))
+const physics = {}, wave = {}
+compile(read('glass-switch-model'))(physics)
+compile(read('vendor/liquid-glass/glass-wave-model'))(wave)
 
-function setup(reduce = false) {
-  let time = 0, rows = 0, next, dispose, update
+// Exercise the same H5 controller and physics as the painted search without
+// importing its browser canvas, WebGL or global event handlers.
+const engine = read('vendor/liquid-glass/engine')
+const start = engine.indexOf('export function stepSpring(')
+const spring = {}, timing = {}
+compile(engine.slice(start, engine.indexOf('\n}',start) + 2))(spring)
+compile(read('search-reveal-motion'))(timing)
+const createWeb = compile(read('web-glass-search'))
+function webReveal(offset, height) {
+  let time = 0
+  const web = {}
+  createWeb(web, key => key === './search-reveal-motion' ? timing : spring,
+    undefined, undefined, { now: () => time })
+  const css = new Map([['--mobile-search-body-height', 48 + offset + height + 'px']])
+  const style = {getPropertyValue:k=>css.get(k), setProperty:(k,v)=>css.set(k,v)}
+  const glass = web.searchDroplets({offsetHeight:48, parentElement:{style}, querySelectorAll:()=>[]}, true)
+  glass.measure()
+  return ms => {
+    time += ms
+    glass.measure()
+    glass.step(ms / 1000, false)
+    return parseFloat(css.get('--search-reveal'))
+  }
+}
+
+function setup({reduce = false, offset = 0, compact = false, room = 320} = {}) {
+  let time = 0, rows = [], next, dispose, update, mounted = true
+  const top = 48 + offset + (compact ? 4 : 0)
+  const uni = { getElementById(id) {
+    if (!mounted) return null
+    if (id === 'places-control') return {getBoundingClientRect:() => ({top:0,bottom:48})}
+    if (id === 'places') return {getBoundingClientRect:() => ({top,bottom:top + room})}
+    const index = Number(id.slice('places-'.length))
+    if (!rows[index]) return null
+    const start = top + rows.slice(0,index).reduce((a,b)=>a+b,0)
+    return {getBoundingClientRect:() => ({top:start,bottom:start + rows[index]})}
+  } }
   const vue = {
     ref: value => ({ value }),
     computed: read => ({ get value() { return read() } }),
@@ -16,16 +59,23 @@ function setup(reduce = false) {
   }
   const modules = {
     vue,
+    './search-reveal-motion': timing,
+    './glass-switch-model': physics,
+    './native-glass-wave': wave,
     './glass-binding': { bindGlass: () => reduce ? 0 : 1 },
     './frame-scheduler': { createFrameScheduler: draw => ({
       schedule: () => { next = draw }, cancel: () => { next = undefined }
     }) }
   }
   const api = {}
-  new Function('exports','require','Date',js.outputText)(api, key => modules[key], { now: () => time })
-  const state = api.useNativeSearchReveal(() => true, () => rows, () => 'places')
+  native(api, key => modules[key], { now: () => time }, uni)
+  const state = api.useNativeSearchReveal(() => true, () => rows.length ? {
+    count: rows.length, limit: room, estimate: 69 * rows.length, compact,
+  } : undefined, () => 'places')
   return {
-    change(height) { rows = height; update() },
+    change(...heights) { rows = heights.filter(Boolean); update() },
+    mount(value) { mounted = value },
+    canSelect: state.canSelect,
     tick(ms) { time += ms; const fn = next; next = undefined; fn?.() },
     get height() { return parseFloat(state.clip.value.height) },
     get leaving() { return state.leaving.value },
@@ -40,6 +90,8 @@ test('search reveal clips rows during entry, then yields to their natural height
   r.tick(32)
   assert.ok(r.height > 0 && r.height < 79)
   r.tick(188)
+  assert.ok(r.height < 79, 'one late frame must not finish the spring')
+  for (let i=0; i<90 && r.scheduled; i++) r.tick(16)
   assert.ok(Number.isNaN(r.height))
   assert.equal(r.scheduled, false)
   r.change(0)
@@ -51,22 +103,98 @@ test('search reveal clips rows during entry, then yields to their natural height
 test('an interrupted reveal restarts from the rendered height and releases its frame', () => {
   const r = setup()
   r.change(210)
-  r.tick(48)
+  for (let i=0; i<10; i++) r.tick(16)
   const halfway = r.height
   r.change(0)
   assert.equal(r.height, halfway)
   r.tick(32)
   assert.ok(r.height < halfway)
+  const closing = r.height
   r.change(79)
   assert.equal(r.leaving, false)
+  r.tick(16)
+  assert.ok(Math.abs(r.height - closing) < .001)
+  r.tick(16)
+  assert.ok(r.height > closing && r.height < 79)
   r.dispose()
   assert.equal(r.scheduled, false)
 })
 
 test('reduced motion shows and removes all results immediately', () => {
-  const r = setup(true)
+  const r = setup({reduce:true})
   r.change(79)
   assert.equal(r.scheduled, false)
+  assert.ok(Number.isNaN(r.height))
+  assert.equal(r.canSelect(0), true)
   r.change(0)
   assert.equal(r.leaving, false)
+})
+
+test('Harmony follows the painted H5 spring including filters, padding, wrapped rows and the viewport cap', () => {
+  for (const [offset, rows, room] of [[62,[64],264], [58,[64],264], [62,[67,67,67],264], [96,[108,95,84],168]]) {
+    const r = setup({offset,compact:true,room})
+    const extent = Math.min(room, rows.reduce((a,b)=>a+b,0))
+    const advance = webReveal(offset,extent + 10)
+    r.change(...rows)
+    for (const ms of [16,32,17,105,16,30,...Array(90).fill(16)]) {
+      r.tick(ms)
+      const visible = Math.max(.1, Math.min(extent, advance(ms) - offset - 4))
+      const actual = r.scheduled ? r.height : extent
+      assert.ok(Math.abs(actual - visible) < .001, [offset,rows.length,ms,actual,visible].join('/'))
+    }
+    assert.equal(r.scheduled, false)
+  }
+})
+
+test('a stalled frame cannot leave either renderer stuck with a clipped results list', () => {
+  for (const frames of [[16, 32, 4500], Array(11).fill(150)]) {
+    const r = setup({offset:62,compact:true})
+    const advance = webReveal(62,211)
+    r.change(67,67,67)
+    let painted
+    for (const ms of frames) {
+      r.tick(ms)
+      painted = advance(ms)
+    }
+    assert.equal(painted,273)
+    assert.equal(r.scheduled,false)
+    assert.ok(Number.isNaN(r.height))
+    assert.equal(r.canSelect(2),true)
+    r.change(0)
+    r.tick(200)
+    r.change(67)
+    r.tick(16)
+    assert.equal(r.scheduled,true)
+    assert.equal(r.canSelect(0),false)
+  }
+})
+
+test('unpainted and clipped rows cannot be selected, and leaving immediately disowns them', () => {
+  const r = setup({compact:true,offset:62})
+  r.change(67,67,67)
+  for (let i=0; i<6; i++) r.tick(16)
+  assert.equal(r.canSelect(0), false)
+  for (let i=0; i<30 && r.height < 75; i++) r.tick(16)
+  assert.ok(r.height >= 75 && r.height < 134)
+  assert.equal(r.canSelect(0), true)
+  assert.equal(r.canSelect(2), false)
+  assert.equal(r.canSelect(-1), false)
+  r.change(0)
+  assert.equal(r.canSelect(0), false)
+  r.tick(199)
+  assert.equal(r.leaving, true)
+  r.tick(1)
+  assert.equal(r.leaving, false)
+  assert.equal(r.scheduled, false)
+})
+
+test('missing native metrics cannot leave the list trapped at the first frame', () => {
+  const r = setup()
+  r.mount(false)
+  r.change(69)
+  r.tick(16)
+  assert.equal(r.canSelect(0), false)
+  for (let i=0; i<100 && r.scheduled; i++) r.tick(16)
+  assert.ok(Number.isNaN(r.height))
+  assert.equal(r.scheduled, false)
 })

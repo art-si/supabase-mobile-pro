@@ -1,5 +1,5 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import ts from 'typescript'
@@ -10,8 +10,7 @@ const ios = { APP: true, APP_IOS: true, VUE3_VAPOR: true }
 const wx = { MP_WEIXIN: true }
 
 function load(name, platform, uni, dependencies = {}, browser) {
-  const file = new URL('../../packages/mobile-core/src/' + name + '.ts', import.meta.url)
-  const source = preprocess(readFileSync(file, 'utf8'), platform, { type: 'js' })
+  const source = preprocess(coreSource(name + '.ts'), platform, { type: 'js' })
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
   })

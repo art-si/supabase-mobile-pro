@@ -2,16 +2,17 @@
 // Start preview-mobile-controls.mjs glass and preview-glass-reference.mjs first.
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-const out = join(import.meta.dirname, '../artifacts/glass-controls')
+const out = process.env.GLASS_AUDIT_DIR || join(import.meta.dirname, '../artifacts/glass-controls')
+mkdirSync(out,{recursive:true})
 const browser = await chromium.launch(process.env.GLASS_CHROME ? { channel:'chrome' } : {})
 const report = {}
 const errors = []
 try {
   for (const theme of ['light','dark']) {
     const page = await browser.newPage({ viewport:{width:1040,height:1000}, hasTouch:true, colorScheme:theme })
-    page.setDefaultTimeout(60000)
+    page.setDefaultTimeout(Number(process.env.GLASS_TIMEOUT) || 60000)
     page.on('pageerror',e => errors.push(e.message))
     const wait = ms => page.waitForTimeout(ms)
     const sides = ['left','right'].map(id => page.frameLocator('#'+id))
@@ -20,10 +21,13 @@ try {
       await page.screenshot({ path:join(out,theme+'-layers-'+name+'.png'), clip:{ x:at.x,y:at.y,width:846,height } })
     }
     const data = report[theme] = {}
+    // Keep screenshot and automation latency out of the five-second toast
+    // lifetime. Both frames receive the same sequence and elapsed times.
+    await page.clock.install()
     await page.goto('http://127.0.0.1:' + (process.env.GLASS_REFERENCE_PORT || 18780) + '/#toast',{waitUntil:'domcontentloaded'})
     const triggers = [sides[0].getByText('Notify',{exact:true}),sides[1].locator('.kit-open')]
     const stacks = [sides[0].locator('[data-glass-toast]'),sides[1].locator('.glass-toast')]
-    const tap = el => el.tap({timeout:7000})
+    const tap = el => el.tap()
     const header = name => sides.map(side => side.locator('[aria-label="'+name+'"]').first())
     const all = async (targets) => {for (const el of targets) await tap(el)}
     const compare = async (state,expected) => {
@@ -39,11 +43,20 @@ try {
     }
     await Promise.all(triggers.map(el => el.waitFor()))
     await wait(800)
-    for(let n=0;n<3;n++) await all(triggers)
-    await wait(960)
+    await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+2000))
+    const advance = async ms => {
+      await page.clock.runFor(ms)
+      // CSS transitions use document.timeline independently of JS timers.
+      await wait(ms)
+    }
+    for(let n=0;n<3;n++){
+      await all(triggers)
+      await advance(120)
+    }
+    await advance(960)
     await compare('stack',3)
     await all(stacks.map(rows => rows.first().getByText('Hollis joined the board',{exact:true})))
-    await wait(580)
+    await advance(580)
     await compare('expanded',3)
     // Uni buttons clip pseudo-elements by default. Check the real hit area
     // without growing the visible 22px corner or moving the toast stack.
@@ -57,12 +70,25 @@ try {
       assert.ok(hits.every(Boolean), (await control.getAttribute('aria-label'))+' '+hits)
     }
     await all(header('Show less'))
-    await wait(580)
+    await advance(580)
     await compare('folded',3)
     await all(stacks.map(rows => rows.first().getByText('Hollis joined the board',{exact:true})))
-    await wait(540)
+    await advance(540)
     await all(header('Clear'))
+    await advance(600)
     for (const rows of stacks) await rows.first().waitFor({state:'hidden',timeout:3000})
+    // The UI SDK pauses a queue whose window loses focus. Keep each
+    // iframe active through its whole timeout before tapping the other.
+    for (const [index,trigger] of triggers.entries()) {
+      await trigger.focus()
+      await tap(trigger)
+      await advance(600)
+      const rows = stacks[index]
+      assert.equal(await rows.count(),1,'fresh notification')
+      await page.clock.resume()
+      await rows.first().waitFor({state:'hidden',timeout:20000})
+      if (index===0) await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+2000))
+    }
     await page.selectOption('#choose','menu')
     await sides[1].locator('.paired.glass-menu-basic').waitFor()
     await sides[0].locator('[aria-label="More"]').last().waitFor()
@@ -83,7 +109,7 @@ try {
       return [r.left,r.top,r.right,r.bottom]
     }))
     const heights = await panels.locator('.glass-menu__option:visible').evaluateAll(els => els.map(el=>el.offsetHeight))
-    assert.ok(heights.length > 1 && heights.every(height=>height >= 44), JSON.stringify(heights))
+    assert.ok(heights.length > 1 && heights.every(height=>height === 40), JSON.stringify(heights))
     assert.equal(menu.length,2)
     assert.ok(menu.every(([left,top,right,bottom])=>left>=0 && top>=0 && right<=393 && bottom<=740))
     assert.ok(menu[0][2] <= menu[1][0] || menu[1][2] <= menu[0][0])

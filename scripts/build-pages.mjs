@@ -5,18 +5,22 @@ import {
   renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync
 } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
-import { packageInput, packageQueries } from './workspace-package.mjs'
+import { packageInput, packageQueries, workspacePlatform, collectWorkspaceExport } from './workspace-package.mjs'
 import { clients, management, workspaceClientEnv } from './workspace-clients.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const artifacts = join(root, 'artifacts')
 const pack = packageInput(process.argv.slice(2), join(root, 'modules/supabase-mobile-workspace/.env.production.local'))
+const platform = workspacePlatform(pack)
+const android = platform === 'app-android' && process.env.UNI_APP_X_ANDROID_SDK?.trim()
+  ? { sdk: resolve(process.env.UNI_APP_X_ANDROID_SDK), stageAndroid: (await import('./android/vapor.mjs')).stageAndroid }
+  : undefined
 const included = pack?.clients ?? clients
 const output = join(artifacts, pack ? 'workspace-' + pack.target : 'pages')
 const api = (pack?.api ?? process.env.VITE_WORKSPACE_API_URL)?.trim()
 const key = (pack?.key ?? process.env.VITE_WORKSPACE_API_PUBLIC_KEY)?.trim()
 const redirects = ['VITE_WORKSPACE_H5_AUTH_REDIRECT_URL', 'VITE_WORKSPACE_H5_OAUTH_REDIRECT_URL']
-const workspace = Boolean(api || key || redirects.some(name => process.env[name]))
+const workspace = Boolean(pack || api || key || redirects.some(name => process.env[name]))
 if (workspace) {
   if (!URL.canParse(api) || !/^https:\/\/[a-z0-9.-]+(?::\d{1,5})?\/?$/i.test(api) ||
       !/^sb_publishable_[\w-]+$/.test(key ?? '')) {
@@ -33,13 +37,13 @@ if (workspace) {
 
 const moduleRoot = name => join(root, 'modules/supabase-mobile-' + name)
 const workspaceRoot = moduleRoot('workspace')
-const needed = pack ? ['workspace', ...included] : workspace ? ['workspace', 'fms', ...clients] : []
+const needed = platform ? ['workspace'] : pack ? ['workspace', ...included] : workspace ? ['workspace', 'fms', ...clients] : []
 for (const name of needed) {
   if (!existsSync(join(moduleRoot(name), 'src/manifest.json'))) {
     throw new Error('Initialize the Pages submodules before building: ' + needed.join(', '))
   }
 }
-if (existsSync(output) && (lstatSync(output).isSymbolicLink() || !existsSync(join(output, '.nojekyll')))) {
+if (!platform && existsSync(output) && (lstatSync(output).isSymbolicLink() || !existsSync(join(output, '.nojekyll')))) {
   throw new Error('Refusing to replace an unknown directory at ' + output)
 }
 
@@ -47,7 +51,7 @@ mkdirSync(artifacts, { recursive: true })
 if (!lstatSync(artifacts).isDirectory()) throw new Error('Expected a local artifacts directory.')
 const temp = mkdtempSync(join(artifacts, 'build-pages-'))
 const dist = join(temp, 'site')
-const env = { ...process.env, MOBILE_PRO_ROOT: root, UNI_PLATFORM: 'h5' }
+const env = { ...process.env, MOBILE_PRO_ROOT: root, UNI_PLATFORM: platform || 'h5' }
 for (const name of Object.keys(env)) {
   if (name.startsWith('VITE_') || name.startsWith('UNI_INPUT_')) delete env[name]
 }
@@ -89,11 +93,12 @@ function verifyEntry(dist) {
 }
 
 function prepareQueryClient(app) {
-  const labels = JSON.parse(readFileSync(join(workspaceRoot, 'src/workspace-directory-queries.json'), 'utf8'))
-  for (const item of labels) {
-    item.table = ''
-    item.permission = ''
-  }
+  const definitions = JSON.parse(readFileSync(join(workspaceRoot, 'src/assets/directory/workspace-directory-queries.json'), 'utf8'))
+  // These legacy, read-only frames do not own business endpoints or mutations.
+  const labels = definitions.map(({ code, title, list, fields, searchable, statusLabels }) => ({
+    code, title, list, searchable, statusLabels, table: '', permission: '',
+    fields: fields.map(({ key, label }) => ({ key, label }))
+  }))
   writeFileSync(join(app, 'src/page-labels.json'), JSON.stringify(labels))
   cpSync(join(workspaceRoot, 'scripts/pages-client/index.vue'), join(app, 'src/pages/home/index.vue'))
 }
@@ -109,17 +114,17 @@ function build(name, source, target, values = {}) {
       filter: path => path !== join(source, 'src/_mobile-core')
     })
   }
-  if (name === 'preview') cpSync(join(root, 'examples/pages/home.vue'), join(app, 'src/pages/home/index.vue'))
+  if (name === 'preview') cpSync(join(root, 'examples/pages/Home.vue'), join(app, 'src/pages/home/index.vue'))
   if (name === 'query') prepareQueryClient(app)
   if (pack && name === 'workspace') {
-    if (pack.target === 'android') {
-      // A child iframe cannot read the host's display cutout or system bar insets.
-      // Let Capacitor size the WebView for both the workbench and every embedded app.
-      const entry = join(app, 'index.html')
-      const html = readFileSync(entry, 'utf8')
-      writeFileSync(entry, html.replace('viewport-fit=cover', 'viewport-fit=auto'))
+    if (platform) {
+      cpSync(join(source, 'mobile-x.json'), join(app, 'mobile-x.json'))
+      const configs = join(source, 'harmony-configs')
+      if (platform === 'app-harmony' && existsSync(configs)) {
+        cpSync(configs, join(app, 'harmony-configs'), { recursive: true })
+      }
     }
-    const path = join(app, 'src/workspace-directory-queries.json')
+    const path = join(app, 'src/assets/directory/workspace-directory-queries.json')
     writeFileSync(path, JSON.stringify(packageQueries(JSON.parse(readFileSync(path, 'utf8')), pack.queries)))
   }
   if (name === 'query' || name === 'preview') {
@@ -141,6 +146,7 @@ function build(name, source, target, values = {}) {
   }
   try {
     dependency('supabase-mobile-pro', root)
+    if (platform) dependency('@wot-ui/ui', join(root, 'node_modules/@wot-ui/ui'))
     if (clients.includes(name)) {
       const { dependencies } = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'))
       for (const key of Object.keys(dependencies)) {
@@ -151,13 +157,15 @@ function build(name, source, target, values = {}) {
       { cwd: app, env: { ...env, ...values, UNI_OUTPUT_DIR: target }, stdio: 'inherit' })
     console.log('Building ' + name)
     run('typecheck', '--noEmit', '--pretty', 'false')
+    if (platform) {
+      // mobile-cli dispatches x to runMobileX in this isolated application and environment.
+      run('x', 'build', platform)
+      collectWorkspaceExport(app, target, pack, android)
+      return
+    }
     run('uni', 'build', '-p', 'h5', '--outDir', target)
     // The query bundle is copied one directory below the site root for every legacy route.
     sharePagesFont(target, name === 'query' ? join(dist, 'mdm') : target)
-    if (name === 'workspace' && pack?.target === 'android' &&
-        /viewport-fit\s*=\s*cover/i.test(readFileSync(join(target, 'index.html'), 'utf8'))) {
-      throw new Error('Android 工作台的系统栏必须由原生窗口避让。')
-    }
     verifyEntry(target)
   } finally {
     for (const path of links) unlinkSync(path)
@@ -174,7 +182,11 @@ try {
     if (home.protocol !== 'https:' || home.username || home.password || home.search || home.hash || !home.pathname.endsWith('/')) {
       throw new Error('PAGES_BASE_URL must be the HTTPS workspace directory including the trailing slash.')
     }
-    const bundle = {
+    const bundle = platform ? {
+      ...pack.oauth,
+      VITE_WORKSPACE_PACKAGE_TARGET: pack.target,
+      VITE_WORKSPACE_PAGES_ORIGIN: new URL(online).origin
+    } : {
       VITE_WORKSPACE_PAGES_APPS: included.join(','),
       ...(pack ? { VITE_WORKSPACE_PACKAGE_TARGET: pack.target, VITE_WORKSPACE_ONLINE_HOME: online } : {}),
       VITE_MOBILE_WORKSPACE_URL: home.href,
@@ -194,15 +206,23 @@ try {
       build('query', moduleRoot('fms'), query)
       execFileSync(process.execPath, ['scripts/pages-client/stage.cjs', query, dist, ...management.filter(code => code !== 'mdm')],
         { cwd: workspaceRoot, env, stdio: 'inherit' })
-    } else {
+    } else if (!platform) {
       writeFileSync(join(dist, 'workspace-package.json'), JSON.stringify({ version:1, target:pack.target, clients:included, queries:pack.queries }))
     }
 
     // A direct visit uses the app's own sign-in. Only the workbench can launch an authorized frame.
-    for (const name of included) {
+    for (const name of platform ? [] : included) {
       const config = workspaceClientEnv(name, api, key)
       if (!pack && name === 'platform' && process.env.VITE_PLATFORM_H5_OAUTH_REDIRECT_URL) {
         config.VITE_PLATFORM_H5_OAUTH_REDIRECT_URL = process.env.VITE_PLATFORM_H5_OAUTH_REDIRECT_URL
+      }
+      if (!pack && name !== 'platform') {
+        const redirect = process.env['VITE_' + name.toUpperCase().replaceAll('-', '_') + '_H5_OAUTH_REDIRECT_URL']
+        if (redirect) {
+          const expected = new URL('apps/' + name + '/', home).href
+          if (redirect !== expected) throw new Error(name + ' OAuth redirect must match its deployed app directory.')
+          config.VITE_MOBILE_H5_OAUTH_REDIRECT_URL = redirect
+        }
       }
       build(name, moduleRoot(name), join(dist, 'apps', name), { ...bundle, ...config })
     }
@@ -214,15 +234,24 @@ try {
       throw new Error('Unexpected file in the public bundle: ' + file.name)
     }
   }
-  const previous = join(temp, 'previous')
-  if (existsSync(output)) renameSync(output, previous)
-  try {
-    renameSync(dist, output)
-  } catch (error) {
-    if (existsSync(previous)) renameSync(previous, output)
-    throw error
+  if (platform) {
+    // Each native export is immutable. Never touch a previous host, site or signed release.
+    const directory = join(artifacts, 'workspace-' + pack.target + '-vapor-' + temp.slice(-6))
+    renameSync(dist, directory)
+    console.log('工作台 Vapor 资源已导出，尚未装配、签名或验收。', directory)
+    if (android) console.log('已生成 Android Studio 工程，尚未执行 Gradle。', join(directory, 'host'))
+    if (included.length) console.warn('完整客户端未嵌入工作台，仍需独立构建并配置业务入口。', included.join(', '))
+  } else {
+    const previous = join(temp, 'previous')
+    if (existsSync(output)) renameSync(output, previous)
+    try {
+      renameSync(dist, output)
+    } catch (error) {
+      if (existsSync(previous)) renameSync(previous, output)
+      throw error
+    }
+    console.log('Ready to publish:', output)
   }
-  console.log('Ready to publish:', output)
 } finally {
   rmSync(temp, { recursive: true, force: true, maxRetries: 3 })
 }

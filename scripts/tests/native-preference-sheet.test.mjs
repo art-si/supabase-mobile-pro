@@ -1,12 +1,13 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import ts from 'typescript'
 
 const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8')
-const source=()=>read('packages/mobile-core/src/components/MobileBottomSheet.vue')
+const source=()=>coreSource('components/MobileBottomSheet.vue')
 const load=()=>{
-  const {outputText}=ts.transpileModule(read('packages/mobile-core/src/native-preference-sheet.ts'),{
+  const {outputText}=ts.transpileModule(coreSource('native-preference-sheet.ts'),{
     compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
   })
   const api={}
@@ -76,7 +77,11 @@ test('preference styling does not change dismissal availability or the native cl
   assert.match(close,/:style="nativePreferenceCloseStyle"/)
   assert.match(close,/role="button" :tabindex="busy \? -1 : 0" :disabled="busy" :aria-label="closeLabel"/)
   assert.match(close,/@click="close"/)
-  const editor=read('packages/mobile-core/src/components/MobileThemeColorSheet.vue')
+  assert.match(component,/drawerCloseGlyph = computed\(\(\) => glassDrawer\.value && !reducedMotion\.value/)
+  assert.match(component,/strokeImage\('M6 6L18 18M18 6L6 18', [^\n]*, 2\.3\)/)
+  assert.match(template,/<image v-if="drawerCloseGlyph"[^>]+aria-hidden="true"[^>]*>\s*<MobileIcon v-else name="close"/)
+  assert.match(component,/\.mobile-sheet__close-glyph \{ width: 18px; height: 18px;[^}]*pointer-events: none;/)
+  const editor=coreSource('components/MobileThemeColorSheet.vue')
   assert.match(editor,/<MobileBottomSheet\b[^>]*header-actions[^>]*initial-focus="\.color-editor__cancel"/)
   assert.match(editor,/<MobileAction\b[^>]*class="color-editor__cancel"[^>]*aria-label="取消自定义颜色"[^>]*@click="visible = false"/)
   assert.match(component,/min-width: var\(--mobile-sheet-close-size, 44px\);\s*min-height: var\(--mobile-sheet-close-size, 44px\)/)

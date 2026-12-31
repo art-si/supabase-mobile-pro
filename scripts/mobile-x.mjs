@@ -2,8 +2,12 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import {
   closeSync,
+  constants,
+  copyFileSync,
   cpSync,
   existsSync,
+  lstatSync,
+  mkdirSync,
   openSync,
   readFileSync,
   readdirSync,
@@ -13,10 +17,75 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { prepareXProject } from './mobile-x-project.mjs'
+import { nativeTextProfile, textFonts } from './mobile-text.mjs'
 
 class MixedMapBindingsError extends Error {}
 
-export function verifyOutput(platform, directory, nativePlugins = []) {
+// Vapor can finish with all bytecode present but only the first level of
+// static files. Runtime URLs (including theme-specific icons) then fail.
+// Read only public artwork and fonts from this exact generated project.
+export function completeNativeAssets(project, output, textProfile) {
+  const source = join(project, 'static')
+  const target = join(output, 'static')
+  const restored = []
+  const stat = path => lstatSync(path, { throwIfNoEntry: false })
+  function directory(path) {
+    const entry = stat(path)
+    if (entry && !entry.isDirectory()) throw Error('Expected a local asset directory: ' + path)
+    return !!entry
+  }
+  function visit(from, to, folder) {
+    if (!directory(from)) return
+    directory(to)
+    for (const entry of readdirSync(from, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue
+      if (!folder && (entry.isDirectory() || !['favicon.svg', 'login-atlas.png', 'smis-auth-art.svg'].includes(entry.name))) continue
+      const src = join(from, entry.name)
+      const dest = join(to, entry.name)
+      if (entry.isDirectory()) {
+        visit(src, dest, folder + '/' + entry.name)
+        continue
+      }
+      if (!/\.(png|webp|svg|jpe?g|gif|ttf|woff2?|otf)$/i.test(entry.name) &&
+          !(folder === 'fonts' && /(?:LICENSE|OFL|MIT)\.txt$/i.test(entry.name)) &&
+          !(['web-menu-icons', 'mobile-core'].includes(folder) && entry.name === 'RemixIcon-LICENSE.txt')) continue
+      if (!entry.isFile() || !stat(src).size) throw Error('Invalid native asset: ' + src)
+      const built = stat(dest)
+      if (built) {
+        if (!built.isFile() || !built.size) throw Error('Invalid native output: ' + dest)
+        // A stale font can be nonempty and still map current icon codes to other glyphs.
+        if (folder === 'fonts' && /^(?:mobile-pro-icons|wd-icons|(?:pro|tms)-sc-\d{3})\.ttf$/.test(entry.name) &&
+            !readFileSync(src).equals(readFileSync(dest)))
+          throw Error('Native font differs from the generated project: ' + entry.name)
+        continue
+      }
+      mkdirSync(to, { recursive: true })
+      copyFileSync(src, dest, constants.COPYFILE_EXCL)
+      restored.push(folder ? folder + '/' + entry.name : entry.name)
+    }
+  }
+  if (textProfile) {
+    if (!directory(source) || !directory(join(source, 'fonts'))) throw Error('Missing native fonts directory')
+    for (const name of ['mobile-pro-icons.ttf', 'wd-icons.ttf', ...textFonts(textProfile)]) {
+      if (!stat(join(source, 'fonts', name))?.isFile()) throw Error('Missing native font: ' + name)
+    }
+  }
+  if (!directory(source)) return restored
+  directory(target)
+  visit(source, target, '')
+  for (const folder of ['app-icons', 'auth-icons', 'brand', 'business-icons', 'fonts', 'map', 'medals', 'mobile-core', 'web-menu-icons'])
+    visit(join(source, folder), join(target, folder), folder)
+  // Restore native-only brand layers without copying unrelated app files.
+  if (directory(join(source, 'app'))) {
+    directory(join(target, 'app'))
+    visit(join(source, 'app', 'brand'), join(target, 'app', 'brand'), 'app/brand')
+  }
+  return restored
+}
+
+export { completeNativeAssets as completeHarmonyAssets }
+
+export function verifyOutput(platform, directory, nativePlugins = [], textProfile) {
   const ensure = (name) => {
     const file = statSync(join(directory, name), { throwIfNoEntry: false })
     if (!file?.isFile() || !file.size)
@@ -54,10 +123,27 @@ export function verifyOutput(platform, directory, nativePlugins = []) {
       }
     }
     const bundles = new Set()
+    // Local files alone are insufficient if the app's startup hook was omitted.
+    // Android bundles the hook into app-service, Harmony can emit a separate JS module.
+    const fonts = new Map()
+    if (textProfile) {
+      fonts.set('Mobile Pro Icons', 'mobile-pro-icons.ttf')
+      fonts.set('wd-icons', 'wd-icons.ttf')
+      if (textProfile === 'tms-sc') fonts.set('TmsSC', 'tms-sc-')
+      if (textProfile === 'harmony') fonts.set('ProSC', 'pro-sc-')
+    }
     for (const source of sources) {
       const code = readFileSync(source, 'utf8')
       for (const match of code.matchAll(/\bbundleKey["']?\s*:\s*["']([\w$-]+)["']/g)) bundles.add(match[1])
+      if (fonts.size && code.includes('loadFontFace')) {
+        for (const [call] of code.matchAll(/\bloadFontFace\s*\(\s*\{[^{}]*\}/g)) {
+          const family = call.match(/\bfamily["']?\s*:\s*["']([^"']+)["']/)?.[1]
+          const file = fonts.get(family)
+          if (file && call.includes('/static/fonts/' + file)) fonts.delete(family)
+        }
+      }
     }
+    if (fonts.size) throw Error('Missing native font registration: ' + [...fonts.keys()].join(', '))
     if (!bundles.size) throw Error('No Vapor view bytecode references in ' + directory)
     for (const key of bundles) {
       ensure('bytes/' + key + (platform === 'app-android' ? '.cpp.bytes' : '.bytes'))
@@ -84,6 +170,19 @@ export function verifyOutput(platform, directory, nativePlugins = []) {
       }
       const nativeSource = prefix + 'src/'
       ensure(nativeSource + (platform === 'app-ios' ? 'index.swift' : 'index.kt'))
+      if (plugin === 'uni-map-amap' && platform === 'app-android') {
+        const kotlin = readFileSync(join(directory, nativeSource, 'index.kt'), 'utf8')
+        if (/\bimport\s+uts\.sdk\.modules\.uniMapTencent\b/.test(kotlin))
+          throw new MixedMapBindingsError('Android AMap output incorrectly imports uni-map-tencent in ' + directory)
+        // A successful UTS export can omit unierror.uts while keeping its
+        // call sites. Reject it before staging or spending a Gradle build.
+        for (const [symbol, kind] of [['MapContextFailImpl', 'class'], ['getErrcode', 'fun']]) {
+          if (new RegExp('\\b' + symbol + '\\s*\\(').test(kotlin) &&
+              !new RegExp('\\b' + kind + '\\s+' + symbol + '\\b').test(kotlin) &&
+              !new RegExp('^\\s*import\\s+[\\w.]+\\.' + symbol + '\\s*;?\\s*$', 'm').test(kotlin))
+            throw new MixedMapBindingsError('Android AMap output missing ' + symbol + ' in ' + directory)
+        }
+      }
       if (plugin === 'mobile-pro-credentials')
         ensure(nativeSource + (platform === 'app-ios' ? 'SecureItems.swift' : 'SecureItems.java'))
       if (plugin === 'mobile-pro-links' && platform === 'app-ios') ensure(nativeSource + 'ExternalLinks.swift')
@@ -92,6 +191,7 @@ export function verifyOutput(platform, directory, nativePlugins = []) {
         ensure(nativeSource + 'GlassWave.java')
         ensure(nativeSource + 'GlassWash.java')
         ensure(nativeSource + 'GlassDockShadow.java')
+        ensure(nativeSource + 'GlassTabSlide.java')
       }
     }
     return { target: 'bytecode', bundles: bundles.size }
@@ -219,6 +319,10 @@ export async function runMobileX(applicationRoot, args, retryMixedMap = true) {
   if (!existsSync(node) || !existsSync(bin))
     throw Error('HBuilderX must contain its Node runtime and uniapp-cli-vite compiler plugin.')
   const project = prepareXProject(applicationRoot, platform, { testMiniProgram })
+  const textProfile = nativeTextProfile(
+    JSON.parse(readFileSync(join(applicationRoot, 'mobile-x.json'), 'utf8').replace(/^\uFEFF/, '')),
+    platform.replace(/^app-/, '')
+  )
   const out = join(project, 'unpackage', 'dist', 'build', platform)
   const env = {
     ...process.env,
@@ -229,6 +333,10 @@ export async function runMobileX(applicationRoot, args, retryMixedMap = true) {
     UNI_OUTPUT_DIR: out,
     VITE_ROOT_DIR: project
   }
+  // Native API keys have already been placed in their platform manifests.
+  // They are never inputs to the Vite client.
+  delete env.AMAP_ANDROID_API_KEY
+  delete env.AMAP_HARMONY_API_KEY
   if (platform.startsWith('app-')) {
     env.UNI_APP_X_VAPOR = 'true'
     env.UNI_APP_X_DOM2 = 'true'
@@ -257,11 +365,11 @@ export async function runMobileX(applicationRoot, args, retryMixedMap = true) {
   const nativePlugins = ['mobile-pro-credentials', 'mobile-pro-links', 'mobile-pro-location', 'mobile-pro-harmony', 'mobile-pro-glass'].filter(
     (name) => platform.startsWith('app-') && existsSync(join(project, 'uni_modules', name))
   )
-  if (platform === 'app-harmony' && existsSync(join(project, 'uni_modules/uni-map-amap')))
+  if (['app-android', 'app-harmony'].includes(platform) && existsSync(join(project, 'uni_modules/uni-map-amap')))
     nativePlugins.push('uni-map-amap')
   let views
   try {
-    views = verifyOutput(platform, out, nativePlugins)
+    views = verifyOutput(platform, out, nativePlugins, textProfile)
   } catch (error) {
     // HBuilderX can emit foreign imports or incomplete map bindings. Recompile
     // once in a fresh project and never publish the mixed build as usable.
@@ -269,7 +377,13 @@ export async function runMobileX(applicationRoot, args, retryMixedMap = true) {
     console.warn(error.message + '. Retrying in a fresh project.')
     return runMobileX(applicationRoot, args, false)
   }
-  if (platform === 'app-harmony' && nativePlugins.includes('mobile-pro-harmony')) stageHarmonyDock(out)
+  if (platform === 'app-android' || platform === 'app-harmony') {
+    const restored = completeNativeAssets(project, out, textProfile)
+    if (restored.length) console.log('Restored missing ' + platform + ' artwork and fonts: ' + restored.length)
+  }
+  if (platform === 'app-harmony') {
+    if (nativePlugins.includes('mobile-pro-harmony')) stageHarmonyDock(out)
+  }
   const nativeManifest = platform.startsWith('app-')
     ? JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8'))['uni-app-x']
     : undefined
@@ -289,4 +403,5 @@ export async function runMobileX(applicationRoot, args, retryMixedMap = true) {
   verifyCompilerDiagnostics(compilerLog)
   writeFileSync(join(dirname(project), name), JSON.stringify(report, null, 2) + '\n')
   console.log(JSON.stringify({ ...report, cssDiagnostics: report.cssDiagnostics?.length }))
+  return report
 }

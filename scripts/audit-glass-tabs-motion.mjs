@@ -13,20 +13,23 @@ const errors = []
 async function compare(colorScheme, variant) {
   const key = colorScheme + '-' + variant
   const page = await browser.newPage({viewport:{width:1040,height:980},hasTouch:true,colorScheme})
+  page.setDefaultTimeout(Number(process.env.GLASS_TIMEOUT) || 60000)
   page.on('pageerror',e=>errors.push(e.message))
   try {
     await page.clock.install()
-    await page.goto('http://127.0.0.1:18780/#tabs',{waitUntil:'domcontentloaded'})
+    await page.goto('http://127.0.0.1:'+(process.env.GLASS_REFERENCE_PORT||18780)+'/#tabs',{waitUntil:'domcontentloaded'})
     if (variant !== 'basic') await page.selectOption('#demo','glass-tabs-'+variant)
     const left = page.frameLocator('#left')
     const right = page.frameLocator('#right')
     if (variant !== 'basic') await right.locator('.paired.glass-tabs-'+variant).waitFor()
     const groups = [left.locator('[role=radiogroup]').first(),right.locator('.mobile-segmented').first()]
     await Promise.all(groups.map(h=>h.waitFor()))
-    await Promise.all(groups.map(h=>h.locator('canvas').waitFor({state:'attached'})))
+    // The hybrid track paints its own background. A second, raised lens
+    // moves on top of it. An opaque track must never count as a moving lens.
+    await Promise.all(groups.map(h=>h.locator(':scope > canvas').nth(1).waitFor({state:'attached'})))
     await page.waitForTimeout(1100)
     const advance = ms=>page.clock.runFor(ms)
-    await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+1200))
+    await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+30000))
     await advance(720)
     const options = groups.map((h,i)=>h.locator(i ? ':scope > [aria-pressed]' : '[role=radio]'))
     const length = await options[0].count()
@@ -42,14 +45,29 @@ async function compare(colorScheme, variant) {
     async function sample(name, ms, expected, capture = true) {
       await advance(ms)
       const pair = await Promise.all(groups.map(h=>h.evaluate(el=>{
-        const c=el.querySelector('canvas'), data=c.getContext('2d').getImageData(0,0,c.width||1,c.height||1).data
+        const layers=el.querySelectorAll(':scope > canvas')
+        const [track,c]=layers
+        if(layers.length!==2 || getComputedStyle(c).zIndex!=='30') throw Error('Missing hybrid track or raised lens')
+        const data=c.getContext('2d').getImageData(0,0,c.width||1,c.height||1).data
+        const base=track.getContext('2d').getImageData(0,0,track.width,track.height).data
+        let surfacePixels=0, x0=track.width, x1=-1, y0=track.height, y1=-1
+        for(let j=3;j<base.length;j+=4) if(base[j]) {
+          const p=(j-3)/4, x=p%track.width, y=Math.floor(p/track.width)
+          x0=Math.min(x0,x); x1=Math.max(x1,x)
+          y0=Math.min(y0,y); y1=Math.max(y1,y)
+          surfacePixels++
+        }
         let l=c.width, r=-1, t=c.height, b=-1, count=0
         for(let j=3;j<data.length;j+=4) if(data[j]>120) {
           const x=(j-3)/4%c.width, y=Math.floor((j-3)/4/c.width)
           l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);count++
         }
         const moving=el.hasAttribute('data-glass-moving')
-        return {moving,travel:el.hasAttribute('data-glass-traveling'),count,
+        return {moving,travel:el.hasAttribute('data-glass-traveling'),count,surfacePixels,
+          // The two canvases reserve different transparent padding for the
+          // lens. Compare the actual painted bounds in the control's space.
+          surface:[x0+track.offsetLeft,y0+track.offsetTop,x1+track.offsetLeft,y1+track.offsetTop],
+          buffer:[track.width,track.height],
           edges:count ? [l+c.offsetLeft,r+c.offsetLeft,t+c.offsetTop,b+c.offsetTop] : [],
           size:[el.offsetWidth,el.offsetHeight]}
       })))
@@ -99,6 +117,9 @@ async function compare(colorScheme, variant) {
       const detail=JSON.stringify(row)
       assert.deepEqual(states,[expected,expected],detail)
       assert.deepEqual(a.size,b.size,detail)
+      assert.deepEqual(a.surface,b.surface,detail)
+      assert.equal(a.surfacePixels,b.surfacePixels,detail)
+      assert.ok(a.surfacePixels>0 && b.surfacePixels>0,detail)
       assert.equal(a.moving,b.moving,detail)
       assert.equal(a.travel,b.travel,detail)
       assert.ok(delta<=1,detail)

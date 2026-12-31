@@ -1,0 +1,68 @@
+import { coreSource } from '../mobile-core-source.mjs'
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { computed, ref } from 'vue'
+import { glassScript } from './glass-platform.mjs'
+
+const component = coreSource('components/MobileConfirmDialog.vue')
+const script = component.slice(component.indexOf('const noticeLayout ='), component.indexOf('const localDialog =')) +
+  component.slice(component.indexOf('const panelSize ='), component.indexOf('const messageId ='))
+
+function render(platform, overrides = {}, enabled = true) {
+  const props = { nativeNotice: true, showCancel: false, destructive: false, ...overrides }
+  const insets = ref({
+    '--mobile-window-width': '359px', '--mobile-window-height': '789px',
+    '--mobile-safe-top': '39px', '--mobile-safe-bottom': '28px',
+    '--mobile-type-action': '14px', '--mobile-glass-popup-fill': '#ffffff'
+  })
+  const setup = Function('computed', 'props', 'glass', 'insets', 'fluid', 'expanded', 'localDialog',
+    glassScript(script, platform) + '\nreturn { noticeLayout, panelSize, label: typeof noticeLabelStyle === "undefined" ? null : noticeLabelStyle }')
+  return { ...setup(computed, props, ref(enabled), insets, false, ref(false), ref(!!props.nativeInline)), insets }
+}
+
+test('wide glass notice requires Harmony and explicit non-destructive, single-button opt-in', () => {
+  for (const platform of ['H5', 'APP_ANDROID']) {
+    const view = render(platform)
+    assert.equal(view.noticeLayout.value, false)
+    assert.equal(view.panelSize.value.marginTop, undefined)
+  }
+  for (const props of [{ nativeNotice: false }, { showCancel: true }, { destructive: true }, { alert: true }, { nativeInline: true }]) {
+    const view = render('APP_HARMONY', props)
+    assert.equal(view.noticeLayout.value, false)
+    assert.equal(view.label.value, undefined)
+    assert.equal(view.panelSize.value.marginTop, undefined)
+  }
+  assert.equal(render('APP_HARMONY', {}, false).noticeLayout.value, false)
+})
+
+test('Harmony notice centers in the safe area and allows larger text, narrow windows and wider layouts', () => {
+  const { noticeLayout, panelSize, label, insets } = render('APP_HARMONY')
+  assert.equal(noticeLayout.value, true)
+  const panel = panelSize.value
+  assert.equal(panel.width, '327px')
+  assert.equal(panel.maxHeight, '690px')
+  assert.equal(panel.marginTop, '39px')
+  assert.equal(panel.marginBottom, '28px')
+  assert.equal(label.value.fontSize, '15px')
+  insets.value['--mobile-window-width'] = '320px'
+  insets.value['--mobile-safe-right'] = '26px'
+  insets.value['--mobile-type-action'] = '21px'
+  insets.value['--mobile-glass-popup-fill'] = '#29292a'
+  assert.equal(panelSize.value.width, '268px')
+  assert.equal(label.value.fontSize, '21px')
+  assert.equal(panelSize.value.backgroundColor, undefined)
+  insets.value['--mobile-window-width'] = '900px'
+  assert.equal(panelSize.value.width, '448px')
+})
+
+test('the notice keeps web text insets and the native 48px action including padding and border', () => {
+  const css = component.slice(component.indexOf('.mobile-confirm.mobile-confirm--notice {'))
+  assert.match(css, /border-radius: 38px;\s*padding: 23px 14px 14px;/)
+  assert.match(css, /padding-left: 8px;\s*padding-right: 8px;/)
+  assert.match(css, /__title--notice \{ margin-bottom: 6px; line-height: 1\.3; font-weight: 600;/)
+  assert.match(css, /__message--notice \{ line-height: 1\.34;/)
+  assert.match(css, /__actions--notice \{ margin-top: 26px;/)
+  assert.match(css, /min-height: calc\(48px - #\{2 \* \(\$button-padding \+ \$button-border\)\}\);/)
+  assert.match(css, /__submit-label--notice \{ line-height: 1\.4; font-weight: 600;/)
+  assert.equal(component.match(/:style="noticeLabelStyle"/g)?.length, 1)
+})

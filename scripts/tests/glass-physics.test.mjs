@@ -1,9 +1,9 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
-const source = readFileSync(new URL('../../packages/mobile-core/src/glass-physics.ts', import.meta.url), 'utf8')
+const source = coreSource('glass-physics.ts')
 const js = ts.transpileModule(source, { compilerOptions: {
   module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022
 } })
@@ -63,7 +63,7 @@ test('settling remains bounded at 20, 60 and 120 frames per second', () => {
   }
 })
 
-const switchSource = readFileSync(new URL('../../packages/mobile-core/src/glass-switch-model.ts', import.meta.url), 'utf8')
+const switchSource = coreSource('glass-switch-model.ts')
 const model = {}
 new Function('exports', ts.transpileModule(switchSource, { compilerOptions: {
   module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022
@@ -122,7 +122,7 @@ test('a second finger cannot take ownership of an active switch gesture', () => 
   assert.equal(model.switchFinger([],0),undefined)
 })
 
-const rangeSource = readFileSync(new URL('../../packages/mobile-core/src/glass-slider-model.ts', import.meta.url),'utf8')
+const rangeSource = coreSource('glass-slider-model.ts')
 const range = {}
 new Function('exports','require',ts.transpileModule(rangeSource, {compilerOptions:{
   module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022

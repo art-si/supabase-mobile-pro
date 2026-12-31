@@ -1,6 +1,8 @@
+import '../fixtures/use-render-control.mjs'
+import { review } from '../render-review.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { compareRegion, emulatorTarget, frameCoverage, renderEvidenceTable, renderPassed, samplingDiagnostics } from '../render-diff.mjs'
+import { compareRegion, emulatorTarget, frameCoverage, renderEvidenceTable, renderPassed, renderVerdicts, samplingDiagnostics } from '../render-diff.mjs'
 import { motionPhases } from '../render-motion.mjs'
 import { harmonyStill } from '../render-still.mjs'
 
@@ -67,7 +69,7 @@ test('the report distinguishes same-renderer reset error from the cross-renderer
 })
 
 test('missing and duplicate frames stay in the full denominator and cannot count as a match', () => {
-  const frame = { name: 'android-0-钓友圈', stats: { page: { changed: 0 } } }
+  const frame = { name: 'android-0-' + review.routes[0].label, stats: { page: { changed: 0 } } }
   const one = frameCoverage([frame], motionPhases)
   assert.equal(one.exact, 1)
   assert.equal(one.missing.length, 17)
@@ -80,7 +82,7 @@ test('missing and duplicate frames stay in the full denominator and cannot count
 test('both full routes and gestures are mandatory, including each renderer returning to the same pixels', () => {
   const report = { results: [], motion: [], errors: [] }
   for (const platform of ['android', 'harmony']) {
-    const visits = ['0-钓友圈', '1-找钓位', '2-举报', '3-我的', '4-钓友圈']
+    const visits = [...review.routes, review.routes[0]].map((route, index) => index + '-' + route.label)
     for (const v of [...visits, ...motionPhases.map(p => 'motion-' + p)]) {
       const name = platform + '-' + v
       const stats = { page: { changed: 0 } }
@@ -122,6 +124,40 @@ test('a single channel change on the rim fails even with a matching centre', () 
   assert.equal(result.changed, 2)
   assert.throws(() => compareRegion(a, b, 40, { ...rail, w: 39 }))
   assert.throws(() => compareRegion(a, b.slice(1), 40, rail))
+})
+
+test('only the independent DPR 1 pixel comparison moves out of the same-source gate', () => {
+  const phases = motionPhases
+  const names = frameCoverage([], phases).missing
+  const stats = { page: { changed: 0 } }
+  const report = {
+    errors: [], physical: { coverage: { expected: 18, exact: 18 }, errors: [], passed: true },
+    motion: names.filter(name => name.includes('-motion-')).map(name => ({ name, passed: true, evidenceErrors: [] })),
+    results: names.map(name => ({ name, stats: structuredClone(stats), repeat: { h5: structuredClone(stats), native: stats } }))
+  }
+  const physical = { results: names.map(name => ({ name, scaled: { stats: structuredClone(stats) } })) }
+  const check = () => renderVerdicts(report, physical, phases)
+  assert.ok(check().legacy.passed && check().scaled.passed)
+  report.results[5].stats.page.changed = 1
+  report.motion[0].passed = false
+  assert.equal(check().legacy.coverage.exact, 17)
+  assert.equal(check().legacy.passed, false)
+  assert.equal(check().scaled.passed, true)
+  physical.results[5].scaled.stats.page.changed = 1
+  assert.equal(check().scaled.passed, false)
+  physical.results[5].scaled.stats.page.changed = 0
+  report.motion[0].evidenceErrors.push('stale trace')
+  assert.equal(check().scaled.passed, false)
+  report.motion[0].evidenceErrors.pop()
+  report.physical.coverage.exact = 17
+  assert.equal(check().scaled.passed, false)
+  report.physical.coverage.exact = 18
+  report.results[4].repeat.h5.page.changed = 1
+  assert.equal(check().scaled.passed, false)
+  report.results[4].repeat.h5.page.changed = 0
+  assert.equal(check().scaled.passed, true)
+  report.results.pop()
+  assert.equal(check().scaled.passed, false)
 })
 
 test('never fall back to a phone or an arbitrary network target', () => {

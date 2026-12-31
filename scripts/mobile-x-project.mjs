@@ -11,16 +11,16 @@ import {
   symlinkSync,
   writeFileSync
 } from 'node:fs'
+import { nativeTextProfile, textFonts } from './mobile-text.mjs'
+import { generatedIcons, prepareMobileIcons } from './mobile-core-sync.mjs'
+import { mobileCoreFiles, mobileCoreRoot as sharedRoot, readMobileCore } from './mobile-core-source.mjs'
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { parse } from '@vue/compiler-sfc'
 import { compileString, sassNull } from 'sass'
 import { importWebWotComponents, prepareWotForX } from './mobile-x-wot.mjs'
-import { nativeMapProvider, prepareHarmonyAmapKey, prepareNativeMapProvider, prepareNativeMapRuntimeProvider, verifyAmapPlugin, withoutTencentMapModule } from './mobile-x-native-map.mjs'
+import { nativeMapProvider, prepareAndroidAmapKey, prepareHarmonyAmapKey, prepareNativeMapProvider, prepareNativeMapRuntimeProvider, verifyAmapPlugin, withoutTencentMapModule } from './mobile-x-native-map.mjs'
 
-const platformRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const sharedRoot = join(platformRoot, 'packages/mobile-core/src')
 const sourceExtensions = new Set(['.vue', '.uvue', '.uts', '.ts', '.js', '.mjs', '.scss', '.css'])
 const targets = new Set(['web', 'mp-weixin', 'app-android', 'app-ios', 'app-harmony'])
 const childrenOf = (root, path) => path === root || path.startsWith(root + sep)
@@ -32,22 +32,23 @@ const writeJson = (path, value) => writeFileSync(path, JSON.stringify(value, nul
 // Match simple, static scoped descendants while the SFC still has its Vue
 // template. Native CSS can then address the same nodes by a single class.
 // State, slot content and list positions need explicit bindings in the app.
-function lowerStaticSelectors(descriptor, spans, clearLabels) {
+function lowerStaticSelectors(descriptor, spans, labelClasses) {
   const blocks = descriptor.styles.filter(s => s.scoped && !s.src)
-  if ((!blocks.length && !clearLabels.size) || !descriptor.template?.ast) return
+  if ((!blocks.length && !labelClasses.size) || !descriptor.template?.ast) return
   const elements = []
   function collect(parent, node) {
     const children = (node.children || []).filter(child => child.type === 1)
     for (const [i, child] of children.entries()) {
       const attr = child.props.find(prop => prop.type === 6 && prop.name === 'class')
       const row = { child, parent, attr, i, siblings: children, previous: parent?.last, names: new Set() }
-      if (clearLabels.has(child)) {
+      const defaults = labelClasses.get(child)
+      if (defaults) {
         // Keep the default first even on renderers that merge class tokens
         // in attribute order rather than stylesheet order.
         if (attr?.value) {
           const start = attr.value.loc.start.offset + 1
-          spans.push({ start, end: start, replacement: 'mobile-clear-block-label ' })
-        } else row.names.add('mobile-clear-block-label')
+          spans.push({ start, end: start, replacement: defaults + ' ' })
+        } else row.names.add(defaults)
       }
       if (parent) parent.last = row
       elements.push(row)
@@ -123,7 +124,7 @@ export function prepareTabBarMotion(source) {
   return source.replace(from, "from '../../native-dock-spring'")
 }
 
-// GlassTabBar (bilalgursen/liquid-glass 38ed8b9, MIT) is already a fragment
+// GlassTabBar (bilalgursen/liquid-glass, MIT) is already a fragment
 // shader. Keep its two rays, spectral weights, face, outline and shadow in
 // the H5 source. Android supplies a local RenderNode rather than a sampler2D.
 export function prepareDockShader(engine) {
@@ -134,13 +135,16 @@ export function prepareDockShader(engine) {
       !source.includes('textureLod(uFront,') || !source.includes('vec3 tabLens(')) {
     throw Error('GlassTabBar shader changed. Check the native optical inputs.')
   }
-  const shader = source.replace(/\/\/[^\n]*/g, '')
+  // 2107a38 puts notes between the GLSL template literals. Join just the
+  // static pieces, without evaluating TypeScript or embedding it in AGSL.
+  const shader = source.replace(/\/\/[^\n]*/g, '').replace(/`\s*\+\s*`/g, '')
     .replace(/\bvec([234])\b/g, 'float$1').replaceAll('mat2(', 'float2x2(')
     .replace('textureLod(uFront,', 'inkAt(')
     .replaceAll('uFaceCast.w', '1.0').replaceAll('uCssPx', '1.0')
     .replaceAll('uBodyX', '0.0').replaceAll('uDevicePx', '(1.0 / density)')
     .replaceAll('uFaceAim', '0.0').replaceAll('uLightDir', 'float2(0.0, -1.0)')
     .replace(/\s+/g, ' ')
+  if (/[`$]/.test(shader)) throw Error('GlassTabBar shader changed. Expected static GLSL.')
   if (/textureLod|sampler|\buFront\b/.test(shader)) throw Error('Unmapped GlassTabBar texture')
   return shader
 }
@@ -149,7 +153,7 @@ export function prepareNativeTemplate(source, filename, panelClass) {
   if (!panelClass && !/<(?:MobileAction|mobile-action|text)\b|\bv-(?:if|else-if|show)\s*=|(?:\:|v-bind:)style\s*=/.test(source)) return source
   const { descriptor } = parse(source, { filename })
   const spans = []
-  const clearLabels = new Set()
+  const labelClasses = new Map()
   const attribute = value => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
   let helper = '__mobileProActionLabelClasses'
   while (new RegExp('\\b' + helper + '\\b').test(source)) helper += '_'
@@ -169,9 +173,15 @@ export function prepareNativeTemplate(source, filename, panelClass) {
       repeated ||= node.props.some(p => p.type === 7 && p.name === 'for') ||
         ['list-view', 'list-item', 'recycle-list', 'swiper'].includes(node.tag)
       const attr = name => node.props.find(p => p.type === 6 && p.name === name)?.value?.content
-      const card = node.tag === 'view' ||
-        (['MobileAction', 'mobile-action'].includes(node.tag) && attr('variant') === 'card')
       const classes = attr('class')?.split(/\s+/)
+      // A standalone panel can be an actionable list row. Preserve its layout
+      // and leave actions with their own material or dynamic role in control.
+      const plainPanel = classes?.includes('list-row') &&
+        !classes.some(c => /^(?:primary|secondary|danger|text-action)$|-(?:primary|secondary|danger)-action$/.test(c)) &&
+        !node.props.some(p => (p.type === 7 && p.name === 'bind' && (!p.arg?.isStatic || p.arg.content === 'class')) ||
+          ['variant', 'tone', 'block', 'leading-icon', 'leadingIcon'].includes(p.arg?.content ?? p.name))
+      const card = node.tag === 'view' ||
+        (['MobileAction', 'mobile-action'].includes(node.tag) && (attr('variant') === 'card' || plainPanel))
       if (!repeated && card && node.children.length && descriptor.scriptSetup &&
         classes?.includes(panelClass) && !classes.includes('mobile-list-card') &&
         !node.props.some(p => ['html', 'text', 'slot', 'data-glass-skip', 'data-glass-scene', 'data-backdrop',
@@ -231,15 +241,29 @@ export function prepareNativeTemplate(source, filename, panelClass) {
           // text slots. Vapor only applies fonts on the text node itself.
           const clearBlock = child.props.some(p => p.type === 6 && p.name === 'block') &&
             child.props.some(p => p.type === 6 && ['glass-material', 'glassMaterial'].includes(p.name) && p.value?.content === 'clear')
-          if (clearBlock && !boundTone && !explicitTone && !boundVariant && (!variant || variant === 'plain')) {
+          const neutralBlock = clearBlock && !boundTone && !explicitTone && !boundVariant && (!variant || variant === 'plain')
+          if (neutralBlock) {
             for (const label of child.children) {
               if (label.tag !== 'text' || label.props.some(p => p.name === 'style' ||
                 (p.name === 'bind' && (!p.arg || ['class', 'style'].includes(p.arg.content))))) continue
-              clearLabels.add(label)
+              labelClasses.set(label, 'mobile-clear-block-label')
             }
           }
           const tone = explicitTone || ['danger', 'secondary', 'primary', 'text-action'].find(kind =>
             classes.some(name => name === kind || (kind !== 'text-action' && name.endsWith('-' + kind + '-action'))))
+          // Link typography is independent of the destructive colour on Vapor.
+          const linkClasses = variant === 'link' && tone === 'danger' ? 'mobile-action__label--link mobile-action__label--danger' : ''
+          // A single authored text node inherits the button's type on H5.
+          // Attach the same native classes as a bare label, before the app's
+          // own styles. Leave multi-line content, icons and dynamic slots alone.
+          if ((linkClasses || (['primary', 'secondary', 'danger'].includes(tone) &&
+              (!variant || variant === 'plain' || variant === 'auth'))) && !boundTone && !boundClass && !boundVariant && child.children.length === 1) {
+            const label = child.children[0]
+            if (label.tag === 'text' && label.children.every(p => p.type === 2 || p.type === 5) &&
+                !label.props.some(p => p.name === 'style' || p.name === 'bind' ||
+                  (p.name === 'class' && /(?:icon|glyph|emoji|mobile-action__label)/.test(p.value?.content ?? ''))))
+              labelClasses.set(label, 'mobile-action__label ' + (linkClasses || 'mobile-action__label--' + tone))
+          }
           // web-glass.ts can query authored classes. On Vapor they fall through
           // to the host view and cannot select the lens inside MobileAction.
           const ownsMaterial = child.props.some(prop =>
@@ -261,8 +285,10 @@ export function prepareNativeTemplate(source, filename, panelClass) {
             (prop.type === 6 && prop.name === 'disabled') ||
             (prop.type === 7 && prop.name === 'bind' && prop.arg?.content === 'disabled'))
           childAction = {
-            tone: tone === 'text-action' ? 'text' : tone || (variant === 'link' ? 'link' : undefined),
-            className, boundClass, variant, boundVariant, explicitTone, boundTone,
+            // The plain clear host has the accent colour on H5. Native
+            // slot text needs the corresponding colour on its own node.
+            tone: tone === 'text-action' ? 'text' : tone || (variant === 'link' ? 'link' : neutralBlock ? 'secondary' : undefined),
+            className, boundClass, variant, boundVariant, explicitTone, boundTone, linkClasses,
             disabled: disabled?.type === 7 ? disabled.exp?.content : disabled ? 'true' : undefined
           }
         }
@@ -271,7 +297,7 @@ export function prepareNativeTemplate(source, filename, panelClass) {
     }
   }
   if (descriptor.template?.ast) visit(descriptor.template.ast)
-  lowerStaticSelectors(descriptor, spans, clearLabels)
+  lowerStaticSelectors(descriptor, spans, labelClasses)
   for (const { start, end, action, condition, style, clamp, replacement } of spans.sort((a, b) => b.start - a.start)) {
     if (replacement !== undefined) {
       source = source.slice(0, start) + replacement + source.slice(end)
@@ -300,7 +326,7 @@ export function prepareNativeTemplate(source, filename, panelClass) {
         const expression = `${helper}(${classes}, ${variant}, (${action.disabled || 'false'})${tone ? ', ' + tone : ''})`
         opening = '<text class="mobile-action__label" :class="' + attribute(expression) + '">'
       } else {
-        const modifier = action.tone ? ' mobile-action__label--' + action.tone : ''
+        const modifier = action.linkClasses ? ' ' + action.linkClasses : action.tone ? ' mobile-action__label--' + action.tone : ''
         const disabled = action.disabled && attribute(action.disabled)
         const binding = disabled ? ` :class="{ 'mobile-action__label--disabled': (${disabled}) }"` : ''
         opening = '<text class="mobile-action__label' + modifier + '"' + binding + '>'
@@ -310,7 +336,8 @@ export function prepareNativeTemplate(source, filename, panelClass) {
   }
   // A baseline ahead of the consumer's scoped styles preserves its
   // authored weights, colours and sizes, unlike an inline font override.
-  if (clearLabels.size) source = '<style scoped>.mobile-clear-block-label { font-weight: 600; }</style>\n' + source
+  if ([...labelClasses.values()].includes('mobile-clear-block-label'))
+    source = '<style scoped>.mobile-clear-block-label { font-weight: 600; }</style>\n' + source
   if (panels) {
     source = source.replace(/<script\b[^>]*\bsetup\b[^>]*>/,
       "$&\nimport " + panelLight + " from '@mobile-core/components/MobileGlassPanelLight.vue'\n")
@@ -366,6 +393,20 @@ function makeManifest(source, recipe, platform) {
   return manifest
 }
 
+function registerFileClipboard(project, platform) {
+  const extras = join(sharedRoot, '../native/file-clipboard', platform)
+  const target = join(project, 'uni_modules/mobile-pro-links/utssdk', platform)
+  const helper = platform === 'app-android' ? 'FileClipboard.java' : 'FileClipboard.ets'
+  const entry = join(target, 'index.uts')
+  const body = readFileSync(entry, 'utf8').replaceAll('\r\n', '\n').trimEnd()
+  const methods = readFileSync(join(extras, 'register.uts'), 'utf8').replaceAll('\r\n', '\n').trim()
+  const imports = platform === 'app-harmony' ? "import { FileClipboard } from './FileClipboard.ets'\n" : ''
+  if (body.includes('beginFileClipboard') || existsSync(join(target, helper)))
+    throw Error('Clipboard is already registered in mobile-pro-links')
+  copyFileSync(join(extras, helper), join(target, helper))
+  writeFileSync(entry, imports + body + '\n\n' + methods + '\n')
+}
+
 export function prepareXProject(applicationRoot, platform, { testMiniProgram = false } = {}) {
   const root = realpathSync(applicationRoot)
   const src = join(root, 'src')
@@ -388,7 +429,10 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     return directory
   })
   const written = new Set()
-  let usesApplicationChooser = false
+  const sharedFiles = mobileCoreFiles()
+  const isPage = file => childrenOf(join(src, 'pages'), file) && !slash(relative(src, file)).includes('/modules/')
+  let usesNativeLinks = false
+  let nativeFileClipboard = false
 
   function outputFor(file) {
     if (childrenOf(sharedRoot, file))
@@ -405,10 +449,10 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
       (original, start, quote, name) => {
         let ref
         if (name.startsWith('@mobile-core/')) {
-          // The workbench includes the app chooser, which imports the native
-          // link bridge. Count consumer imports only: all core files are staged.
-          if (childrenOf(src, file) && /^@mobile-core\/components\/(MobileApplicationChooser|MobileModuleWorkbench|MobileModulePage)\.vue$/.test(name))
-            usesApplicationChooser = true
+          // The chooser and the gallery's documentation link use the native
+          // browser bridge. Count consumer imports only: all core files are staged.
+          if (childrenOf(src, file) && /^@mobile-core\/components\/(MobileApplicationChooser|MobileModuleWorkbench|MobileModulePage|MobileGlassGallery|MobileGlassExamples)\.vue$/.test(name))
+            usesNativeLinks = true
           ref = resolve(sharedRoot, name.slice('@mobile-core/'.length))
         } else if (name.startsWith('@/')) ref = resolve(src, name.slice(2))
         else if (name.startsWith('.')) ref = resolve(dirname(file), name)
@@ -434,8 +478,12 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     const target = outputFor(file)
     if (existsSync(target)) throw Error('Two sources would generate ' + relative(project, target))
     mkdirSync(dirname(target), { recursive: true })
+    const path = childrenOf(sharedRoot, file) ? sharedFiles.get(slash(relative(sharedRoot, file))) : undefined
     if (sourceExtensions.has(extname(file))) {
-      let source = readFileSync(file, 'utf8')
+      let source = path ? readMobileCore(path).toString('utf8') : readFileSync(file, 'utf8')
+      // Keep the opt-in file reader out of every other generated project.
+      if (!nativeFileClipboard && file === join(sharedRoot, 'mobile-file-picker.ts'))
+        source = source.replace(/^\/\/ #ifdef APP-ANDROID \|\| APP-HARMONY\r?\nexport \{ fromPath as mobileFileFromPath \}\r?\n\/\/ #endif\r?\n/m, '')
       if (platform.startsWith('app-') && file === join(sharedRoot, 'vendor/liquid-glass/glass-tab-bar-motion.ts'))
         source = prepareTabBarMotion(source)
       if (file === join(sharedRoot, 'components/MobileNativeMap.vue') && mapProvider)
@@ -452,13 +500,13 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
         /\bstyleIsolation:\s*['"](?:shared|apply-shared)['"]/.test(source)
       ) {
         // uni-app x 2.0 reads this at the top level. Keep the WeChat-specific options as well.
-        const page = childrenOf(join(src, 'pages'), file)
+        const page = isPage(file)
         source = source.replace(
           /\bdefineOptions\(\{\s*(?=options:)/,
           "defineOptions({ styleIsolation: '" + (page ? 'app' : 'app-and-page') + "', "
         )
       } else if (platform !== 'mp-weixin' && file.endsWith('.vue') && file !== join(src, 'App.vue')
-        && !childrenOf(join(src, 'pages'), file) && !/\bstyleIsolation\s*:/.test(source)) {
+        && !isPage(file) && !/\bstyleIsolation\s*:/.test(source)) {
         // Classic apps use their App stylesheet in authored components. In Vapor 2.0 a component
         // defaults to isolated, so a shared class on one of its descendants would otherwise be lost.
         if (/\bdefineOptions\s*\(\s*\{/.test(source)) {
@@ -480,27 +528,23 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
       }
       if (platform === 'web' && /\.u?vue$/.test(file)) {
         source = importWebWotComponents(source, file, parse)
-        if (childrenOf(join(src, 'pages'), file)) {
+        if (isPage(file)) {
           source = source.replace(/<script\b[^>]*\bsetup\b[^>]*>/, tag =>
             tag + "\nimport { useWebVaporPageLifecycle } from '@mobile-core/web-vapor-page'\nuseWebVaporPageLifecycle()\n"
           )
         }
       }
       writeFileSync(target, convert(file, target, source))
-    } else copyFileSync(file, target)
+    } else copyFileSync(path ? join(sharedRoot, path) : file, target)
   }
 
   function copyTree(directory) {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const file = join(directory, entry.name)
       if (directory === src && ['_mobile-core', 'manifest.json'].includes(entry.name)) continue
-      // Keep the browser runtime out of native builds. Pure track dependencies are staged below.
-      if (platform !== 'web' && (
-        (directory === sharedRoot && /^web-glass(?:-.*)?\.(?:ts|vue)$/.test(entry.name) &&
-          !(platform === 'app-harmony' && entry.name === 'web-glass-examples.ts')) ||
-        (file === join(sharedRoot, 'vendor/liquid-glass') && !platform.startsWith('app-')) ||
-        (directory === join(sharedRoot, 'vendor/liquid-glass') && !['glass-wave-model.ts', 'LICENSE'].includes(entry.name))
-      )) continue
+      // Use the current package even if the last H5 build used another icon set.
+      if (directory === join(src, 'static') && entry.name === generatedIcons &&
+          existsSync(join(file, '.mobile-pro-generated'))) continue
       if (entry.isSymbolicLink())
         throw Error('Check symbolic link before staging application source: ' + file)
       if (entry.isDirectory()) copyTree(file)
@@ -509,14 +553,29 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
   }
 
   copyTree(src)
-  copyTree(sharedRoot)
+  prepareMobileIcons(project, recipe.sharedIcons)
+  const links = recipe.nativeLinks ?? usesNativeLinks
+  const stageLinks = platform.startsWith('app-') && (links === true || (Array.isArray(links) && links.includes(platform)))
+  nativeFileClipboard = stageLinks && recipe.nativeFileClipboard === true && ['app-android', 'app-harmony'].includes(platform)
+  for (const id of sharedFiles.keys()) {
+    if (!nativeFileClipboard && ['native-file-clipboard.ts', 'native-clipboard.d.ts'].includes(id)) continue
+    // Pure track dependencies are staged separately below.
+    if (platform !== 'web') {
+      if (/^(?:web-glass(?:-.*)?\.(?:ts|vue)|components\/WebGlass\w+\.vue)$/.test(id) &&
+        !(['app-android', 'app-harmony'].includes(platform) && id === 'web-glass-examples.ts')) continue
+      if (id.startsWith('vendor/liquid-glass/') &&
+        (!platform.startsWith('app-') || !['vendor/liquid-glass/glass-wave-model.ts', 'vendor/liquid-glass/LICENSE'].includes(id))) continue
+    }
+    emit(join(sharedRoot, id))
+  }
   if (platform.startsWith('app-')) emit(join(sharedRoot, 'vendor/liquid-glass/glass-tab-bar-motion.ts'))
   if (platform.startsWith('app-')) {
     for (const file of ['physics.ts', 'tokens.ts']) {
       emit(join(sharedRoot, 'vendor/liquid-glass/controls/glass', file))
     }
   }
-  if (platform === 'app-android' && recipe.nativeGlass === true) {
+  const nativeGlass = recipe.nativeGlass !== false
+  if (platform === 'app-android' && nativeGlass) {
     const plugin = 'mobile-pro-glass'
     cpSync(join(sharedRoot, '../uni_modules', plugin), join(project, 'uni_modules', plugin), {
       recursive: true, errorOnExist: true, force: false
@@ -528,11 +587,14 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     if (!java.includes(marker)) throw Error('Missing Android dock shader entry point')
     writeFileSync(lens, java.replace(marker, () => JSON.stringify(prepareDockShader(engine))))
     writeFileSync(outputFor(join(sharedRoot, 'glass-bridge.ts')),
-      "export { bindGlass, updateGlassWave, updateGlassDock, updateGlassWash, updateGlassDockShadow } from '@/uni_modules/mobile-pro-glass'\n")
+      "export { readSystemTop, bindGlass, updateGlassWave, updateGlassDock, updateGlassWash, updateGlassDockShadow, readTabSlide, updateTabSlide } from '@/uni_modules/mobile-pro-glass'\n")
   }
   if (amapPlugin) cpSync(amapPlugin, join(project, 'uni_modules/uni-map-amap'), {
     recursive: true, force: false, errorOnExist: true
   })
+  if (amapPlugin && platform === 'app-android') {
+    prepareAndroidAmapKey(join(project, 'uni_modules/uni-map-amap/utssdk/app-android/AndroidManifest.xml'), process.env.AMAP_ANDROID_API_KEY)
+  }
   if (platform === 'app-harmony') {
     const nativeConfigs = join(root, 'harmony-configs')
     function stageNativeConfig(from, to) {
@@ -556,14 +618,14 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
       force: false
     })
   }
-  const links = recipe.nativeLinks ?? usesApplicationChooser
-  if (platform.startsWith('app-') && (links === true || (Array.isArray(links) && links.includes(platform)))) {
+  if (stageLinks) {
     const plugin = 'mobile-pro-links'
     cpSync(join(sharedRoot, '../uni_modules', plugin), join(project, 'uni_modules', plugin), {
       recursive: true,
       errorOnExist: true,
       force: false
     })
+    if (nativeFileClipboard) registerFileClipboard(project, platform)
   }
   if (platform.startsWith('app-') && recipe.nativeCredentials) {
     const module = realpathSync(resolve(src, recipe.nativeCredentials.module))
@@ -585,13 +647,18 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     manifest['mp-weixin'].appid = 'touristappid'
     manifest.uniStatistics = { enable: false }
   }
-  if (platform === 'app-harmony' && recipe.harmonyServices) {
+  if (platform === 'app-harmony' && (nativeGlass || recipe.harmonyServices)) {
+    if (nativeGlass) {
+      writeFileSync(outputFor(join(sharedRoot, 'harmony-visual-bridge.ts')),
+        "export { installHarmonyVisuals } from './harmony-services'\n" +
+        "export { isHarmonyMotionReduced } from '@/uni_modules/mobile-pro-harmony'\n")
+    }
     const plugin = 'mobile-pro-harmony'
     cpSync(join(sharedRoot, '../uni_modules', plugin), join(project, 'uni_modules', plugin), { recursive: true, force: false, errorOnExist: true })
     const sizes = {}
     let narrowWidth
     compileString("@use 'typography'; $_: collect-roles(typography.$roles, typography.$narrow-width);", {
-      loadPaths: [join(sharedRoot, 'styles')],
+      loadPaths: [join(project, '_mobile-core/styles')],
       functions: { 'collect-roles($roles, $width)': ([roles, width]) => {
         narrowWidth = width.assertNumber().value
         for (const [role, values] of roles.assertMap().contents) {
@@ -646,10 +713,9 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
   if (platform.startsWith('app-')) {
     copyFileSync(join(sharedRoot, '../assets/fonts/mobile-pro-icons.ttf'), join(licenses, 'mobile-pro-icons.ttf'))
   }
-  if (platform === 'app-harmony' && recipe.nativeTypography === 'noto-sc') {
-    for (const name of ['pro-sc-400.ttf', 'pro-sc-500.ttf', 'pro-sc-700.ttf'])
-      copyFileSync(join(sharedRoot, '../assets/fonts', name), join(licenses, name))
-  }
+  const profile = nativeTextProfile(recipe, platform.replace(/^app-/, ''))
+  for (const name of textFonts(profile))
+    copyFileSync(join(sharedRoot, '../assets/fonts', name), join(licenses, name))
   for (const name of ['NotoSansSC-OFL.txt', 'BootstrapIcons-MIT.txt']) {
     copyFileSync(join(sharedRoot, '../assets/fonts', name), join(licenses, name))
   }

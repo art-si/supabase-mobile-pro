@@ -5,19 +5,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
+import { coreSource, coreSourcePath } from '../mobile-core-source.mjs'
 import { mobileCoreDevSync, prepareMobileCore } from '../mobile-runtime.mjs'
 
 test('a shared style edit refreshes both running H5 projects without watching the generated output', async t => {
   const root = mkdtempSync(join(tmpdir(), 'pro-dev-sync-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
-  const relative = join('styles', 'workbench-material.scss')
+  const relative = 'styles/workbench-material.scss'
   const servers = ['left', 'right'].map(name => {
     const app = join(root, name)
     mkdirSync(join(app, 'src'), { recursive: true })
     const target = join(prepareMobileCore(app), relative)
     const watcher = new EventEmitter()
     const httpServer = new EventEmitter()
-    watcher.add = path => { watcher.source = join(path, relative) }
+    watcher.add = path => {
+      watcher.source = coreSourcePath(relative)
+      assert.ok(watcher.source.startsWith(join(path, 'styles')))
+    }
     mobileCoreDevSync(app).configureServer({ watcher, httpServer })
     writeFileSync(target, 'old')
     watcher.emit('all', 'change', target)
@@ -30,7 +34,7 @@ test('a shared style edit refreshes both running H5 projects without watching th
   }
   await delay(180)
   for (const { target, watcher, httpServer } of servers) {
-    assert.deepEqual(readFileSync(target), readFileSync(watcher.source))
+    assert.equal(readFileSync(target, 'utf8'), coreSource(relative))
     httpServer.emit('close')
     assert.equal(watcher.listenerCount('all'), 0)
   }

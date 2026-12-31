@@ -8,35 +8,23 @@ const out = join(import.meta.dirname, '../artifacts/glass-controls')
 mkdirSync(out, { recursive:true })
 const browser = await chromium.launch(process.env.GLASS_CHROME ? {channel:'chrome'} : {})
 const evidence = {}
-// The mobile treatment adds a tick without moving the official row label.
-// Check the painted strokes as well as the accessible state on each reopen.
+// The basic React select indicates selection with weight and highlight.
+// Only its searchable counterpart adds a checkmark.
 async function checkMarks(rows, selected) {
-  const marks = await rows.evaluateAll(items => items.map(row => {
-    const ink = row.querySelector('.mobile-selection-mark__ink')
-    const tick = ink.querySelector('.mobile-check-mark').getBoundingClientRect()
-    const rect = row.getBoundingClientRect()
-    const label = row.querySelector('.mobile-select__option-label').getBoundingClientRect()
-    const style = getComputedStyle(ink)
+  const labels = await rows.evaluateAll(items => items.map(row => {
+    const label=row.querySelector('.mobile-select__option-label')
     return {
-      checked:row.getAttribute('aria-pressed') === 'true',
-      opacity:Number(style.opacity), motion:style.animationName,
-      strokes:[...ink.querySelectorAll('.mark-stroke')].filter(el => el.getBoundingClientRect().width > 0).length,
-      center:Math.abs(rect.top + rect.height / 2 - tick.top - tick.height / 2),
-      right:rect.right - tick.right, gap:tick.left - label.right, width:tick.width,
-      label:[label.left - rect.left, label.width],
+      selected:row.getAttribute('aria-pressed')==='true',
+      check:!!row.querySelector('.mobile-selection-mark,.mobile-check-mark'),
+      label:[label.offsetLeft,label.offsetWidth],
     }
   }))
-  assert.equal(marks.length,4)
-  for (const [index,mark] of marks.entries()) {
-    assert.equal(mark.checked,index === selected)
-    assert.equal(mark.opacity,Number(index === selected))
-    if (!mark.checked) continue
-    assert.equal(mark.strokes,2)
-    assert.ok(mark.center <= 1 && mark.right >= 0 && mark.right <= 24 && mark.gap >= 0,JSON.stringify(mark))
-    assert.ok(Math.abs(mark.width - 22) < 1)
-    assert.notEqual(mark.motion,'none')
+  assert.equal(labels.length,4)
+  for (const [index,row] of labels.entries()) {
+    assert.equal(row.selected,index===selected)
+    assert.equal(row.check,false)
   }
-  return marks.map(mark => mark.label)
+  return labels.map(row=>row.label)
 }
 async function measure(frame, official, touch = true) {
   const activate = el => touch ? el.tap() : el.click()
@@ -56,7 +44,13 @@ async function measure(frame, official, touch = true) {
       await new Promise(done => requestAnimationFrame(done))
     }
   })
-  await frame.locator('body').evaluate(() => new Promise(done => setTimeout(done,800)))
+  // The staggered option entrance can start after the panel has settled.
+  await items.nth(3).evaluate(async option => {
+    const deadline = performance.now() + 15000
+    while (getComputedStyle(option).opacity !== '0.4' && performance.now() < deadline) {
+      await new Promise(done => requestAnimationFrame(done))
+    }
+  })
   const anchor = await trigger.boundingBox()
   const box = await menu.boundingBox()
   assert.ok(Math.abs(anchor.y - initial.y) < 2, 'Opening displaced the trigger')
@@ -85,6 +79,7 @@ try {
   for (const colorScheme of ['light','dark']) {
     const url = 'http://127.0.0.1:' + (process.env.GLASS_REFERENCE_PORT || 18780) + '/#select'
     const desktop = await browser.newPage({ viewport:{width:1080,height:1080}, colorScheme })
+    desktop.setDefaultTimeout(Number(process.env.GLASS_TIMEOUT) || 30000)
     await desktop.goto(url,{waitUntil:'domcontentloaded'})
     await desktop.frameLocator('#right').locator('#glass-city').waitFor()
     await desktop.waitForTimeout(800)
@@ -93,7 +88,7 @@ try {
     assert.deepEqual(mouse,reference)
     await desktop.close()
     const page = await browser.newPage({ hasTouch:true, viewport:{width:1080,height:1080}, colorScheme })
-    page.setDefaultTimeout(60000)
+    page.setDefaultTimeout(Number(process.env.GLASS_TIMEOUT) || 60000)
     page.on('pageerror',e=>console.error(e.message))
     await page.goto(url,{waitUntil:'domcontentloaded'})
     const left = page.frameLocator('#left')
@@ -102,16 +97,7 @@ try {
     await page.waitForTimeout(800)
     const upstream = await measure(left,true)
     const pro = await measure(right,false)
-    // One deliberate phone adaptation. Increase only the 40px rows and
-    // account for precisely that difference in the popup height.
-    const target = 44
-    const expected = structuredClone(upstream.metrics)
-    for (const row of expected.rows) {
-      assert.equal(row[0],40)
-      expected.menuHeight += target - row[0]
-      row[0] = target
-    }
-    assert.deepEqual(pro.metrics,expected)
+    assert.deepEqual(pro.metrics,upstream.metrics)
     assert.equal(pro.width,upstream.width)
     const a=left.locator('[data-glass-anchor]').first(), b=right.locator('#glass-city')
     const rowsA=left.locator('[role=option]'), rowsB=right.locator('.mobile-select__option:visible')
@@ -135,6 +121,7 @@ try {
     })
     await rowsA.nth(1).hover()
     await capture('official')
+    assert.equal(await rowsA.locator('svg').count(),0)
     const leftStyle=await selectedStyle(rowsA.nth(1))
     await b.tap()
     await rowsB.nth(1).waitFor()
@@ -142,7 +129,7 @@ try {
     const selectedLabels=await checkMarks(rowsB,1)
     const rightStyle=await selectedStyle(rowsB.nth(1))
     console.log('selected',colorScheme,leftStyle,rightStyle)
-    assert.deepEqual(rightStyle,[leftStyle[0],target,...leftStyle.slice(2)])
+    assert.deepEqual(rightStyle,leftStyle)
     assert.ok(rightStyle.at(-1)[3]>0)
     assert.equal(await rowsB.nth(1).getAttribute('aria-pressed'),'true')
     assert.ok(await rowsB.nth(3).isDisabled())
@@ -152,21 +139,21 @@ try {
     assert.ok(await rowsB.nth(2).evaluate(e=>e===document.activeElement))
     await page.keyboard.press('Escape')
     await rowsB.first().waitFor({state:'hidden'})
-    await right.locator('.mobile-select__clear').tap()
-    assert.match(await b.innerText(),/Choose a speed/)
+    assert.equal(await right.locator('.mobile-select__clear:visible').count(),0)
+    assert.match(await b.innerText(),/Express/)
     assert.equal(await rowsB.count(),0)
     await b.tap()
     await rowsB.nth(1).waitFor()
-    await capture('cleared')
-    assert.deepEqual(await checkMarks(rowsB,-1),selectedLabels)
+    await capture('retained')
+    assert.deepEqual(await checkMarks(rowsB,1),selectedLabels)
     assert.equal(await rowsB.count(),4)
-    assert.equal(await right.locator('.mobile-select__option--selected:visible').count(),0)
+    assert.equal(await right.locator('.mobile-select__option--selected:visible').count(),1)
     // Probe the first pixel inside the second item's upper edge.
     await rowsB.nth(1).tap({position:{x:36,y:1}})
     await rowsB.first().waitFor({state:'hidden'})
     assert.match(await b.innerText(),/Express/)
     await b.press('Delete')
-    assert.match(await b.innerText(),/Choose a speed/)
+    assert.match(await b.innerText(),/Express/)
     pro.selected=rightStyle
     upstream.selected=leftStyle
     evidence[colorScheme] = { upstream, pro, desktop:{reference,mouse} }

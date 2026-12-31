@@ -1,8 +1,12 @@
 # Project instructions
 
+- Android and HarmonyOS builds, packages and acceptance use uni-app x Vapor exclusively, including the workspace, platform, driver and shipper. Exclude `modules/supabase-mobile-note` from this migration. Never use a Capacitor APK, H5 shell or a silent fallback for these targets. Verify the renderer, app identity and native plugins of each actual artifact separately from device and visual results.
+
 - For every new HarmonyOS app submission, verify the app's actual server deployment, attach a separate app-specific server deployment declaration PDF, and name that file and summarize the deployment in the review notes. Check both the uploaded attachment and saved notes before submission. Never reuse another app's identifiers or signature. For offline apps, state that no server is used. Check filing requirements separately.
 
 - Put shared mobile UI, behavior, and styles in `packages/mobile-core/src`; keep app-specific data, permissions, routes, and workflows in each Git submodule.
+- Follow the [mobile source layout](docs/mobile-source-layout.md). Group components by responsibility, use `ComponentName/index.vue` within each category, and keep private children in `modules/`. Use PascalCase for every Vue filename except `index.vue` and `index.uvue`. Keep Note's own layout and styling intact.
+- Verify business flows against the configured backend with a real, authorized account. Keep credentials and returned personal records out of the repository. Use isolated inputs for generic control and pure logic unit tests.
 - Use the shared [system back behavior](.agents/skills/uni-app-x-compatibility/references/targets.md#系统返回与退出) in every mobile app and starter. Close the active layer or navigate back first. At the root, prompt once and allow exit only on a second system back within two seconds. Preserve ordinary web history and host-controlled close actions.
 - Own reusable agent skills in `.agents/skills`. Consumers link this library with `mobile-pro design --link` after installing their pinned Pro package; keep project identity, business rules and backend scope in each consumer's `AGENTS.md` and docs.
 - For Uni-app/Vapor changes use `uniapp` alongside `project-code-quality`. For interface acceptance apply `break-ui` to realistic data boundaries and `mobile-native` to touch, keyboard and safe areas after the Apple Design / Impeccable design pass. Use their Pro adaptations and record actual target-platform evidence.

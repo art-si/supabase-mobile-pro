@@ -1,11 +1,378 @@
+import { coreSource, coreSourcePath, coreStylePaths } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { test } from 'node:test'
 import { compileString } from 'sass'
+import ts from 'typescript'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { glassScript } from './glass-platform.mjs'
 
 const { preprocess } = createRequire(import.meta.url)('@dcloudio/uni-cli-shared/lib/preprocess')
+
+test('native grouped field errors match the glass alert while preserving plain and slotted fields', async () => {
+  const field = coreSource('components/MobileField.vue')
+  const script = field.slice(field.indexOf('const glassError ='), field.indexOf('// #endif', field.indexOf('const errorStyle =')))
+  const css = componentCss('MobileField')
+  const values = Function('props', 'glass', 'slots', 'nativeInsets', 'computed', 'ref', 'watch', 'bindGlass', 'setTimeout', 'clearTimeout',
+    script + '\nreturn { glassError, errorStyle, errorEntering }')
+  for (const platform of ['APP_HARMONY', 'APP_ANDROID']) {
+    const native = preprocess(css, { APP:true, [platform]:true, VUE3_VAPOR:true }, { type:'css' })
+    const pill = native.match(/\.mobile-field__error--glass\s*\{([^}]+)\}/)?.[1] ?? ''
+    assert.match(native, /\.mobile-field__error-row\s*\{[^}]*flex-direction: row;[^}]*justify-content: center/)
+    assert.match(pill, /flex-shrink: 1/)
+    assert.doesNotMatch(pill, /max-width:\s*\d+%/)
+    assert.match(pill, /padding: 6px 14px/)
+    assert.match(pill, /border-radius: 16px/)
+    assert.match(native, /\.mobile-field__error--dark\s*\{[^}]*#ffa3ac/)
+  }
+  assert.doesNotMatch(preprocess(css, { H5:true }, { type:'css' }), /mobile-field__error--glass/)
+  const props = reactive({ error:'', plain:false, disabled:true })
+  const glass = ref(true), slots = reactive({}), tokens = ref({ '--mobile-type-label':'13px' })
+  const timers = new Set()
+  let motion = 1
+  const { glassError, errorStyle, errorEntering } = values(props, glass, slots, tokens, computed, ref, watch,
+    () => motion, fn => { timers.add(fn); return fn }, fn => timers.delete(fn))
+  props.error = '请输入登录密码'
+  await nextTick()
+  assert.equal(glassError.value, true)
+  assert.equal(errorStyle.value.fontSize, '14px')
+  assert.equal(errorEntering.value, true)
+  tokens.value['--mobile-type-label'] = '18px'
+  assert.equal(errorStyle.value.fontSize, '18px')
+  props.error = ''
+  await nextTick()
+  assert.equal(timers.size, 0)
+  motion = 0
+  props.error = '重试'
+  await nextTick()
+  assert.equal(errorEntering.value, false)
+  assert.equal(glassError.value, true)
+  for (const [object, key, off] of [[props,'plain',true], [glass,'value',false], [slots,'error',() => {}]]) {
+    const before = object[key]
+    object[key] = off
+    assert.equal(glassError.value, false)
+    assert.deepEqual(errorStyle.value, {})
+    object[key] = before
+  }
+})
+
+test('Harmony labels refocus native editors after blur and ignore disabled, read-only and slotted fields', async () => {
+  const source = coreSource('components/MobileField.vue')
+  assert.match(source, /<view [^>]*class="mobile-field__label"[^>]*@click="focusField"/)
+  for (const tag of ['input', 'textarea']) assert.match(source, new RegExp('<' + tag + '\\b[^>]*:focus="focus"'))
+  const script = source.slice(source.indexOf('const fieldFocused ='), source.indexOf('onScopeDispose(() =>')) +
+    source.slice(source.indexOf('function focusField()'), source.indexOf('function togglePassword()'))
+  const props = reactive({ focus:false, adjustPosition:true })
+  const slots = {}
+  const { outputText } = ts.transpileModule(glassScript(script, 'APP_HARMONY'), { compilerOptions:{ target:ts.ScriptTarget.ES2022 } })
+  const { focus, focusField, setFieldFocused } = Function('props', 'slots', 'ref', 'watch', 'inject', 'mobileFieldFocusReporter',
+    outputText + '\nreturn { focus, focusField, setFieldFocused }')(props, slots, ref, watch, () => undefined, null)
+  props.focus = true
+  await nextTick()
+  assert.equal(focus.value, true)
+  setFieldFocused(false)
+  for (const [target, key] of [[props, 'disabled'], [props, 'readonly'], [slots, 'default']]) {
+    target[key] = true
+    focusField()
+    assert.equal(focus.value, false)
+    delete target[key]
+  }
+  for (let tap = 0; tap < 2; tap++) {
+    focusField()
+    assert.equal(focus.value, true)
+    setFieldFocused(true)
+    setFieldFocused(false)
+    assert.equal(focus.value, false)
+  }
+})
+
+test('a glass value uses the 48px picker lens without the 52px two-part pill override', () => {
+  const source = coreSource('components/MobileSelect.vue')
+  const script = source.slice(source.indexOf('const triggerPill ='), source.indexOf('const glassSearch ='))
+  const css = componentCss('MobilePickerTrigger')
+  for (const target of ['APP_ANDROID','APP_HARMONY','H5','MP_WEIXIN']) {
+    const native = target.startsWith('APP_')
+    const flags = { [target]:true, APP:native, VUE3_VAPOR:native }
+    const props = reactive({ pill:true })
+    const glass = ref(true)
+    const trigger = Function('props','glass','computed',
+      preprocess(script, flags, { type:'js' }) + '\nreturn triggerPill')(props,glass,computed)
+    assert.equal(trigger.value, !native)
+    if (native) assert.match(preprocess(css, flags, { type:'css' }),
+      /\.mobile-picker-trigger--frost\s*\{[^}]*min-height:\s*48px;[^}]*padding-left:\s*20px;/)
+    for (const key of ['inlineLabel','compact','iconOnly','disabled']) {
+      props[key]=true
+      assert.equal(trigger.value,true)
+      delete props[key]
+    }
+    glass.value=false
+    assert.equal(trigger.value,true)
+    props.pill=false
+    assert.equal(trigger.value,false)
+  }
+})
+
+test('Vapor glass select uses the H5 arrow only on the ordinary picker', () => {
+  const source = coreSource('components/MobilePickerTrigger.vue')
+  const css = componentCss('MobilePickerTrigger')
+  const script = source.split('</script>')[0]
+  assert.doesNotMatch(glassScript(script, 'H5'), /pickerArrow/)
+  for (const target of ['APP_ANDROID', 'APP_HARMONY']) {
+    const native = glassScript(script, target)
+    const body = native.slice(native.indexOf('const pickerArrowFailed'), native.indexOf('function activate()'))
+    const props = reactive({})
+    const glass = ref(true)
+    const palette = ref({ '--mobile-workspace-ink':'#181b22' })
+    const { pickerArrow, pickerArrowFailed } = Function('props', 'glass', 'pickerPalette', 'ref', 'computed', 'strokeImage',
+      body + '\nreturn { pickerArrow, pickerArrowFailed }')(props, glass, palette, ref, computed, (...args) => args)
+    assert.deepEqual(pickerArrow.value, ['m6 9 6 6 6-6', '#181b22', 2])
+    for (const key of ['disabled', 'compact', 'iconOnly', 'inlineLabel', 'trailingAction', 'indicator']) {
+      props[key] = key === 'indicator' ? 'schedule' : true
+      assert.equal(pickerArrow.value, '', key)
+      delete props[key]
+    }
+    glass.value = false
+    assert.equal(pickerArrow.value, '')
+    glass.value = true
+    palette.value['--mobile-workspace-ink'] = '#fff'
+    assert.deepEqual(pickerArrow.value, ['m6 9 6 6 6-6', '#fff', 2])
+    pickerArrowFailed.value = true
+    assert.equal(pickerArrow.value, '')
+    const style = preprocess(css, { APP:true, [target]:true, VUE3_VAPOR:true }, { type:'css' })
+    assert.match(style, /\.mobile-picker-trigger__glass-arrow\s*\{[^}]*width: 16px;[^}]*height: 16px;[^}]*flex-shrink: 0;[^}]*opacity: 0?\.6;/)
+  }
+})
+
+test('ordinary light Vapor selects rest on the same shadow as the H5 glass surface', () => {
+  const source = coreSource('components/MobilePickerTrigger.vue')
+  const script = source.split('</script>')[0]
+  assert.doesNotMatch(glassScript(script, 'H5'), /pickerFrame|hybridActionShadow/)
+  assert.match(source, /class="mobile-picker-trigger" :style="pickerFrame"/)
+  for (const target of ['APP_ANDROID', 'APP_HARMONY']) {
+    const native = glassScript(script, target)
+    const body = native.slice(native.indexOf('const pickerFrame'), native.indexOf('const equalColumnGap'))
+    const props = reactive({})
+    const glass = ref(true)
+    const palette = ref({ '--mobile-glass-track': '#eee' })
+    const error = ref(false)
+    const frame = Function('props', 'glass', 'pickerPalette', 'isInvalid', 'computed', 'hybridActionShadow',
+      body + '\nreturn pickerFrame')(props, glass, palette, error, computed, 'glass-shadow')
+    assert.deepEqual(frame.value, { boxShadow: 'glass-shadow' })
+    for (const name of ['disabled', 'iconOnly', 'trailingAction', 'compact', 'indicator']) {
+      props[name] = name === 'indicator' ? 'time' : true
+      assert.equal(frame.value, undefined, name)
+      delete props[name]
+    }
+    props.inlineLabel = true
+    assert.deepEqual(frame.value, { minHeight: '52px', paddingLeft: '16px' })
+    props.inlineLabel = false
+    glass.value = false
+    assert.equal(frame.value, undefined)
+    glass.value = true
+    error.value = true
+    assert.equal(frame.value, undefined)
+    error.value = false
+    palette.value['--mobile-glass-track'] = '#34353b'
+    assert.equal(frame.value, undefined)
+  }
+})
+
+test('paired native pickers can use the gap next to the arrow for a short unit label', () => {
+  const source = coreSource('components/MobilePickerTrigger.vue')
+  const row = coreSource('components/MobileControlRow.vue')
+  const expression = source.match(/class="mobile-picker-trigger__glass-arrow"\s+:style="([^"]+)"/)[1]
+  const style = Function('equalColumnGap', 'return ' + expression)
+  for (const target of ['APP_ANDROID', 'APP_HARMONY']) {
+    const script = glassScript(row.split('</script>')[0], target)
+    const provide = script.match(/provide\('mobile-equal-column-gap',[\s\S]*?undefined\)/)[0]
+    let gap
+    const props = { hasAction:true, fieldGrow:1, actionGrow:1, fieldBasis:128, actionBasis:128, gap:12 }
+    Function('provide', 'props', provide)((key, read) => { gap = read }, props)
+    assert.deepEqual(style(gap), { marginLeft: '0px' })
+    props.actionGrow = 2
+    assert.equal(style(gap), undefined)
+  }
+  assert.doesNotMatch(glassScript(row.split('</script>')[0], 'H5'), /mobile-equal-column-gap/)
+  assert.equal(style(() => undefined), undefined)
+})
+
+test('only single-line Vapor verification fields use the lighter authentication fill', () => {
+  const source = coreSource('components/MobileField.vue')
+  const script = source.slice(source.indexOf('const inputWrapState ='), source.indexOf('const inputTextStyle ='))
+  const name = 'mobile-field__input-wrap--auth'
+  for (const target of ['APP_ANDROID', 'APP_HARMONY', 'H5']) {
+    const state = glassScript(script, target)
+    const props = reactive({ authSupport: true })
+    const glassFrame = ref(true)
+    const wrap = Function('props', 'computed', 'glassFrame', 'slots', 'canClear', 'offersClear', 'solidSurface',
+      state + '\nreturn inputWrapState')(props, computed, glassFrame, {}, ref(false), ref(false), ref(false))
+    if (target === 'H5') {
+      assert.equal(name in wrap.value, false)
+      continue
+    }
+    const css = preprocess(componentCss('MobileField'), {
+      APP: true, APP_HARMONY: target === 'APP_HARMONY', APP_ANDROID: target === 'APP_ANDROID', VUE3_VAPOR: true
+    }, { type: 'css' })
+    assert.match(css, /\.mobile-field__input-wrap--auth\s*\{\s*background-color: var\(--mobile-glass-auth-field-fill,/)
+    assert.equal(wrap.value[name], true)
+    props.authSupport = false
+    assert.equal(wrap.value[name], false)
+    props.authSupport = true
+    props.multiline = true
+    assert.equal(wrap.value[name], false)
+    props.multiline = false
+    glassFrame.value = false
+    assert.equal(wrap.value[name], false)
+  }
+})
+
+test('Vapor multiline editors and prompts follow the field font without taking over frame sizing', () => {
+  const field = coreSource('components/MobileField.vue')
+  const source = field.slice(field.indexOf('const inputTextStyle ='), field.indexOf('const labelFor ='))
+  assert.match(field, /<textarea\b[^>]*:style="textareaControlStyle"[^>]*:placeholder-style="placeholderStyle"/)
+  assert.match(field, /<text v-if="!model && placeholder" class="mobile-field__textarea-placeholder"[^>]*:style="placeholderStyle"/)
+  for (const target of ['APP_ANDROID', 'APP_HARMONY', 'H5', 'MP_WEIXIN']) {
+    const script = target === 'MP_WEIXIN'
+      ? preprocess(source, { APP:false, APP_HARMONY:false, VUE3_VAPOR:false, MP_WEIXIN:true }, { type:'js' })
+      : glassScript(source, target)
+    const { outputText } = ts.transpileModule(script, { compilerOptions:{ target:ts.ScriptTarget.ES2022 } })
+    const setup = Function('props', 'computed', 'nativeInsets', '__MOBILE_TMS_SC__',
+      outputText + '\nreturn { inputTextStyle, placeholderStyle, textareaControlStyle, textareaWrapStyle, textareaPlaceholder }')
+    const props = reactive({ multiline:true, multilineRows:3, placeholder:'第一行\n第二行' })
+    if (target === 'H5' || target === 'MP_WEIXIN') {
+      const view = setup(props, computed)
+      assert.equal(view.placeholderStyle.value, undefined)
+      assert.equal(view.textareaPlaceholder.value, props.placeholder)
+      assert.equal(view.textareaWrapStyle.value, undefined)
+      assert.equal(view.textareaControlStyle.value.height, 'max(100px, calc(4.2em + 22px))')
+      assert.equal(view.textareaControlStyle.value.fontFamily, undefined)
+      continue
+    }
+    for (const weights of [null, [400, 500, 700]]) {
+      const palette = ref({ '--mobile-type-input':'20px', '--mobile-workspace-muted':'#556677' })
+      const view = setup(props, computed, palette, weights)
+      const fallback = weights ? 'TmsSC400' : 'sans-serif'
+      for (const plain of [false, true]) {
+        props.plain = plain
+        for (const choice of [undefined, 'serif', 'monospace', undefined]) {
+          palette.value['--mobile-display-family'] = choice
+          const fontFamily = choice || fallback
+          assert.deepEqual(view.textareaControlStyle.value, { fontFamily })
+          assert.equal(view.inputTextStyle.value.fontFamily, fontFamily)
+          assert.equal(view.placeholderStyle.value, 'color:#556677;font-size:20px;font-family:' + fontFamily + ';')
+          assert.equal(view.textareaPlaceholder.value, target === 'APP_HARMONY' ? '' : props.placeholder)
+          assert.equal(view.textareaWrapStyle.value.height, '106px')
+          assert.equal(view.textareaWrapStyle.value.overflow, plain ? 'hidden' : undefined)
+        }
+      }
+      palette.value['--mobile-display-family'] = 'serif'
+      props.password = true
+      assert.equal(view.inputTextStyle.value.fontFamily, fallback)
+      assert.equal(view.placeholderStyle.value, 'color:#556677;font-size:20px;')
+      props.password = false
+    }
+  }
+})
+
+test('Harmony uses the same first line for the assistant caret, draft and empty prompt', () => {
+  const component = name => coreSource('components/' + name + '.vue')
+  const field = component('MobileField')
+  assert.match(component('MobileAssistantComposer'), /plain multiline centered-multiline no-bottom-space/)
+  const input = component('MobileAssistantComposer').match(/<style scoped>([\s\S]+?)<\/style>/)[1]
+  for (const target of ['APP_HARMONY', 'APP_ANDROID', 'H5']) {
+    const css = preprocess(input, { APP:target!=='H5', [target]:true, VUE3_VAPOR:true }, { type:'css' })
+    const inset = css.match(/--mobile-field-plain-inset:\s*([\d.]+)px/)
+    assert.equal(Number(inset?.[1] ?? 0), target==='APP_HARMONY' ? 0 : 11)
+  }
+  assert.match(field, /'mobile-field__control--centered': props\.multiline && props\.plain && props\.centeredMultiline/)
+  assert.match(field, /\.mobile-field__control--textarea\.mobile-field__control--centered\s*\{\s*padding-top: 0;\s*padding-bottom: 0;/)
+  assert.match(field, /:style="textareaWrapStyle" @click="focusEditorFrame"/)
+  assert.match(field, /\.mobile-field__textarea-wrap--centered\s*\{[^}]*justify-content: center/)
+  const source = field.slice(field.indexOf('const inputTextStyle ='), field.indexOf('const labelFor ='))
+  for (const os of ['APP_HARMONY', 'APP_ANDROID']) {
+    const {outputText} = ts.transpileModule(glassScript(source, os), {compilerOptions:{target:ts.ScriptTarget.ES2022}})
+    const setup = Function('props','computed','nativeInsets','__MOBILE_TMS_SC__', outputText +
+      '\nreturn { textareaControlStyle, textareaWrapStyle, placeholderStyle }')
+    const props = reactive({ plain:true, multiline:true, centeredMultiline:true, multilineMinHeight:44, multilineRows:1 })
+    const palette = ref({ '--mobile-type-input':'16px', '--mobile-display-family':'TmsSC400' })
+    const view = setup(props,computed,palette,true)
+    for (const size of [14,16,18,20,24]) {
+      palette.value['--mobile-type-input'] = size + 'px'
+      for (const rows of [1,2,3,1]) {
+        props.multilineRows = rows
+        const frame = parseFloat(view.textareaWrapStyle.value.height)
+        const editor = view.textareaControlStyle.value
+        assert.ok(frame >= 44)
+        if (os === 'APP_ANDROID') {
+          assert.deepEqual(editor,{fontFamily:'TmsSC400'})
+          continue
+        }
+        assert.equal(editor.paddingTop,'0px')
+        assert.equal(editor.paddingBottom,'0px')
+        const height = parseFloat(editor.height)
+        const leading = parseFloat(editor.lineHeight)
+        assert.ok(Number.isInteger(height) && height >= leading * rows && height < leading * rows + 1)
+        const prompt = view.placeholderStyle.value
+        const top = parseFloat(prompt.match(/;top:([.\d]+)px;/)[1])
+        assert.ok(Math.abs(top * 2 + height - frame) < .01)
+        assert.ok(prompt.includes('line-height:' + editor.lineHeight + ';'))
+        assert.ok(prompt.includes('font-size:' + editor.fontSize + ';'))
+      }
+    }
+  }
+})
+
+test('assistant shortcuts use the same clear group on both Vapor targets and H5', () => {
+  const file = coreSource('components/MobileAssistantShortcuts.vue')
+  for(const target of ['H5','APP_ANDROID','APP_HARMONY']){
+    const script = glassScript(file.split('</script>')[0],target)
+    assert.match(script,/import MobileGlassButtonGroup/)
+    assert.match(script,/pressed:props.selected/)
+    assert.match(script,/disabled:props.disabled/)
+    assert.doesNotMatch(script,/import MobileInlineLabel/)
+  }
+})
+
+test('Harmony separates the 48px clear lens from the input without moving the touch target', () => {
+  const source = coreSource('components/MobileField.vue')
+  const script = source.split('</script>')[0]
+  const native = glassScript(script, 'APP_HARMONY')
+  const body = native.slice(native.indexOf('const offersClear ='), native.indexOf('const inputVersion =')) +
+    native.slice(native.indexOf('const glassFrame ='), native.indexOf('const glassError ='))
+  const props = reactive({ nativeFormLayout:true })
+  const slots = reactive({})
+  const model = ref('')
+  const glass = ref(true)
+  const split = Function('props', 'slots', 'model', 'glass', 'authGlass', 'computed',
+    body + '\nreturn splitClear')(props, slots, model, glass, ref(false), computed)
+  assert.equal(split.value, false)
+  model.value = 0
+  assert.equal(split.value, true)
+  for (const [key, value] of Object.entries({ nativeFormLayout:false, clearable:false, disabled:true, multiline:true,
+    readonly:true, password:true, plain:true, authSupport:true, glassClearPlate:true, error:'请填写昵称' })) {
+    const previous = props[key]
+    props[key] = value
+    assert.equal(split.value, false, key)
+    props[key] = previous
+    assert.equal(split.value, true)
+  }
+  props.clearable = true
+  slots.suffix = () => {}
+  assert.equal(split.value, false)
+  delete slots.suffix
+  glass.value = false
+  assert.equal(split.value, false)
+  glass.value = true
+  model.value = ''
+  assert.equal(split.value, false)
+  const style = preprocess(componentCss('MobileField'), { APP:true, APP_HARMONY:true, VUE3_VAPOR:true }, { type:'css' })
+  assert.match(style, /\.mobile-field__split\s*\{[^}]*position: absolute;[^}]*pointer-events: none;/)
+  assert.match(style, /\.mobile-field__split-body\s*\{[^}]*right: 60px;/)
+  assert.match(style, /\.mobile-field__split-drop\s*\{[^}]*width: 48px;/)
+  assert.match(style, /\.mobile-field__clear\.mobile-action\s*\{[^}]*width: 48px;[^}]*min-height: 44px;/)
+})
 
 test('appearance values reserve room for their labels and reset action on Vapor', () => {
   const parts = ['MobileThemePicker', 'MobilePickerTrigger', 'MobileAppearanceSettings'].map(componentCss)
@@ -26,7 +393,7 @@ test('appearance values reserve room for their labels and reset action on Vapor'
 })
 
 function componentCss(name) {
-  const url = new URL('../../packages/mobile-core/src/components/' + name + '.vue', import.meta.url)
+  const url = pathToFileURL(coreSourcePath('components/' + name + '.vue'))
   const style = readFileSync(url, 'utf8').match(/<style\b[^>]*>([\s\S]*?)<\/style>/)
   assert.ok(style, name + ' is missing its component styles')
   const loadPaths = [fileURLToPath(new URL('../../node_modules/', import.meta.url))]
@@ -55,6 +422,56 @@ test('native glass login, input and textarea retain their material without paint
   assert.match(login, /\.login-wb-lens \{[^}]*border-color: var\(--mobile-glass-field-edge, var\(--mobile-glass-panel-edge, var\(--mobile-workspace-line,[^}]*height: 48px;/)
 })
 
+test('Harmony paints the 2px validation outline outside only the single-line glass frame', () => {
+  const harmony = { APP: true, APP_HARMONY: true, VUE3_VAPOR: true }
+  for (const name of ['MobileField', 'MobileLogin']) {
+    const source = coreSource('components/' + name + '.vue')
+    const template = source.slice(source.indexOf('<template>'), source.lastIndexOf('</template>'))
+    const css = componentCss(name)
+    for (const flags of [{ H5: true }, { APP: true, APP_ANDROID: true, VUE3_VAPOR: true }, { MP_WEIXIN: true }]) {
+      assert.doesNotMatch(preprocess(template, flags, { type: 'html' }), /__error-outline/)
+      assert.doesNotMatch(preprocess(css, flags, { type: 'css' }), /__error-outline/)
+    }
+    const html = preprocess(template, harmony, { type: 'html' })
+    const native = preprocess(css, harmony, { type: 'css' })
+    const ring = native.match(/__error-outline\s*\{([^}]+)\}/)?.[1] ?? ''
+    assert.match(ring, /position: absolute/)
+    assert.match(ring, /pointer-events: none/)
+    assert.match(ring, /border: 2px solid var\(--mobile-field-error,/)
+    assert.match(ring, /border-radius: 26px/)
+    for (const side of ['top', 'right', 'bottom', 'left']) assert.ok(ring.includes(side + ': -3px'))
+    const conditions = [...html.matchAll(/<view v-if="([^"]+)" class="[^"]+__error-outline" aria-hidden="true"/g)].map(match => match[1])
+    if (name === 'MobileField') {
+      assert.deepEqual(conditions, ['glassFrame && error'])
+      assert.ok(html.indexOf('__error-outline') > html.indexOf('mobile-field__input-wrap--single'))
+      assert.match(native, /\.mobile-field__input-wrap--frost\.mobile-field__input-wrap--error\s*\{\s*border-color: transparent;/)
+    } else {
+      assert.deepEqual(conditions, ['isWorkbench && glass && accountError', 'isWorkbench && glass && passwordError'])
+      assert.ok(html.indexOf('__error-outline') < html.indexOf('login-account-clear'))
+      assert.match(native, /\.login-wb-lens\.login-wb-field-error\s*\{[^}]*border-color: transparent;/)
+    }
+  }
+})
+
+test('Harmony auth checkboxes can paint past their shared left edge without moving the tap target', () => {
+  const native = (css, harmony = true) => preprocess(css, {
+    APP: true, VUE3_VAPOR: true, APP_HARMONY: harmony, APP_ANDROID: !harmony,
+  }, { type: 'css' })
+  const checkbox = componentCss('MobileCheckbox')
+  const row = /\.mobile-checkbox\s*\{\s*overflow:\s*visible;\s*\}/
+  assert.match(native(checkbox), row)
+  assert.doesNotMatch(native(checkbox, false), row)
+  assert.match(native(checkbox), /\.mobile-checkbox__native-host\s*\{[^}]*overflow:\s*visible/)
+  assert.match(native(checkbox), /\.mobile-checkbox__canvas\s*\{[^}]*pointer-events:\s*none/)
+  const login = native(componentCss('MobileLogin'))
+  assert.match(login, /\.login-wb-form,\s*\.login-wb-options,\s*\.login-wb-remember\s*\{\s*overflow:\s*visible;\s*\}/)
+  const register = new URL('../../modules/supabase-mobile-workspace/src/pages/register/index.vue', import.meta.url)
+  if (existsSync(register)) {
+    const css = readFileSync(register, 'utf8').split('<style scoped>')[1].split('</style>')[0]
+    assert.match(native(css), /\.registration,\s*\.registration__form,\s*\.registration__consent\s*\{\s*overflow:\s*visible;\s*\}/)
+  }
+})
+
 test('Vapor glass uses the dark-aware shell material without overriding the primary ink', () => {
   const field = componentCss('MobileField')
   const action = componentCss('MobileAction')
@@ -70,13 +487,17 @@ test('Vapor glass uses the dark-aware shell material without overriding the prim
 })
 
 test('appearance rows share the group lens while standalone skin cards retain selection', () => {
-  const loadPaths = ['../../packages/mobile-core/src/styles/', '../../node_modules/']
-    .map(dir => fileURLToPath(new URL(dir, import.meta.url)))
+  const loadPaths = [...coreStylePaths(), fileURLToPath(new URL('../../node_modules/', import.meta.url))]
   const css = compileString("@use 'glass-controls' as glass; @include glass.controls('.mobile-page', 'mobile');", {
     loadPaths, quietDeps: true, silenceDeprecations: ['if-function']
   }).css
   const selector = css.match(/--mobile-glass-cards:\s*([^;]+)/)?.[1] || ''
   assert.match(selector, /\.theme-picker__choice/)
+  assert.match(selector, /:where\(\.workspace-hub\) \.mobile-load-error--panel/)
+  const custom = compileString("@use 'glass-controls' as glass; @include glass.controls('.example-page', 'mobile', $glass-error-panels: true);", {
+    loadPaths, quietDeps: true, silenceDeprecations: ['if-function']
+  }).css
+  assert.match(custom, /:where\(\.example-page\) \.mobile-load-error--panel/)
   assert.match(selector, /:not\([^)]*\.mobile-group\s*>\s*\.mobile-row/)
   assert.match(css, /\.theme-picker__choice\.mobile-action:not\(\.mobile-row\)\.theme-picker__choice--selected/)
   const alpha = Number(css.match(/--mobile-glass-card-edge-alpha:\s*([\d.]+)/)?.[1])
@@ -94,7 +515,7 @@ test('native multi-choice sheets give text nodes their own theme colors', () => 
 test('editable date, comment and conversation fields do not draw an extra focus frame', () => {
   const input = componentCss('MobileDateField')
   assert.doesNotMatch(input, /\.mobile-date__frame--focus/)
-  const source = readFileSync(new URL('../../packages/mobile-core/src/components/MobileDateField.vue', import.meta.url), 'utf8')
+  const source = coreSource('components/MobileDateField.vue')
   assert.match(source, /<MobileField\b[^>]*:error="error"/)
   assert.match(source, /<template #suffix>/)
   assert.doesNotMatch(source, /<input\b|mobile-date__frame/)

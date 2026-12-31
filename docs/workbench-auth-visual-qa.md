@@ -11,21 +11,6 @@ name, larger type, short landscape) and **Mobile Native** (touch targets,
 capsule/safe areas, keyboard) afterwards. Browser screenshots and compilation
 are not a substitute for a physical device pass.
 
-The isolated Edge run measures equality of both layouts to 1 CSS px, light/dark
-contrast, reachable controls, image loading, and the top/right graphic edges.
-It also checks unavailable third-party entries, 160% injected text roles,
-forced colors, clear/reveal, invalid input, and register/recovery navigation.
+For each app, open its actual H5 deployment and verify field alignment, light and dark contrast, touch targets, and the third-party providers enabled for that app. Check 320px, short landscape, and large text. Record the renderer and observed layout without saving account details.
 
-For each app, build to an ignored output with the corresponding `VITE_*_API_URL`
-set to `https://workspace-qa.invalid` or `https://platform-qa.invalid`; set its
-publishable key to `sb_publishable_isolatedvisualfixture` and H5 auth callback
-to `https://workspace-mobile.example.test/` or `https://platform-mobile.example.test/`.
-Use Edge or set `BROWSER_CHANNEL`, and set `PLAYWRIGHT_MODULE` if Playwright
-is installed in another checkout.
-
-```text
-node scripts/verify-workbench-auth-h5.cjs <workspace-build> <platform-build> <screenshots>
-```
-
-All browser requests are intercepted. No public auth provider, real account,
-or Supabase environment is contacted by this check.
+From Pro, set MOBILE_AUDIT_URL to the authorized app page and MOBILE_AUDIT_API_ORIGIN to its Supabase origin. Set MOBILE_AUDIT_READ_PATH to the exact business endpoint you intend to verify, then run pnpm audit:live. Sign in and view a permitted business list. The command reports identity and read success without exporting the session or business rows.

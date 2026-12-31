@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildMobileTree, filterMobileTree, mobileTreeAncestors } from '../../packages/mobile-core/src/mobile-tree.ts'
+import { buildMobileTree, filterMobileTree, mobileTreeAncestors } from '../../packages/mobile-core/src/utils/data/collections/mobile-tree.ts'
 const nodes=[
   {id:'root',label:'集团'},
   {id:'a',parentId:'root',label:'财务部',keywords:'FIN'},

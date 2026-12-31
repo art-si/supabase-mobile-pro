@@ -2,18 +2,18 @@
 // iframe loads business data. Capture both states before inspecting motion.
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-const dir=join(import.meta.dirname,'../artifacts/glass-controls')
+const dir=process.env.GLASS_AUDIT_DIR || join(import.meta.dirname,'../artifacts/glass-controls')
+mkdirSync(dir,{recursive:true})
 const report={}
-const browser=await chromium.launch(process.env.GLASS_CHROME ? {channel:'chrome'} : {})
+const browser=await chromium.launch({channel:process.env.GLASS_CHROME ? 'chrome' : undefined,timeout:Number(process.env.GLASS_TIMEOUT) || 120000})
 async function run(colorScheme){
   const p=await browser.newPage({viewport:{width:1040,height:980},hasTouch:true,colorScheme})
   const errors=[]
   p.on('pageerror',e=>errors.push(e.message))
-  p.setDefaultTimeout(120000)
+  p.setDefaultTimeout(Number(process.env.GLASS_TIMEOUT) || 120000)
   const left=p.frameLocator('#left'),right=p.frameLocator('#right')
-  await p.goto('http://127.0.0.1:18780/#switch',{waitUntil:'domcontentloaded'})
   const entry=report[colorScheme]={}
   const failed=[]
   const snap=async name=>{
@@ -22,9 +22,14 @@ async function run(colorScheme){
     await p.screenshot({path:join(dir,colorScheme+'-pair-'+name+'.png'),clip:{x:box.x,y:box.y,width:846,height:555}})
   }
   for(const name of (process.argv.length>2?process.argv.slice(2):["button-group","slide-to-confirm","menu","dialog","accordion","toast","carousel","sweep"])){
-    await p.selectOption('#choose',name)
     const id='glass-'+name+(name==='slide-to-confirm'?'-compact':'-basic')
+    if(name==='toast')await p.clock.install()
+    // Navigate both frames from a fresh pair to avoid a stale uni-app page
+    // when the previous example is still disposing its renderer.
+    await p.goto('http://127.0.0.1:'+(process.env.GLASS_REFERENCE_PORT || 18780)+'/?demo='+id+'#'+name,{waitUntil:'domcontentloaded'})
     await right.locator('.paired.'+id).waitFor()
+    const upstream=await (await p.locator('#left').elementHandle()).contentFrame()
+    await upstream.waitForURL(url=>url.hash==='#'+id,{waitUntil:'domcontentloaded'})
     await left.locator('#root > *').first().waitFor()
     await p.waitForTimeout(1250)
     const labels=()=>Promise.all([left,right].map(f=>f.locator('button,uni-button,[role=button]').evaluateAll(es=>es.filter(e=>e.offsetWidth).slice(0,12).map(e=>[e.getAttribute('aria-label')||e.innerText.slice(0,17),e.offsetWidth,e.offsetHeight]))))
@@ -34,7 +39,7 @@ async function run(colorScheme){
     const frames=[left,right]
     const both=async fn=>{ for(const [i,f] of frames.entries())await fn(f,i) }
     const byText=(f,word)=>f.getByText(word,{exact:true}).filter({visible:true}).first()
-    const hit=async el=>el.tap({timeout:15000})
+    const hit=async el=>el.tap({timeout:Number(process.env.GLASS_TIMEOUT) || 15000})
     const wait=ms=>p.waitForTimeout(ms)
     try{
       if(name==='button-group'||name==='menu'){
@@ -50,10 +55,11 @@ async function run(colorScheme){
             await back.evaluate(el=>el.addEventListener('pointerdown',()=>{
               el.revealSample=new Promise(resolve=>{
                 const start=performance.now()
-                let peak=0
+                let peak=0, frames=0
                 function sample(){
+                  ++frames
                   peak=Math.max(peak,el.offsetWidth)
-                  if(performance.now()-start<1900)requestAnimationFrame(sample)
+                  if(frames<25 || performance.now()-start<1900)requestAnimationFrame(sample)
                   else resolve(peak)
                 }
                 sample()
@@ -83,16 +89,25 @@ async function run(colorScheme){
           await item.waitFor({state:'hidden',timeout:4500})
         }
       }else if(name==='dialog'){
-        await both((f,i)=>hit(i?f.locator('.kit-open'):byText(f,'Spring launch')))
+        await both(f=>hit(byText(f,'Spring launch')))
         await wait(600)
+        await both(async f=>{
+          await byText(f,'Rename Board').waitFor()
+          await byText(f,'Everyone on the team will see the new name.').waitFor()
+          assert.equal(await f.locator('input:visible').last().inputValue(),'Spring launch')
+        })
         await snap(name+'-open')
         await both(f=>f.locator('input:visible').last().fill('Autumn launch',{timeout:5000}))
         await both(f=>hit(byText(f,'Save')))
         await both((f,i)=>(i?f.locator('.kit-open').filter({hasText:'Autumn launch'}):byText(f,'Autumn launch')).waitFor({timeout:6000}))
       }else if(name==='toast'){
+        await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now())+2000))
         await both((f,i)=>hit(i?f.locator('.kit-open'):byText(f,'Notify')))
+        await p.clock.runFor(850)
         await snap(name+'-open')
         await both(f=>hit(byText(f,'Undo')))
+        await p.clock.runFor(700)
+        await both((f,i)=>f.locator(i?'.glass-toast':'[data-glass-toast]').first().waitFor({state:'hidden'}))
       }else if(name==='carousel'){
         await both((f,i)=>hit(f.locator(i?'.glass-carousel__step':'[aria-label^="Slide "]').nth(3)))
         await wait(750)
@@ -108,10 +123,19 @@ async function run(colorScheme){
         await wait(650)
         await both((f,i)=>hit(f.locator(i?'[aria-label="收起面板"]':'[aria-label="Close"]')))
       }else if(name==='sweep'){
-        await both(f=>hit(f.locator('button,uni-button').first()))
-        await both(f=>byText(f,'Back to the order').waitFor({timeout:8000}))
+        await both(async f=>{
+          await byText(f,'$48.00').waitFor()
+          await byText(f,'Two tickets, Friday at 20:00').waitFor()
+          await hit(f.locator('button,uni-button').first())
+        })
+        await both(f=>byText(f,'Back to the order').waitFor({timeout:Number(process.env.GLASS_TIMEOUT) || 16000}))
         await snap(name+'-paid')
-        await both(f=>hit(byText(f,'Back to the order')))
+        await both(async f=>{
+          await byText(f,'Paid').waitFor()
+          await hit(byText(f,'Back to the order'))
+          await byText(f,'$48.00').waitFor()
+          await byText(f,'Two tickets, Friday at 20:00').waitFor()
+        })
       }else{
         const cdp=await p.context().newCDPSession(p)
         for(const [index,id] of ['#left','#right'].entries()){
@@ -134,6 +158,7 @@ async function run(colorScheme){
       }
       console.log('OK',colorScheme,name)
     }catch(err){await snap(name+'-error');console.log('FAIL',colorScheme,name,err.message.slice(0,360));failed.push(name);process.exitCode=1}
+    finally{if(name==='toast')await p.clock.resume()}
 
   }
   assert.deepEqual(errors,[])

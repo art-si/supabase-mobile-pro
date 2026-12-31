@@ -1,12 +1,12 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
 
 // Exercise the viewer's actual touch logic, without launching a browser or
 // reimplementing its thresholds. Actual H5 swipes are replayed separately.
-const s=readFileSync(new URL('../../packages/mobile-core/src/components/MobileImageViewer.vue',import.meta.url),'utf8')
+const s=coreSource('components/MobileImageViewer.vue')
 const handlers=s.slice(s.indexOf('function start(event: TouchEvent)'),s.indexOf('</script>'))
 const js=ts.transpileModule(handlers,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText
 function fixture(zoom=false){

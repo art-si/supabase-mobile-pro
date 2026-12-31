@@ -447,7 +447,7 @@ async function exerciseGallery(page, theme, width, reduced, app) {
   if (detailed) {
     for (const interval of ['日','周','月']) {
       await click(interval)
-      await text(interval === '日' ? '今日里程' : '本' + interval + '里程').waitFor()
+      await text(interval === '日' ? '今日时长' : '本' + interval + '时长').waitFor()
     }
   }
   await host.locator('.glass-counter').evaluate(el => el.scrollIntoView({block:'center'}))
@@ -456,8 +456,12 @@ async function exerciseGallery(page, theme, width, reduced, app) {
     await host.locator('.glass-counter .t-reel-col').nth(3).waitFor()
     await snapshot('counter')
   }
-  await text('本年里程').waitFor()
-  assert.equal(await host.locator('.glass-counter').getAttribute('aria-label'), '2,480km')
+  await text('本年时长').waitFor()
+  const yearHours = await page.evaluate(() => {
+    const year = new Date().getFullYear()
+    return new Date(year, 1, 29).getMonth() === 1 ? '8784h' : '8760h'
+  })
+  assert.equal(await host.locator('.glass-counter').getAttribute('aria-label'), yearHours)
   if (reduced) {
     // The actions pane has no tracks. Only badges and buttons retain their lenses.
     const badge = host.locator('.glass-badge')
@@ -480,24 +484,24 @@ async function exerciseGallery(page, theme, width, reduced, app) {
   await frame('badge', host.locator('.glass-badge'))
   await frame('button-group', host.locator('.glass-buttons'))
   await click('增加')
-  await text('同行人数　2 人').waitFor()
+  await text('当前计数　2').waitFor()
   if (detailed) {
     await click('减少')
-    await text('同行人数　1 人').waitFor()
+    await text('当前计数　1').waitFor()
     await click('增加')
     await click('重置')
-    await text('同行人数　1 人').waitFor()
+    await text('当前计数　1').waitFor()
   }
   await frame('action-button', host.locator('.glass-action'))
-  await click('保存行程')
-  await text('已保存').waitFor()
+  await click('播放按钮动效')
+  await text('已完成').waitFor()
   await drag('.slide-confirm__track', .07, .44)
-  assert.equal(await text('已提交').count(), 0)
+  assert.equal(await text('已确认').count(), 0)
   await drag('.slide-confirm__track', .07, .96)
-  await text('已提交').waitFor()
+  await text('已确认').waitFor()
   if (detailed) {
     await click('重新体验')
-    await text('保存行程').waitFor()
+    await text('播放按钮动效').waitFor()
   }
 
   await click('输入')
@@ -717,12 +721,12 @@ async function exerciseGallery(page, theme, width, reduced, app) {
     await toast.locator('.glass-toast__action').tap()
     await toast.waitFor({state:'hidden'})
   }
-  await click('创建副本')
-  await acknowledgeDropdown('已创建演示副本')
+  await click('清空标题')
+  await acknowledgeDropdown('标题已清空')
   if (detailed) {
     await host.locator('#glass-drop').tap()
-    await click('移入归档')
-    await acknowledgeDropdown('演示行程已归档')
+    await click('清空时间')
+    await acknowledgeDropdown('时间已清空')
   }
   await openPopup('pop', 'popover')
   await visible('#glass-pop-panel').waitFor()
@@ -996,7 +1000,7 @@ async function exerciseGallery(page, theme, width, reduced, app) {
     await page.waitForTimeout(220)
     await snapshot('sweep')
   }
-  await text('杭州 → 武汉').waitFor()
+  await text('从右到左').waitFor()
   await page.locator('html[data-sweep]').waitFor({ state: 'detached' })
   assert.equal(await page.locator('html[data-sweep-observed]').count(), reduced ? 0 : 1)
   if (app === 'fishing') {

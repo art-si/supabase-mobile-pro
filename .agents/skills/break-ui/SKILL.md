@@ -9,6 +9,8 @@ Read the host's `AGENTS.md`, [Emil Kowalski's workflow](UPSTREAM.md) and the rel
 
 ## Pro workflow
 
+Use the signed-in person's authorized backend data for business-page acceptance. Keep credentials, returned records and screenshots containing personal data out of the repository. Apply the isolated input cases below to generic controls and pure logic unit tests. For a business state the account cannot reach, record the coverage gap.
+
 1. Map rendered fields, their actual API/schema limits and optional values. Reuse existing tests, browser request interception or component fixture routes before adding a harness. Add realistic Chinese names/addresses, long identifiers, emoji, blank values and the applicable media, number and list cases.
 2. Inject data at the real props/API boundary. Use a development-only fixture or existing test route; a toggle is useful when inspecting several states, not a mandatory new feature. Do not write fixture records to Supabase, call SMS/login/payment providers or replace application runtime responses. Label fixture evidence separately from live acceptance.
 3. Render the actual component at its container width, 320/375/440px and supported wide/landscape layouts, light/dark themes and large text. Check 0/1/page-size/page-size+1 items, loading/error/retry and missing or failed images where relevant. Use the target platform's text and image primitives; do not port React or HTML-only APIs into native code.

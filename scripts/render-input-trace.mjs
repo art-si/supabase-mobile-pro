@@ -1,11 +1,8 @@
+import { review } from './render-review.mjs'
 import assert from 'node:assert/strict'
 
 const marker = 'PRO_DOCK_QA_V2'
 const buildName = /^build-[a-zA-Z0-9_-]{6}$/
-const packages = {
-  android: 'local.review.vapor.fishingqa',
-  harmony: 'com.diaoyouji.fishing.renderqa'
-}
 
 function processId(shell, pkg) {
   // Some HVD images only offer ps. Match the full process name, never
@@ -41,34 +38,47 @@ function records(log, pid, build, start, end) {
     const [sequence, down, firstRaw, lastRaw, firstApplied, lastApplied, up, count, cancelled,
       press, drag, release] = fields.map(Number)
     assert.ok(cancelled === 0, 'QA dock gesture cancelled')
-    assert.ok(sequence > 0 && count >= 2, 'Incomplete QA dock gesture')
+    assert.ok(sequence > 0, 'Incomplete QA dock gesture')
     rows.push({ build, pid, sequence, down, firstRaw, lastRaw, firstApplied, lastApplied, up, count, cancelled: false,
       submitted: { press, drag, release } })
   }
   return rows
 }
 
-// Called after the device has finished capturing all three PNGs. Never
-// clear system logs or use their header time as the JS event timestamp.
-export function readInputTrace({ shell, platform, times, build }) {
+// Read only the current QA process. Never clear system logs or use the
+// header timestamp in place of the dock's own input callbacks.
+function readRecords({ shell, platform, build }, start, end, count) {
   assert.ok(platform === 'android' || platform === 'harmony', 'Unsupported QA input platform')
   assert.ok(typeof build === 'string' && buildName.test(build), 'Invalid QA build identifier')
+  assert.ok(ordered([start, end]) && end - start <= 45000, 'Invalid QA trace window')
+  const pid = processId(shell, review.packages[platform])
+  const command = platform === 'android'
+    ? 'logcat -d --pid=' + pid + ' -v threadtime -e ' + marker
+    : 'hilog -x -P ' + pid + ' -e ' + marker
+  let matches = records(shell(command), pid, build, start, end)
+  if (matches.length < count) matches = records(shell('sleep 0.6 && ' + command), pid, build, start, end)
+  assert.ok(matches.length === count, 'Missing or ambiguous QA input trace')
+  return matches
+}
+
+export function readTabTaps(options, start, end, count) {
+  assert.ok(count === 1 || count === 2, 'Unexpected tab tap count')
+  const taps = readRecords(options, start, end, count)
+  assert.ok(ordered([start, ...taps.flatMap(tap => [tap.down, tap.up]), end]) &&
+    taps.every((tap, i) => !tap.firstApplied && !tap.lastApplied && tap.sequence === taps[0].sequence + i),
+  'Invalid tab tap sequence')
+  return taps
+}
+
+export function readInputTrace({ shell, platform, times, build }) {
   // Android stamps down *after* input returns. The earlier inputStart
   // bounds the actual DOWN even if the app consumed it before that stamp.
   const start = platform === 'android' ? times.inputStart : times.down
   const { press, pressEnd, drag, dragEnd, release, releaseEnd } = times
   assert.ok(ordered([start, times.down, press, pressEnd, drag, dragEnd, times.up, release, releaseEnd]) &&
     releaseEnd - start <= 45000, 'Invalid native QA input window')
-  const pid = processId(shell, packages[platform])
-  const command = platform === 'android'
-    ? 'logcat -d --pid=' + pid + ' -v threadtime -e ' + marker
-    : 'hilog -x -P ' + pid + ' -e ' + marker
-  let matches = records(shell(command), pid, build, start, releaseEnd)
-  // The probe emits a single delayed line so it cannot stall release.
-  // Wait once for delivery, without replaying the gesture or taking a PNG.
-  if (!matches.length) matches = records(shell('sleep 0.6 && ' + command), pid, build, start, releaseEnd)
-  assert.ok(matches.length === 1, 'Missing or ambiguous QA input trace')
-  const trace = matches[0]
+  const [trace] = readRecords({ shell, platform, build }, start, releaseEnd, 1)
+  assert.ok(trace.count >= 2, 'Incomplete QA dock gesture')
   const { down, firstRaw, firstApplied, lastRaw, lastApplied, up } = trace
   assert.ok(ordered([start, down, press, pressEnd, firstRaw, firstApplied, drag,
     dragEnd, lastRaw, lastApplied, up, release, releaseEnd]), 'QA input outside the captured gesture phases')

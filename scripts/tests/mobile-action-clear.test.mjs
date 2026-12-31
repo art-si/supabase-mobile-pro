@@ -1,11 +1,11 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parse } from '@vue/compiler-sfc'
 import { computed, ref } from 'vue'
 import { prepareNativeTemplate } from '../mobile-x-project.mjs'
 
-const action = readFileSync(new URL('../../packages/mobile-core/src/components/MobileAction.vue', import.meta.url), 'utf8')
+const action = coreSource('components/MobileAction.vue')
 
 test('the neutral clear block keeps its press transform and owns only its vertical border', () => {
   const source = action.slice(action.indexOf('const neutralClear ='), action.indexOf('const singleRowCard ='))
@@ -41,8 +41,29 @@ test('the neutral clear block keeps its press transform and owns only its vertic
   }
   assert.doesNotMatch(action, /mobile-action__frost/)
   assert.match(action, /<MobileGlassRim\b[^>]*:frost="lightFrost"/)
-  const rim = readFileSync(new URL('../../packages/mobile-core/src/components/MobileGlassRim.vue', import.meta.url), 'utf8')
+  const rim = coreSource('components/MobileGlassRim.vue')
   assert.match(rim, /\.glass-rim,\s*\.glass-rim__inner\s*\{[^}]*pointer-events:\s*none/)
+})
+
+test('destructive native links keep the same type as adjacent text actions', () => {
+  for (const content of ['移除', '<text>移除</text>']) {
+    const source = '<template><MobileAction variant="link" tone="danger">' + content + '</MobileAction></template>'
+    const output = prepareNativeTemplate(source, 'Remove.vue')
+    assert.match(output, /mobile-action__label--link mobile-action__label--danger/)
+    assert.doesNotMatch(output, /glass-material=/)
+  }
+})
+
+test('the time picker cancel action gets the H5 accent while keeping disabled and danger states', () => {
+  const picker = coreSource('components/MobileTimePicker.vue')
+  const template = prepareNativeTemplate(picker, 'MobileTimePicker.vue')
+  assert.match(template, /class="mobile-action__label mobile-action__label--secondary">取消<\/text>/)
+  assert.match(template, /class="mobile-action__label mobile-action__label--primary">确定<\/text>/)
+  const danger = '<template><MobileAction block glass-material="clear" tone="danger" :disabled="busy">删除</MobileAction></template>'
+  const output = prepareNativeTemplate(danger, 'Danger.vue')
+  assert.match(output, /mobile-action__label--danger/)
+  assert.match(output, /mobile-action__label--disabled/)
+  assert.doesNotMatch(output, /mobile-action__label--secondary/)
 })
 
 test('explicit native text receives only the clear block default, before authored scoped styling', () => {

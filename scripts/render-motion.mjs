@@ -1,3 +1,4 @@
+import { review } from './render-review.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -34,6 +35,14 @@ export function injectedPoints(path, target) {
     assert.ok(Number.isSafeInteger(px) && px > 0 && Number.isSafeInteger(py) && py > target.top && py < target.end)
     return [key, { x: px, y: py }]
   }))
+}
+
+// Both H5 runs must receive the exact coordinates that the simulator took,
+// including the rounding performed by its integer touch injector.
+export function replayPath(points, scale, top) {
+  assert.ok(Number.isFinite(scale) && scale > 0 && Number.isFinite(top))
+  return Object.fromEntries(Object.entries(points).map(([key, point]) =>
+    [key, { x: point.x / scale, y: (point.y - top) / scale }]))
 }
 
 function captureNative(platform, serial, target, path, output, times) {
@@ -123,17 +132,97 @@ export function observedInputTimes(platform, commands, input) {
   return times
 }
 
+// Runs in the offline reference page. Browser delivery can be several frames
+// away from both the host's dispatch and the CDP acknowledgement.
+function observeWebGesture() {
+  const controller = new AbortController()
+  const trace = { count: 0, starts: 0, ends: 0, cancelled: false }
+  let finger, pending
+  // A passive listener may run after CDP resolves. Only wait for a missing
+  // callback, and never retry an input command to obtain one.
+  function read(key) {
+    if (trace[key] != null || trace.cancelled) return trace
+    return new Promise(resolve => {
+      const timeout = setTimeout(finish, 1000)
+      function finish() {
+        clearTimeout(timeout)
+        pending = undefined
+        resolve(trace)
+      }
+      pending = () => {
+        if (trace[key] != null || trace.cancelled) finish()
+      }
+    })
+  }
+  function record(event) {
+    const now = Date.now()
+    if (event.type === 'touchstart') {
+      trace.starts++
+      trace.down = now
+      finger = event.changedTouches[0]?.identifier
+    } else if (event.type === 'touchmove') {
+      if (!trace.count++) trace.move = now
+      trace.endMove = now
+    } else if (event.type === 'touchend') {
+      trace.ends++
+      trace.up = now
+    } else trace.cancelled = true
+    if (!event.isTrusted || event.changedTouches.length !== 1 ||
+        event.changedTouches[0].identifier !== finger || event.touches.length > 1)
+      trace.cancelled = true
+    pending?.()
+  }
+  for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'])
+    window.addEventListener(type, record, { passive: true, capture: true, signal: controller.signal })
+  return { read, controller }
+}
+
+export function verifyWebGesture(platform, trace) {
+  const { starts, ends, count, cancelled, down, move, endMove, up } = trace
+  assert.ok(!cancelled && starts === 1 && ends === 1 &&
+    (platform === 'android' ? count === 2 : count >= 2 && count <= 60) &&
+    [down, move, endMove, up].every(Number.isSafeInteger) &&
+    down < move && move < endMove && endMove <= up, 'Missing, repeated or invalid H5 touch callbacks')
+}
+
+// Issue the final pair in order on one absolute timeline. Waiting for the
+// last MOVE's acknowledgement here can turn a 19 ms flick into a held drag.
+export async function sendWebRelease(origin, replay, until, move, up, now = Date.now) {
+  const deadline = origin + replay.endMove
+  await until(deadline)
+  // When encoding the drag frame outlasts the deadline, preserve the
+  // measured MOVE → UP interval. Never compress both inputs into one tick.
+  // The trace still reports the actual lateness of both browser events.
+  const late = Math.max(0, now() - deadline)
+  const moved = move().then(() => null, error => error)
+  await until(origin + replay.up + late)
+  await up()
+  const error = await moved
+  if (error) throw error
+}
+
 export async function captureWeb(page, path, platform, replay, physical) {
   // Resolve once before DOWN. Locator retries and the font readiness wait
   // in page.screenshot() can otherwise outlast a short release animation.
   const lens = await page.locator('.bottom-nav__bar--tab-travel:visible .bottom-nav__indicator').last().elementHandle()
   assert.equal(await page.evaluate(() => devicePixelRatio), physical?.density ?? 1, 'Unexpected H5 density')
   const cdp = physical?.cdp ?? await page.context().newCDPSession(page)
-  const frames = {}, times = {}, lenses = {}
-  const until = deadline => pause(Math.max(0, deadline - Date.now()))
-  const dispatch = (type, point) => cdp.send('Input.dispatchTouchEvent', {
-    type, touchPoints: point ? [point] : []
-  })
+  const frames = {}, requested = {}, times = { requested }, lenses = {}
+  const until = async deadline => {
+    const delay = deadline - Date.now()
+    if (delay > 0) await pause(delay)
+  }
+  const dispatch = async (type, point) => {
+    const now = Date.now()
+    if (type === 'touchStart') requested.down = now
+    if (type === 'touchMove') {
+      requested.move ??= now
+      requested.endMove = now
+    }
+    if (type === 'touchEnd') requested.up = now
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] })
+  }
+  let observer
   const snap = async phase => {
     times[phase] = Date.now()
     const [image, region] = await Promise.all([
@@ -158,38 +247,45 @@ export async function captureWeb(page, path, platform, replay, physical) {
     times[phase + 'End'] = Date.now()
   }
   try {
+    observer = await page.evaluateHandle(observeWebGesture)
+    const read = key => observer.evaluate((gesture, key) => gesture.read(key), key)
     await dispatch('touchStart', path.start)
-    times.down = Date.now()
-    await until(times.down + replay.press)
+    const { down } = await read('down')
+    assert.ok(Number.isSafeInteger(down), 'Missing H5 touchstart')
+    await until(down + replay.press)
     await snap('press')
-    await until(times.down + replay.move)
+    await until(down + replay.move)
+    times.moveStart = Date.now()
+    let origin = times.moveStart
+    const drag = point => dispatch('touchMove', point)
     if (platform === 'harmony') {
-      times.move = Date.now()
-      const mid = until(times.move + replay.drag).then(() => snap('drag')).catch(error => error)
-      for (let i = 1; i <= 60; i++) {
-        await until(times.move + i * replay.endMove / 60)
-        await dispatch('touchMove', { x: path.start.x + (path.end.x - path.start.x) * i / 60, y: path.start.y })
+      const mid = until(origin + replay.drag).then(() => snap('drag')).catch(error => error)
+      for (let i = 1; i < 60; i++) {
+        await until(origin + (i - 1) * replay.endMove / 59)
+        await drag({ x: path.start.x + (path.end.x - path.start.x) * i / 60, y: path.start.y })
       }
       const error = await mid
       if (error) throw error
     } else {
-      times.moveStart = Date.now()
-      await dispatch('touchMove', path.middle)
-      times.move = Date.now()
-      await until(times.move + replay.drag)
+      await drag(path.middle)
+      origin = (await read('move')).move
+      assert.ok(Number.isSafeInteger(origin), 'Missing H5 touchmove')
+      await until(origin + replay.drag)
       await snap('drag')
-      await until(times.move + replay.endMove)
-      await dispatch('touchMove', path.end)
-      times.endMove = Date.now()
     }
-    await until(times.move + replay.up)
-    await dispatch('touchEnd')
-    times.up = Date.now()
+    await sendWebRelease(origin, replay, until, () => drag(path.end), () => dispatch('touchEnd'))
+    const trace = await read('up')
+    verifyWebGesture(platform, trace)
+    Object.assign(times, trace)
     await until(times.up + replay.release)
     await snap('release')
     return { frames, times, lenses }
   } finally {
-    if (!times.up) await dispatch('touchCancel').catch(() => {})
+    if (requested.down && !requested.up) await dispatch('touchCancel').catch(() => {})
+    if (observer) {
+      await observer.evaluate(({ controller }) => controller.abort()).catch(() => {})
+      await observer.dispose()
+    }
     if (!physical) await cdp.detach()
     await lens.dispose()
   }
@@ -205,7 +301,8 @@ export function motionTiming(phase, t) {
     t.down < t.move && t.move < t.up && from <= start && start <= end && start < until &&
     (phase === 'release' ? end < t.settle : end < until) &&
     (phase !== 'settle' || t.releaseEnd < start)
-  return { start, end, offsetMs: start - from, valid }
+  const tailMs = phase === 'release' && Number.isFinite(t.endMove) ? t.up - t.endMove : undefined
+  return { start, end, offsetMs: start - from, valid, tailMs }
 }
 
 // Verify that the dock itself moved, and returned to its initial state.
@@ -257,7 +354,7 @@ async function changes(page, frames, target, glass, reset) {
     top: target.top, end: target.end, glass, reset })
 }
 
-export function motionErrors(phase, timing, changes, stats, optics) {
+function evidenceErrors(phase, timing, changes, optics) {
   const errors = []
   for (const key of ['frame', 'reference']) {
     if (!timing[key]?.valid) errors.push(key + ' missing or late ' + phase)
@@ -266,10 +363,22 @@ export function motionErrors(phase, timing, changes, stats, optics) {
     if (phase === 'settle' ? delta?.fromInitial !== 0 : !(delta?.fromInitial > 0))
       errors.push(key + (phase === 'settle' ? ' did not reset' : ' indistinguishable from rest'))
   }
+  if (phase === 'release') {
+    const { frame, reference } = timing
+    if (Math.abs(frame?.tailMs - reference?.tailMs) > 1000 / 60)
+      errors.push('last MOVE to UP skew exceeds one 60 Hz frame')
+    if (Math.abs(frame?.offsetMs - reference?.offsetMs) > 1000 / 60)
+      errors.push('release capture skew exceeds one 60 Hz frame')
+  }
   if (phase !== 'settle' && !(optics?.lifted && optics.painted))
     errors.push('H5 glass lens not painted during ' + phase)
   if (phase === 'settle' && changes.frame.physicalFromInitial !== 0)
     errors.push('native dock did not reset at device resolution')
+  return errors
+}
+
+export function motionErrors(phase, timing, changes, stats, optics, evidence = evidenceErrors(phase, timing, changes, optics)) {
+  const errors = [...evidence]
   if (stats?.page?.changed !== 0 || stats?.glass?.changed !== 0) errors.push('pixel mismatch')
   return errors
 }
@@ -280,7 +389,7 @@ export async function auditMotion({ page, target, platform, config, compare, set
   }))
   report.motion ??= []
   report.motion.push(...rows)
-  const item = page.locator('.bottom-nav__item--active:visible').filter({ hasText: '钓友圈' }).last()
+  const item = page.locator('.bottom-nav__item--active:visible').filter({ hasText: review.routes[0].label }).last()
   const path = motionPath(await item.boundingBox())
   const { glass, lens } = report.results.at(-1).regions
   const initial = await settledFrames(page, target, platform + '-before-gesture')
@@ -309,7 +418,7 @@ export async function auditMotion({ page, target, platform, config, compare, set
   gesture.app = app.times
   const replay = motionReplay(platform, app.times)
   gesture.replay = replay
-  const web = await captureWeb(page, path, platform, replay)
+  const web = await captureWeb(page, replayPath(points, target.scale, target.top), platform, replay)
   gesture.web = web.times
   await pause(1200)
   app.times.settle = app.now()
@@ -331,10 +440,11 @@ export async function auditMotion({ page, target, platform, config, compare, set
     const { optics, ...rect } = web.lenses[phase] ?? lens
     row.optics = optics
     const result = await compare(page, pair, target, name, { glass, lens: rect })
-    row.errors = motionErrors(phase, row.timing, row.changes, result.stats, optics)
-    if (gesture.traceError) row.errors.push('Unverified input timing: ' + gesture.traceError)
+    row.evidenceErrors = evidenceErrors(phase, row.timing, row.changes, optics)
+    if (gesture.traceError) row.evidenceErrors.push('Unverified input timing: ' + gesture.traceError)
     else if (!refractionSubmitted(phase, gesture.input, gesture.commands))
-      row.errors.push('Native refraction missing or submitted after ' + phase + ' capture began')
+      row.evidenceErrors.push('Native refraction missing or submitted after ' + phase + ' capture began')
+    row.errors = motionErrors(phase, row.timing, row.changes, result.stats, optics, row.evidenceErrors)
     row.passed = !row.errors.length
   }
 }

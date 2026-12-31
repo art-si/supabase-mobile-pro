@@ -37,6 +37,12 @@ test('standalone Vapor host imports only relocatable components, local styles an
   }
   assert.equal(spec.id, folder.split(/[\\/]/).pop())
   assert.equal(components.length, new Set(components).size)
+  for (const extension of ['vue', 'uvue']) {
+    const workspace = read(join(folder, 'components/lg-workspace/lg-workspace.' + extension))
+    assert.doesNotMatch(workspace, /fishing-page/)
+    assert.match(workspace, /const trackTitle = classes\.includes\('lg-page'\)/)
+    assert.doesNotMatch(workspace, /trackTitle \|\|=/)
+  }
   assert.equal(read(join(host, 'main.ts')).match(/app\.component\('probe-/g)?.length, components.length)
   for (const name of components) for (const ext of ['vue','uvue']) {
     assert.match(name, /^lg-[a-z-]+$/)

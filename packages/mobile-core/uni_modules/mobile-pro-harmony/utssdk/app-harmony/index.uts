@@ -4,6 +4,7 @@ import { HarmonyMultipart } from './HarmonyMultipart.ets'
 import { HarmonyVideoFrames } from './HarmonyVideoFrames.ets'
 import { HarmonyJsonResponse, HarmonyVideoFrameResponse } from '../interface.uts'
 import { AbilityConstant, Configuration, EnvironmentCallback } from '@kit.AbilityKit'
+import accessibility from '@ohos.accessibility'
 import deviceInfo from '@ohos.deviceInfo'
 import window from '@ohos.window'
 
@@ -59,6 +60,16 @@ export function getHarmonyWashBounds(): number[] {
 
 export function isX64HarmonyEmulator(): boolean {
   return deviceInfo.productModel === 'emulator' && deviceInfo.abiList.includes('x86_64')
+}
+
+export function isHarmonyMotionReduced(): boolean {
+  if (deviceInfo.sdkApiVersion < 23) return false
+  try {
+    return accessibility.isAnimationReduceEnabledSync()
+  } catch (_) {
+    // Hosts without the accessibility system capability keep their existing motion.
+    return false
+  }
 }
 
 export function getSystemFontScale(): number {

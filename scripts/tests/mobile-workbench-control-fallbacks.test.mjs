@@ -1,10 +1,21 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 function read(path) {
-  return readFileSync(new URL('../../packages/mobile-core/src/'+path,import.meta.url),'utf8')
+  return coreSource(path)
 }
+test('Vapor assistant rim follows its host size without unsupported descendant selectors', () => {
+  const mark = read('components/MobileAssistantMark.vue')
+  assert.doesNotMatch(mark, /\.ai-mark--\w+\s+\.ai-mark__light/)
+  for (const [size, radius] of [['small', 14], ['medium', 16]]) {
+    assert.ok(mark.includes(`'ai-mark__light--${size}': size === '${size}'`))
+    for (const selector of ['ai-mark', 'ai-mark__light']) {
+      const rule = mark.split(`.${selector}--${size} {`)[1]?.split('}')[0]
+      assert.ok(rule?.includes(`border-radius: ${radius}px`))
+    }
+  }
+})
 test('segmented fallback shares the workbench theme track', () => {
   assert.match(read('styles/workbench.scss'), /--mobile-segmented-background:\s*var\(--mobile-directory-segment-track\)/)
 })

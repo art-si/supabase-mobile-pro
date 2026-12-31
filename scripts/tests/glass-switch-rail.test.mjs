@@ -1,10 +1,10 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
 import ts from 'typescript'
 
 function load(name,harmony) {
-  const raw=readFileSync(new URL('../../packages/mobile-core/src/'+name+'.ts',import.meta.url),'utf8')
+  const raw=coreSource(name+'.ts')
   const code=raw.replace(/\/\/ #(ifdef|ifndef) APP-HARMONY([\s\S]*?)\/\/ #endif/g,
     (_,kind,body)=>harmony===(kind==='ifdef')?body:'')
   const {outputText}=ts.transpileModule(code,{compilerOptions:{
@@ -64,8 +64,50 @@ test('Harmony draws the entire rail even with a throwing roundRect stub',()=>{
   },16,19,329,52,24)
   assert.deepEqual(path,['start',[40,43,24],[321,43,24],[321,47,24],[40,47,24],'end'])
 })
+
+test('H5 checkbox paints the requested corner radius through the shared 4.0.5 layer callback',()=>{
+  const {drawCheck}=load('glass-track-optics',false)
+  const {glassTokens}=load('vendor/liquid-glass/controls/glass/tokens',false)
+  const radii=[]
+  const ctx={beginPath(){},roundRect(x,y,w,h,r){radii.push(r)},save(){},restore(){},fill(){},
+    moveTo(){},lineTo(){},stroke(){}}
+  let brush
+  const paint=(painter,values)=>{
+    brush ??= painter
+    assert.equal(painter,brush,'the renderer keys its painted layer by the stable drawing function')
+    const bounds=painter(ctx,values)
+    assert.deepEqual(bounds,[8.8,8.8,30.8,30.8])
+  }
+  for(const tokens of Object.values(glassTokens)){
+    for(const square of [true,false]){
+      for(const p of [0,.5,1]){
+        // Only the callback gets the drawing context. The WebGL runtime can
+        // skip the callback when the fill is steady and only the lens moves.
+        const lens=drawCheck(null,.22,p,1-p,square,tokens,'#ff2d55','#fff',paint)
+        assert.equal(radii.pop(),(square?30:50)*.22)
+        assert.ok(Math.abs(lens.radius/(2*lens.hy)-(square?.3:.5))<1e-9)
+        assert.equal(ctx.fillStyle,p?'#ff2d55':tokens.well)
+      }
+    }
+  }
+})
 for(const density of [1,2]){
   const {paintSwitch,paintCheck,trackLight}=load('native-glass-tracks',density===2)
+  test('native checkbox well and lens agree for both shapes, themes and press states at '+density+'x',()=>{
+    const {ctx}=surface(.22*density,180,260)
+    const light=trackLight()
+    let lens,radius
+    light.record=value=>{lens=value}
+    Object.assign(ctx,{roundRect(x,y,w,h,r){radius=r},arc(x,y,r){radius=r},
+      save(){},restore(){},moveTo(){},lineTo(){},stroke(){}})
+    for(const square of [true,false])for(const dark of [true,false])for(const progress of [0,1]){
+      const theme={'--mobile-glass-track':dark?'#34353b':'#c6c5c9'}
+      assert.ok(paintCheck(ctx,.22,progress,1-progress,square,'#34c759',theme,light))
+      const ratio=square?.3:.5
+      assert.ok(Math.abs(radius/(22*density)-ratio)<1e-9)
+      assert.ok(Math.abs(lens.radius/(2*lens.hy)-ratio)<1e-9)
+    }
+  })
   test('glass checkbox keeps the theme stroke through press and release at '+density+'x',()=>{
     const unit=.22
     const {ctx}=surface(unit*density,180,260)
@@ -227,6 +269,45 @@ test('Harmony slide renders the label and lens through drag and release without 
     balanced()
   }
   assert.ok(draws.some(([label])=>label==='滑动确认回场'))
+})
+
+test('Harmony extends only the selected circular pigment to the moving lens and keeps the check mark centred',()=>{
+  const {paintCheck,trackLight}=load('native-glass-tracks',true)
+  const accent='#126b5d', palette={'--mobile-workspace-accent':accent}
+  const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8, a+' != '+b)
+  for (const size of [18,20,22]) for (const square of [false,true]) {
+    const unit=size/100, u=unit*3.5
+    for (const progress of [0,.5,1]) for (const press of [0,.5,1]) {
+      const {ctx,balanced}=vectorSurface(u,180,260)
+      const rings=[], marks=[]
+      Object.assign(ctx,{
+        arc(x,y,r,start,end){this.arcGeometry={x,y,r,start,end}},
+        moveTo(x,y){this.origin=[x,y]},
+        stroke(){
+          if(this.strokeStyle===accent) rings.push({...this.arcGeometry,width:this.lineWidth,alpha:this.globalAlpha})
+          if(this.strokeStyle==='#fff') marks.push([...this.origin,this.lineWidth])
+        }
+      })
+      assert.ok(paintCheck(ctx,unit,progress,press,square,'var(--mobile-workspace-accent)',palette,trackLight()))
+      balanced()
+      assert.equal(marks.length,progress ? 1 : 0)
+      if (progress) {
+        near(marks[0][0],63*u)
+        near(marks[0][1],92*u)
+        near(marks[0][2],13*u)
+      }
+      assert.equal(rings.length,!square && progress ? 1 : 0)
+      for (const {x,y,r,width,start,end,alpha} of rings) {
+        near(x,90*u)
+        near(y,90*u)
+        near(end-start,2*Math.PI)
+        near(r+width/2,(60+10.8*press)*u)
+        const inner=r-width/2
+        assert.ok(inner<=50*u && inner>=50*u-1-1e-8 && inner>42*u)
+        assert.equal(alpha,progress)
+      }
+    }
+  }
 })
 
 test('Harmony switch, checkbox and range lens render without roundRect or pixel readback',()=>{

@@ -10,7 +10,7 @@ import { resolve } from 'node:path'
 import { createRequire } from 'node:module'
 
 const require=createRequire(import.meta.url)
-const core=resolve(import.meta.dirname,'../packages/mobile-core/src')
+import { coreSource } from './mobile-core-source.mjs'
 const harmony=process.argv.includes('--harmony')
 const scale=harmony?2:1
 // --no-ink simulates a host without measureText. It must keep the canvas
@@ -21,7 +21,7 @@ const out=resolve(import.meta.dirname,'../artifacts/glass-controls',process.env.
 mkdirSync(out,{recursive:true})
 function native(file) {
   const stack=[true]
-  return readFileSync(resolve(core,file),'utf8').split(/\r?\n/).filter(line=>{
+  return coreSource(file).split(/\r?\n/).filter(line=>{
     const directive=line.match(/(?:\/\/|<!--|\/\*)\s*#(ifndef|ifdef|endif)\s*([A-Z0-9-]*)/)
     if(!directive)return stack.at(-1)
     const [,op,target]=directive
@@ -34,7 +34,7 @@ function native(file) {
 const compile=code=>ts.transpileModule(code,{compilerOptions:{
   module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022
 }}).outputText
-const examples=readFileSync(resolve(import.meta.dirname,'../packages/mobile-core/src/web-glass-react-demo.vue'),'utf8')
+const examples=coreSource('components/WebGlassReactDemo.vue')
 const exampleIcons=new Map([...examples.matchAll(/label:'([^']+)', icon:'([^']+)', glyph:'([^']+)'/g)].map(m=>[m[1],{icon:m[2],glyph:m[3]}]))
 const files={icons:compile(native('icons.ts'))},css=[native('styles/icons.scss').match(/@font-face[^}]+}/)[0]]
 for(const name of ['native-glass-glyph','glass-glyphs','native-glass-tab-ink','native-glass-tabs','glass-tab-model','glass-slider-model','glass-switch-model','frame-scheduler',

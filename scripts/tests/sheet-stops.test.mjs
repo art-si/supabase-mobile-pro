@@ -1,5 +1,5 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
@@ -7,8 +7,7 @@ import ts from 'typescript'
 import { effectScope, nextTick, ref, watch, computed } from 'vue'
 
 function load(name, globals = {}) {
-  const src = new URL('../../packages/mobile-core/src/' + name + '.ts', import.meta.url)
-  const { outputText } = ts.transpileModule(readFileSync(src, 'utf8'), {
+  const { outputText } = ts.transpileModule(coreSource(name + '.ts'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   })
   const exports = {}
@@ -32,7 +31,7 @@ test('calendar and time wheels open above the footer and fit the bottom inset', 
   assert.equal(fit(0, 560), .75)
 })
 
-function fixture(motion = false) {
+function fixture(motion = false, viewport, opening = .5) {
   const open = ref(true)
   const changes = []
   const scope = effectScope()
@@ -45,7 +44,7 @@ function fixture(motion = false) {
     setTimeout, clearTimeout,
   })
   const sheet = scope.run(() => useSheetStops(() => open.value, () => [.9, .5, .75, .75, -1, 1.1],
-    () => undefined, point => changes.push(point), () => { open.value = false }, () => .5, () => motion))
+    () => undefined, point => changes.push(point), () => { open.value = false }, () => opening, () => motion, viewport))
   const touch = y => ({ touches: [{ clientY: y }] })
   const pull = (y, end = true) => {
     sheet.begin(touch(500))
@@ -54,6 +53,19 @@ function fixture(motion = false) {
   }
   return { open, changes, sheet, pull, dispose() { cleanup(); scope.stop() } }
 }
+
+test('an opening height between fixed stops uses the closest height', t => {
+  const { sheet, dispose } = fixture(false, undefined, .7)
+  t.after(dispose)
+  assert.equal(sheet.selected.value, .75)
+})
+
+test('the grip moves by the pointer distance inside a reduced content viewport', t => {
+  const { sheet, pull, dispose } = fixture(false, height => height - 80)
+  t.after(dispose)
+  pull(320, false)
+  assert.equal(sheet.drag.value, .75)
+})
 
 test('sheet grip sorts and deduplicates stops, cycles on tap, and resets on reopening', async t => {
   const { open, changes, sheet, pull, dispose } = fixture()

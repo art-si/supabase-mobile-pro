@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { consumerMatches } from './consumer-sources.mjs'
-import { createSessionSnapshot, createSessionTask, needsRefresh, RefreshGrantError, rotateRefresh } from '../../packages/mobile-core/src/session-snapshot.ts'
-import { refreshRejected } from '../../packages/mobile-core/src/supabase-errors.ts'
-import { ApiRequestError } from '../../packages/mobile-core/src/supabase-rest.ts'
+import { createSessionSnapshot, createSessionTask, needsRefresh, RefreshGrantError, rotateRefresh } from '../../packages/mobile-core/src/stores/session/session-snapshot.ts'
+import { refreshRejected } from '../../packages/mobile-core/src/utils/errors/supabase-errors.ts'
+import { ApiRequestError } from '../../packages/mobile-core/src/api/transport/supabase-rest.ts'
 
 test('consumer stores do not duplicate Supabase refresh rules or infer sessions from login timestamps', () => {
   const violations = consumerMatches(/grant_type=refresh_token|refresh_token_(?:not_found|already_used)|\.error_code\b|\blast_sign_in_at\b/)

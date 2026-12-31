@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { createReadStream, existsSync, readdirSync } from 'node:fs'
+import { createReadStream, existsSync, mkdtempSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { mkdtemp, readdir, realpath, rm, stat } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -9,6 +9,7 @@ import { workspaceClientEnv } from './workspace-clients.mjs'
 
 const mount = '/__workspace-local/'
 const localService = 'scripts/workspace-local.mjs'
+const compileTimeout = 10 * 60_000
 const loopback = new Set(['::1', '127.0.0.1', '::ffff:127.0.0.1'])
 const hostPattern = /^(localhost|127\.0\.0\.1|(?:([a-z][a-z0-9-]*)\.)?workspace\.localhost):([0-9]{1,5})$/
 const mime = {
@@ -24,22 +25,61 @@ const inside = (root, file) => {
 }
 
 async function revision(root, pro) {
-  async function modified(path) {
-    let latest = (await stat(path)).mtimeMs
-    for (const entry of await readdir(path, { withFileTypes:true })) {
-      if (ignored.has(entry.name) || entry.isSymbolicLink()) continue
-      const file = join(path, entry.name)
-      const next = entry.isDirectory() ? await modified(file) : (await stat(file)).mtimeMs
-      latest = Math.max(latest, next)
+  // prepareMobileCore creates directories and copies these licenses during a
+  // first build. Track their originals, never generated copies or folder mtimes.
+  const sources = [join(root, 'src')]
+  const generated = new Set()
+  const files = ['.env', '.env.local', '.env.development', '.env.development.local', 'package.json', 'pnpm-lock.yaml',
+    'tsconfig.json', 'vite.config.ts', 'index.html', localService].map(file => join(root, file))
+  // A local service can import build helpers, artwork and function sources outside src.
+  if (existsSync(join(root, localService))) {
+    const physicalRoot = await realpath(root)
+    for (const name of ['assets', 'scripts', 'supabase/functions']) {
+      const folder = join(root, name)
+      if (existsSync(folder) && inside(physicalRoot, await realpath(folder)) && (await stat(folder)).isDirectory())
+        sources.push(folder)
     }
-    return latest
   }
-  const inputs = [join(root, 'src')]
-  if (basename(root) !== 'supabase-mobile-note') inputs.push(join(pro, 'packages/mobile-core/src'))
-  const sources = await Promise.all(inputs.map(modified))
-  const files = ['.env', '.env.local', '.env.development', '.env.development.local', 'package.json', 'pnpm-lock.yaml', 'tsconfig.json', 'vite.config.ts', 'index.html', localService]
-  const extra = await Promise.all(files.map(file => stat(join(root, file)).then(s => s.mtimeMs).catch(() => 0)))
-  return [...sources, ...extra].join(':')
+  if (basename(root) !== 'supabase-mobile-note') {
+    generated.add(join(root, 'src/static/mobile-core'))
+    files.push(join(root, 'mobile-x.json'))
+    sources.push(join(pro, 'packages/mobile-core/src'))
+    for (const file of ['package.json', 'pnpm-lock.yaml', 'scripts/consumer.mjs', 'scripts/mobile-cli.mjs',
+      'scripts/mobile-runtime.mjs', 'scripts/mobile-dev-port.mjs', 'scripts/mobile-weixin-view.mjs',
+      'scripts/mobile-core-source.mjs', 'scripts/mobile-core-sync.mjs', 'scripts/workspace-clients.mjs', 'scripts/mobile-pages.mjs', 'scripts/mobile-page-back.mjs',
+      'packages/mobile-core/glass-kit/vite.mjs']) files.push(join(pro, file))
+    for (const name of ['NotoSansSC-OFL.txt', 'BootstrapIcons-MIT.txt']) {
+      generated.add(join(root, 'src/static/fonts', name))
+      files.push(join(pro, 'packages/mobile-core/assets/fonts', name))
+    }
+  }
+  async function collect(path) {
+    const entries = await readdir(path, { withFileTypes:true })
+    await Promise.all(entries.map(entry => {
+      if (ignored.has(entry.name) || entry.isSymbolicLink()) return
+      const file = join(path, entry.name)
+      if (generated.has(file)) return
+      if (entry.isDirectory()) return collect(file)
+      if (entry.isFile()) files.push(file)
+    }))
+  }
+  await Promise.all(sources.map(collect))
+  // Include each path so deleting or changing an older file cannot be hidden
+  // by a newer timestamp elsewhere in the tree. Directory reads can overlap.
+  return JSON.stringify(await Promise.all([...new Set(files)].sort().map(async file => {
+    try {
+      const info = await stat(file, { bigint:true })
+      return [file, String(info.mtimeNs), String(info.ctimeNs), Number(info.size)]
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+      return [file]
+    }
+  })))
+}
+
+async function hasEntry(directory) {
+  const entry = await stat(join(directory, 'index.html')).catch(() => null)
+  return entry?.isFile() && entry.size > 0
 }
 
 export function workspaceLocalPreview(applicationRoot) {
@@ -59,7 +99,9 @@ export function workspaceLocalPreview(applicationRoot) {
   const compilers = new Set()
   let closed = false
   let cache
-  let queue = Promise.resolve()
+  // The compiler writes generated sources into its own consumer's src folder.
+  // Different apps are independent, even when one compiler is still running.
+  const writers = new Map()
   function discard(directory) {
     if (directory && inside(cache, directory)) return rm(directory, { recursive:true, force:true }).catch(() => {})
   }
@@ -71,8 +113,10 @@ export function workspaceLocalPreview(applicationRoot) {
       if (closed) throw new Error('工作台已关闭')
       const stamp = await revision(directory, pro)
       const current = outputs.get(key)
-      if (current?.stamp === stamp) return
-      const building = queue.then(async () => {
+      if (current?.stamp === stamp && await hasEntry(current.next)) return
+      const prior = writers.get(directory) || Promise.resolve()
+      const building = prior.then(async () => {
+        if (closed) throw new Error('工作台已关闭')
         // A local-only server hook can supply a child's development endpoints
         // without opening a second port or exporting private settings to H5.
         const entry = join(directory, localService)
@@ -83,20 +127,25 @@ export function workspaceLocalPreview(applicationRoot) {
           const { createLocalService } = await import(url.href)
           service = createLocalService(directory)
         }
-        const next = await compile(app, origin, directory, logger)
+        const next = await compile(app, origin, directory, logger, stamp)
         outputs.set(key, { stamp, next, previous:current?.next, service })
         await discard(current?.previous)
       })
-      queue = building.catch(() => {})
-      return building
+      const settled = building.catch(() => {})
+      writers.set(directory, settled)
+      try {
+        await building
+      } finally {
+        if (writers.get(directory) === settled) writers.delete(directory)
+      }
     })()
     const tracked = task.finally(() => builds.delete(key))
     builds.set(key, tracked)
     return tracked
   }
-  async function compile(app, origin, directory, logger) {
+  async function compile(app, origin, directory, logger, stamp) {
     if (closed) throw new Error('工作台已关闭')
-    cache ||= await mkdtemp(join(tmpdir(), 'workspace-local-h5-'))
+    cache ||= mkdtempSync(join(tmpdir(), 'workspace-local-h5-'))
     const next = await mkdtemp(join(cache, app + '-'))
     // The Uni dev process sets workspace-specific compiler paths and flags.
     const childEnv = Object.fromEntries(Object.entries(process.env)
@@ -109,22 +158,34 @@ export function workspaceLocalPreview(applicationRoot) {
       if (closed) throw new Error('工作台已关闭')
       logger.info('[workspace] 正在编译 ' + app + ' 的本地 H5')
       await new Promise((ok, fail) => {
+        // Uni defaults to production minification even with --mode development.
+        const minify = app === 'note' ? ['--minify', 'esbuild'] : ['--no-minify']
         const child = spawn(process.execPath, [...cli, 'build', '-p', 'h5', '--mode', 'development',
-          '--minify', 'esbuild', '--outDir', next], {
+          ...minify, '--outDir', next], {
           cwd: directory, windowsHide:true, stdio:['ignore', 'inherit', 'inherit'],
           env: { ...childEnv, UNI_CLI_CONTEXT:directory, UNI_INPUT_DIR:join(directory, 'src'), UNI_PLATFORM:'h5', MOBILE_PRO_ROOT:pro,
             ...workspaceClientEnv(app, publicConfig.VITE_WORKSPACE_API_URL, publicConfig.VITE_WORKSPACE_API_PUBLIC_KEY),
             VITE_MOBILE_LOCAL_WORKSPACE_BUILD:'1', VITE_MOBILE_LOCAL_WORKSPACE_APP:app, VITE_MOBILE_WORKSPACE_ORIGIN:origin }
         })
         compilers.add(child)
+        // Keep the shared promise and app's writer until the process exits, even
+        // when a browser has given up and another prepare request arrives.
+        let timedOut = false
+        const timer = setTimeout(() => {
+          timedOut = true
+          child.kill('SIGKILL')
+        }, compileTimeout)
         child.once('error', fail)
         child.once('close', (code, signal) => {
+          clearTimeout(timer)
           compilers.delete(child)
-          if (code === 0) ok()
+          if (timedOut) fail(new Error('本地 H5 编译超过 10 分钟，请重试'))
+          else if (code === 0) ok()
           else fail(new Error(signal ? '编译进程被 ' + signal + ' 终止' : 'Uni-app 编译退出码 ' + code))
         })
       })
-      if (!existsSync(join(next,'index.html'))) throw new Error('未生成本地 H5 入口')
+      if (!await hasEntry(next)) throw new Error('未生成本地 H5 入口')
+      if (await revision(directory, pro) !== stamp) throw new Error('编译期间源码已更新，请重试')
       return next
     } catch (error) {
       await discard(next)

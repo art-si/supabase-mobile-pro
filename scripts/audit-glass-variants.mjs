@@ -2,24 +2,31 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-const out = join(import.meta.dirname, '../artifacts/glass-controls')
+const out = process.env.GLASS_AUDIT_DIR || join(import.meta.dirname, '../artifacts/glass-controls')
 const browser = await chromium.launch(process.env.GLASS_CHROME ? {channel:'chrome'} : {})
 const variants = ['tabs-vertical','tabs-icons','button-group-vertical','button-group-split','carousel-vertical','badge-inline','badge-dock','badge-colors','badge-palette','badge-tint','badge-product','accordion-tiles','action-button-reset','button-clear','button-corners','button-link','button-props','button-pull','button-scrim','card-widgets','dialog-alert','dialog-inline','dialog-stack','dropdown-menu-group','dropdown-menu-stretch','menu-options','menu-sides','slide-to-confirm-mirror','sweep-options','toast-custom','toast-types']
 const errors = []
 try {
   for (const colorScheme of ['light','dark']) {
     const page = await browser.newPage({viewport:{width:1040,height:980}, hasTouch:true,colorScheme})
-    page.setDefaultTimeout(60000)
+    page.setDefaultTimeout(Number(process.env.GLASS_TIMEOUT) || 60000)
     page.on('pageerror',e=>errors.push(e.message))
     const sides = ['left','right'].map(side=>page.frameLocator('#'+side))
+    let first = true
     for (const name of process.argv.length>2 ? process.argv.slice(2) : variants) {
       const component = name.slice(0,name.lastIndexOf('-'))
       const demo = 'glass-'+name
-      await page.goto('http://127.0.0.1:18780/#'+component,{waitUntil:'domcontentloaded'})
-      await page.selectOption('#choose',component)
-      await page.selectOption('#demo',demo)
+      if (first) {
+        await page.goto('http://127.0.0.1:'+(process.env.GLASS_REFERENCE_PORT || 18780)+'/?demo='+demo+'#'+component,{waitUntil:'domcontentloaded'})
+        first = false
+      } else {
+        if (await page.locator('#choose').inputValue()!==component) await page.selectOption('#choose',component)
+        if (await page.locator('#demo').inputValue()!==demo) await page.selectOption('#demo',demo)
+      }
       const [left,right]=sides
       await right.locator('.paired.'+demo).waitFor()
+      const official = await (await page.locator('#left').elementHandle()).contentFrame()
+      await official.waitForURL(url=>url.hash==='#'+demo,{waitUntil:'domcontentloaded'})
       await left.locator('#root > *').first().waitFor()
       const shot = async state => {
         await page.waitForTimeout(950)
@@ -31,13 +38,13 @@ try {
       console.log(colorScheme,name,JSON.stringify(geometry))
       try {
         if(component==='button'||variants.slice(0,5).includes(name)) assert.deepEqual(geometry[1].map(row=>row.slice(1)),geometry[0].map(row=>row.slice(1)),name+' control dimensions')
-        let menuRect
+        let menuRect, menuColors
         for(const [index,side] of sides.entries()){
           const button = label => side.locator('[aria-label="'+label+'"]').last()
-          const tap = target => target.tap({timeout:25000})
+          const tap = target => target.tap({timeout:Number(process.env.GLASS_TIMEOUT) || 25000})
           const text = word=>side.getByText(word,{exact:true}).filter({visible:true}).first()
           const click = async word=>{await tap(text(word));await page.waitForTimeout(430)}
-          const visible = word=>text(word).waitFor({timeout:6500})
+          const visible = word=>text(word).waitFor({timeout:Number(process.env.GLASS_TIMEOUT) || 6500})
           const checkToast = async () => {
             if(!index) return
             const toast=side.locator('.glass-toast[data-front]')
@@ -49,6 +56,25 @@ try {
             assert.ok(Math.abs(rect[0]-360)<1 && rect[1]>=56 && rect[1]<=96 && Math.abs(rect[2]-16-(count-1)*10)<1, 'Toast bounds '+rect)
           }
           const panel = async () => {
+            if (name==='menu-options'||name==='dropdown-menu-group') {
+              const target=name==='menu-options'?side.getByText(/^Refresh/).filter({visible:true}).last():text('Mute thread')
+              await target.evaluate(async (el,grouped)=>{
+                const host=el.closest('[data-glass-popup]')
+                const list=el.closest('[data-glass-list],[role=menu],[role=listbox]')
+                let stable=0, last=''
+                for(let frame=0;frame<240;frame++){
+                  await new Promise(requestAnimationFrame)
+                  const rect=el.getBoundingClientRect()
+                  const key=[rect.x,rect.y,rect.width,rect.height].join()
+                  stable=last===key?stable+1:0
+                  last=key
+                  // The opacity settles before the morph finishes fitting the rows.
+                  if(grouped && list?.style.getPropertyValue('--glass-zoom'))continue
+                  if(stable>=6 && Number(host.style.getPropertyValue('--glass-out'))>=.999)return
+                }
+                throw Error('Popup or menu row did not finish opening')
+              },name==='dropdown-menu-group')
+            }
             await page.waitForTimeout(700)
             const b=await page.locator(index?'#right':'#left').boundingBox()
             await page.screenshot({path:join(out,colorScheme+'-'+name+(index?'-pro':'-official')+'.png'),clip:{x:b.x,y:b.y,width:393,height:700}})
@@ -126,14 +152,31 @@ try {
               if(!index)menuRect=row
               else assert.ok(row.every((v,i)=>Math.abs(v-menuRect[i])<1),name+' settled menu and row geometry')
             }
-            if(index && name==='dropdown-menu-group'){
-              const colors=await side.locator('.glass-menu__option:visible').first().evaluate(el=>({
-                tone:el.closest('[data-glass-tone]')?.dataset.glassTone,
-                title:getComputedStyle(el.querySelector('.glass-menu__title')).color,
-                icon:getComputedStyle(el.querySelector('svg')).color,
-              }))
-              // A white toolbar trigger opens a light lens in both themes.
-              assert.deepEqual(colors,{tone:'light',title:'rgb(23, 23, 23)',icon:'rgb(23, 23, 23)'})
+            if(name==='dropdown-menu-group'){
+              const colors=await text('Mark as read').evaluate(el=>{
+                const item=el.closest('[data-glass-item],button,uni-button,[role=menuitem]') ?? el
+                // The kit uses OKLCH and the app uses RGB. Compare the same
+                // painted sRGB bytes, including alpha, without a colour tolerance.
+                const canvas=document.createElement('canvas')
+                canvas.width=canvas.height=1
+                const ctx=canvas.getContext('2d',{colorSpace:'srgb',willReadFrequently:true})
+                const srgb=node=>{
+                  const color=getComputedStyle(node).color
+                  if(!CSS.supports('color',color))throw Error('Invalid menu colour '+color)
+                  ctx.clearRect(0,0,1,1)
+                  ctx.fillStyle=color
+                  ctx.fillRect(0,0,1,1)
+                  return Array.from(ctx.getImageData(0,0,1,1).data)
+                }
+                return {
+                  tone:item.closest('[data-glass-tone]')?.dataset.glassTone,
+                  title:srgb(el),
+                  icon:srgb(item.querySelector('svg')),
+                }
+              })
+              console.log('menu colors',colorScheme,index,colors)
+              if(!index)menuColors=colors
+              else assert.deepEqual(colors,menuColors)
             }
             await click(name==='dropdown-menu-group'?'Mute thread':'Duplicate')
           } else if(name==='toast-custom'){
@@ -176,7 +219,24 @@ try {
             }
             await swatches.first().fill('#abcd25')
             await side.getByText(/#abcd25/).waitFor()
-            for(const choice of ['Kit','Green','Ocean','Sunset','Candy','Mono','Top','Bottom','Left','Right','Button'])await click(choice)
+            const pressed=()=>side.locator('[aria-label="Colours"] [aria-pressed="true"]').allTextContents()
+            await click('Kit')
+            assert.deepEqual(await pressed(),['Kit'])
+            await side.getByText(/colors: null/).waitFor()
+            await swatches.first().fill('#123456')
+            await side.getByText(/#123456/).waitFor()
+            await swatches.first().fill('#35d6f2')
+            await side.getByText(/#35d6f2/).waitFor()
+            assert.deepEqual(await pressed(),[])
+            for(const choice of ['Kit','Green','Ocean','Sunset','Candy','Mono']){
+              await click(choice)
+              assert.deepEqual(await pressed(),[choice])
+            }
+            for(const choice of ['Top','Bottom','Left','Right','Button']){
+              await click(choice)
+              const from=choice==='Button'?'center':choice.toLowerCase()
+              await side.getByText(new RegExp("sweepFrom\\(button, '"+from+"'\\)")).waitFor()
+            }
             await click('Play')
             await visible('Page two')
             await page.waitForTimeout(1500)
@@ -186,7 +246,7 @@ try {
             const buttons=side.locator('button,uni-button,a[href]')
             assert.equal(await buttons.count(),geometry[0].length+(name==='button-link'?1:0))
             if(name==='button-link'){
-              assert.equal(await buttons.first().getAttribute('href'),'/docs')
+              assert.equal(await buttons.first().getAttribute('href'),index===0?'/docs':'https://liquidglass.onemorethink.dev/docs')
               await buttons.first().evaluate(el=>el.addEventListener('click',ev=>{ev.preventDefault();el.dataset.hit='yes'},{once:true}))
             }
             for(const button of await buttons.all()) await tap(button)

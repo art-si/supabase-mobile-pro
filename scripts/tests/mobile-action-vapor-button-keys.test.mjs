@@ -1,10 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import { coreSource } from '../mobile-core-source.mjs'
 
-const dir='../../packages/mobile-core/src/components/'
-const component=readFileSync(new URL(dir+'MobileAction.vue',import.meta.url),'utf8')
-const viewer=readFileSync(new URL(dir+'MobileImageViewer.vue',import.meta.url),'utf8')
+const component = coreSource('components/MobileAction.vue')
+const viewer = coreSource('components/MobileImageViewer.vue')
 
 function target(source,enabled) {
   const branches=[true]
@@ -26,9 +25,12 @@ function binding(platform,opts) {
   const keydown=()=>{}
   let fired=0
   const keyup=(e,fn)=>fn(e)
+  const body=adapted.match(/^function activate\(\) \{[\s\S]*?^\}/m)?.[0]
+  assert.ok(body)
+  const activate=Function('props','emit',body+'\nreturn activate')(opts,()=>fired++)
   const events=Function('computed','props','preventActionKey','activateActionKey','activate',
     script.replace('(event: KeyboardEvent)','(event)')+'; return {down:buttonKeydown.value,up:buttonKeyup.value};')(
-    fn=>({value:fn()}), opts, keydown, keyup,()=>fired++)
+    fn=>({value:fn()}), opts, keydown, keyup,activate)
   return {events,keydown,fired:()=>fired,adapted}
 }
 
@@ -41,7 +43,15 @@ test('only opted-in H5 Vapor UniButton owns keyboard activation; normal explicit
   assert.equal(ordinary.events.down,ordinary.keydown)
   ordinary.events.up({})
   assert.equal(ordinary.fired(),1)
-  assert.match(component,/if \(!props\.disabled && !props\.loading\) emit\('click'\)/)
+  for(const reason of ['disabled','ariaDisabled','loading']){
+    const props={[reason]:true}
+    const locked=binding(platform,props)
+    locked.events.up({})
+    assert.equal(locked.fired(),0,reason)
+    props[reason]=false
+    locked.events.up({})
+    assert.equal(locked.fired(),1,reason)
+  }
 })
 
 test('ordinary H5, Harmony native view and mini program keep their existing keyboard paths',()=>{

@@ -1,13 +1,12 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
 import * as vue from 'vue'
 
 // Mount the real setup with a controlled v-model, independently of the host form.
-const file = new URL('../../packages/mobile-core/src/components/MobileNumberField.vue', import.meta.url)
-const { descriptor } = parse(readFileSync(file, 'utf8'))
+const { descriptor } = parse(coreSource('components/MobileNumberField.vue'))
 const { content } = compileScript(descriptor, { id: 'number-field-test' })
 const { outputText } = ts.transpileModule(content, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }

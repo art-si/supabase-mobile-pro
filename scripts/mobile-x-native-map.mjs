@@ -45,6 +45,24 @@ export function verifyAmapPlugin(directory, platform) {
   return directory
 }
 
+// The reviewed Android plugin ships a commented example. Bind the key only
+// in the exported copy. Never fall back to a value from a shared plugin.
+export function prepareAndroidAmapKey(file, apiKey) {
+  const key = apiKey?.trim()
+  if (!key || !/^[a-f0-9]{32}$/i.test(key))
+    throw Error('AMAP_ANDROID_API_KEY_REQUIRED: set the Android SDK Key for this package and signing certificate')
+  if (!existsSync(file) || !lstatSync(file).isFile())
+    throw Error('AMAP_ANDROID_CONFIG_REQUIRED: missing the staged uni-map-amap AndroidManifest.xml')
+  const manifest = readFileSync(file, 'utf8').replace(/<!--[\s\S]*?-->/g, '')
+  const entry = /<meta-data\b[^>]*\bandroid:name\s*=\s*["']com\.amap\.api\.v2\.apikey["'][^>]*\/>/g
+  const clean = manifest.replace(entry, '')
+  if (clean.includes('com.amap.api.v2.apikey') || (clean.match(/<application\b/g) ?? []).length !== 1 ||
+      (clean.match(/<\/application>/g) ?? []).length !== 1 || !/<application\b[^>]*(?<!\/)>[\s\S]*<\/application>/.test(clean))
+    throw Error('AMAP_ANDROID_CONFIG_INVALID: expected one application element in the plugin manifest')
+  const tag = '<meta-data android:name="com.amap.api.v2.apikey" android:value="' + key + '" />'
+  writeFileSync(file, clean.replace(/\s*<\/application>/, '\n\t\t' + tag + '\n\t</application>'))
+}
+
 export function prepareHarmonyAmapKey(file, apiKey) {
   if (!existsSync(file))
     throw Error('AMAP_HARMONY_CONFIG_REQUIRED: provide harmony-configs/entry/src/main/module.json5')

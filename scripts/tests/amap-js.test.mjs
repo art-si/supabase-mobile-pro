@@ -1,5 +1,5 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import ts from 'typescript'
 
@@ -7,7 +7,7 @@ function fixture(origin, status = 204) {
   const exports = {}
   const requests = []
   const window = { location: { origin } }
-  const source = readFileSync(new URL('../../packages/mobile-core/src/amap-js.ts', import.meta.url), 'utf8')
+  const source = coreSource('amap-js.ts')
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
   })

@@ -14,7 +14,7 @@ async function record(side) {
   const page=await browser.newPage({viewport:{width:1040,height:1000},hasTouch:true})
   const errors=[], results=[]
   page.on('pageerror',error=>errors.push(error.message))
-  page.setDefaultTimeout(90000)
+  page.setDefaultTimeout(Number(process.env.GLASS_TIMEOUT) || 90000)
   try {
     await page.clock.install()
     await page.goto('http://127.0.0.1:18780/#select',{waitUntil:'domcontentloaded'})
@@ -50,7 +50,7 @@ async function record(side) {
       assert.equal(await trigger.innerText(),before)
       await page.keyboard.press('Delete')
       await page.clock.runFor(100)
-      assert.match(await trigger.innerText(),/Choose a speed/)
+      assert.equal(await trigger.innerText(),before)
     }
     assert.deepEqual(errors,[])
     return results
@@ -67,5 +67,5 @@ try {
   assert.equal(official[13].value,'Standard')
   assert.equal(official[19].value,'Same day')
   assert.deepEqual(pro,official)
-  console.log('PASS',keys.length,'keyboard states, IME guard and clear')
+  console.log('PASS',keys.length,'keyboard states, IME guard and non-clearable selection')
 } finally { await browser.close() }

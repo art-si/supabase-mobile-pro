@@ -1,8 +1,24 @@
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
+const source = resolve(import.meta.dirname, '../../packages/mobile-core/native/window/app-android')
+
+export function installStartupWindow(main, namespace) {
+  const java = join(main, 'java', ...namespace.split('.'))
+  const file = join(java, 'MainActivity.java')
+  const code = readFileSync(file, 'utf8')
+  writeFileSync(join(java, 'MobileStartupWindow.java'),
+    readFileSync(join(source, 'MobileStartupWindow.java'), 'utf8').replace(/^package [\w.]+;/, `package ${namespace};`))
+  if (code.includes('new MobileStartupWindow(this)')) return
+  const next = code.replace(/super\.onCreate\(\w+\);/, call => `MobileStartupWindow startup = new MobileStartupWindow(this);
+        bridgeBuilder.addWebViewListener(startup);
+        ${call}
+        startup.waitForFirstFrame();`)
+  if (code === next) throw Error('无法安装安卓启动窗口')
+  writeFileSync(file, next)
+}
+
 export function installWindowTheme(main, namespace) {
-  const source = resolve(import.meta.dirname, '../../packages/mobile-core/src/android')
   const java = join(main, 'java', ...namespace.split('.'))
   const activity = join(java, 'MainActivity.java')
   const code = readFileSync(activity, 'utf8')

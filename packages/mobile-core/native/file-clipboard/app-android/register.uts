@@ -1,0 +1,19 @@
+export function beginFileClipboard(id: string, paste: boolean, url: string): Promise<string> {
+  const activity = UTSAndroid.getUniActivity()
+  if (activity == null) return Promise.resolve('cancel')
+  return new Promise<string>((resolve, _reject) => {
+    FileClipboard.begin(activity, id, paste, url, (reply: string): void => { resolve(reply) })
+  })
+}
+
+export function publishFileClipboard(id: string): Promise<string> {
+  const activity = UTSAndroid.getUniActivity()
+  if (activity == null) return Promise.resolve('cancel')
+  return new Promise<string>((resolve, _reject) => {
+    FileClipboard.publish(activity, id, (reply: string): void => { resolve(reply) })
+  })
+}
+
+export function releaseFileClipboard(id: string): void {
+  FileClipboard.release(id)
+}

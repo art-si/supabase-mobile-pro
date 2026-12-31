@@ -1,12 +1,13 @@
 packages:
   - .
+registries:
+  '@thegw': https://registry.npmjs.org/
 allowBuilds:
   '@parcel/watcher': true
   esbuild: true
   core-js: false
   core-js-pure: false
 publicHoistPattern:
-  - '@capacitor/*'
   - '@dcloudio/*'
   - '@vue/compiler-sfc'
   - '@vue/tsconfig'

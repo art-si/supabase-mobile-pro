@@ -50,8 +50,8 @@ export async function buildMobileIcons() {
 `
   await Promise.all([
     writeFile(resolve(core, 'assets/fonts/mobile-pro-icons.ttf'), subset),
-    writeFile(resolve(core, 'src/icons.ts'), types),
-    writeFile(resolve(core, 'src/styles/icons.scss'), styles)
+    writeFile(resolve(core, 'src/assets/icons/icons.ts'), types),
+    writeFile(resolve(core, 'src/styles/base/icons.scss'), styles)
   ])
   console.log(`Built ${characters.length} shared icons, ${subset.byteLength} byte font`)
 }

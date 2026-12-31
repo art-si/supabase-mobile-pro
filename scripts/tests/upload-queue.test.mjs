@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setImmediate as tick } from 'node:timers/promises'
-import { createUploadQueue } from '../../packages/mobile-core/src/upload-queue.ts'
+import { createUploadQueue } from '../../packages/mobile-core/src/utils/media/upload/upload-queue.ts'
 
 test('invalid concurrency cannot stall or silently unbound uploads', () => {
   for (const limit of [0, -1, 1.5, NaN, Infinity]) {

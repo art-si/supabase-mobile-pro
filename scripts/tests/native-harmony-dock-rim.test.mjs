@@ -1,10 +1,10 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import ts from 'typescript'
 import { effectScope, nextTick, ref, watch } from 'vue'
 
-const source = file => readFileSync(new URL('../../packages/mobile-core/src/' + file, import.meta.url), 'utf8')
+const source = file => coreSource(file)
 const { outputText } = ts.transpileModule(source('native-harmony-dock-rim.ts'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 })

@@ -1,3 +1,4 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
@@ -10,7 +11,7 @@ import * as vue from 'vue'
 import ts from 'typescript'
 import { prepareDockShader, prepareNativeTemplate, prepareTabBarMotion } from '../mobile-x-project.mjs'
 
-const src = name => readFileSync(new URL('../../packages/mobile-core/src/' + name + '.ts', import.meta.url), 'utf8')
+const src = name => coreSource(name + '.ts')
 function moduleOf(source, deps = {}, globals = {}) {
   const { outputText } = ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022
@@ -30,7 +31,7 @@ const { dockProjection, paintDockFace } = moduleOf(src('native-dock-face'))
 
 test('native optical layers are siblings of the rounded material and never inherit its clip', () => {
   const filename = 'MobileBottomNav.vue'
-  const source = readFileSync(new URL('../../packages/mobile-core/src/components/' + filename, import.meta.url), 'utf8')
+  const source = coreSource('components/' + filename)
   const staged = prepareNativeTemplate(source, filename)
   function hostFor(target) {
     const active = [true]
@@ -56,6 +57,17 @@ test('native optical layers are siblings of the rounded material and never inher
     }
   }
   const host = hostFor('APP-ANDROID')
+  for (const [bar, row] of [[host, 'bottom-nav__ink'], [hostFor('APP-HARMONY'), 'bottom-nav__art-row']]) {
+    const resting = bar.children.find(child => child.props?.some(prop =>
+      prop.arg?.content === 'style' && /\brestingStyle\b/.test(prop.exp?.content)))
+    assert.ok(resting, 'missing resting indicator in ' + row)
+    assert.ok(element(bar, 'bottom-nav__indicator--travel'))
+    assert.ok(element(bar, row))
+    assert.ok(bar.children.indexOf(resting) > bar.children.indexOf(element(bar, 'bottom-nav__plate')))
+    assert.ok(bar.children.indexOf(resting) < bar.children.indexOf(element(bar, row)), 'keep resting selection behind branded icons and labels')
+    if (row === 'bottom-nav__art-row') assert.ok(bar.children.indexOf(resting) < bar.children.indexOf(element(bar, 'bottom-nav__face')))
+    assert.ok(bar.children.indexOf(element(bar, 'bottom-nav__indicator--travel')) < bar.children.indexOf(element(bar, row)))
+  }
   assert.ok(element(host, 'bottom-nav__ink'))
   assert.ok(element(hostFor('APP-HARMONY'), 'bottom-nav__face'))
   assert.equal(element(host, 'bottom-nav__underlay'), undefined)
@@ -76,20 +88,22 @@ test('native optical layers are siblings of the rounded material and never inher
   const select = Function('canLift', 'item', 'return ' + feedback.exp.content)
   // Stop at the actual view. An undeclared hover-class on a component
   // loses to the default press class that the component binds itself.
-  const action = readFileSync(new URL('../../packages/mobile-core/src/components/MobileAction.vue', import.meta.url), 'utf8')
+  const action = coreSource('components/MobileAction.vue')
   assert.match(action, /nativeHoverClass\?: string/)
   const binding = action.match(/<view\s+class="mobile-action"[\s\S]*?:hover-class="([^"]+)"/)
-  const actual = Function('nativeHoverClass', 'loading', 'disabled', 'lens', 'return ' + binding[1])
+  const actual = Function('nativeHoverClass', 'loading', 'disabled', 'lens', 'ariaDisabled', 'ariaBusy', 'return ' + binding[1])
   const hover = (lift, item) => actual(select(lift, item), false, false, false)
   assert.equal(actual(undefined, false, false, false), 'mobile-action--pressed')
   assert.equal(actual('custom', false, true, false), 'none')
+  assert.equal(actual('custom', false, false, false, true, false), 'none')
+  assert.equal(actual('custom', false, false, false, false, true), 'none')
   assert.equal(hover(true, {}), 'none')
   assert.equal(hover(true, { action:true }), 'bottom-nav__item--pressed')
   assert.equal(hover(false, {}), 'bottom-nav__item--pressed')
 })
 
 test('Android excludes the whole dock from blur capture, suspends for stacked sheets and lets the lifted lens overflow', () => {
-  const source = readFileSync(new URL('../../packages/mobile-core/src/components/MobileBottomNav.vue', import.meta.url), 'utf8')
+  const source = coreSource('components/MobileBottomNav.vue')
   function branch(platform) {
     const active = [true]
     return source.split('\n').filter(line => {
@@ -103,7 +117,7 @@ test('Android excludes the whole dock from blur capture, suspends for stacked sh
   }
   const covers = vue.ref(0)
   const display = vue.reactive({ settings: { glass: '标准' } })
-  const dock = { railTransform: vue.ref('scaleX(1)') }
+  const dock = { railTransform: vue.ref('scaleX(1)'), face: vue.ref(null) }
   const props = {
     computed: vue.computed, covers, display, dock, layered: vue.ref(true), railHeight: vue.ref(62),
     railWidth: vue.ref(387), palette: vue.ref({ muted: '#333', fill: '#ffffff' }), moving: vue.ref(true), fluid: 'travel',
@@ -115,18 +129,84 @@ test('Android excludes the whole dock from blur capture, suspends for stacked sh
     const css = s.match(/\.bottom-nav__bar--layered\s*\{([^}]+)\}/)[1]
     const script = parse(s).descriptor.scriptSetup.content
     const ast = ts.createSourceFile('dock.ts', script, ts.ScriptTarget.ES2022)
-    const code = ast.statements.filter(node => ts.isVariableStatement(node) &&
-      ['underlayStyle', 'barStyle', 'inkFrame', 'castShadow', 'plateStyle', 'glassAlpha'].includes(node.declarationList.declarations[0].name.getText(ast)))
+    const code = ast.statements.filter(node => ts.isFunctionDeclaration(node) && node.name?.text === 'projectedInk' ||
+      ts.isVariableStatement(node) &&
+      ['underlayStyle', 'barStyle', 'inkFrame', 'castShadow', 'plateStyle', 'glassAlpha', 'railKey', 'workbenchRail'].includes(node.declarationList.declarations[0].name.getText(ast)))
       .map(node => 'export ' + node.getText(ast)).join('\n')
-    return { css, ...moduleOf(code, {}, { ...props, materialFrame: vue.ref({}) }) }
+    return { css, ...moduleOf(code, {}, {
+      ...props, materialFrame: vue.ref({}), shader: vue.ref(true), spectral: vue.ref(false),
+      props: { items: [{}, { iconOnly: true }, {}] },
+      dockProjection: (_lens, _x, y) => ({ sampleY: y })
+    }) }
   }
   const android = styles('APP-ANDROID'), harmony = styles('APP-HARMONY')
+  // Replay the fixed → floating change made from the appearance subpage.
+  const floatingKey = harmony.railKey.value
+  props.floating.value = false
+  props.layered.value = false
+  assert.notEqual(harmony.railKey.value, floatingKey)
+  assert.equal(harmony.barStyle.value.width, '100%')
+  props.railWidth.value = 356
+  props.floating.value = true
+  props.layered.value = true
+  assert.equal(harmony.railKey.value, floatingKey)
+  assert.equal(harmony.barStyle.value.width, '356px')
+  assert.match(branch('APP-HARMONY'), /:key="railKey" :id="dock\.barId"/)
+  assert.match(branch('APP-HARMONY'), /\.bottom-nav__art-row\s*\{[^}]*width:\s*100%/)
+  props.railWidth.value = 387
   assert.match(android.css, /border-radius:\s*spacing\.\$pill/)
   assert.match(android.css, /overflow:\s*visible/)
   assert.doesNotMatch(harmony.css, /border-radius/)
   assert.equal(harmony.barStyle.value.backdropFilter, undefined)
   assert.equal(harmony.underlayStyle.value.backdropFilter, 'blur(14px)')
   assert.equal(android.barStyle.value.backdropFilter, 'blur(14px)')
+  // Android rounds the native em to a whole pixel. An integral em at 2x
+  // must not receive the extra two physical pixels used by the fallback.
+  assert.equal(android.projectedInk(0, false), undefined)
+  assert.equal(android.projectedInk(0, true).top, '1px')
+  assert.equal(harmony.projectedInk(0, false).top, undefined)
+  assert.equal(harmony.projectedInk(0, true).top, '-3px')
+  props.nativeInsets.value['--mobile-type-nav'] = '15px'
+  assert.equal(android.projectedInk(1, true).top, '1.25px')
+  props.nativeInsets.value['--mobile-type-nav'] = '11px'
+  assert.equal(harmony.projectedInk(1, true).top, '-2.75px')
+  props.nativeInsets.value['--mobile-type-nav-advance'] = '0'
+  assert.equal(android.projectedInk(0, true).top, '0px')
+  props.nativeInsets.value['--mobile-type-nav-advance'] = '0.875'
+  assert.equal(android.projectedInk(0, true).top, 11 / 12 * .875 + 'px')
+  delete props.nativeInsets.value['--mobile-type-nav-advance']
+  props.moving.value = false
+  assert.equal(android.projectedInk(1, true), undefined)
+  assert.equal(harmony.projectedInk(1, true).top, '0px')
+  props.moving.value = true
+  delete props.nativeInsets.value['--mobile-type-nav']
+  // The centre action is icon-only. Both labelled columns must stay at the
+  // same height on activation, while the Harmony lens samples the shifted ink.
+  dock.face.value = { x: 8, h: 54 }
+  const ordinaryY = harmony.projectedInk(0, false).sampleY
+  assert.equal(harmony.workbenchRail.value, false)
+  props.nativeInsets.value['--mobile-workbench-rail'] = '1'
+  assert.equal(harmony.workbenchRail.value, false, 'the glass material alone cannot opt in a branded rail')
+  delete props.nativeInsets.value['--mobile-workbench-rail']
+  const workspace = coreSource('components/MobileWorkspace.vue')
+  assert.match(workspace, /if \(!props\.brandDisplay && \(workspaceAppearance \|\| props\.workbenchPreset\)\) \{\s*styles\['--mobile-workbench-nav-label'\] = '1'/)
+  props.nativeInsets.value['--mobile-workbench-nav-label'] = '1'
+  for (const os of ['APP-ANDROID', 'APP-HARMONY']) {
+    assert.match(branch(os), /'bottom-nav__content--workbench': workbenchRail && !item\.iconOnly/)
+    assert.match(branch(os), /\.bottom-nav__content--workbench\s*\{\s*padding-bottom: 2px;/)
+  }
+  assert.equal(android.workbenchRail.value, true)
+  assert.equal(harmony.workbenchRail.value, true)
+  assert.equal(harmony.projectedInk(0, false).sampleY, ordinaryY - 1)
+  assert.equal(harmony.projectedInk(0, true).sampleY, 11)
+  assert.equal(harmony.projectedInk(2, true).sampleY, 11)
+  assert.equal(harmony.projectedInk(1, false).sampleY, 0)
+  props.floating.value = false
+  assert.equal(harmony.workbenchRail.value, false)
+  assert.equal(android.workbenchRail.value, false)
+  props.floating.value = true
+  dock.face.value = null
+  delete props.nativeInsets.value['--mobile-workbench-nav-label']
   assert.equal(android.castShadow.value, true)
   assert.equal(android.plateStyle.value.boxShadow, 'none')
   props.shadowFallback.value = true
@@ -326,7 +406,7 @@ test('Android translates H5 tabFace, including its two optical paths and spectra
   assert.match(shader, /faceHairline\(backdrop/)
   assert.doesNotMatch(shader, /sampler|textureLod|uFront|uFaceCast|uDevicePx|uCssPx|uLightDir|\bvec[234]\b/)
   const plugin = readFileSync(new URL('../../packages/mobile-core/uni_modules/mobile-pro-glass/utssdk/app-android/GlassEffect.java', import.meta.url),'utf8')
-  assert.match(plugin, /if \(inactive \|\| w <= 0 \|\| h <= 0\) \{\s+if \(effect.applied\) ink.setRenderEffect\(null\);\s+effect.applied = false;\s+if \(inactive\) return;/)
+  assert.match(plugin, /if \(inactive \|\| w <= 0 \|\| h <= 0\) \{\s+effect.resetRail\(\);\s+if \(effect.applied\) ink.setRenderEffect\(null\);\s+effect.applied = false;\s+if \(inactive\) return;/)
   for (const uniform of new Set(shader.match(/\bu[A-Z]\w+/g))) {
     assert.ok(plugin.includes('setFloatUniform("' + uniform + '"'), uniform)
   }
@@ -376,7 +456,12 @@ test('Vapor follows the upstream tab model frame for frame through a tap, interr
 function harness(command = -1, bridge, viewport, webStyle = false) {
   let callback, now=0, dispose, timer, reads=0
   const active=vue.ref(0), covered=vue.ref(false), selected=[]
-  const source = src('use-liquid-dock')
+  const { preprocess } = createRequire(import.meta.url)('@dcloudio/uni-cli-shared/lib/preprocess')
+  const flags = webStyle === 'H5' ? { H5: true, APP: false }
+    : webStyle === 'Vapor' || webStyle === 'Android'
+      ? { H5: false, APP: true, VUE3_VAPOR: true, APP_HARMONY: webStyle === 'Vapor', APP_ANDROID: webStyle === 'Android' }
+      : undefined
+  const source = flags ? preprocess(src('use-liquid-dock'), flags, { type: 'js' }) : src('use-liquid-dock')
   // The bridge test reads both the H5 custom properties and the native
   // arguments from a single tick. Ordinary native tests strip H5 blocks.
   const { useLiquidDock } = moduleOf(webStyle || bridge ? source : source.replace(/\/\/ #ifdef H5\r?\n[\s\S]*?\/\/ #endif/g, ''), {
@@ -392,7 +477,8 @@ function harness(command = -1, bridge, viewport, webStyle = false) {
   const dock=useLiquidDock({
     fluid:'travel', active:()=>active.value, key:()=>String(active.value),
     covered:()=>covered.value, count:()=>4, width:()=>336,height:()=>62,viewport,
-    isAction:i=>i===command,enabled:()=>true,glass:()=>true,palette:()=>({page:0xeff1f5,track:0xfafbfc}),
+    isAction:i=>i===command,hasLabel:i=>i!==command,enabled:()=>true,glass:()=>true,
+    palette:()=>({page:0xeff1f5,track:0xfafbfc,label:0x0f6b5b}),
     select:i=>{selected.push(i);active.value=i}
   })
   const point=(x,y=730)=>({clientX:x,clientY:y})
@@ -423,6 +509,21 @@ test('web releases a resting identity transform and keeps translations and trave
   h.run(180)
   assert.equal(h.dock.style.value.transform, 'none')
 })
+test('the H5 build and Vapor resolve the same irregular input and release timeline', () => {
+  const web = harness(-1, undefined, undefined, 'H5'), native = harness(-1, undefined, undefined, 'Vapor')
+  for (const action of [
+    h => h.start(62), h => h.run(1, 67), h => h.move(200), h => h.wait(53),
+    h => h.move(142), h => h.run(1, 42), h => h.wait(39), h => h.end(133),
+    h => h.run(1, 30), h => h.run(1, 108), h => h.run(1, 2100)
+  ]) {
+    action(web)
+    action(native)
+    assert.equal(web.dock.style.value.transform, native.dock.style.value.transform)
+    assert.equal(web.dock.railTransform.value, native.dock.railTransform.value)
+    assert.deepEqual(web.selected, native.selected)
+  }
+  assert.equal(native.dock.readInputPhase(), 2)
+})
 test('late native frames and a MOVE followed by UP between draws retain the official spring phase', () => {
   const steady = harness(), busy = harness(-1, undefined, () => 360)
   for (const h of [steady, busy]) h.start(60)
@@ -449,6 +550,26 @@ test('late native frames and a MOVE followed by UP between draws retain the offi
   assert.deepEqual(busy.dock.restingStyle.value, steady.dock.restingStyle.value)
   assert.equal(busy.dock.railTransform.value, steady.dock.railTransform.value)
 })
+test('a draw in the same millisecond as UP does not shift the lens or the rail', () => {
+  const same = harness(), next = harness()
+  for (const h of [same, next]) {
+    h.start(60)
+    h.run(30)
+    h.move(77.5)
+    h.run(25)
+    h.move(92)
+    h.wait(37)
+    h.end(92)
+  }
+  same.run(1, 0)
+  for (let i = 0; i < 8; i++) {
+    same.run(1)
+    next.run(1)
+    assert.deepEqual(same.dock.face.value, next.dock.face.value)
+    assert.equal(same.dock.railTransform.value, next.dock.railTransform.value)
+  }
+})
+
 test('a delayed release draw does not lower the glass for the entire interval before arrival', () => {
   const steady = harness(), busy = harness()
   for (const h of [steady, busy]) {
@@ -464,6 +585,20 @@ test('a delayed release draw does not lower the glass for the entire interval be
     assert.deepEqual(busy.dock.face.value, steady.dock.face.value)
     assert.equal(busy.dock.railTransform.value, steady.dock.railTransform.value)
   }
+})
+
+test('Android and Harmony match the H5 resting inset without moving the optical track', () => {
+  for (const renderer of ['Vapor', 'Android']) {
+    const { dock } = harness(-1, undefined, undefined, renderer)
+    const { top, left, height, width } = dock.style.value
+    const border = 1
+    assert.equal(border + parseFloat(top) + parseFloat(height) / 2, 62 / 2)
+    assert.equal(border + parseFloat(left) + parseFloat(width) / 2, 8 + 80 / 2)
+    assert.equal(dock.restingStyle.value.top, '4px')
+    assert.equal(dock.restingStyle.value.height, '54px')
+  }
+  const web = harness(-1, undefined, undefined, 'H5')
+  assert.equal(web.dock.style.value.top, undefined)
 })
 
 test('a dock follows and magnifies the moving tab, then lands under the finger with a single navigation', async () => {
@@ -490,7 +625,8 @@ test('a dock follows and magnifies the moving tab, then lands under the finger w
   assert.match(h.dock.style.value.transform,/translateX\(160px\) scaleX\(1\) scaleY\(1\)/)
 })
 
-test('Android sends only the foreground layer the H5 optical frame and releases it when covered', async () => {
+test('Android commits the rail and foreground together on the H5 timeline and releases both when covered', async () => {
+  const web = harness(-1, undefined, undefined, 'H5')
   const frames = []
   const h = harness(-1, {
     bindGlass(_bar, _id, enabled) { assert.equal(enabled, false); return 1 },
@@ -498,22 +634,31 @@ test('Android sends only the foreground layer the H5 optical frame and releases 
   })
   try {
     h.start(60)
+    web.start(60)
     for (let i = 0; i < 80; i++) {
-      if (i === 12) h.move(182)
-      if (i === 22) h.end(182)
-      h.run(1)
+      for (const target of [web, h]) {
+        if (i === 12) target.move(182)
+        if (i === 22) target.end(182)
+        target.run(1)
+      }
       await vue.nextTick()
       const style = h.dock.style.value
       const up = Number(style['--mobile-dock-up'])
       if (up <= .002) break
-      assert.deepEqual(frames.at(-1), [
+      const [tx, ty, sx, sy] = frames.at(-1).slice(16)
+      assert.equal(web.dock.railTransform.value,
+        'translateX(' + tx.toFixed(3) + 'px) translateY(' + ty.toFixed(3) +
+        'px) scaleX(' + sx.toFixed(5) + ') scaleY(' + sy.toFixed(5) + ')')
+      assert.equal(h.dock.railTransform.value, 'translateX(0px) translateY(0px) scaleX(1) scaleY(1)')
+      assert.deepEqual(frames.at(-1).slice(0, 16), [
         h.dock.inkId, 320, Number(style['--mobile-dock-center']) - 8, Number(style['--mobile-dock-width']),
         Number(style['--mobile-dock-height']), up, 1 + reference.TAB_BAR.magnify * Number(style['--mobile-dock-size']), false,
-        Number(style['--mobile-dock-size']), 62, 0xeff1f5, 0xfafbfc
+        Number(style['--mobile-dock-size']), 62, 0xeff1f5, 0xfafbfc, 0x0f6b5b, 15, 4, h.dock.barId
       ])
       assert.equal(h.dock.inkStyle(0).transform, 'scale(1)')
       assert.equal(h.dock.raisedStyle.value.opacity, Math.min(1, up / .25))
-      assert.equal(h.dock.restingStyle.value.opacity + h.dock.raisedStyle.value.opacity, 1)
+      assert.equal(h.dock.restingStyle.value.opacity, up >= .25 ? 0 : 1)
+      assert.equal(h.dock.restingStyle.value.transform, style.transform)
     }
     assert.ok(frames.length > 22)
     assert.equal(frames.at(-1)[1], 0)
@@ -530,8 +675,7 @@ test('Android sends only the foreground layer the H5 optical frame and releases 
 
 test('a retained Android or Harmony dock is covered until its own page returns', () => {
   const { preprocess } = createRequire(import.meta.url)('@dcloudio/uni-cli-shared/lib/preprocess')
-  const file = new URL('../../packages/mobile-core/src/components/MobileBottomNav.vue', import.meta.url)
-  const setup = parse(readFileSync(file, 'utf8')).descriptor.scriptSetup.content
+  const setup = parse(coreSource('components/MobileBottomNav.vue')).descriptor.scriptSetup.content
   for (const target of ['APP_ANDROID', 'APP_HARMONY']) {
     const source = preprocess(setup, { APP: true, VUE3_VAPOR: true, [target]: true }, { type: 'js' })
     const hooks = source.split('\n').filter(line => /^(const dockPageVisible = |onPage(?:Hide|Show)\()/.test(line))
@@ -608,7 +752,8 @@ test('Android prepares without drawing, coalesces a steady hold and resumes on a
     await tick(300)
     const count = frames.length
     assert.equal(h.dock.shader.value, true)
-    assert.equal(frames.at(-1)[2], 40)
+    // Android coalesces held lens positions within 0.0001px of its last submission.
+    assert.ok(Math.abs(frames.at(-1)[2] - 40) < .0001)
     await tick(100)
     assert.equal(frames.length, count)
     assert.equal(h.pending, true)
@@ -641,6 +786,20 @@ test('a shaderless lens applies the same zoom only to content under its moving c
   assert.equal(zoom(1), 1)
   assert.deepEqual(h.selected, [])
 })
+test('Vapor releases the selected slot once on touchend while H5 retains its click path', () => {
+  for (const target of ['Vapor', 'H5']) {
+    const h = harness(2, undefined, () => 360, target)
+    h.start(140)
+    h.end(140)
+    assert.deepEqual(h.selected, target === 'Vapor' ? [1] : [])
+    assert.equal(h.dock.suppressClick(), target === 'Vapor')
+    h.start(220)
+    h.end(220)
+    assert.equal(h.dock.suppressClick(), false)
+    assert.deepEqual(h.selected, target === 'Vapor' ? [1] : [])
+    h.dispose()
+  }
+})
 test('tap-only actions, vertical scroll, cancellation and a covering sheet never trigger a drag route', async () => {
   for (const reason of ['action','scroll','cancel','sheet']) {
     const h=harness(2)
@@ -657,4 +816,24 @@ test('tap-only actions, vertical scroll, cancellation and a covering sheet never
     assert.equal(h.pending,false)
     assert.match(h.dock.style.value.transform,/translateX\(0px\) scaleX\(1\) scaleY\(1\)/)
   }
+})
+
+test('a cached Vapor dock resumes raised glass after a separate route returns', async () => {
+  const h = harness(-1, undefined, () => 360, 'Vapor')
+  h.start(140)
+  h.run(4)
+  h.end(140)
+  h.dock.remember('1')
+  h.covered.value = true
+  await vue.nextTick()
+  assert.equal(h.dock.refracting.value, false)
+  h.wait(40)
+  h.covered.value = false
+  await vue.nextTick()
+  h.run(1)
+  assert.ok(h.dock.cover.value > 0)
+  h.run(150)
+  assert.equal(h.dock.cover.value, 0)
+  assert.deepEqual(h.selected, [1])
+  h.dispose()
 })

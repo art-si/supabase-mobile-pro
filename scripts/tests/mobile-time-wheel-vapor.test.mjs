@@ -1,9 +1,9 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 
-const wheel=readFileSync(new URL('../../packages/mobile-core/src/components/MobileTimeWheel.vue',import.meta.url),'utf8')
-const picker=readFileSync(new URL('../../packages/mobile-core/src/components/MobileTimePicker.vue',import.meta.url),'utf8')
+const wheel=coreSource('components/MobileTimeWheel.vue')
+const picker=coreSource('components/MobileTimePicker.vue')
 
 function adapted(source,enabled) {
   const branches=[true]
@@ -41,6 +41,19 @@ test('ordinary H5 still chooses Vue Reel when available and uses the plain fallb
   assert.equal(evaluateShowReel(target,false,true),false)
   assert.equal(evaluateShowReel(target,true,false),false)
   assert.match(target,/MobileWebWheelColumn :options="hours"/)
+})
+
+test('the H5 glass calendar reserves the compact wheel height without shrinking the standalone time picker',()=>{
+  const target=adapted(wheel,{H5:true})
+  const calendar=coreSource('components/MobileCalendarDate.vue')
+  assert.match(adapted(calendar,{H5:true}),/<MobileTimeWheel\b[^>]*\bcompact\b/)
+  assert.doesNotMatch(adapted(picker,{H5:true}),/<MobileTimeWheel\b[^>]*\bcompact\b/)
+  assert.match(target,/v-if="showReel"[^>]*'mobile-time-reel--compact': compact/)
+  const compact=target.match(/\.mobile-time-reel\.mobile-time-reel--compact\s*\{([^}]+)\}/)?.[1]
+  assert.ok(compact)
+  assert.match(compact,/\bheight:\s*132px;/)
+  assert.match(compact,/min-height:\s*0;/)
+  assert.match(compact,/overflow:\s*clip;/)
 })
 
 test('native controls and temporary draft confirmation are not changed by the H5 choice',()=>{

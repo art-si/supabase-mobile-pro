@@ -1,3 +1,4 @@
+import { review } from './render-review.mjs'
 // Runs unchanged in the browser on decoded, equally sized RGBA buffers.
 // Keep the exact count separate from severity. A small average must never
 // hide a missing glyph, a flattened highlight or an off-centre selection.
@@ -61,7 +62,7 @@ export function emulatorTarget(platform, address, model) {
 }
 
 const platforms = ['android', 'harmony']
-const visits = ['0-钓友圈', '1-找钓位', '2-举报', '3-我的', '4-钓友圈']
+const visits = [...review.routes, review.routes[0]].map((route, i) => i + '-' + route.label)
 
 // A partial run must not shrink the denominator. A duplicate capture isn't
 // evidence for another tab or another phase of the gesture.
@@ -87,7 +88,7 @@ export function renderPassed({ results, errors, motion, physical }, phases) {
   const frames = new Map(results.map(row => [row.name, row]))
   const gestures = new Map(motion.map(row => [row.name, row]))
   for (const platform of platforms) {
-    const repeat = frames.get(platform + '-4-钓友圈').repeat
+    const repeat = frames.get(platform + '-' + visits.at(-1)).repeat
     if (repeat?.h5?.page?.changed !== 0 || repeat?.native?.page?.changed !== 0) return false
     for (const phase of phases) {
       const name = platform + '-motion-' + phase
@@ -97,11 +98,28 @@ export function renderPassed({ results, errors, motion, physical }, phases) {
   return true
 }
 
+// Keep the complete former verdict reproducible. Only the pair used for the
+// pixel comparison changes. Missing DPR 1 images, failed same-renderer resets,
+// incomplete timing, a stale build or missing refraction still fail the run.
+export function renderVerdicts(report, physical, phases) {
+  const legacy = { coverage: frameCoverage(report.results, phases), passed: renderPassed(report, phases) }
+  const expected = legacy.coverage.expected
+  const evidence = new Map(report.results.map(row => [row.name, row]))
+  const results = physical.results.map(({ name, scaled }) =>
+    ({ name, stats: scaled?.stats, repeat: evidence.get(name)?.repeat }))
+  const motion = report.motion.map(({ name, evidenceErrors }) => ({ name, passed: evidenceErrors?.length === 0 }))
+  const complete = report.results.length === expected && !legacy.coverage.missing.length &&
+    report.results.every(row => Number.isSafeInteger(row.stats?.page?.changed) && row.stats.page.changed >= 0)
+  const scaled = { coverage: frameCoverage(results, phases),
+    passed: complete && renderPassed({ ...report, results, motion }, phases) }
+  return { legacy, scaled }
+}
+
 // Keep the observed offsets with the images. Neither the browser nor a
 // simulator can guarantee that a screenshot landed on a given vsync.
 export function renderEvidenceTable({ results, motion }) {
   const phases = { press: '按住', drag: '拖动', release: '释放', settle: '复位' }
-  const labels = ['钓友圈', '找钓位', '举报', '我的', '返回钓友圈']
+  const labels = [...review.routes.map(route => route.label), '返回' + review.routes[0].label]
   const rows = results.map(({ name, stats, repeat }, index) => {
     const [target, step, phase] = name.split('-')
     const sample = motion.find(r => r.name === name)
@@ -118,7 +136,7 @@ export function renderEvidenceTable({ results, motion }) {
   const { exact, expected, missing, duplicates } = frameCoverage(results, Object.keys(phases))
   const absent = missing.length ? '<p>未采集到 ' + missing.join('、') + '</p>' : ''
   const repeated = duplicates.length ? '<p>重复采集 ' + duplicates.join('、') + '</p>' : ''
-  return `<h2>整页零差异 ${exact} / ${expected}</h2>${absent}${repeated}
+  return `<h2>独立 DPR 1 历史口径 · 整页零差异 ${exact} / ${expected}</h2>${absent}${repeated}
     <p>采样时间和逻辑像素复位差异按 H5 / 原生排列。返回首页时对比首次进入的整页，松手复位时对比手势前的底栏。最后一列直接检查模拟器原图的底栏。采样时间从各阶段开始计算，四个采样点无法证明整段动画逐帧一致。</p>
     <div style="overflow-x:auto"><table style="white-space:nowrap"><thead><tr><th>画面</th>
     <th>整页差异 / 总像素</th><th>底栏差异 / 总像素</th><th>采样时间（毫秒）</th><th>各自复位差异（逻辑像素）</th><th>原生底栏复位差异（物理像素）</th>

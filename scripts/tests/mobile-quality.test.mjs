@@ -1,6 +1,157 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { inspectMobileSource } from '../check-mobile-quality.mjs'
+import { inspectMobileLayout, inspectMobileSource, inspectPageFiles, pageLinkChecker } from '../check-mobile-quality.mjs'
+
+test('authored components use named directories and page-level children stay private', () => {
+  const root = 'modules/supabase-mobile-example/src/'
+  for (const file of ['components/forms/DateField/index.vue', 'components/forms/DateField/modules/CalendarDay.vue',
+    'components/forms/DateField/modules/calendar/MonthRow.vue',
+    'pages/home/index.vue', 'pages/order/StaffCreate.vue', 'pages/order/modules/OrderPicker.vue', 'App.vue']) {
+    assert.equal(inspectMobileLayout(root + file), undefined, file)
+  }
+  for (const file of ['pages/order/staff-create.vue', 'pages/order/create.vue', 'components/DateField.vue',
+    'components/forms/dateField/index.vue', 'components/forms/DateField/modules/index.vue',
+    'pages/order/modules/form/index.vue', 'pages/order/modules/Staff/Picker.vue', 'pages/Order/Create.vue', 'components/forms/DateField/modules/calendar/index.vue',
+    'components/forms/DateField/modules/dayItem.vue', 'android/Window.java', 'orders.ts', 'services/order.ts']) {
+    assert.ok(inspectMobileLayout(root + file), file)
+  }
+  assert.equal(inspectMobileLayout('modules/supabase-mobile-note/src/components/common/NoteIcon.vue'), undefined)
+})
+
+test('the shared package cannot own an app entry point or register business routes', () => {
+  for (const path of ['pages/home/index.vue', 'pages.json', 'App.uvue', 'main.ts', 'main.uts', 'manifest.json']) {
+    assert.match(inspectMobileLayout('packages/mobile-core/src/' + path), /入口和页面路由/, path)
+    assert.equal(inspectMobileLayout('modules/supabase-mobile-example/src/' + path), undefined, path)
+  }
+  assert.equal(inspectMobileLayout('packages/mobile-core/src/components/auth/Login/index.vue'), undefined)
+})
+
+test('shared components and styles use layout options instead of application page selectors', () => {
+  const classes = new Set(['example-page'])
+  const issues = (path, text) => inspectMobileSource(path, text, undefined, undefined, undefined, classes)
+  const css = '.example-page .action { gap: 8px }'
+  assert.match(issues('packages/mobile-core/src/styles/layout.scss', css)[0].rule, /子仓页面类名/)
+  assert.match(issues('packages/mobile-core/src/utils/layout.ts', "classes.includes('example-page')")[0].rule, /子仓页面类名/)
+  assert.deepEqual(issues('modules/supabase-mobile-example/src/styles/layout.scss', css), [])
+  assert.deepEqual(issues('packages/mobile-core/src/utils/layout.ts', "classes.includes('mobile-compact')"), [])
+})
+
+test('source assets require exact case and apps use public module IDs', () => {
+  const file = 'modules/supabase-mobile-example/src/pages/home/check.ts'
+  const files = new Set(['assets/icons/Brand.svg'])
+  const imports = [
+    "import logo from '@/assets/icons/Brand.svg?raw'",
+    "import wrong from '../../assets/icons/brand.svg?url'",
+    "import { theme as generated } from '@/_mobile-core/theme'",
+    "import { setting } from '../../../../../packages/mobile-core/src/stores/appearance/theme'",
+    "import { theme } from '@mobile-core/theme'",
+  ].join('\n')
+  const issues = inspectMobileSource(file, imports, undefined, new Map([['theme.ts', 'stores/appearance/theme.ts']]), files)
+  assert.deepEqual(issues.map(f => f.line), [2, 3, 4])
+  assert.match(issues[0].rule, /大小写/)
+  for (const issue of issues.slice(1)) assert.match(issue.rule, /@mobile-core/)
+})
+
+test('private imports stay inside their owner, including aliases and nested modules', () => {
+  const catalog = new Map([['components/Hint.vue', 'components/forms/Field/modules/Hint.vue']])
+  const root = 'modules/supabase-mobile-example/src/'
+  const inspect = (path, source) => inspectMobileSource(root + path, source, undefined, catalog)
+  const imports = [
+    "import Filter from '../list/modules/Filter.vue'",
+    "const drawer = () => import('@/pages/list/modules/dialogs/Drawer.vue')",
+    "import Panel from '@/components/forms/Range/modules/Panel.vue?raw'",
+    "export { default as Hint } from '@mobile-core/components/Hint.vue'",
+    "import Range from '@/components/forms/Range/index.vue'",
+    "const label = '../list/modules/Filter.vue'",
+  ].join('\n')
+  assert.deepEqual(inspect('pages/details/imports.ts', imports).map(f => f.line), [1, 2, 3, 4])
+  assert.deepEqual(inspect('pages/list/modules/dialogs/Local.ts', "import Filter from '../Filter.vue'"), [])
+  assert.deepEqual(inspect('pages/list/entry.ts', "import Drawer from '@/pages/list/modules/dialogs/Drawer.vue'"), [])
+  assert.deepEqual(inspect('components/forms/Range/index.vue',
+    "<script setup>import Panel from './modules/Panel.vue'\ndefineOptions({ name: 'Range' })</script>"), [])
+})
+
+test('app index components keep the same public name in runtime inspection', () => {
+  const file = 'modules/supabase-mobile-example/src/components/forms/DateField/index.vue'
+  for (const script of ["defineOptions({ name: 'Field' })", "const id = 'DateField'"]) {
+    const issues = inspectMobileSource(file, '<script setup>' + script + '</script>')
+    assert.equal(issues.length, 1)
+    assert.match(issues[0].rule, /defineOptions.*DateField/)
+  }
+  const setup = "<script setup>defineOptions({ options: { virtualHost: true }, name: 'DateField' })</script>"
+  assert.deepEqual(inspectMobileSource(file, setup), [])
+  assert.deepEqual(inspectMobileSource(file.replace('-example/', '-note/'), '<template><view /></template>'), [])
+})
+
+test('module paths use disk spelling on every host and imports stay in the same app', () => {
+  const here = 'modules/supabase-mobile-example/src/'
+  const catalog = new Map([['theme.ts', 'stores/appearance/theme.ts']])
+  const files = new Set(['components/list/Row/index.vue', 'api/items.ts', 'utils/date/index.ts'])
+  const inspect = source => inspectMobileSource(here + 'pages/list/index.vue',
+    '<script setup>\n' + source.join('\n') + '\n</script>', undefined, catalog, files)
+  assert.deepEqual(inspect([
+    "import Row from '@/components/list/Row/index.vue?raw'",
+    "import { list } from '../../api/items'",
+    "const date = import('@/utils/date')",
+    "import { theme } from '@mobile-core/theme'",
+    "import Resource from '@/uni_modules/platform-plugin'",
+    "import { parse } from '../../../supabase/functions/_shared/date'",
+  ]), [])
+  const findings = inspect([
+    "import Row from '@/components/list/row/index.vue'",
+    "export { list } from '../../api/Items'",
+    "const theme = import('@mobile-core/Theme')",
+    "const other = require('../../../../supabase-mobile-other/src/api/read')",
+  ])
+  assert.deepEqual(findings.map(f => f.line), [2, 3, 4, 5])
+  assert.match(findings[2].rule, /公共模块/)
+  assert.match(findings[3].rule, /其他子仓/)
+})
+
+test('route matching is case-sensitive on Windows as well as Linux', () => {
+  const files = new Set(['pages/orders/index.vue', 'pages/orders/Detail.vue', 'pages/orders/modules/DetailRow.vue'])
+  const pages = [{ route: 'pages/orders/index' }, { route: 'pages/orders/Detail' }]
+  assert.deepEqual(inspectPageFiles(pages, files), [])
+  const issues = inspectPageFiles([{ route: 'pages/orders/index' }, { route: 'pages/orders/detail' }], files)
+  assert.ok(issues.some(issue => issue.path === 'pages.json' && issue.rule.includes('detail')))
+  assert.ok(issues.some(issue => issue.path === 'pages/orders/Detail.vue'))
+  assert.ok(inspectPageFiles([...pages, { route: 'pages/orders/modules/DetailRow' }], files).length)
+})
+
+test('local page links retain route spelling in templates, expressions and static links', () => {
+  const check = pageLinkChecker([{ route: 'pages/order/StaffCreate' }])
+  const source = [
+    '<template><navigator url="/pages/order/staff-create"/></template>',
+    '<script setup lang="ts">',
+    'const path = `/pages/order/staffcreate?id=${id}`',
+    "const returnUrl = '#/pages/order/staffCreate?from=list'",
+    "const page = '/pages/order/StaffCreate?id=1'",
+    "const external = 'https://example.test/#/pages/order/staff-create'",
+    "const other = '/pages/another/index'",
+    'const dynamic = `/pages/order/${type}`',
+    '</script>',
+  ].join('\n')
+  assert.deepEqual(inspectMobileSource('Page.vue', source, check).map(f => f.line), [1, 3, 4])
+})
+
+test('shared modules cannot import application source, including re-exports and dynamic imports', () => {
+  const file = 'packages/mobile-core/src/utils/example.ts'
+  const source = [
+    "import Example from '@/pages/example.vue'",
+    "export { rule } from '../../../../modules/example/src/rule'",
+    "const page = () => import('@/pages/example.vue')",
+    "const rules = require('../../../../modules/example/src/rule')",
+    "import local = require('@/api/local')",
+    "type RecordItem = import('@/api/local').RecordItem",
+    "import { open } from '@/uni_modules/mobile-pro-links'",
+    "import { theme } from './theme'",
+    "const description = '@/pages/example.vue'",
+  ].join('\n')
+  const findings = inspectMobileSource(file, source)
+  assert.deepEqual(findings.map(({ rule, line }) => [rule, line]),
+    [1, 2, 3, 4, 5, 6].map(line => ['公共代码引用子仓源码', line]))
+  assert.deepEqual(inspectMobileSource('modules/example/src/home.ts', source), [])
+})
 
 test('mobile checks distinguish configuration and SDK contracts from embedded deployment settings', () => {
   const endpoint = 'https://example.supabase.co'
@@ -31,6 +182,17 @@ test('both Vue script blocks and the template are checked with original line num
   const findings = inspectMobileSource('App.vue', source)
   assert.deepEqual(findings.map(item => item.line).sort(), [1, 3, 4, 6])
   assert.equal(inspectMobileSource('errors.ts', 'const show = e => e instanceof Error ? e.message : fallback')[0]?.rule, '透出未分类异常')
+})
+
+test('encoding checks accept both newline forms and flag malformed UTF-8 without disclosing the line', () => {
+  assert.deepEqual(inspectMobileSource('Page.vue', '<template>\r\n  <text>日期</text>\n</template>'), [])
+  for (const bytes of [[0xe4, 0xb8], [0xff], [0x00]]) {
+    const text = '/* 正常 */\r\n/* private ' + Buffer.from(bytes).toString('utf8') + ' */'
+    const [issue] = inspectMobileSource('fields.ts', text)
+    assert.equal(issue.line, 2)
+    assert.match(issue.rule, /UTF-8/)
+    assert.doesNotMatch(JSON.stringify(issue), /private/)
+  }
 })
 
 test('diagnostics omit credentials, including those in configuration and native files', () => {

@@ -8,14 +8,14 @@ import { resolve } from 'node:path'
 import { createRequire } from 'node:module'
 
 const require=createRequire(import.meta.url)
-const core=resolve(import.meta.dirname,'../packages/mobile-core/src')
+import { coreSource } from './mobile-core-source.mjs'
 const harmony=process.argv.includes('--harmony')
 const scale=harmony?2:1
 const out=resolve(import.meta.dirname,'../artifacts/glass-controls/slide-flow',scale+'x')
 mkdirSync(out,{recursive:true})
 function native(file) {
   const stack=[true]
-  return readFileSync(resolve(core,file),'utf8').split(/\r?\n/).filter(line=>{
+  return coreSource(file).split(/\r?\n/).filter(line=>{
     const directive=line.match(/(?:\/\/|<!--|\/\*)\s*#(ifndef|ifdef|endif)\s*([A-Z0-9-]*)/)
     if(!directive)return stack.at(-1)
     const [,op,target]=directive

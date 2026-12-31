@@ -45,7 +45,7 @@
 
 ## 系统返回与退出
 
-- 应用入口调用一次 `useAppBack()`。使用 `usePendingHome()` 的应用已包含注册。根页第一次系统返回提示“再按一次退出应用”1.8 秒，在同一根页 2 秒内再次返回才交给宿主退出。超时、切后台、切换底栏、进入其他页面或打开弹层后重置。时间窗、中文提示和清理逻辑统一维护在 `packages/mobile-core/src/root-back.ts`。
+- 应用入口调用一次 `useAppBack()`。使用 `usePendingHome()` 的应用已包含注册。根页第一次系统返回提示“再按一次退出应用”1.8 秒，在同一根页 2 秒内再次返回才交给宿主退出。超时、切后台、切换底栏、进入其他页面或打开弹层后重置。时间窗、中文提示和清理逻辑统一维护在 `packages/mobile-core/src/composables/navigation/back/root-back.ts`。
 - 每次只消耗一层。先让系统收键盘，之后关闭最上层预览、弹窗、抽屉，遵守禁止关闭、保存中和未保存确认。子页一次返回交给原来的路由。普通浏览器保留历史导航。隐私拒绝、退出账号和微信胶囊关闭属于明确操作，保留原流程。
 - Android Capacitor 只在真实桥接环境监听 App.backButton。先处理遮罩和 Uni 页面栈，最后调用 App.exitApp。鸿蒙及 Android 的 uni-app x 使用 [onLastPageBackPress](https://doc.dcloud.net.cn/uni-app-x/collocation/app.html) 和 [uni.exit](https://doc.dcloud.net.cn/uni-app-x/api/exit.html)，在真机或模拟器核对页面 onBackPress 的优先级和进程状态。鸿蒙 Vapor 页面使用 MobileWorkspace 的页内提示。鸿蒙 6.1 模拟器实测原生 toast 会拦下第二次返回，日志出现 Overlay consumed backpressed event。验收要查第二次按键与 TerminateSelf，不能只看提示是否出现。
 - 微信编译时由 `scripts/mobile-page-back.mjs` 给每个已声明页面末尾注入一个无蒙层的 [page-container](https://developers.weixin.qq.com/miniprogram/dev/component/page-container.html)。只在可用基础库、活跃根页或需要返回的弹层启用，弹层通过 `useOverlayFocus` 或 `useWeixinBackLayer` 注册。一次离开只销毁一个实例，避免重复 afterleave。提示期间让微信处理第二次返回，不能拦截胶囊关闭或系统强制结束。低版本保留系统行为。

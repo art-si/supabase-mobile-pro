@@ -33,4 +33,5 @@ useNativeIconFont()
 @include groups.styles();
 @include typography.apply();
 @include workbench.apply('.appearance-host', 'appearance', true);
+@include workbench.interactions('.appearance-host');
 </style>

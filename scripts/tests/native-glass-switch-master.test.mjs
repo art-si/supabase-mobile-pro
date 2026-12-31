@@ -1,10 +1,10 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
 import ts from 'typescript'
 
-const source=readFileSync(new URL('../../packages/mobile-core/src/components/MobileGlassSwitch.vue',import.meta.url),'utf8')
-const modelSource=readFileSync(new URL('../../packages/mobile-core/src/glass-switch-model.ts',import.meta.url),'utf8')
+const source=coreSource('components/MobileGlassSwitch.vue')
+const modelSource=coreSource('glass-switch-model.ts')
 const tsOptions={module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
 const model={}
 Function('exports',ts.transpileModule(modelSource,{compilerOptions:tsOptions}).outputText)(model)

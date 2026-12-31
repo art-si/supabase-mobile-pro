@@ -1,11 +1,10 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
 const load=name=>{
-  const path=new URL('../../packages/mobile-core/src/'+name+'.ts',import.meta.url)
-  const {outputText}=ts.transpileModule(readFileSync(path,'utf8'),{compilerOptions:{
+  const {outputText}=ts.transpileModule(coreSource(name+'.ts'),{compilerOptions:{
     module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,
   }})
   const api={}

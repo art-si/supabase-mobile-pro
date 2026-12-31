@@ -1,9 +1,9 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 
-const script = readFileSync(new URL('../../packages/mobile-core/src/h5-boot-recovery.js', import.meta.url), 'utf8')
+const script = coreSource('assets/boot/h5-boot-recovery.js')
 function fixture() {
   const eventHandlers = {}, timers = [], message = { textContent: '正在加载工作台…' }, button = { hidden: true }
   const location = new URL('https://app.example/#/original?tab=map')

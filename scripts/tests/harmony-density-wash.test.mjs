@@ -1,52 +1,10 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { compileRaster, runRaster } from './harmony-raster-host.mjs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { workspaceWashPlan } from '../../packages/mobile-core/src/native-workspace-wash.ts'
-
-const cpp = join(import.meta.dirname, '../../packages/mobile-core/native/harmony-dock/cpp')
-const fixture = join(import.meta.dirname, 'harmony-density-wash.cpp')
-const executable = process.platform === 'win32' ? 'wash.exe' : 'wash'
-const flags = ['-std=c++17', '-O3', '-fno-fast-math', '-ffp-contract=off', '-fno-math-errno', '-I', cpp]
-
-function run(cwd, command, args) {
-  const result = spawnSync(command, args, { cwd, windowsHide: true, encoding: 'utf8' })
-  if (result.error?.code === 'ENOENT') return false
-  assert.equal(result.status, 0, result.error?.message || result.stderr || result.stdout || command)
-  return true
-}
-
-function compile(dir) {
-  const { CXX, DEVECO_SDK_HOME, OHOS_NATIVE_HOME } = process.env
-  const windows = process.platform === 'win32'
-  const compilers = windows ? ['c++', 'clang++', 'g++', 'cl.exe'] : ['c++', 'clang++', 'g++']
-  for (const compiler of CXX ? [CXX] : compilers) {
-    const args = /(^|[\\/])cl(\.exe)?$/i.test(compiler)
-      ? ['/nologo', '/std:c++17', '/O2', '/fp:strict', '/utf-8', '/I', cpp, fixture, '/Fe:' + executable]
-      : [...flags, fixture, '-o', executable]
-    if (run(dir, compiler, args)) return compiler
-  }
-  // DevEco ships a host Clang and LLD, but Windows may have no MSVC SDK.
-  if (CXX || !windows || process.arch !== 'x64') return
-  const registry = spawnSync('reg.exe', ['query', 'HKLM\\SOFTWARE\\Huawei\\DevEco Studio', '/s', '/ve'],
-    { encoding: 'utf8', windowsHide: true })
-  const studio = registry.stdout?.match(/REG_SZ\s+(.+)/)?.[1].trim()
-  const sdk = DEVECO_SDK_HOME || (studio && join(studio, 'sdk'))
-  const native = OHOS_NATIVE_HOME || (sdk && join(sdk, 'default/openharmony/native'))
-  if (!native) return
-  const clang = join(native, 'llvm/bin/clang++.exe'), lld = join(native, 'llvm/bin/lld-link.exe')
-  if (!existsSync(clang) || !existsSync(lld)) return
-  const inc = join(native, 'sysroot/usr/include')
-  assert.ok(run(dir, clang, [...flags, '--target=x86_64-pc-windows-msvc', '-ffreestanding',
-    '-DWASH_SDK_HOST', '-D__DEFINED_size_t', '-fno-stack-protector', '-fno-exceptions', '-fno-rtti',
-    '-idirafter', inc, '-idirafter', join(inc, 'x86_64-linux-ohos'), '-c', fixture, '-o', 'wash.obj']))
-  writeFileSync(join(dir, 'crt.def'), 'LIBRARY msvcrt.dll\nEXPORTS\nfopen\nfread\nfwrite\nfclose\nmemset\nsqrt\nceil\n')
-  assert.ok(run(dir, lld, ['/dll', '/noentry', '/machine:x64', '/def:crt.def', '/implib:crt.lib']))
-  assert.ok(run(dir, lld, ['/entry:main', '/subsystem:console', '/nodefaultlib', '/out:wash.exe', 'wash.obj', 'crt.lib']))
-  return clang
-}
+import { workspaceWashPlan } from '../../packages/mobile-core/src/utils/glass/dock/native-workspace-wash.ts'
 
 // Check every output byte independently of the C++ ellipse bounds. Each
 // RGB sample uses the wash plan in logical units at a physical pixel centre.
@@ -86,7 +44,7 @@ function reference(plan, width, height, density) {
 test('Harmony workspace raster matches per-pixel light, coverage and tile phase at physical density', t => {
   const dir = mkdtempSync(join(tmpdir(), 'harmony-wash-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const compiler = compile(dir)
+  const compiler = compileRaster(dir, 'harmony-density-wash.cpp', ['-fno-math-errno'])
   if (!compiler) return t.skip('No host C++17 compiler available. Set CXX or OHOS_NATIVE_HOME.')
   let bytes = 0
   for (const [width, height, density, dark, auth] of [
@@ -105,7 +63,7 @@ test('Harmony workspace raster matches per-pixel light, coverage and tile phase 
     const args = Float64Array.from([width, height, density, plan.base, ...plan.layers.split(',').map(Number)])
     assert.equal(args.length, 36)
     writeFileSync(join(dir, 'plan.bin'), new Uint8Array(args.buffer))
-    assert.ok(run(dir, join(dir, executable), []))
+    runRaster(dir)
     const actual = readFileSync(join(dir, 'wash.bin'))
     const expected = reference(plan, width, height, density)
     assert.equal(actual.length, expected.length)

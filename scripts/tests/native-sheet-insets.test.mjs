@@ -1,0 +1,261 @@
+import { coreSource } from '../mobile-core-source.mjs'
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { computed, effectScope, nextTick, onScopeDispose, reactive, ref, watch } from 'vue'
+import ts from 'typescript'
+import { glassScript } from './glass-platform.mjs'
+
+const sheet = coreSource('components/MobileBottomSheet.vue')
+const implementation = sheet.slice(sheet.indexOf('const nativeInsetHeading ='), sheet.indexOf('const nativePreferenceCloseStyle ='))
+const heightCode = sheet.slice(sheet.indexOf('function stopHeight('), sheet.indexOf('const stops = useSheetStops'))
+const plain = code => ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+
+test('the native refresh header follows a pull, never the initial directory load', async t => {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const code = sheet.slice(sheet.indexOf('const nativePulled ='), sheet.indexOf('// #ifdef', sheet.indexOf('const nativePulled =')))
+  const bind = Function('visible', 'props', 'ref', 'watch', 'onScopeDispose', 'nativePullSettleMs', 'emit',
+    plain(code) + '\nreturn { nativePulled, refreshFromPull }')
+  const props = reactive({ refreshable: true, busy: false, refreshing: true })
+  const visible = ref(true)
+  const calls = []
+  const { nativePulled, refreshFromPull } = scope.run(() =>
+    bind(visible, props, ref, watch, onScopeDispose, 350, name => { calls.push(name); props.refreshing = true }))
+  assert.match(sheet, /:refresher-triggered="nativePulled"/)
+  assert.equal(nativePulled.value, false)
+  props.refreshing = false
+  await nextTick()
+  refreshFromPull()
+  refreshFromPull()
+  await nextTick()
+  assert.deepEqual(calls, ['refresh'])
+  assert.equal(nativePulled.value, true)
+  t.mock.timers.tick(500)
+  assert.equal(nativePulled.value, true, 'a slow refresh outlives its minimum animation')
+  props.refreshing = false
+  await nextTick()
+  assert.equal(nativePulled.value, false)
+  refreshFromPull()
+  props.refreshing = false
+  await nextTick()
+  t.mock.timers.tick(349)
+  assert.equal(nativePulled.value, true, 'a synchronous cache hit still raises the header')
+  t.mock.timers.tick(1)
+  assert.equal(nativePulled.value, false)
+  refreshFromPull()
+  t.mock.timers.tick(200)
+  visible.value = false
+  visible.value = true
+  await nextTick()
+  assert.equal(nativePulled.value, false)
+  props.refreshing = false
+  refreshFromPull()
+  props.refreshing = false
+  t.mock.timers.tick(150)
+  assert.equal(nativePulled.value, true, 'the previous presentation cannot end this pull')
+  props.busy = true
+  assert.equal(nativePulled.value, false)
+  refreshFromPull()
+  assert.equal(nativePulled.value, false)
+  props.refreshable = false
+  props.busy = false
+  refreshFromPull()
+  assert.equal(nativePulled.value, false)
+  assert.equal(calls.length, 4)
+})
+
+function mount(platform, props = {}, heading = false) {
+  const system = ref({})
+  const form = ref(true)
+  const nested = ref(false)
+  const material = ref()
+  const render = Function('computed', 'systemInsets', 'insetForm', 'nativeAnchor', 'nativePreferenceMaterial', 'insetDrawer', 'props',
+    'hasHeading', 'fittedMenu', 'glassDrawer', 'parentSheet', 'preferenceDrawer',
+    plain(glassScript(heightCode + implementation, platform)) + '\nreturn { style: nativePreferenceContentStyle, title: nativeInsetHeading, tint: nativeMenuTint }')
+  return { form, material, system, nested, ...render(computed, system, form, ref(), material, form, props,
+    () => heading, ref(false), ref(true), nested, ref(props.surfaceVariant === 'preferences')) }
+}
+
+const listProps = { menuBackdrop: true, glassControls: true, hideFooter: true }
+test('date, time and combined pickers share H5 heading and footer gutters without a menu tint', () => {
+  for (const stop of [{ fitHeight: 612 }, { fitHeight: 420 }, { initialSnap: .9 }]) {
+    const props = { picker: true, contentInsets: true, ...stop }
+    const { system, title, style, tint } = mount('APP_HARMONY', props)
+    system.value = { '--mobile-window-width': '361px', '--mobile-window-height': '803px',
+      '--mobile-safe-top': '35px', '--mobile-safe-bottom': '28px' }
+    assert.equal(title.value.fontSize, '17.71px')
+    assert.equal(style.value['--sheet-heading-right'], '20px')
+    assert.equal(style.value['--sheet-heading-bottom'], '14px')
+    assert.equal(style.value['--sheet-left'], '24px')
+    assert.equal(style.value['--sheet-right'], '24px')
+    assert.equal(style.value['--sheet-footer-bottom'], '18px')
+    assert.equal(tint.value, '')
+    assert.equal(mount('APP_HARMONY', { ...props, menuBackdrop: true }).tint.value, '')
+    assert.equal(mount('APP_HARMONY', { ...props, contentInsets: false }).title.value, undefined)
+    assert.equal(mount('APP_HARMONY', { ...props, compactTitle: true }).title.value, undefined)
+    assert.equal(mount('APP_HARMONY', props, true).title.value, undefined)
+    system.value['--mobile-window-height'] = '783px'
+    assert.equal(style.value['--sheet-heading-bottom'], '6px')
+    assert.equal(mount('APP_ANDROID', props).title.value, undefined)
+  }
+})
+
+test('Harmony menu shade follows the moving edge and leaves the blur sample clear', () => {
+  const mask = sheet.slice(sheet.indexOf('const nativeShade ='), sheet.indexOf('// #endif', sheet.indexOf('const nativeListShade =')))
+  const run = Function('computed', 'systemInsets', 'nativeMenuTint', 'nativeInsetHeading', 'nativeAnchor', 'nativeRaised', 'pullShade', 'fluid',
+    plain(mask) + '\nreturn nativeListShade')
+  const system = ref({})
+  const tint = ref('')
+  const heading = ref(true)
+  const raised = ref(true)
+  const pull = ref({})
+  const shade = run(computed, system, tint, heading, ref(null), raised, pull, true)
+  assert.equal(shade.value, undefined)
+  tint.value = 'rgba(255,255,255,.74)'
+  assert.equal(shade.value, undefined)
+  for (const [width, height, gutter] of [[361,803,0],[361,490,0],[780,721,102]]) {
+    system.value = { '--mobile-window-width': width + 'px', '--mobile-window-height': height + 'px' }
+    assert.equal(shade.value.top, -height + 'px')
+    assert.equal(shade.value.borderTopWidth, height + 'px')
+    assert.equal(shade.value.borderLeftWidth, gutter + 'px')
+    assert.equal(shade.value.borderRightWidth, gutter + 'px')
+    assert.equal(shade.value.left, -gutter + 'px')
+    assert.equal(shade.value.right, -gutter + 'px')
+    assert.equal(shade.value.opacity, 1)
+  }
+  heading.value = false
+  assert.equal(shade.value.borderLeftWidth, '110px')
+  pull.value = { opacity: .4 }
+  assert.equal(shade.value.opacity, .4)
+  pull.value = {}
+  raised.value = false
+  assert.equal(shade.value.opacity, 0)
+  tint.value = ''
+  assert.equal(shade.value, undefined)
+  assert.match(sheet, /scrim--clear': !!nativeListShade/)
+  assert.match(sheet, /v-if="nativeListShade && !fullscreen" class="mobile-native-sheet__corners" :style="nativeShade"/)
+  assert.match(sheet, /borderColor: nativeListShade.borderColor/)
+  const ring = sheet.match(/\.mobile-native-sheet__corner-ring\s*\{([^}]+)/)[1]
+  const px = prop => Number(ring.match(new RegExp(prop + ': (-?[0-9]+)px'))[1])
+  const radius = px('border-radius') - px('border-width')
+  assert.equal(radius, 32)
+  for (const edge of ['left', 'top', 'right']) assert.equal(px(edge) + px('border-width'), 0)
+  assert.match(ring, /pointer-events: none/)
+  assert.match(sheet, /grip--form': insetForm && !nativeMenuTint/)
+})
+
+test('Harmony list sheets follow the GlassSheet rem title and compact heading breakpoint', () => {
+  const { system, style, title, form } = mount('APP_HARMONY', listProps)
+  assert.match(sheet, /class="mobile-sheet__title" :style="nativeInsetHeading"/)
+  assert.match(sheet, /nativeInsetHeading.value \? '576px' : '560px'/)
+  for (const [width, expected] of [[320,'15.70'], [361,'17.71'], [375,'18.40'], [440,'21.59'], [480,'23.55'], [481,'18.40']]) {
+    for (const size of ['14px', '23px']) {
+      system.value = { '--mobile-window-width': width + 'px', '--mobile-type-title': size }
+      assert.deepEqual(title.value, { fontSize: expected + 'px', fontWeight: '680', lineHeight: 1.35 })
+    }
+  }
+  system.value = { '--mobile-window-height': '783px', '--mobile-safe-top': '35px', '--mobile-safe-bottom': '28px' }
+  assert.equal(style.value['--sheet-heading-bottom'], '6px')
+  assert.equal(style.value['--sheet-footer-top'], '12px')
+  system.value['--mobile-window-height'] = '784px'
+  assert.equal(style.value['--sheet-heading-bottom'], '14px')
+  form.value = false
+  assert.equal(title.value, undefined)
+  for (const change of [{ picker:true }, { compactTitle:true }, { glassControls:false }, { menuBackdrop:false }, { hideFooter:false }]) {
+    const normal = mount('APP_HARMONY', { ...listProps, ...change })
+    assert.equal(normal.title.value, undefined)
+    assert.equal(normal.style.value['--sheet-heading-bottom'], '10px')
+  }
+  assert.equal(mount('APP_HARMONY', listProps, true).title.value, undefined)
+  assert.equal(mount('APP_ANDROID', listProps).title.value, undefined)
+})
+
+test('a top-level preference sheet uses the GlassSheet lens after measurement and keeps fallback surfaces', () => {
+  const { system, nested, form, title, material, tint } = mount('APP_HARMONY', { surfaceVariant: 'preferences' })
+  form.value = false
+  material.value = { surface: '#f1f1f1' }
+  assert.equal(tint.value, '')
+  system.value = { '--mobile-window-width': '361px', '--mobile-window-height': '804px' }
+  assert.equal(tint.value, 'rgba(255,255,255,.74)')
+  assert.deepEqual(title.value, { fontSize: '17.71px', fontWeight: '680', lineHeight: 1.35 })
+  nested.value = true
+  assert.equal(tint.value, '')
+  nested.value = false
+  material.value = { plainClose: '#edf2ee' }
+  assert.equal(tint.value, '')
+  assert.equal(title.value, undefined)
+})
+
+test('only an opt-in top-level list uses the native glass menu backdrop on list sheets', () => {
+  const { style, system, nested, tint } = mount('APP_HARMONY', listProps)
+  assert.equal(tint.value, 'rgba(255,255,255,.74)')
+  assert.equal(style.value.backgroundColor, 'transparent')
+  system.value['--mobile-glass-track'] = '#34353b'
+  assert.equal(tint.value, 'rgba(22,24,33,.74)')
+  nested.value = true
+  assert.equal(tint.value, '')
+  assert.equal(style.value.backgroundColor, undefined)
+  for (const change of [{ menuBackdrop:false }, { hideFooter:false }, { picker:true }]) {
+    assert.equal(mount('APP_HARMONY', { ...listProps, ...change }).tint.value, '')
+  }
+  assert.equal(mount('APP_HARMONY', { ...listProps, tall:true }).tint.value, 'rgba(255,255,255,.74)')
+  assert.equal(mount('APP_ANDROID', listProps).tint.value, '')
+})
+
+test('a six-row platform chooser keeps the H5 90% opening stop through loading', () => {
+  const chooser = coreSource('components/MobileApplicationChooser.vue')
+  const code = chooser.slice(chooser.indexOf('const tall ='), chooser.indexOf('const fitHeight ='))
+  const tall = platform => Function('computed', 'openingRows', 'controlGlass',
+    glassScript(code, platform) + '\nreturn tall.value')(computed, ref(6), ref(true))
+  assert.equal(tall('H5'), true)
+  assert.equal(tall('APP_HARMONY'), true)
+  assert.equal(tall('APP_ANDROID'), false)
+  assert.match(chooser, /content-insets menu-backdrop hide-footer/)
+  assert.match(chooser, /padding-left:var\(--sheet-left,16px\)/)
+})
+
+test('Harmony inset sheet heading, list slots and footer share the web gutters after resizing', () => {
+  const { system, style, form, material } = mount('APP_HARMONY')
+  for (const width of [320, 339, 340, 359, 361, 844]) {
+    system.value['--mobile-window-width'] = width + 'px'
+    const gutter = width < 340 ? 20 : 24
+    assert.deepEqual(style.value, {
+      '--sheet-left': gutter + 'px', '--sheet-right': gutter + 'px',
+      '--mobile-page-inset-left': gutter + 'px', '--mobile-page-inset-right': gutter + 'px',
+      '--sheet-heading-right': (gutter - 4) + 'px',
+      '--sheet-heading-bottom': '10px', '--sheet-footer-top': '12px', '--sheet-footer-bottom': '18px'
+    })
+  }
+  system.value['--mobile-safe-left'] = '51px'
+  system.value['--mobile-safe-right'] = '30px'
+  assert.equal(style.value['--sheet-left'], '51px')
+  assert.equal(style.value['--sheet-heading-right'], '26px')
+  assert.equal(style.value['--sheet-right'], '30px')
+  assert.equal(style.value['--mobile-page-inset-left'], '51px')
+  assert.equal(style.value['--mobile-page-inset-right'], '30px')
+  form.value = false
+  assert.equal(style.value, undefined)
+  material.value = { surface:'rgba(0,0,0,.25)' }
+  assert.deepEqual(style.value, { backgroundColor: 'transparent' })
+})
+
+test('Harmony inset sheets switch the GlassSheet footer and heading together at the short-window boundary', () => {
+  const { system, style } = mount('APP_HARMONY')
+  for (const [height, expected] of [[844, ['10px','12px','18px']], [560, ['6px','6px','8px']],
+    [360, ['6px','6px','8px']], [561, ['10px','12px','18px']]]) {
+    system.value['--mobile-window-height'] = height + 'px'
+    assert.deepEqual(['--sheet-heading-bottom','--sheet-footer-top','--sheet-footer-bottom'].map(key => style.value[key]), expected)
+  }
+  system.value = { '--mobile-window-height': '620px', '--mobile-safe-top': '36px', '--mobile-safe-bottom': '24px' }
+  assert.equal(style.value['--sheet-footer-top'], '6px')
+  system.value['--mobile-window-height'] = '621px'
+  assert.equal(style.value['--sheet-footer-top'], '12px')
+})
+
+test('Android retains the existing material without Harmony form insets', () => {
+  const { style, material } = mount('APP_ANDROID')
+  assert.equal(style.value, undefined)
+  material.value = { surface:'rgba(0,0,0,.25)' }
+  assert.deepEqual(style.value, { backgroundColor: 'transparent' })
+})

@@ -1,15 +1,162 @@
+import { coreSource, coreStylePaths } from '../mobile-core-source.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { compileString } from 'sass'
 import ts from 'typescript'
 async function loadNativeModule(name) {
-  const source = readFileSync(new URL('../../packages/mobile-core/src/' + name + '.ts', import.meta.url), 'utf8')
+  const source = coreSource(name + '.ts')
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
   return import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'))
 }
-const { androidTextAdvances, resolveNativeStyleAliases, nativeWorkbenchMetrics, nativeReadingMetrics, nativeReadingStyle, nativeDockPalette } = await loadNativeModule('native-style-tokens')
+const { androidTextAdvances, resolveNativeStyleAliases, nativeWorkbenchMetrics, nativeWorkspaceLoginMetrics, nativeOperationMetrics, nativeReadingMetrics, nativeReadingStyle, nativeDockPalette } = await loadNativeModule('native-style-tokens')
+
+test('every shared variable-weight label follows the reading font even without an explicit weight on the page', async () => {
+  const { nativeDisplayFonts } = await loadNativeModule('native-style-tokens')
+  const src = fileURLToPath(new URL('../../packages/mobile-core/src/', import.meta.url))
+  const roles = new Set()
+  for (const path of readdirSync(src, { recursive: true })) {
+    if (!/\.(vue|scss)$/.test(path)) continue
+    const css = readFileSync(src + path, 'utf8')
+    for (const [, key] of css.matchAll(/font-weight:\s*var\((--mobile-[\w-]+)\s*[,)]/g)) roles.add(key)
+  }
+  assert.ok(roles.has('--mobile-theme-name-weight') && roles.has('--mobile-font-medium'))
+  for (const proSC of [false, true]) {
+    const palette = {}
+    nativeDisplayFonts(palette, '衬线体', proSC ? null : [400, 500, 650, 700], proSC)
+    for (const role of roles) assert.equal(palette[role + '-family'], 'serif', role)
+  }
+})
+
+test('only the two supported body preferences override native weight families on a new palette', async () => {
+  const { nativeDisplayFonts } = await loadNativeModule('native-style-tokens')
+  for (const [font, family] of [['等宽体','monospace'],['衬线体','serif'],['系统默认',undefined],['wd-icons',undefined],[undefined,undefined]]) {
+    const palette={'--mobile-font-medium':'550','--mobile-row-label-weight':'650','--other-weight':'650'}
+    nativeDisplayFonts(palette, font, [400,550,650,700])
+    assert.equal(palette['--mobile-display-family'],family)
+    assert.equal(palette['--mobile-font-medium-family'],family ?? 'TmsSC550')
+    assert.equal(palette['--mobile-row-label-weight-family'],family ?? 'TmsSC650')
+    assert.equal(palette['--mobile-font-bold-family'],family)
+    assert.equal(palette['--other-weight-family'],undefined)
+    const system = {}
+    nativeDisplayFonts(system, font, null)
+    assert.deepEqual(system,family ? {'--mobile-display-family':family} : {})
+  }
+})
+
+test('Harmony body preferences resolve the registered Pro SC faces, including labels with fallback-only weights', async () => {
+  const { nativeDisplayFonts } = await loadNativeModule('native-style-tokens')
+  for (const [preference, family] of [['系统默认',undefined],['衬线体','serif'],['等宽体','monospace'],['系统默认',undefined]]) {
+    const styles = { '--mobile-font-medium':'550', '--mobile-inline-label-weight':'400',
+      '--mobile-row-label-weight':'500', '--mobile-heading-weight':'600', '--mobile-auth-label-weight':'650',
+      '--mobile-broken-weight':'inherit', '--unrelated-weight':'700' }
+    nativeDisplayFonts(styles, preference, null, true)
+    assert.equal(styles['--mobile-display-family'], family)
+    assert.equal(styles['--mobile-font-medium-family'], family ?? 'ProSC500')
+    assert.equal(styles['--mobile-inline-label-weight-family'], family ?? 'ProSC400')
+    assert.equal(styles['--mobile-row-label-weight-family'], family ?? 'ProSC500')
+    assert.equal(styles['--mobile-heading-weight-family'], family ?? 'ProSC700')
+    assert.equal(styles['--mobile-auth-label-weight-family'], family ?? 'ProSC700')
+    assert.equal(styles['--mobile-field-label-weight-family'], family)
+    assert.equal(styles['--mobile-section-description-weight-family'], family)
+    assert.equal(styles['--mobile-broken-weight-family'], undefined)
+    assert.equal(styles['--unrelated-weight-family'], undefined)
+  }
+})
+
+test('Harmony operation forms resolve the web heading, label and picker sizes at the active scale', () => {
+  for (const [body, label, action, field, picker] of [
+    [12, 12, 12, 14, 15], [14, 13, 14, 14, 15], [18, 16, 18, 16, 18],
+  ]) {
+    const scale = { '--mobile-type-body': body + 'px', '--mobile-type-label': label + 'px', '--mobile-type-action': action + 'px' }
+    const result = nativeOperationMetrics(scale, false, true)
+    assert.equal(result['--mobile-type-heading'], body + 'px')
+    assert.equal(result['--mobile-field-label-size'], field + 'px')
+    assert.equal(result['--mobile-picker-value-size'], picker + 'px')
+    assert.equal(result['--mobile-picker-inner-height'], '46px')
+    assert.equal(nativeOperationMetrics({ ...scale, '--tms-control-height': '56px' }, false, true)['--mobile-picker-inner-height'], '54px')
+    assert.equal(nativeOperationMetrics(scale, false)['--mobile-field-label-size'], undefined)
+    assert.equal(nativeOperationMetrics(scale, true, true)['--mobile-type-heading'], undefined)
+  }
+})
+
+test('Harmony operation grids preserve card tint, type scale and independent account spacing', () => {
+  const palette = {
+    '--mobile-window-width': '359px', '--mobile-metric-card-fill': '#f3f8f7',
+    '--mobile-workspace-line': '#e5e5ea',
+    '--mobile-workspace-muted': '#515a68', '--mobile-type-name': '14px'
+  }
+  const card = nativeOperationMetrics(palette, false)
+  assert.equal(card['--mobile-metric-grid-background'], '#f3f8f7')
+  assert.equal(card['--mobile-metric-edge'], 'transparent')
+  assert.equal(parseFloat(card['--mobile-metric-number-size']).toFixed(3), '16.275')
+  const account = nativeOperationMetrics({ ...palette, '--mobile-text-scale': '1.25' }, true)
+  assert.ok(parseFloat(account['--mobile-metric-number-size']) > 20)
+  assert.equal(account['--mobile-metric-grid-background'], undefined)
+  assert.equal(account['--mobile-metric-edge'], palette['--mobile-workspace-line'])
+  assert.equal(nativeOperationMetrics({ '--mobile-workspace-line': '#39393d' }, true)['--mobile-metric-edge'], '#39393d')
+  assert.equal(nativeOperationMetrics({}, true)['--mobile-metric-edge'], '#d1d1d6')
+  assert.equal(account['--mobile-account-inset'], '16px')
+  assert.equal(account['--mobile-business-account-stack'], '20px')
+  assert.equal(account['--mobile-heading-ink'], palette['--mobile-workspace-muted'])
+  assert.equal(account['--mobile-account-detail-size'], palette['--mobile-type-name'])
+})
+
+test('workspace login uses the H5 content viewport, responsive artwork and current palette', () => {
+  const styles = {
+    '--mobile-window-width': '359px', '--mobile-window-height': '789px',
+    '--mobile-safe-top': '39px', '--mobile-safe-bottom': '28px',
+    '--mobile-workspace-ink': '#172033', '--mobile-workspace-accent': '#5349c5'
+  }
+  const portrait = nativeWorkspaceLoginMetrics(styles, true)
+  assert.equal(parseFloat(portrait['--mobile-login-top']), 39 + 722 * .08)
+  assert.equal(parseFloat(portrait['--mobile-login-block-gap']), 722 * 3.5 / 100)
+  assert.equal(portrait['--mobile-auth-art-width'], '162px')
+  assert.equal(portrait['--mobile-auth-art-height'], '108px')
+  assert.equal(portrait['--mobile-auth-title-size'], '26px')
+  assert.equal(portrait['--mobile-auth-link'], '#5349c5')
+  assert.equal(portrait['--mobile-auth-label-ink'], '#172033')
+  assert.equal(portrait['--mobile-auth-workspace-material'], '1')
+  const wide = nativeWorkspaceLoginMetrics({ ...styles, '--mobile-window-width': '414px' }, false)
+  assert.equal(wide['--mobile-auth-workspace-material'], '0')
+  assert.equal(wide['--mobile-auth-art-width'], '204px')
+  const landscape = nativeWorkspaceLoginMetrics({
+    ...styles, '--mobile-window-width': '760px', '--mobile-window-height': '420px'
+  }, false)
+  assert.equal(landscape['--mobile-login-top'], '51px')
+  assert.equal(landscape['--mobile-auth-short-landscape'], '1')
+  assert.equal(landscape['--mobile-auth-button-gap'], '4px')
+  assert.equal(portrait['--mobile-auth-short-landscape'], '0')
+})
+
+test('workspace sign-in uses its 46vw backdrop while the register and recovery artwork keeps its own size', () => {
+  const source = coreSource('components/MobileWorkspace.vue')
+  assert.match(source, /nativeWorkspaceLoginMetrics\(styles, controlGlass\.value, classes\.includes\('workspace-login'\)\)/)
+  const styles = { '--mobile-window-width': '361px', '--mobile-window-height': '803px', '--mobile-safe-top': '35px', '--mobile-safe-bottom': '28px' }
+  const login = nativeWorkspaceLoginMetrics(styles, true, true)
+  assert.equal(parseFloat(login['--mobile-auth-art-width']), 361 * .46)
+  assert.equal(parseFloat(login['--mobile-auth-art-height']), 361 * .46 * 2 / 3)
+  assert.equal(nativeWorkspaceLoginMetrics(styles, true)['--mobile-auth-art-width'], '204px')
+})
+
+test('adaptive login keeps the safe top, scaled title and 3:2 artwork within the H5 width cap', () => {
+  for (const width of [320, 375, 1080 / 2.625, 720]) {
+    const layout = nativeWorkspaceLoginMetrics({
+      '--mobile-window-width': width + 'px', '--mobile-window-height': '914px',
+      '--mobile-safe-top': '24px', '--mobile-type-display': '31px',
+      '--mobile-workspace-accent': '#5145bf', '--mobile-workspace-ink': '#17223a'
+    }, true, true)
+    const artWidth = Math.min(width * .46, 244)
+    assert.equal(layout['--mobile-auth-art-top'], '24px')
+    assert.equal(parseFloat(layout['--mobile-auth-art-width']), artWidth)
+    assert.equal(parseFloat(layout['--mobile-auth-art-height']), artWidth * 2 / 3)
+    assert.equal(layout['--mobile-auth-title-size'], '31px')
+    assert.equal(layout['--mobile-auth-label-ink'], '#17223a')
+    assert.equal(layout['--mobile-auth-link'], '#5145bf')
+    assert.equal(layout['--mobile-auth-shadow-space'], '12px')
+  }
+})
 
 test('Android CJK tracking restores a physical em at fractional density and updates with scaling', () => {
   const roles = {
@@ -36,10 +183,37 @@ test('dock optics share the current page, track, edge and muted label colours', 
   assert.deepEqual(nativeDockPalette({
     '--mobile-workspace-ink': '#141414', '--mobile-workspace-muted': '#787878',
     '--mobile-workspace-canvas': '#ebebeb', '--mobile-workspace-surface': '#ffffff'
-  }, false), {page:0xebebeb, track:0xf9f9f9, fill:'#ffffff', muted:'#232323', edge:'#1414141f'})
+  }, false), {page:0xebebeb, track:0xf9f9f9, fill:'#ffffff', plate:undefined, muted:'#232323', edge:'#1414141f', label:-1})
+  assert.equal(nativeDockPalette({'--mobile-workspace-accent':'#0f6b5b'}, false).label, 0x0f6b5b)
   const dark = nativeDockPalette({'--mobile-workspace-canvas':'#000000', '--mobile-workspace-surface':'#383838'}, true)
   assert.equal(dark.fill, '#141414')
   assert.equal(dark.track, 0x0e0e0e)
+})
+
+test('workbench glass keeps H5 label colour and composites the light and dark rail separately', () => {
+  const vars = { '--mobile-workbench-rail':'1', '--mobile-workspace-muted':'#515a68',
+    '--mobile-workspace-ink':'#172033', '--mobile-workspace-canvas':'#f5f5fb' }
+  const light = nativeDockPalette(vars, false)
+  assert.equal(light.muted, '#515a68')
+  assert.equal(light.plate, '#ffffffe6')
+  assert.equal(light.track, 0xfefeff)
+  assert.equal(light.edge, '#3c3c432b')
+  const dark = nativeDockPalette({ ...vars, '--mobile-workspace-muted':'#c1c1c8', '--mobile-workspace-canvas':'#000000' }, true)
+  assert.equal(dark.muted, '#c1c1c8')
+  assert.equal(dark.plate, '#2c2c2ef0')
+  assert.equal(dark.track, 0x29292b)
+  assert.equal(dark.edge, '#ebebf52e')
+})
+
+test('feed glass uses the same panel for the resting rail and the moving lens', () => {
+  const vars = { '--mobile-scene-feed': '1', '--mobile-workspace-canvas': '#101114', '--mobile-workspace-surface': '#1c1d22' }
+  const dark = nativeDockPalette(vars, true)
+  assert.equal(dark.plate, '#2c2c2ec6')
+  // Round only after compositing 75% of the translucent panel and 25% paper.
+  assert.equal(dark.track, 0x252628)
+  const light = nativeDockPalette({ ...vars, '--mobile-workspace-surface': '#ffffff', '--mobile-workspace-canvas': '#f2f3f7' }, false)
+  assert.equal(light.plate, '#ffffffb3')
+  assert.equal(light.track, 0xfbfbfd)
 })
 const { nativeActionMaterial, nativeActionLabelClasses } = await loadNativeModule('native-action-label')
 
@@ -52,11 +226,15 @@ test('bound action classes switch lens and label together without styling destru
   assert.equal(nativeActionMaterial({ primary: false, 'save-secondary-action': true }), 'clear')
   assert.equal(nativeActionMaterial(['primary', { danger: true }]), undefined)
   assert.equal(nativeActionMaterial(['row', 'primary-link']), undefined)
+  const destructiveLink = ['mobile-action__label--link', 'mobile-action__label--danger']
+  assert.deepEqual(nativeActionLabelClasses('danger', 'link'), destructiveLink)
+  assert.deepEqual(nativeActionLabelClasses('', 'link', true, 'danger'), [...destructiveLink, 'mobile-action__label--disabled'])
+  assert.deepEqual(nativeActionLabelClasses('', 'plain', false, 'danger'), ['mobile-action__label--danger'])
 })
 
 test('reading screens keep H5 typography, responsive card geometry and accessible controls', () => {
   const normal = nativeReadingMetrics({ '--mobile-window-width': '361px' }, false)
-  const roles = readFileSync(new URL('../../packages/mobile-core/src/styles/typography.scss', import.meta.url), 'utf8')
+  const roles = coreSource('styles/typography.scss')
     .split('$reading-roles: (')[1].split(');')[0]
   for (const role of ['title', 'subtitle', 'heading', 'body', 'action', 'nav']) {
     const size = roles.match(new RegExp(role + ': [(]([0-9]+),'))[1]
@@ -83,7 +261,7 @@ test('reading preset shares brand, group shape and header geometry with the styl
   const css = compileString(`@use 'reading'; .page {
     @include reading.tokens('example', ${Object.values(palette).map(v => JSON.stringify(v)).join(',')});
   }`, {
-    loadPaths: [fileURLToPath(new URL('../../packages/mobile-core/src/styles/', import.meta.url))],
+    loadPaths: coreStylePaths(),
     silenceDeprecations: ['if-function']
   }).css
   const values = Object.fromEntries([...css.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(m => [m[1],m[2]]))
@@ -112,7 +290,7 @@ test('reading preset shares brand, group shape and header geometry with the styl
 })
 
 test('reading aliases resolve the base type scale on native hosts without a system font reader', () => {
-  const roles = readFileSync(new URL('../../packages/mobile-core/src/styles/typography.scss', import.meta.url), 'utf8')
+  const roles = coreSource('styles/typography.scss')
     .split('$roles: (')[1].split(');')[0]
   for (const width of [320, 360, 366, 411]) {
     const metrics = nativeReadingMetrics({ '--mobile-window-width': width + 'px' }, true)

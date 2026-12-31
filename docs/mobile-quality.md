@@ -48,7 +48,7 @@ pnpm build:mp-weixin note --outDir dist/qa-mp-weixin
 
 | 场景 | 配置来源 |
 | --- | --- |
-| 工作台托管 | `VITE_WORKSPACE_PAGES_ORIGIN` 和应用的 `src/workspace-deployment.json` |
+| 工作台托管 | `VITE_WORKSPACE_PAGES_ORIGIN` 和应用的 `src/config/workspace-deployment.json` |
 | 货主与运输管理互跳 | `VITE_TMS_MOBILE_URL`、`VITE_MOBILE_SHIPPER_ORIGIN`，正式和演示网页入口分别使用 `VITE_TMS_WEB_URL`、`VITE_TMS_DEMO_WEB_URL` |
 | 高德 JS | `VITE_AMAP_KEY` 为公开参数。`VITE_AMAP_SERVICE_HOST` 默认使用同源 `/_AMapService`，健康检查 `/_AMapService/health` 应返回 204。安全码留在服务端。 |
 | 司机地址与路线 | `VITE_AMAP_WEB_SERVICE_HOST` 指向 HTTPS 代理，服务端补充 Web 服务凭据。代理缺失时保留已有定位和手工流程。 |

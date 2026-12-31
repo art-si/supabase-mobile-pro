@@ -1,9 +1,9 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
-const source = name => readFileSync(new URL('../../packages/mobile-core/src/' + name + '.ts', import.meta.url), 'utf8')
+const source = name => coreSource(name + '.ts')
 function load(name) {
   const { outputText } = ts.transpileModule(source(name), {compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022
@@ -97,6 +97,19 @@ test('short trigger, tall menu and interrupted release use the measured edges', 
     assert.deepEqual(bridgeProfile(settled), [])
     near(bridgeTop(200, size, true, popupGap) + bridgeHeight - 10, 200 + size + popupGap)
     near(bridgeTop(200, size, false, popupGap) + 10, 200 - popupGap)
+  }
+})
+
+test('searchable select uses its 12px offset for the bridge and the resting panel', () => {
+  for (const above of [true,false]) {
+    const frames = createMenuStretch(256,48,364,above,12)
+    const settled = frames(2)
+    near(settled.near,12)
+    near(settled.far,376)
+    near(settled.offset,0)
+    const moving = frames(.2)
+    near(12 + (above ? -moving.offset : moving.offset) + 182 - moving.scaleY * 182,moving.near)
+    assert.ok(bridgeProfile(moving).length > 0)
   }
 })
 

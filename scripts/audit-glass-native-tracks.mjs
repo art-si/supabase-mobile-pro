@@ -23,10 +23,10 @@ const kind=toggle?'switch':circle?'checkbox-circle':check?'checkbox':'range-slid
 const pixels=taps || process.argv.includes('--canvas')
 const harmony = pixels && process.argv.includes('--harmony')
 const out = resolve(here, '../artifacts/glass-controls',pixels?kind+(taps?'-taps':'')+(harmony?'-harmony':'-canvas'):toggle?'switch-layout':check?kind+'-layout':'range-layout')
-const core = resolve(here, '../packages/mobile-core/src')
+import { coreSource } from './mobile-core-source.mjs'
 mkdirSync(out,{recursive:true})
 const read = file => {
-  const code = readFileSync(resolve(core,file),'utf8')
+  const code = coreSource(file)
   return harmony ? code.replace(/\/\/ #ifndef APP-HARMONY[\s\S]*?\/\/ #endif/g,'')
     : code.replace(/\/\/ #ifdef APP-HARMONY[\s\S]*?\/\/ #endif/g,'')
 }

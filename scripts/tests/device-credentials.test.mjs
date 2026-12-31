@@ -1,13 +1,12 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import ts from 'typescript'
 
 // The platform ships TypeScript sources to the consumer's compiler.
 // Load those same modules with TypeScript, supplying only the native bridge as a fixture.
 function loadSource(name, imports = {}) {
-  const file = new URL('../../packages/mobile-core/src/' + name + '.ts', import.meta.url)
-  const { outputText } = ts.transpileModule(readFileSync(file, 'utf8'), {
+  const { outputText } = ts.transpileModule(coreSource(name + '.ts'), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
   })
   const exports = {}

@@ -3,8 +3,8 @@ import { Want, OpenLinkOptions } from '@kit.AbilityKit'
 import { privacyManager } from '@kit.AppGalleryKit'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 import { util } from '@kit.ArkTS'
-import { OpenDeviceLink } from '../interface.uts'
-import { isAllowedDeviceLink } from '../link-policy.uts'
+import { OpenDeviceLink, OpenModuleLink } from '../interface.uts'
+import { isAllowedDeviceLink, isModuleLink } from '../link-policy.uts'
 
 function base64URL(bytes: Uint8Array): string {
   return new util.Base64Helper().encodeToStringSync(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -17,6 +17,21 @@ export function createHarmonyPKCE(): string[] {
   const input: cryptoFramework.DataBlob = { data: util.TextEncoder.create().encodeInto(verifier) }
   sha.updateSync(input)
   return [verifier, base64URL(sha.digestSync().data)]
+}
+
+export const openModuleLink: OpenModuleLink = async (bundle, uri) => {
+  try {
+    if (!isModuleLink(bundle, uri)) return false
+    const context = UTSHarmony.getUIAbilityContext()
+    if (context == null) return false
+    // API 12+ restricts cross-app explicit Wants. Match the destination's
+    // module skill within this bundle only, without naming an ability.
+    const want: Want = { bundleName: bundle, action: 'ohos.want.action.viewData', uri: uri }
+    await context.startAbility(want)
+    return true
+  } catch (_error) {
+    return false
+  }
 }
 
 export const openDeviceLink: OpenDeviceLink = async (url) => {

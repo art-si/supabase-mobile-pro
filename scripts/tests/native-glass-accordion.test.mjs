@@ -1,10 +1,10 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
 function load(name) {
-  const source=readFileSync(new URL('../../packages/mobile-core/src/'+name+'.ts',import.meta.url),'utf8')
+  const source=coreSource(name+'.ts')
   const {outputText}=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
   const api={}
   Function('exports','require',outputText)(api,load)
@@ -101,12 +101,12 @@ test('initial state, resize and reduced motion snap all dimensions, faces and gl
 })
 
 test('tile labels keep the H5 line-height ratio while the arrow and tap area stay fixed',()=>{
-  const vue=readFileSync(new URL('../../packages/mobile-core/src/components/MobileGlassAccordion.vue',import.meta.url),'utf8')
+  const vue=coreSource('components/MobileGlassAccordion.vue')
   const rule=selector=>vue.split(selector+' {')[1].split('}')[0]
   for (const selector of ['.glass-fold__trigger .glass-fold__title','.fold-native__label']) {
     const label=rule(selector)
     assert.match(label,/font-size:var\(--mobile-type-action,/)
-    assert.match(label,/line-height:1\.45;/)
+    assert.match(label,/line-height:1\.5;/)
   }
   assert.match(rule('.fold-native__trigger'),/padding:10px 0; min-height:24px;/)
   assert.match(rule('.fold-native__arrow'),/margin-top:4px;/)
@@ -115,7 +115,7 @@ test('tile labels keep the H5 line-height ratio while the arrow and tap area sta
 // Exercise the actual adapter with delayed native measurements. Only the
 // scheduler, instance, bridge and lifecycle are replaced at the host boundary.
 function nativeHarness(palette=null) {
-  const source=readFileSync(new URL('../../packages/mobile-core/src/native-glass-accordion.ts',import.meta.url),'utf8')
+  const source=coreSource('native-glass-accordion.ts')
   const api={}, pending=[], watchers=[]
   let mounted, stop, resize, reduced=false, animation
   const ref=value=>({value})
@@ -178,7 +178,7 @@ test('light tiles use the saturated workspace or warning backdrop and retain pre
   assert.equal(model.surface(0).backgroundColor,'rgba(255,255,255,0.6)')
   palette.value['--mobile-workspace-canvas']='#101114'
   palette.value['--mobile-glass-track']='#34353b'
-  assert.equal(model.surface(0).backgroundColor,'rgba(0,0,0,0.6)')
+  assert.equal(model.surface(0).backgroundColor,'rgba(51,51,51,0.7)')
   assert.equal(model.surface(1).backgroundColor,'#FAEFE7')
   glass=false
   assert.equal(model.surface(0).backgroundColor,'#ffffff')

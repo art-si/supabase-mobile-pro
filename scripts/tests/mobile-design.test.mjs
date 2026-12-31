@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { linkMobileDesign } from '../mobile-design.mjs'
-import { scaffoldMobileApp } from '../mobile-scaffold.mjs'
+import { checkMobileScaffold, scaffoldMobileApp } from '../mobile-scaffold.mjs'
 
 const platform = resolve(import.meta.dirname, '../..')
 test('new mobile apps get shared glass controls with independent storage', t => {
@@ -13,10 +13,45 @@ test('new mobile apps get shared glass controls with independent storage', t => 
   t.after(() => rmSync(root, { recursive: true, force: true }))
   for (const name of ['first-app', 'second-app']) {
     const dir = scaffoldMobileApp(platform, join(root, name), 'file:../local-pro.tgz')
+    const { pages } = checkMobileScaffold(dir)
+    assert.ok(pages.includes('pages/home/index'))
+    assert.throws(() => checkMobileScaffold(dir, { bundleName: 'wrong.bundle' }), /鸿蒙包名/)
+    assert.throws(() => checkMobileScaffold(dir, { dependencies: [] }), /依赖白名单/)
     const entry = readFileSync(join(dir, 'src/main.ts'), 'utf8')
     assert.ok(entry.includes("glassStorage: '" + name + ".display.v1'"))
+    const tsconfig = JSON.parse(readFileSync(join(dir, 'tsconfig.json'), 'utf8'))
+    const preset = JSON.parse(readFileSync(join(platform, 'templates/starter/tsconfig.json'), 'utf8'))
+    assert.deepEqual(tsconfig, {
+      extends: 'supabase-mobile-pro/templates/starter/tsconfig.json',
+      compilerOptions: { paths: preset.compilerOptions.paths },
+      include: preset.include
+    })
     assert.equal(JSON.parse(readFileSync(join(dir, 'mobile-x.json'), 'utf8')).nativeGlass, true)
   }
+})
+
+test('the public scaffold check validates registered subpackage pages', t => {
+  const root = mkdtempSync(join(tmpdir(), 'mobile-scaffold-pages-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const dir = scaffoldMobileApp(platform, join(root, 'starter'), 'file:../local-pro.tgz')
+  const manifest = join(dir, 'src/pages.json')
+  const routes = JSON.parse(readFileSync(manifest, 'utf8'))
+  const page = routes.pages[0].path
+  const index = page.lastIndexOf('/')
+  routes.subPackages = [{ root: page.slice(0, index), pages: [{ path: page.slice(index + 1) }] }]
+  writeFileSync(manifest, JSON.stringify(routes))
+  assert.throws(() => checkMobileScaffold(dir), /重复页面/)
+  routes.subPackages[0].pages[0].path = 'Index'
+  writeFileSync(manifest, JSON.stringify(routes))
+  assert.throws(() => checkMobileScaffold(dir), /大小写不匹配/)
+  routes.subPackages[0].root = 'pages/Home'
+  routes.subPackages[0].pages[0].path = 'index'
+  writeFileSync(manifest, JSON.stringify(routes))
+  assert.throws(() => checkMobileScaffold(dir), /大小写不匹配/)
+  routes.subPackages[0].root = page.slice(0, index)
+  routes.subPackages[0].pages[0].path = 'missing'
+  writeFileSync(manifest, JSON.stringify(routes))
+  assert.throws(() => checkMobileScaffold(dir), /缺少注册页面/)
 })
 const files = [
   'scripts/mobile-cli.mjs',

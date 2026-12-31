@@ -1,0 +1,12 @@
+{
+  "name": "controls",
+  "title": "控件",
+  "routes": [
+    { "label": "一", "path": "/pages/one" },
+    { "label": "二" },
+    { "label": "三", "path": "/pages/three" },
+    { "label": "四" }
+  ],
+  "packages": { "android": "unit.controls.android", "harmony": "unit.controls.harmony" },
+  "buildInputs": []
+}

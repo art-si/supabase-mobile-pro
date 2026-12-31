@@ -1,3 +1,4 @@
+import { review } from './render-review.mjs'
 // Build the same guest state for all renderers without the consumer's local
 // credentials or published assets. Native host assembly stays with each SDK.
 import { execFileSync } from 'node:child_process'
@@ -6,13 +7,12 @@ import { basename, join, resolve } from 'node:path'
 import { runMobileX } from './mobile-x.mjs'
 
 const pro = resolve(import.meta.dirname, '..')
-const app = join(pro, 'modules/supabase-mobile-fishing')
+const app = review.root
 const parent = join(pro, 'artifacts/render-check')
 mkdirSync(parent, { recursive: true })
 const stage = mkdtempSync(join(parent, 'build-'))
 console.log('QA project', stage)
-for (const name of ['src', 'scripts', 'assets', 'x', 'supabase/functions/_shared', 'harmony-configs',
-  'vite.config.ts', 'tsconfig.json', 'index.html', 'package.json', 'mobile-x.json']) {
+for (const name of review.buildInputs) {
   cpSync(join(app, name), join(stage, name), {
     recursive: true, filter: path => basename(path) !== '_mobile-core' && !basename(path).startsWith('.env')
   })

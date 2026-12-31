@@ -23,8 +23,8 @@ SOFTWARE.
 // Adapted from bilalgursen/liquid-glass glass-lens.tsx (38ed8b9).
 // The host owns selection and labels. This binding owns only the two visual layers.
 import { faceOf } from './glass-surface'
-import { drawAround, drawDom } from './dom-snapshot'
-import { SPRINGS, clamp, type GlassEngine, lerp, stepSpring, rgbCss, surfaceColorOf, type GlassView, type Rgb, type Spring } from './engine'
+import { drawAround, drawDom, wrappedTextLines } from './dom-snapshot'
+import { SPRINGS, clamp, type GlassEngine, lerp, stepSpring, rgbCss, settled, surfaceColorOf, type GlassView, type Rgb, type Spring } from './engine'
 
 /** One option is designed 80 units tall; the optics are scaled to the slider's 120-unit lens. */
 const OPTION_UNITS = 80
@@ -71,23 +71,29 @@ const visible = (c: string) => !!c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/
 
 /**
  * Paints the container into `back` (everything beneath the lens) and the labels into `front` in
- * the selected colour. `through` is the colour a label has beneath the clear lens. (GlassTabBar
- * paints its tabs with it too.)
+ * the selected colour. `through` is the colour a label has beneath the clear lens. A layer that is
+ * not shown is null. (GlassTabBar paints its tabs with it too.)
  */
 export function paintOptions(
-  back: CanvasRenderingContext2D,
-  front: CanvasRenderingContext2D,
+  back: CanvasRenderingContext2D | null,
+  front: CanvasRenderingContext2D | null,
   root: HTMLElement,
   selectedColor: string,
   through: (own: string) => string,
   redraw: () => void,
 ) {
   const o = root.getBoundingClientRect()
-  let lang: string | undefined
-  try {
-    lang = Intl.getCanonicalLocales(document.documentElement.lang)[0]
-  } catch {
-    // Not a language tag: the default locale's rules apply.
+  const range = document.createRange()
+  /** The text as the page shows it (`uppercase` tabs). */
+  const cased = (raw: string, how: string) => {
+    if (how !== 'uppercase' && how !== 'lowercase') return raw
+    let lang: string | undefined
+    try {
+      lang = Intl.getCanonicalLocales(document.documentElement.lang)[0]
+    } catch {
+      // Not a language tag: the default locale's rules apply.
+    }
+    return how === 'uppercase' ? raw.toLocaleUpperCase(lang) : raw.toLocaleLowerCase(lang)
   }
   const walk = (el: Element) => {
     if (el instanceof HTMLCanvasElement || el.hasAttribute('data-glass-highlight')) return
@@ -98,48 +104,50 @@ export function paintOptions(
     const y = r.top - o.top
     if (el instanceof SVGSVGElement) {
       if (r.width < 1 || r.height < 1) return
-      drawSvg(back, el, through(st.color), x, y, r.width, r.height, redraw)
-      drawSvg(front, el, selectedColor, x, y, r.width, r.height, redraw)
+      if (back) drawSvg(back, el, through(st.color), x, y, r.width, r.height, redraw)
+      if (front) drawSvg(front, el, selectedColor, x, y, r.width, r.height, redraw)
       return
     }
-    if (st.display !== 'contents' && r.width > 1 && r.height > 1) {
-      const radius = Math.min(parseFloat(st.borderTopLeftRadius) || 0, r.width / 2, r.height / 2)
-      if (visible(st.backgroundColor)) {
+    if (back && st.display !== 'contents' && r.width > 1 && r.height > 1) {
+      // (Read on every frame of a lens that moves: a style is asked for only what it takes to know that nothing shows.)
+      const fill = st.backgroundColor
+      const bw = st.borderTopStyle === 'none' ? 0 : parseFloat(st.borderTopWidth) || 0
+      const line = bw > 0 ? st.borderTopColor : ''
+      const radius = visible(fill) || visible(line) ? Math.min(parseFloat(st.borderTopLeftRadius) || 0, r.width / 2, r.height / 2) : 0
+      if (visible(fill)) {
         back.beginPath()
         back.roundRect(x, y, r.width, r.height, radius)
-        back.fillStyle = st.backgroundColor
+        back.fillStyle = fill
         back.fill()
       }
-      const bw = parseFloat(st.borderTopWidth) || 0
-      if (bw > 0 && st.borderTopStyle !== 'none' && visible(st.borderTopColor)) {
+      if (visible(line)) {
         back.beginPath()
         back.roundRect(x + bw / 2, y + bw / 2, r.width - bw, r.height - bw, Math.max(0, radius - bw / 2))
         back.lineWidth = bw
-        back.strokeStyle = st.borderTopColor
+        back.strokeStyle = line
         back.stroke()
       }
     }
     for (const n of el.childNodes) {
       if (n instanceof Element) walk(n)
       else if (n.nodeType === Node.TEXT_NODE && n.textContent?.trim()) {
-        const range = document.createRange()
         range.selectNodeContents(n)
-        const m = range.getBoundingClientRect()
-        if (m.width < 1) continue
-        // Labels are drawn as the page shows them (`uppercase` tabs).
-        const raw = n.textContent.trim()
-        const text = st.textTransform === 'uppercase' ? raw.toLocaleUpperCase(lang) : st.textTransform === 'lowercase' ? raw.toLocaleLowerCase(lang) : raw
-        for (const [ctx, color] of [
-          [back, through(st.color)],
-          [front, selectedColor],
-        ] as const) {
+        const lines = range.getClientRects().length > 1
+          ? wrappedTextLines(n, n.textContent, range)
+          : [{ raw: n.textContent, rect: range.getBoundingClientRect() }]
+        for (const ctx of [back, front]) {
+          if (!ctx) continue
           ctx.font = `${st.fontStyle} ${st.fontWeight} ${st.fontSize} ${st.fontFamily}`
           ctx.letterSpacing = st.letterSpacing === 'normal' ? '0px' : st.letterSpacing
           ctx.textAlign = 'left'
           ctx.textBaseline = 'alphabetic'
-          const mt = ctx.measureText(text)
-          ctx.fillStyle = color
-          ctx.fillText(text, m.left - o.left, m.top - o.top + (m.height - mt.fontBoundingBoxAscent - mt.fontBoundingBoxDescent) / 2 + mt.fontBoundingBoxAscent)
+          ctx.fillStyle = ctx === back ? through(st.color) : selectedColor
+          for (const { raw, rect: m } of lines) {
+            if (m.width < 1) continue
+            const text = cased(raw.trim(), st.textTransform)
+            const mt = ctx.measureText(text)
+            ctx.fillText(text, m.left - o.left, m.top - o.top + (m.height - mt.fontBoundingBoxAscent - mt.fontBoundingBoxDescent) / 2 + mt.fontBoundingBoxAscent)
+          }
         }
       }
     }
@@ -271,6 +279,8 @@ export function bindGlassLens(root: HTMLElement, engine: GlassEngine) {
     fade?.cancel()
     fade = null
     if (target) place(target)
+    page.canvas.width = page.canvas.height = 0
+    page.stale = true
     delete root.dataset.glassMoving
     delete root.dataset.glassTraveling
     view.dirty = true
@@ -290,7 +300,6 @@ export function bindGlassLens(root: HTMLElement, engine: GlassEngine) {
 
   // A lens over a track of glass: the page behind the track, pictured once for each place the track is seen at.
   const page = { canvas: document.createElement('canvas'), key: '', stale: true }
-  const unseen = document.createElement('canvas').getContext('2d')
   const again = () => {
     view.dirty = true
     engine.wake()
@@ -325,7 +334,7 @@ export function bindGlassLens(root: HTMLElement, engine: GlassEngine) {
     }
     back.drawImage(page.canvas, -room.x, -room.top, w, h)
     const glass = root.querySelector<HTMLCanvasElement>(':scope > canvas')
-    if (glass && glass !== canvas && glass.width > 1) back.drawImage(glass, parseFloat(glass.style.left), parseFloat(glass.style.top), parseFloat(glass.style.width), parseFloat(glass.style.height))
+    if (glass && glass !== canvas && glass.width > 1) back.drawImage(settled(glass), parseFloat(glass.style.left), parseFloat(glass.style.top), parseFloat(glass.style.width), parseFloat(glass.style.height))
     const highlight = clearing < 1 && root.querySelector('[data-glass-highlight]')
     if (highlight) {
       back.globalAlpha = 1 - clearing
@@ -406,6 +415,16 @@ export function bindGlassLens(root: HTMLElement, engine: GlassEngine) {
       const pill = target.r === null
       // The highlight's corners, growing with the glass; a pill stays a pill.
       const radius = pill ? 999 : Math.min(mr.x * swell * s, hx, hy)
+      const paint = (back: CanvasRenderingContext2D, front: CanvasRenderingContext2D | null) => {
+        back.translate(padX, padTop)
+        front?.translate(padX, padTop)
+        if (overGlass) {
+          const pillShape = new Path2D()
+          pillShape.roundRect(mx.x - hx, my.x - hy, 2 * hx, 2 * hy, radius)
+          paintTrack(back, { x: padX, top: padTop, bottom: padBottom }, pillShape, pc)
+        }
+        paintOptions(frosted ? null : back, front, root, selectedColor, through, again)
+      }
       return {
         left: -padX,
         top: -padTop,
@@ -433,23 +452,9 @@ export function bindGlassLens(root: HTMLElement, engine: GlassEngine) {
         refraction: {
           // (The bend is measured for a tab bar's lens, 78px tall.)
           tab: frosted ? { lift: Math.max(pc, 1e-4), size: Math.max(0, p), zoom: 1 + 0.16 * Math.max(0, p), dark: root.dataset.glassTone === 'dark', px: (2 * hy) / 78 } : undefined,
-          paint: (back, front) => {
-            back.translate(padX, padTop)
-            front.translate(padX, padTop)
-            if (overGlass && unseen) {
-              const pillShape = new Path2D()
-              pillShape.roundRect(mx.x - hx, my.x - hy, 2 * hx, 2 * hy, radius)
-              paintTrack(back, { x: padX, top: padTop, bottom: padBottom }, pillShape, pc)
-              // The clear lens bends the labels with the track, as it does over a plain one.
-              // The frosted lens bends them by themselves: it magnifies them, and not the track. It reads them about its own middle.
-              paintOptions(frosted ? unseen : back, front, root, selectedColor, through, again)
-              return
-            }
-            paintOptions(back, front, root, selectedColor, through, () => {
-              view.dirty = true
-              engine.wake()
-            })
-          },
+          // The clear lens bends the labels with the track, as it does over a plain one, and over glass it is clear from the start: no label rides on top of it.
+          // The frosted lens bends them by themselves: it magnifies them, and not the track. It reads them about its own middle.
+          paint: overGlass && !frosted ? (back) => paint(back, null) : (back, front) => paint(back, front),
           refract: lerp(6, 37, pc) * OPTICS * lerp(0.06, 1, pc),
           magnify: 0.12 * pc,
           dispersion: 0.12 * pc,
@@ -496,7 +501,8 @@ export function bindGlassLens(root: HTMLElement, engine: GlassEngine) {
   const measure = (): Box | null => {
     const el = selected()
     const count = root.querySelectorAll(':scope > [aria-pressed]').length
-    if (!el || count < 2 || count > 5 || getComputedStyle(root).display !== 'grid') {
+    const limit = root.matches('.mobile-native-directory-tabs--inset.tabs--compact') ? 6 : 5
+    if (!el || count < 2 || count > limit || getComputedStyle(root).display !== 'grid') {
       hl.hidden = true
       delete root.dataset.glassHost
       return null
@@ -704,12 +710,24 @@ export function bindGlassLens(root: HTMLElement, engine: GlassEngine) {
     else interrupt()
   })
   io.observe(root)
+  let trackWidth = root.clientWidth
+  let trackHeight = root.clientHeight
   const ro = new ResizeObserver(() => {
+    // A resize can turn the single-row track into an ordinary wrapped
+    // directory mid-flight. Its previous lens coordinates are then invalid.
+    const resized = root.clientWidth !== trackWidth || root.clientHeight !== trackHeight
+    trackWidth = root.clientWidth
+    trackHeight = root.clientHeight
+    if (resized && (active || pressed)) {
+      interrupt()
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+    }
     syncOrientation()
     if (!active) sync(false)
   })
   ro.observe(root)
   engine.add(view)
+  engine.prepare(frosted ? ['tab', 'lit'] : [])
 
   const remove = () => {
     removeEventListener('blur', interrupt)

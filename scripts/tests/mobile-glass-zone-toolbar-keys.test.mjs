@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 const source=(p)=>readFileSync(new URL('../../'+p,import.meta.url),'utf8')
-const group=source('packages/mobile-core/src/components/MobileGlassButtonGroup.vue')
-const consumer=source('modules/supabase-mobile-fishing/src/components/ZoneMapPreview.vue')
-const implementation=source('packages/mobile-core/src/components/MobileAction.vue')
+const group=source('packages/mobile-core/src/components/glass/actions/MobileGlassButtonGroup/index.vue')
+const consumer=source('modules/supabase-mobile-fishing/src/components/location/ZoneMapPreview/index.vue')
+const implementation=source('packages/mobile-core/src/components/actions/MobileAction/index.vue')
 
 test('the real range-map toolbar explicitly chooses the existing one-owner button policy',()=>{
   const toolbar=consumer.match(/<MobileGlassButtonGroup\b(?:[^>"']|"[^"]*"|'[^']*')*>/)?.[0]||''

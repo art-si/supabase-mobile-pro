@@ -5,7 +5,7 @@
 @use './lib/styles/grouped-list' as groups;
 @include icons.embed();
 @include actions.apply('lg');
-@include workspace.apply('lg', 'lg');
+@include workspace.apply('lg', 'lg', $glass-error-panels: true);
 @include groups.styles();
 @include workspace.glass-panels('lg');
 /* #ifdef H5 */

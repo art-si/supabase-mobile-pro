@@ -19,7 +19,7 @@
 
 ## 安装
 
-复制整个 `uni_modules/art-liquidglass` 目录到工程的同名位置。请保留包内第三方许可。Vue 3 宿主需要 Sass，H5 弹层需要 `@wot-ui/ui@2.6.0` 和 `@thegw/liquidglass-vue@0.7.1`。使用与宿主编译器匹配的 Vue 版本。
+复制整个 `uni_modules/art-liquidglass` 目录到工程的同名位置。请保留包内第三方许可。Vue 3 宿主需要 Sass，H5 弹层需要 `@wot-ui/ui@2.6.0` 和 `@thegw/liquidglass-vue@0.11.0`。使用与宿主编译器匹配的 Vue 版本。
 
 在 main.ts 中创建 app 后调用一次安装函数。第二个参数为本地显示偏好的存储键，可按应用修改。
 
@@ -111,7 +111,7 @@ const tabs = [
 - **卡片没有光影**　检查页面是否使用 `LgWorkspace`，全局样式是否引入了当前平台入口，应用是否启用了玻璃效果。H5 还需确认浏览器支持 WebGL。
 - **下拉选项没有选中**　请检查绑定值和选项的 `id` 是否为相同的字符串。禁用选项可传 `disabled: true`。
 - **底栏遮住最后一行**　将底栏放入 `#overlay` 插槽，并在页面容器上设置 `reserve-bottom-nav`。有长列表时请在真机上滚动到底部检查。
-- **H5 报依赖缺失**　在项目根目录执行 `npm install @wot-ui/ui@2.6.0 @thegw/liquidglass-vue@0.7.1` 和 `npm install -D sass`，然后检查 Vite 插件顺序。使用 HBuilderX 根目录项目时，按实际位置调整示例中的 `./src/` 前缀。
+- **H5 报依赖缺失**　在项目根目录执行 `npm install @wot-ui/ui@2.6.0 @thegw/liquidglass-vue@0.11.0` 和 `npm install -D sass`，然后检查 Vite 插件顺序。使用 HBuilderX 根目录项目时，按实际位置调整示例中的 `./src/` 前缀。
 
 ## 平台说明
 

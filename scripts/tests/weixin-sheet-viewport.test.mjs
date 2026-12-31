@@ -1,17 +1,16 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
-import * as keyboardLayout from '../../packages/mobile-core/src/keyboard-layout.ts'
+import * as keyboardLayout from '../../packages/mobile-core/src/utils/forms/keyboard-layout.ts'
 import * as vue from 'vue'
 
 const { preprocess } = createRequire(import.meta.url)('@dcloudio/uni-cli-shared/lib/preprocess')
 
 test('an open WeChat sheet uses the resized viewport and avoids the keyboard once', async () => {
-  const file = new URL('../../packages/mobile-core/src/components/MobileBottomSheet.vue', import.meta.url)
-  const source = parse(readFileSync(file, 'utf8')).descriptor.scriptSetup.content
+  const source = parse(coreSource('components/MobileBottomSheet.vue')).descriptor.scriptSetup.content
   const platformScript = preprocess(source, { MP_WEIXIN: true }, { type: 'js' })
   const { descriptor } = parse(`<script setup lang="ts">${platformScript}</script>`)
   const script = compileScript(descriptor, { id: 'sheet-viewport-test' }).content

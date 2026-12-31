@@ -1,3 +1,4 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -5,8 +6,9 @@ import { test } from 'node:test'
 import ts from 'typescript'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import { glassScript } from './glass-platform.mjs'
 
-const src = name => readFileSync(new URL('../../packages/mobile-core/src/' + name, import.meta.url), 'utf8')
+const src = name => coreSource(name)
 function evaluate(name, load = () => assert.fail('Unexpected import')) {
   const code = ts.transpileModule(src(name), { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022
@@ -16,6 +18,110 @@ function evaluate(name, load = () => assert.fail('Unexpected import')) {
   return result
 }
 const material = evaluate('glass-surface.ts')
+test('a card repaints after a late row, width change or restore and detaches on unmount', () => {
+  for (const target of ['APP_ANDROID', 'APP_HARMONY']) {
+    const source = glassScript(src('native-glass-surface.ts'), target)
+    const script = ts.transpileModule(source, { compilerOptions: {
+      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022
+    }}).outputText
+    const load = Observer => {
+      const api = {}
+      Function('exports', 'require', 'UniResizeObserver', script)(api, () => ({}), Observer)
+      return api.observeCardCanvas
+    }
+    const element = {}, initial = { width: 329, height: 183 }
+    let notify, repaints = 0, disconnected = 0
+    class Observer {
+      constructor(cb) { notify = cb }
+      observe(target) { assert.equal(target, element) }
+      disconnect() { disconnected++ }
+    }
+    const repaint = () => repaints++
+    assert.equal(load(undefined)(element, initial, repaint), undefined)
+    assert.equal(load(class { constructor() { throw Error('unsupported') } })(element, initial, repaint), undefined)
+    const unavailable = load(class extends Observer {
+      observe() { throw Error('detached') }
+      disconnect() { throw Error('already detached') }
+    })
+    assert.equal(unavailable(element, initial, repaint), undefined)
+    notify([{ contentRect: { width: 329, height: 243 } }])
+    assert.equal(repaints, 0)
+    const stop = load(Observer)(element, initial, repaint)
+    const resize = (width, height) => notify([{ contentRect: { width, height } }])
+    notify([])
+    resize(329, 183)
+    resize(329.1, 183.1)
+    assert.equal(repaints, 0)
+    resize(329, 243)
+    resize(329, 243)
+    assert.equal(repaints, 1)
+    resize(362, 243)
+    resize(0, 0)
+    assert.equal(repaints, 2)
+    resize(362, 243)
+    stop()
+    resize(362, 183)
+    assert.equal(repaints, 3)
+    assert.equal(disconnected, 1)
+  }
+})
+
+test('the actual rim observes a collapsed card before the 2D context is available', async () => {
+  for (const target of ['APP_ANDROID', 'APP_HARMONY']) {
+    const code = file => ts.transpileModule(glassScript(file, target), { compilerOptions: {
+      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022
+    }}).outputText
+    const surface = {}, scope = Vue.effectScope(), moving = Vue.ref(false)
+    const props = Vue.reactive({ card: true }), paints = [], pending = [], timers = new Set()
+    let notify, mount, unmount, height = 0, observers = 0, disconnects = 0
+    const bounds = () => ({ width: 329, height })
+    const canvas = { getBoundingClientRect: bounds }
+    class Observer {
+      constructor(cb) { notify = cb }
+      observe(el) { assert.equal(el, canvas); observers++ }
+      disconnect() { disconnects++ }
+    }
+    Function('exports', 'require', 'UniResizeObserver', code(src('native-glass-surface.ts')))(surface, () => ({}), Observer)
+    const deps = {
+      vue: { ...Vue, getCurrentInstance: () => ({uid:1}), onMounted(fn) { mount = fn },
+        onBeforeUnmount(fn) { unmount = fn }, inject: key => key === 'moving' ? moving : null },
+      '../native-motion': { tabPanelMoving: 'moving' },
+      '../native-glass-surface': { ...surface, paintNativeSurface(_ctx,w,h) { paints.push([w,h]); return true } },
+      '../native-glass-tracks': { openTrackCanvas(_id,_owner,ready) { if (height > 0) pending.push(ready) } }
+    }
+    const script = src('components/MobileGlassRim.vue').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
+    const setup = Function('exports', 'require', 'defineProps', 'uni', 'setTimeout', 'clearTimeout', code(script + '\nexport { painted }'))
+    const api = {}
+    scope.run(() => setup(api, key => deps[key] || {}, () => props, { getElementById: () => canvas },
+      fn => { timers.add(fn); return fn }, fn => timers.delete(fn)))
+    const resize = h => { height = h; notify([{ contentRect: bounds() }]) }
+    mount()
+    for (const fn of timers) { timers.delete(fn); fn() }
+    assert.equal(observers, 1)
+    assert.equal(pending.length, 0)
+    resize(183)
+    pending.shift()({})
+    assert.deepEqual(paints, [[329,183]])
+    moving.value = true
+    resize(243)
+    assert.equal(pending.length, 0)
+    assert.equal(api.painted.value, true)
+    moving.value = false
+    await Vue.nextTick()
+    pending.shift()({})
+    assert.deepEqual(paints, [[329,183],[329,243]])
+    resize(303)
+    unmount()
+    scope.stop()
+    pending.shift()({})
+    resize(363)
+    assert.equal(disconnects, 1)
+    assert.equal(observers, 1)
+    assert.equal(timers.size, 0)
+    assert.equal(pending.length, 0)
+    assert.equal(paints.length, 2)
+  }
+})
 const { preprocess } = createRequire(import.meta.url)('@dcloudio/uni-cli-shared/lib/preprocess')
 
 test('plain reading panels spread a single light over the trailing half and keep the text backing opaque', () => {
@@ -168,16 +274,31 @@ test('the opt-in forwards only while glass is enabled and other card owners keep
   assert.ok(template)
   const render = Vue.compile(template)
   const Rim = { props: ['cardLight'], render() { return Vue.h('i', { 'data-card-light': this.cardLight || 'default' }) } }
-  const Card = { props: ['glass', 'concentration'], components: { MobileGlassRim: Rim }, render }
+  const Panel = { props: { reading: Boolean, paper: Boolean, glass: Boolean }, components: { MobileGlassRim: Rim },
+    render: Vue.compile(src('components/MobileGlassPanelLight.vue').match(/<template>([\s\S]*?)<\/template>/)[1]) }
+  const Card = { props: ['glass', 'concentration'], components: { MobileGlassRim: Rim,
+    MobileGlassPanelLight: { props: { reading: Boolean }, render() {
+      return Vue.h(Panel, { reading: this.reading, paper: true, glass: true })
+    } } }, render }
   const markup = (glass, concentration) => renderToString(Vue.createSSRApp(Card, { glass, concentration }))
   assert.doesNotMatch(await markup(false, 'focused-corner'), /data-card-light/)
   assert.match(await markup(true, 'focused-corner'), /data-card-light="focused-corner"/)
-  assert.match(await markup(true), /data-card-light="default"/)
+  const reading = await markup(true)
+  assert.match(reading, /class="panel-light"/)
+  assert.match(reading, /opacity:0.55/)
+  assert.equal(reading.match(/data-card-light="default"/g)?.length, 1)
+  const menu = await renderToString(Vue.createSSRApp(Panel, { paper:true, glass:true }))
+  assert.match(menu, /opacity:0.55/)
+  assert.equal(menu.match(/data-card-light="default"/g)?.length, 1)
+  const dark = await renderToString(Vue.createSSRApp(Panel, { paper:false, reading:true, glass:true }))
+  assert.match(dark, /data-card-light="default"/)
+  assert.doesNotMatch(dark, /class="panel-light"/)
   const app = name => readFileSync(new URL('../../modules/supabase-mobile-fishing/src/' + name, import.meta.url), 'utf8')
-  assert.match(app('pages/mine/profile.vue'), /<MobileGlassCardLight concentration="focused-corner" \/>/)
-  assert.match(app('pages/mine/profile.vue'), /#ifdef APP-HARMONY \*\/[\s\S]*\.profile-fields\s*\{[^}]*background-image:\s*none;/)
-  for (const name of ['SpotCard.vue', 'PostCard.vue']) {
-    assert.match(app('components/' + name), /<MobileGlassCardLight \/>/)
-    assert.doesNotMatch(app('components/' + name), /focused-corner/)
+  assert.match(app('pages/mine/Profile.vue'), /<MobileGlassCardLight concentration="focused-corner" \/>/)
+  assert.match(app('pages/mine/Profile.vue'), /#ifdef APP-ANDROID \|\| APP-HARMONY \*\/[\s\S]*\.profile-fields\s*\{[^}]*background-image:\s*none;/)
+  for (const name of ['spots/SpotCard', 'posts/PostCard']) {
+    const card = app('components/' + name + '/index.vue')
+    assert.match(card, /<MobileGlassCardLight \/>/)
+    assert.doesNotMatch(card, /focused-corner/)
   }
 })

@@ -72,7 +72,7 @@
   },
   "author": "art",
   "dependencies": {
-    "@thegw/liquidglass-vue": "0.7.1",
+    "@thegw/liquidglass-vue": "0.11.0",
     "@wot-ui/ui": "2.6.0"
   }
 }

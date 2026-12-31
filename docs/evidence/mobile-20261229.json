@@ -1,0 +1,1899 @@
+{
+  "date": "2026-12-29",
+  "project": "ckbftoopuyophiebamwy",
+  "scope": "QA63-1229",
+  "currency": "CNY",
+  "sources": [
+    "qa63-transport/api-readback.json",
+    "qa63-transport/transaction-summary.json",
+    "finance-acceptance-20261229.md",
+    "tms-decision-59b001ee"
+  ],
+  "accounts": [
+    {
+      "account": "employee",
+      "registration": {
+        "at": "2026-12-29T11:35:45.493Z",
+        "method": "mobile-core.createAccountAccess.registerPlatformAccount",
+        "ok": true
+      },
+      "roles": [
+        "R_REGISTER"
+      ],
+      "status": "1"
+    },
+    {
+      "account": "approver",
+      "registration": {
+        "at": "2026-12-29T11:43:48.325Z",
+        "method": "mobile-core.createAccountAccess.registerPlatformAccount",
+        "ok": true
+      },
+      "roles": [
+        "R_REGISTER"
+      ],
+      "status": "1"
+    }
+  ],
+  "transport": {
+    "at": "2026-12-29T12:32:40.138Z",
+    "vehicles": [
+      "鄂AQ6392",
+      "鄂AQ6391"
+    ],
+    "trailers": [
+      "鄂A6391挂",
+      "鄂A6392挂"
+    ],
+    "pickup": [
+      {
+        "appointmentNo": "YY202612004",
+        "status": "completed"
+      },
+      {
+        "appointmentNo": "YY202612003",
+        "status": "completed"
+      }
+    ],
+    "delivery": [
+      {
+        "appointmentNo": "YY202612006",
+        "status": "completed"
+      },
+      {
+        "appointmentNo": "YY202612005",
+        "status": "completed"
+      }
+    ],
+    "exceptions": [
+      {
+        "id": "c3e50e19",
+        "order": "YD202612-004-01",
+        "states": [
+          "pending",
+          "in_progress",
+          "resolved",
+          "closed"
+        ],
+        "driverStatus": "closed"
+      },
+      {
+        "id": "fc90825b",
+        "order": "YD202612-005-01",
+        "states": [
+          "pending",
+          "in_progress",
+          "resolved",
+          "closed"
+        ],
+        "driverStatus": "closed"
+      }
+    ],
+    "weighings": [
+      {
+        "waybill": "YD202612-004-01",
+        "kind": "loading",
+        "weightTon": 0.101,
+        "operationStatus": "completed",
+        "tickets": 1,
+        "photos": 1
+      },
+      {
+        "waybill": "YD202612-005-01",
+        "kind": "loading",
+        "weightTon": 0.102,
+        "operationStatus": "completed",
+        "tickets": 1,
+        "photos": 1
+      },
+      {
+        "waybill": "YD202612-004-01",
+        "kind": "unloading",
+        "weightTon": 0.101,
+        "operationStatus": "completed",
+        "tickets": 1,
+        "photos": 1
+      },
+      {
+        "waybill": "YD202612-005-01",
+        "kind": "unloading",
+        "weightTon": 0.102,
+        "operationStatus": "completed",
+        "tickets": 1,
+        "photos": 1
+      }
+    ],
+    "service": [
+      {
+        "id": "ffcb2808",
+        "service_no": "TS202612-001",
+        "service_type": "complaint",
+        "status": "closed",
+        "replies": 1
+      },
+      {
+        "id": "50d30218",
+        "service_no": "TS202612-002",
+        "service_type": "consultation",
+        "status": "closed",
+        "replies": 1
+      }
+    ],
+    "blacklist": [
+      {
+        "id": "7983117e",
+        "driver_name": "验收司机63-2协作",
+        "status": "released"
+      },
+      {
+        "id": "46587fd5",
+        "driver_name": "验收司机63-1协作",
+        "status": "released"
+      }
+    ],
+    "loaded": [
+      {
+        "id": "edb1c74e",
+        "waybill_no": "YD202612-005-01",
+        "waybill_status": "signed"
+      },
+      {
+        "id": "5e058d32",
+        "waybill_no": "YD202612-004-01",
+        "waybill_status": "signed"
+      }
+    ],
+    "archives": [
+      {
+        "id": "294fea3d",
+        "number": "YD202612-005",
+        "status": "signed",
+        "images": 2,
+        "cod": 0
+      },
+      {
+        "id": "5b2d2024",
+        "number": "YD202612-004",
+        "status": "signed",
+        "images": 2,
+        "cod": 0
+      }
+    ],
+    "electronicReceipt": [
+      {
+        "number": "YD202612-004-01",
+        "previousCompletedOnly": 0,
+        "signedOrCompleted": 1,
+        "receipts": 1,
+        "signatures": 1
+      },
+      {
+        "number": "YD202612-005-01",
+        "previousCompletedOnly": 0,
+        "signedOrCompleted": 1,
+        "receipts": 1,
+        "signatures": 1
+      }
+    ],
+    "driverHistory": [
+      {
+        "id": "ff6d46e8",
+        "relations": 2,
+        "qualifications": 0,
+        "violation": 0,
+        "accident": 0
+      },
+      {
+        "id": "171db215",
+        "relations": 2,
+        "qualifications": 0,
+        "violation": 0,
+        "accident": 0
+      }
+    ],
+    "transactionRolledBack": {
+      "evidence": "authenticated RPC inside transaction; rolled back",
+      "driverCertification": [
+        {
+          "driver": "8f13dffc",
+          "privateImages": 5,
+          "approved": {
+            "identity": "verified",
+            "license": "verified",
+            "qualification": "verified"
+          },
+          "revoked": {
+            "identity": "unverified",
+            "license": "unverified",
+            "qualification": "unverified"
+          }
+        },
+        {
+          "driver": "7b21f06e",
+          "privateImages": 5,
+          "approved": {
+            "identity": "verified",
+            "license": "verified",
+            "qualification": "verified"
+          },
+          "revoked": {
+            "identity": "unverified",
+            "license": "unverified",
+            "qualification": "unverified"
+          }
+        }
+      ],
+      "companyCertification": [
+        {
+          "request": "2b6a6ff3",
+          "section": "road_permit",
+          "number": "QA63-PERMIT-1",
+          "status": "pending",
+          "ordinaryReview": "42501"
+        },
+        {
+          "request": "55209c3d",
+          "section": "road_permit",
+          "number": "QA63-PERMIT-2",
+          "status": "pending",
+          "ordinaryReview": "42501"
+        }
+      ],
+      "costs": [
+        {
+          "number": "YDFY202612-0003",
+          "waybill": "YD202612-004-01",
+          "amount": 31,
+          "status": "approved"
+        },
+        {
+          "number": "YDFY202612-0004",
+          "waybill": "YD202612-005-01",
+          "amount": 32,
+          "status": "approved"
+        }
+      ],
+      "costWorkflowAfterRollback": {
+        "testDefinitions": 0,
+        "testCosts": 0
+      },
+      "onlineExpenseSubmission": "当前业务类型没有已启用的审批流程",
+      "returnToFleet": [
+        {
+          "status": "completed",
+          "returnAt": "2026-12-29T12:27:42.658832+00:00",
+          "waybillId": "5e058d32",
+          "kilometers": "1052.0"
+        },
+        {
+          "status": "completed",
+          "returnAt": "2026-12-29T12:27:42.658832+00:00",
+          "waybillId": "edb1c74e",
+          "kilometers": "1054.0"
+        }
+      ]
+    }
+  },
+  "finance": {
+    "source": "财务验收记录，金额和状态按实际业务接口、事务及夹具单独列示",
+    "columns": [
+      "入口",
+      "单号",
+      "关键状态",
+      "范围"
+    ],
+    "records": [
+      [
+        "人人费用 · 出差申请",
+        "CCSQ202612-001、CCSQ202612-002",
+        "2.37、4.74，草稿、提交、复核后均 approved",
+        "专用财务测试租户，事务回滚"
+      ],
+      [
+        "人人费用 · 借款申请",
+        "JK202612-002、JK202612-003",
+        "审批后两笔模拟付款 2.37、4.74，均 paid。报销抵扣后余额 2.00、4.00",
+        "专用财务测试租户，事务回滚"
+      ],
+      [
+        "人人费用 · 费用报销",
+        "FYBX202612-002、FYBX202612-003",
+        "金额 2.74、5.48，各关联本次出差申请与借款。抵扣 0.37、0.74，模拟支付 2.37、4.74 后均 paid",
+        "专用财务测试租户，事务回滚"
+      ],
+      [
+        "人人费用 · 还款单",
+        "HK202612-001、HK202612-002",
+        "本金 350，分次收 80 和 100，余额 170。本金 410，分次收 90 和 100，余额 220。两笔均 collected",
+        "Web 集成测试的隔离演示借款，事务回滚"
+      ],
+      [
+        "应收款管理 · 收款单",
+        "AR-RC-202612-001、AR-RC-202612-002",
+        "草稿、提交、审核后确认收款 32.18、41.26，均 confirmed",
+        "注册租户保留"
+      ],
+      [
+        "应收款管理 · 收款退款单",
+        "AR-RF-202612-001、AR-RF-202612-002",
+        "退款 3.04、5.12，均 paid。第二笔含付款申请 AR-PA-202612-001，已付款。原单剩余可退 29.14、36.14",
+        "注册租户保留"
+      ],
+      [
+        "业务结算 · 客户对账",
+        "KHDZ202612-0001、KHDZ202612-0002",
+        "YD202612-010、011 已签收。审批后收款核销 1300、1400，两笔 settled",
+        "保留草稿，审批与收款核销回滚"
+      ],
+      [
+        "应付款管理 · 付款申请",
+        "FKSQ-202612-001、FKSQ-202612-002",
+        "2.16、4.32，提交、审核、下推付款单",
+        "注册租户保留"
+      ],
+      [
+        "应付款管理 · 付款单",
+        "FK-202612-001、FK-202612-002",
+        "2.16、4.32，核对来源申请和资金账户，确认付款",
+        "注册租户保留"
+      ],
+      [
+        "业务结算 · 承运商对账",
+        "CYSDZ202612-0001、CYSDZ202612-0002",
+        "运单费用审批、对账确认、承运商付款申请 FK202612-0001、0002 审核并支付，320、330 核销后均 settled",
+        "保留运单费用草稿，审批、对账及付款回滚"
+      ],
+      [
+        "业务结算 · 发票管理",
+        "FPDJ202612-0001、FPDJ202612-0002",
+        "两笔价税合计 10.60、21.20，审批后 issued",
+        "保留草稿，审批回滚"
+      ]
+    ]
+  },
+  "reports": {
+    "at": "2026-12-29T11:56:24.778Z",
+    "summary": [
+      {
+        "p_start": "2026-11-01",
+        "p_end": "2026-11-30",
+        "p_keyword": "QA63-1229",
+        "total": 0,
+        "orders": null,
+        "revenue": null
+      },
+      {
+        "p_start": "2026-12-01",
+        "p_end": "2026-12-31",
+        "p_keyword": "QA63-1229",
+        "total": 1,
+        "orders": 8,
+        "revenue": 10420
+      },
+      {
+        "p_start": "2026-01-01",
+        "p_end": "2026-12-31",
+        "p_keyword": "QA63-1229",
+        "total": 1,
+        "orders": 8,
+        "revenue": 10420
+      },
+      {
+        "p_start": "2026-12-01",
+        "p_end": "2026-12-31",
+        "p_keyword": "QA63-1229-1",
+        "total": 1,
+        "orders": 4,
+        "revenue": 5010
+      },
+      {
+        "p_start": "2026-12-01",
+        "p_end": "2026-12-31",
+        "p_keyword": "QA63-1229-2",
+        "total": 1,
+        "orders": 4,
+        "revenue": 5410
+      }
+    ],
+    "byReport": [
+      {
+        "slug": "monthly-overview",
+        "from": "2026-11-01",
+        "to": "2026-12-31",
+        "rows": [
+          {
+            "label": "2026-12",
+            "count": 8,
+            "revenue": 10420,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          }
+        ]
+      },
+      {
+        "slug": "receivables",
+        "from": "2026-12-01",
+        "to": "2026-12-31",
+        "rows": [
+          {
+            "statement": "AR-F-202612-001",
+            "amount": 1110,
+            "days": 2,
+            "waybill_no": "YD202612-004-01"
+          },
+          {
+            "statement": "AR-F-202612-002",
+            "amount": 1210,
+            "days": 2,
+            "waybill_no": "YD202612-005-01"
+          }
+        ]
+      },
+      {
+        "slug": "vehicle-profit",
+        "from": "2026-12-01",
+        "to": "2026-12-31",
+        "rows": [
+          {
+            "label": "未关联",
+            "count": 2,
+            "revenue": 2700,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          },
+          {
+            "label": "鄂AQ6391",
+            "count": 3,
+            "revenue": 3710,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          },
+          {
+            "label": "鄂AQ6392",
+            "count": 3,
+            "revenue": 4010,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          }
+        ]
+      },
+      {
+        "slug": "route-profit",
+        "from": "2026-12-01",
+        "to": "2026-12-31",
+        "rows": [
+          {
+            "label": "乌鲁木齐中转站 → 神木收货站",
+            "count": 4,
+            "revenue": 5410,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          },
+          {
+            "label": "徐州中转站 → 榆林收货站",
+            "count": 4,
+            "revenue": 5010,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          }
+        ]
+      },
+      {
+        "slug": "driver-productivity",
+        "from": "2026-12-01",
+        "to": "2026-12-31",
+        "rows": [
+          {
+            "label": "未关联",
+            "count": 2,
+            "revenue": 2700,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          },
+          {
+            "label": "验收司机63-1",
+            "count": 3,
+            "revenue": 3710,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          },
+          {
+            "label": "验收司机63-2",
+            "count": 3,
+            "revenue": 4010,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          }
+        ]
+      },
+      {
+        "slug": "order-profit",
+        "from": "2026-12-01",
+        "to": "2026-12-31",
+        "rows": [
+          {
+            "label": "YD202612-004",
+            "count": 1,
+            "revenue": 1110,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          },
+          {
+            "label": "YD202612-005",
+            "count": 1,
+            "revenue": 1210,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          },
+          {
+            "label": "YD202612-006",
+            "count": 1,
+            "revenue": 1300,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          },
+          {
+            "label": "YD202612-007",
+            "count": 1,
+            "revenue": 1400,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          },
+          {
+            "label": "YD202612-008",
+            "count": 1,
+            "revenue": 1300,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          },
+          {
+            "label": "YD202612-009",
+            "count": 1,
+            "revenue": 1400,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          },
+          {
+            "label": "YD202612-010",
+            "count": 1,
+            "revenue": 1300,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          },
+          {
+            "label": "YD202612-011",
+            "count": 1,
+            "revenue": 1400,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          }
+        ]
+      },
+      {
+        "slug": "customer-profit",
+        "from": "2026-12-01",
+        "to": "2026-12-31",
+        "rows": [
+          {
+            "label": "联调客户QA63-1229-1",
+            "count": 4,
+            "revenue": 5010,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          },
+          {
+            "label": "联调客户QA63-1229-2",
+            "count": 4,
+            "revenue": 5410,
+            "cost": 0,
+            "reconciled_cost": null,
+            "reconciled_profit": null
+          }
+        ]
+      }
+    ],
+    "orderSources": [
+      {
+        "label": "YD202612-004",
+        "plate": "鄂AQ6391",
+        "driver": "验收司机63-1",
+        "linked": true,
+        "order_no": "YD202612-004"
+      },
+      {
+        "label": "YD202612-005",
+        "plate": "鄂AQ6392",
+        "driver": "验收司机63-2",
+        "linked": true,
+        "order_no": "YD202612-005"
+      }
+    ],
+    "nonzeroCostRolledBack": [
+      {
+        "order": "YD202612-008",
+        "revenue": 1300,
+        "cost": 320,
+        "profit": 980,
+        "matched": "6/6"
+      },
+      {
+        "order": "YD202612-009",
+        "revenue": 1400,
+        "cost": 330,
+        "profit": 1070,
+        "matched": "6/6"
+      }
+    ]
+  },
+  "workflow": {
+    "at": "2026-12-29T11:45:29.554Z",
+    "scope": "qa_tms_mobile_59b001ee",
+    "disabled": true,
+    "separateAccounts": true,
+    "handled": [
+      {
+        "title": "移动验收 59B001EE · 干线运输复核",
+        "status": "approved",
+        "comment": "核对通过",
+        "instanceStatus": "approved"
+      },
+      {
+        "title": "移动验收 59B001EE · 返程运费复核",
+        "status": "rejected",
+        "comment": "请补充运输凭证",
+        "instanceStatus": "rejected"
+      }
+    ],
+    "initiated": [
+      {
+        "title": "移动验收 59B001EE · 返程运费复核",
+        "status": "rejected"
+      },
+      {
+        "title": "移动验收 59B001EE · 干线运输复核",
+        "status": "approved"
+      }
+    ],
+    "todo": [
+      2,
+      0
+    ],
+    "unread": [
+      4,
+      0
+    ],
+    "read": [
+      {
+        "category": "message",
+        "isRead": true,
+        "tab": "initiated"
+      },
+      {
+        "category": "notice",
+        "isRead": true,
+        "tab": "initiated"
+      },
+      {
+        "category": "notice",
+        "isRead": true,
+        "tab": "initiated"
+      },
+      {
+        "category": "message",
+        "isRead": true,
+        "tab": "initiated"
+      }
+    ]
+  },
+  "client": {
+    "registration": {
+      "viewport": [
+        375,
+        812
+      ],
+      "at": "2026-12-29T13:33:24.258Z",
+      "mode": "workspace mobile H5 + live login",
+      "registration": "register-and-sync-user 200",
+      "afterLogin": "pages/home/index",
+      "role": "R_REGISTER",
+      "status": "1"
+    },
+    "transport": {
+      "at": "2026-12-29T14:36:14.649Z",
+      "mode": "authenticated mobile H5",
+      "viewport": [
+        375,
+        812
+      ],
+      "results": [
+        {
+          "slug": "exceptions",
+          "ids": [
+            "YD202612-004",
+            "YD202612-005"
+          ],
+          "opened": true,
+          "returned": true
+        },
+        {
+          "slug": "orderQuery",
+          "ids": [
+            "YD202612-004",
+            "YD202612-005"
+          ],
+          "opened": true,
+          "returned": true
+        },
+        {
+          "slug": "driverQuery",
+          "ids": [
+            "验收司机63-1",
+            "验收司机63-2"
+          ],
+          "opened": true,
+          "returned": true
+        },
+        {
+          "slug": "pickupAppointment",
+          "validation": [
+            "请核对司机、电话、车牌和预约时间",
+            "请核对司机、电话、车牌和预约时间"
+          ],
+          "ids": [
+            "YD202612-004-01",
+            "YD202612-005-01"
+          ],
+          "opened": true,
+          "returned": true
+        },
+        {
+          "slug": "deliveryAppointment",
+          "validation": [
+            "请核对司机、电话、车牌和预约时间",
+            "请核对司机、电话、车牌和预约时间"
+          ],
+          "ids": [
+            "YD202612-004-01",
+            "YD202612-005-01"
+          ],
+          "opened": true,
+          "returned": true
+        },
+        {
+          "slug": "delivery",
+          "validation": [
+            "请填写非负代收金额并上传 1 至 9 张回单",
+            "请填写非负代收金额并上传 1 至 9 张回单"
+          ],
+          "ids": [
+            "YD202612-004",
+            "YD202612-005"
+          ],
+          "opened": true,
+          "returned": true
+        },
+        {
+          "slug": "driverCertification",
+          "validation": [
+            "请补全五份影像、资格类别、证号和有效期。",
+            "请补全五份影像、资格类别、证号和有效期。"
+          ],
+          "ids": [
+            "验收司机63-1协作",
+            "验收司机63-2协作"
+          ],
+          "opened": true,
+          "returned": true
+        },
+        {
+          "slug": "blacklist",
+          "validation": [
+            "请选择司机并填写列入原因",
+            "请选择司机并填写列入原因"
+          ],
+          "ids": [
+            "验收司机63-1协作",
+            "验收司机63-2协作"
+          ],
+          "opened": true,
+          "returned": true
+        },
+        {
+          "slug": "companyCertification",
+          "validation": [
+            "请填写经营者名称",
+            "请填写经营者名称"
+          ],
+          "ids": [
+            "QA63-PERMIT-1",
+            "QA63-PERMIT-2"
+          ],
+          "opened": true,
+          "returned": true,
+          "validationOnly": true
+        },
+        {
+          "slug": "waybillList",
+          "validation": [],
+          "ids": [
+            "YD202612-004",
+            "YD202612-005"
+          ],
+          "opened": true,
+          "returned": true
+        },
+        {
+          "name": "employee",
+          "login": true
+        },
+        {
+          "slug": "serviceCase",
+          "validation": [
+            "请填写标题、联系人、手机号和内容，投诉需选择类别。",
+            "请填写标题、联系人、手机号和内容，投诉需选择类别。"
+          ],
+          "ids": [
+            "TS202612-001",
+            "TS202612-002"
+          ],
+          "opened": true,
+          "returned": true
+        }
+      ],
+      "errors": []
+    },
+    "independent": {
+      "at": "2026-12-29T14:10:07.635Z",
+      "viewport": [
+        375,
+        812
+      ],
+      "mode": "authenticated mobile H5",
+      "results": [
+        {
+          "app": "tms",
+          "n": 0,
+          "step": "独立应用交接网址",
+          "pass": true,
+          "entries": [
+            "待配载派车",
+            "已配载运单办理",
+            "提货预约",
+            "送货预约",
+            "异常报备",
+            "签收与回单",
+            "运单列表",
+            "运单综合查询",
+            "司机综合查询",
+            "司机认证",
+            "公司认证",
+            "司机黑名单",
+            "投诉咨询",
+            "YD202612-004-01",
+            "YD202612-005-01"
+          ],
+          "handoff": "orderQuery"
+        },
+        {
+          "app": "vms",
+          "n": 0,
+          "step": "独立应用交接网址",
+          "pass": true,
+          "entries": [
+            "车辆档案",
+            "挂车档案",
+            "车辆档案维护",
+            "挂车档案维护",
+            "鄂AQ6391",
+            "鄂AQ6392",
+            "鄂A6391挂",
+            "鄂A6392挂"
+          ],
+          "handoff": "vehicle"
+        },
+        {
+          "app": "tms-driver",
+          "n": 1,
+          "step": "装卸过磅",
+          "pass": true,
+          "entries": [
+            "YD202612-004-01",
+            "本人认证状态",
+            "YY202612003",
+            "YY202612005",
+            "在途费用及新增入口",
+            "电子回单",
+            "装卸净重一致"
+          ]
+        },
+        {
+          "app": "tms-driver",
+          "n": 2,
+          "step": "装卸过磅",
+          "pass": true,
+          "entries": [
+            "YD202612-005-01",
+            "本人认证状态",
+            "YY202612004",
+            "YY202612006",
+            "在途费用及新增入口",
+            "电子回单",
+            "装卸净重一致"
+          ]
+        }
+      ]
+    },
+    "workflow": {
+      "at": "2026-12-29T14:34:25.309Z",
+      "mode": "authenticated mobile H5",
+      "viewport": [
+        375,
+        812
+      ],
+      "results": [
+        {
+          "name": "approver",
+          "login": true
+        },
+        {
+          "category": "待办",
+          "count": 2
+        },
+        {
+          "title": "移动验收 59B001EE H5 · 干线运输复核",
+          "action": "同意",
+          "status": 200
+        },
+        {
+          "title": "移动验收 59B001EE H5 · 返程运费复核",
+          "action": "驳回",
+          "status": 200
+        },
+        {
+          "name": "approver",
+          "approvals": 2
+        },
+        {
+          "name": "employee",
+          "login": true
+        },
+        {
+          "stage": "before",
+          "inbox": [
+            {
+              "category": "notice",
+              "isRead": false
+            },
+            {
+              "category": "message",
+              "isRead": false
+            },
+            {
+              "category": "notice",
+              "isRead": false
+            },
+            {
+              "category": "message",
+              "isRead": false
+            }
+          ]
+        },
+        {
+          "category": "通知",
+          "count": 2
+        },
+        {
+          "category": "消息",
+          "count": 2
+        },
+        {
+          "name": "employee",
+          "approvals": 2
+        },
+        {
+          "handled": [
+            {
+              "title": "移动验收 59B001EE H5 · 干线运输复核",
+              "status": "approved",
+              "comment": "已核对干线运输凭证"
+            },
+            {
+              "title": "移动验收 59B001EE H5 · 返程运费复核",
+              "status": "rejected",
+              "comment": "缺少返程运费明细"
+            }
+          ],
+          "initiated": [
+            {
+              "title": "移动验收 59B001EE H5 · 返程运费复核",
+              "status": "rejected"
+            },
+            {
+              "title": "移动验收 59B001EE H5 · 干线运输复核",
+              "status": "approved"
+            }
+          ],
+          "unread": 0,
+          "todos": 0,
+          "read": 4
+        }
+      ],
+      "errors": []
+    },
+    "financeHandoff": {
+      "environment": "H5 local combined build with real authenticated reads, 375x812 mobile Chrome emulation",
+      "opened": [
+        "refund",
+        "receipt",
+        "payment",
+        "paymentRequest",
+        "customerSettlement",
+        "carrierSettlement",
+        "invoice",
+        "travel",
+        "loan",
+        "reimbursement",
+        "repayment"
+      ],
+      "returned": [
+        "refund",
+        "receipt",
+        "payment",
+        "paymentRequest",
+        "customerSettlement",
+        "carrierSettlement",
+        "invoice",
+        "travel",
+        "loan",
+        "reimbursement",
+        "repayment"
+      ],
+      "details": [
+        {
+          "number": "AR-RF-202612-001",
+          "status": "已付款",
+          "amount": "3.04"
+        },
+        {
+          "number": "AR-RF-202612-002",
+          "status": "已付款",
+          "amount": "5.12"
+        },
+        {
+          "number": "AR-RC-202612-001",
+          "status": "已确认",
+          "amount": "32.18",
+          "balance": "29.14"
+        },
+        {
+          "number": "AR-RC-202612-002",
+          "status": "已确认",
+          "amount": "41.26",
+          "balance": "36.14"
+        },
+        {
+          "number": "FK-202612-001",
+          "status": "已确认",
+          "amount": "2.16"
+        },
+        {
+          "number": "FK-202612-002",
+          "status": "已确认",
+          "amount": "4.32"
+        }
+      ],
+      "rejectedWrites": 0
+    },
+    "isolatedForms": {
+      "environment": "H5 intercepted fixtures",
+      "states": {
+        "travel": [
+          {
+            "id": "travel1",
+            "status": "submitted",
+            "amount": 231.12
+          },
+          {
+            "id": "travel2",
+            "status": "submitted",
+            "amount": 462.24
+          }
+        ],
+        "loan": [
+          {
+            "id": "loan1",
+            "status": "submitted",
+            "amount": 231.12
+          },
+          {
+            "id": "loan2",
+            "status": "submitted",
+            "amount": 462.24
+          }
+        ],
+        "reimbursement": [
+          {
+            "id": "reimbursement1",
+            "status": "submitted",
+            "amount": 231.12
+          },
+          {
+            "id": "reimbursement2",
+            "status": "submitted",
+            "amount": 462.24
+          }
+        ],
+        "repayment": [
+          {
+            "id": "repayment1",
+            "status": "submitted",
+            "amount": 231.12
+          },
+          {
+            "id": "repayment2",
+            "status": "submitted",
+            "amount": 462.24
+          }
+        ],
+        "receipt": [
+          {
+            "id": "receipt1",
+            "status": "confirmed",
+            "amount": 231.12
+          },
+          {
+            "id": "receipt2",
+            "status": "confirmed",
+            "amount": 462.24
+          }
+        ],
+        "refund": [
+          {
+            "id": "refund1",
+            "status": "paid",
+            "amount": 10.05
+          },
+          {
+            "id": "refund2",
+            "status": "paid",
+            "amount": 20.01
+          }
+        ],
+        "customerSettlement": [
+          {
+            "id": "customerSettlement1",
+            "status": "submitted",
+            "amount": 231.12
+          },
+          {
+            "id": "customerSettlement2",
+            "status": "submitted",
+            "amount": 462.24
+          }
+        ],
+        "paymentRequest": [
+          {
+            "id": "paymentRequest1",
+            "status": "approved",
+            "amount": 231.12
+          },
+          {
+            "id": "paymentRequest2",
+            "status": "approved",
+            "amount": 462.24
+          }
+        ],
+        "payment": [
+          {
+            "id": "payment1",
+            "status": "confirmed",
+            "amount": 231.12
+          },
+          {
+            "id": "payment2",
+            "status": "confirmed",
+            "amount": 462.24
+          }
+        ],
+        "carrierSettlement": [
+          {
+            "id": "carrierSettlement1",
+            "status": "submitted",
+            "amount": 231.12
+          },
+          {
+            "id": "carrierSettlement2",
+            "status": "submitted",
+            "amount": 462.24
+          }
+        ],
+        "invoice": [
+          {
+            "id": "invoice1",
+            "status": "submitted",
+            "amount": 231.12
+          },
+          {
+            "id": "invoice2",
+            "status": "submitted",
+            "amount": 462.24
+          }
+        ]
+      },
+      "writeCount": 41
+    },
+    "isolatedMaster": {
+      "result": "PASS",
+      "recordedAt": "2026-12-29T14:24:38.854Z",
+      "renderer": "H5 Chromium",
+      "screenWidths": [
+        320,
+        348,
+        375,
+        440
+      ],
+      "screenshotViewport": {
+        "width": 375,
+        "height": 760
+      },
+      "editorReads": [
+        "cargo",
+        "address",
+        "driver",
+        "route",
+        "vehicle",
+        "trailer"
+      ],
+      "editedKinds": [
+        "cargo",
+        "address",
+        "driver",
+        "route",
+        "vehicle",
+        "trailer"
+      ],
+      "avatarDecodedPixels": 96,
+      "photoBox": {
+        "x": 29,
+        "y": 77,
+        "width": 48,
+        "height": 48
+      },
+      "requiredFieldChecks": [
+        "address",
+        "driver",
+        "route",
+        "vehicle",
+        "trailer"
+      ],
+      "driverInvitations": 1,
+      "reorderedWaypoints": 2,
+      "selectedTractors": 2,
+      "secondAccountInitial": "周",
+      "certificateWrites": 1,
+      "originalCertificateState": "handled",
+      "cargoSourceRows": 42,
+      "uniqueCargoIds": 41,
+      "cargoOffsets": [
+        0,
+        20,
+        40,
+        0
+      ],
+      "sameNameDriverPages": 2,
+      "unknownRequests": []
+    },
+    "reports": {
+      "at": "2026-12-29T14:46:30.846Z",
+      "mode": "authenticated mobile H5",
+      "viewport": [
+        375,
+        812
+      ],
+      "results": [
+        {
+          "name": "employee",
+          "login": true
+        },
+        {
+          "slug": "monthly-overview",
+          "from": "2026-11-01",
+          "to": "2026-12-29",
+          "total": 1,
+          "orders": 8,
+          "revenue": 10420,
+          "receivables": null,
+          "rows": [
+            "2026-12"
+          ],
+          "customerSamples": [
+            {
+              "needle": "QA63-1229-1",
+              "orders": 4,
+              "revenue": 5010
+            },
+            {
+              "needle": "QA63-1229-2",
+              "orders": 4,
+              "revenue": 5410
+            }
+          ]
+        },
+        {
+          "slug": "vehicle-profit",
+          "from": "2026-12-01",
+          "to": "2026-12-29",
+          "total": 3,
+          "orders": 8,
+          "revenue": 10420,
+          "receivables": null,
+          "rows": [
+            "未关联",
+            "鄂AQ6391",
+            "鄂AQ6392"
+          ]
+        },
+        {
+          "slug": "route-profit",
+          "from": "2026-12-01",
+          "to": "2026-12-29",
+          "total": 2,
+          "orders": 8,
+          "revenue": 10420,
+          "receivables": null,
+          "rows": [
+            "乌鲁木齐中转站 → 神木收货站",
+            "徐州中转站 → 榆林收货站"
+          ]
+        },
+        {
+          "slug": "driver-productivity",
+          "from": "2026-12-01",
+          "to": "2026-12-29",
+          "total": 3,
+          "orders": 8,
+          "revenue": 10420,
+          "receivables": null,
+          "rows": [
+            "未关联",
+            "验收司机63-1",
+            "验收司机63-2"
+          ]
+        },
+        {
+          "slug": "order-profit",
+          "from": "2026-12-01",
+          "to": "2026-12-29",
+          "total": 8,
+          "orders": 8,
+          "revenue": 10420,
+          "receivables": null,
+          "rows": [
+            "YD202612-004",
+            "YD202612-005",
+            "YD202612-006",
+            "YD202612-007",
+            "YD202612-008",
+            "YD202612-009",
+            "YD202612-010",
+            "YD202612-011"
+          ]
+        },
+        {
+          "slug": "customer-profit",
+          "from": "2026-12-01",
+          "to": "2026-12-29",
+          "total": 2,
+          "orders": 8,
+          "revenue": 10420,
+          "receivables": null,
+          "rows": [
+            "联调客户QA63-1229-1",
+            "联调客户QA63-1229-2"
+          ]
+        },
+        {
+          "slug": "receivables",
+          "from": "2026-12-01",
+          "to": "2026-12-29",
+          "total": 2,
+          "orders": null,
+          "revenue": null,
+          "receivables": 2320,
+          "rows": [
+            "AR-F-202612-001",
+            "AR-F-202612-002"
+          ]
+        }
+      ],
+      "errors": []
+    },
+    "driverPreviews": {
+      "at": "2026-12-29T15:16:34.483Z",
+      "viewport": [
+        375,
+        812
+      ],
+      "mode": "authenticated mobile H5",
+      "results": [
+        {
+          "app": "tms-driver",
+          "n": 1,
+          "step": "返回回单列表",
+          "pass": true,
+          "entries": [
+            {
+              "number": "YD202612-004-01",
+              "i": 1,
+              "thumbnail": {
+                "width": 750,
+                "height": 420,
+                "status": 200
+              },
+              "preview": {
+                "width": 750,
+                "height": 420,
+                "status": 200
+              },
+              "returned": true
+            },
+            {
+              "number": "YD202612-004-01",
+              "i": 2,
+              "thumbnail": {
+                "width": 750,
+                "height": 420,
+                "status": 200
+              },
+              "preview": {
+                "width": 750,
+                "height": 420,
+                "status": 200
+              },
+              "returned": true
+            }
+          ]
+        },
+        {
+          "app": "tms-driver",
+          "n": 2,
+          "step": "返回回单列表",
+          "pass": true,
+          "entries": [
+            {
+              "number": "YD202612-005-01",
+              "i": 1,
+              "thumbnail": {
+                "width": 750,
+                "height": 420,
+                "status": 200
+              },
+              "preview": {
+                "width": 750,
+                "height": 420,
+                "status": 200
+              },
+              "returned": true
+            },
+            {
+              "number": "YD202612-005-01",
+              "i": 2,
+              "thumbnail": {
+                "width": 750,
+                "height": 420,
+                "status": 200
+              },
+              "preview": {
+                "width": 750,
+                "height": 420,
+                "status": 200
+              },
+              "returned": true
+            }
+          ]
+        }
+      ]
+    },
+    "repaymentSimulation": {
+      "mode": "isolated H5 with simulated responses",
+      "at": "2026-12-29T15:34:43.950Z",
+      "rejectedBeforeSave": 2,
+      "rejectedBeforeCollection": 4,
+      "samples": [
+        {
+          "number": "HK-H5-001",
+          "loan": "JK-H5-001",
+          "initial": 350,
+          "approval": "approved",
+          "collected": [
+            80,
+            100
+          ],
+          "remaining": 170,
+          "status": "collected"
+        },
+        {
+          "number": "HK-H5-002",
+          "loan": "JK-H5-002",
+          "initial": 410,
+          "approval": "approved",
+          "collected": [
+            90,
+            100
+          ],
+          "remaining": 220,
+          "status": "collected"
+        }
+      ],
+      "errors": []
+    },
+    "reviewSimulation": {
+      "engine": "PGlite",
+      "at": "2026-12-29T13:30:37.149Z",
+      "rows": [
+        {
+          "scenario": "QA63-local-1",
+          "decision": "approved",
+          "effective": true
+        },
+        {
+          "scenario": "QA63-local-2",
+          "decision": "rejected",
+          "effective": false
+        },
+        {
+          "scenario": "duplicate-1",
+          "decision": "blocked",
+          "effective": false
+        },
+        {
+          "scenario": "duplicate-2",
+          "decision": "blocked",
+          "effective": false
+        },
+        {
+          "scenario": "employee-1",
+          "decision": "blocked",
+          "effective": false
+        },
+        {
+          "scenario": "employee-2",
+          "decision": "blocked",
+          "effective": false
+        },
+        {
+          "scenario": "short-reason",
+          "decision": "blocked",
+          "effective": false
+        }
+      ]
+    },
+    "companyPermit": {
+      "mode": "isolated H5 mock API and storage",
+      "evidence": [
+        {
+          "decision": "approved",
+          "permitNo": "QA-ROAD-001",
+          "events": [
+            "png-upload",
+            "employee-submit",
+            "review-history-pending",
+            "reviewer-approved",
+            "readback-history-approved"
+          ]
+        },
+        {
+          "decision": "rejected",
+          "permitNo": "QA-ROAD-002",
+          "events": [
+            "png-upload",
+            "employee-submit",
+            "review-history-pending",
+            "reviewer-rejected",
+            "readback-history-rejected"
+          ]
+        }
+      ]
+    },
+    "orderFilters": {
+      "time": "2026-12-29T15:56:15.542Z",
+      "mode": "mobile H5 with signed-in API",
+      "records": [
+        {
+          "number": "YD202612-004",
+          "state": "signed",
+          "filtered": 2,
+          "restored": 16
+        },
+        {
+          "number": "YD202612-005",
+          "state": "signed",
+          "filtered": 2,
+          "restored": 16
+        }
+      ]
+    },
+    "transportHome": {
+      "test": "authenticated H5",
+      "entries": [
+        "待配载派车",
+        "已配载运单办理",
+        "提货预约",
+        "送货预约",
+        "异常报备",
+        "签收与回单",
+        "运单列表",
+        "运单综合查询",
+        "司机综合查询",
+        "司机认证",
+        "公司认证",
+        "司机黑名单",
+        "投诉咨询",
+        "YD202612-004-01",
+        "YD202612-005-01"
+      ],
+      "work": "orderQuery"
+    },
+    "builds": [
+      {
+        "app": "tms-shipper",
+        "name": "货主及员工",
+        "h5": "qa-signed-h5",
+        "weixin": "qa-signed-weixin",
+        "pages": 23,
+        "styles": 119,
+        "wcsc": "artifacts/qa63-transport/wcsc4.log"
+      },
+      {
+        "app": "tms",
+        "name": "运输管理",
+        "h5": "qa-closure-h5",
+        "weixin": "qa-decision-weixin",
+        "pages": 7,
+        "styles": 85,
+        "wcsc": "artifacts/qa63-transport/tms-wcsc.log"
+      },
+      {
+        "app": "tms-driver",
+        "name": "司机",
+        "h5": "qa-transport-h5",
+        "weixin": "qa-transport-weixin",
+        "pages": 15,
+        "styles": 106,
+        "wcsc": "artifacts/qa63-transport/tms-driver-wcsc.log"
+      },
+      {
+        "app": "vms",
+        "name": "车辆管理",
+        "h5": "qa-transport-h5",
+        "weixin": "qa-transport-weixin",
+        "pages": 5,
+        "styles": 72,
+        "wcsc": "artifacts/qa63-transport/vms-wcsc.log"
+      },
+      {
+        "app": "fms",
+        "name": "财务",
+        "h5": "qa-finance-h5",
+        "weixin": "qa-finance-weixin",
+        "pages": 1,
+        "styles": 58,
+        "wcsc": "artifacts/qa-finance63/fms-wxss.log"
+      },
+      {
+        "app": "workspace",
+        "name": "工作台",
+        "h5": "qa-finance-h5",
+        "weixin": "qa-finance-weixin",
+        "pages": 11,
+        "styles": 88,
+        "wcsc": "artifacts/qa-finance63/workspace-wxss.log"
+      }
+    ],
+    "tests": {
+      "passed": 69,
+      "failed": 0
+    },
+    "driverExpenseSimulation": [
+      {
+        "width": 393,
+        "amount": "42.80",
+        "mode": "mock rejected expense resubmission",
+        "pass": true,
+        "events": [
+          "read",
+          "submit",
+          "read"
+        ],
+        "step": "readback",
+        "payload": {
+          "amount": 42.8,
+          "attachments": 1,
+          "existing": true,
+          "idempotent": true
+        }
+      },
+      {
+        "width": 375,
+        "amount": "31.25",
+        "mode": "mock rejected expense resubmission",
+        "pass": true,
+        "events": [
+          "read",
+          "submit",
+          "read"
+        ],
+        "step": "readback",
+        "payload": {
+          "amount": 31.25,
+          "attachments": 1,
+          "existing": true,
+          "idempotent": true
+        }
+      }
+    ],
+    "driverCertification": {
+      "mode": "isolated H5 mock API and storage",
+      "evidence": [
+        {
+          "driverName": "测试协作司机1",
+          "decision": "approved",
+          "qualificationNo": "QA-DRIVER-001",
+          "events": [
+            "submit-profile-initial",
+            "png-upload-1",
+            "png-upload-2",
+            "png-upload-3",
+            "png-upload-4",
+            "png-upload-5",
+            "employee-save",
+            "review-profile-saved",
+            "reviewer-approved",
+            "readback-profile-saved",
+            "readback-profile-saved",
+            "employee-readback-approved"
+          ]
+        },
+        {
+          "driverName": "测试协作司机2",
+          "decision": "revoked",
+          "qualificationNo": "QA-DRIVER-002",
+          "events": [
+            "submit-profile-initial",
+            "png-upload-1",
+            "png-upload-2",
+            "png-upload-3",
+            "png-upload-4",
+            "png-upload-5",
+            "employee-save",
+            "review-profile-saved",
+            "reviewer-approved",
+            "review-profile-saved",
+            "reviewer-revoked",
+            "readback-profile-saved",
+            "readback-profile-saved",
+            "employee-readback-revoked"
+          ]
+        }
+      ]
+    },
+    "sharedLoginReturns": {
+      "tms": {
+        "at": "2026-12-29T16:20:07.167Z",
+        "app": "tms",
+        "iframeBuild": "qa-handoff63-h5",
+        "opened": [
+          "orderQuery",
+          "waybillList"
+        ],
+        "returned": [
+          "orderQuery",
+          "waybillList"
+        ],
+        "records": {
+          "orderQuery": [
+            "YD202612-004",
+            "YD202612-005"
+          ],
+          "waybillList": [
+            "YD202612-004",
+            "YD202612-005"
+          ]
+        }
+      },
+      "vms": {
+        "at": "2026-12-29T16:22:36.665Z",
+        "app": "vms",
+        "iframeBuild": "qa-handoff63-h5",
+        "opened": [
+          "vehicle",
+          "trailer"
+        ],
+        "returned": [
+          "vehicle",
+          "trailer"
+        ],
+        "records": {
+          "vehicle": [
+            "鄂AQ6391",
+            "鄂AQ6392"
+          ],
+          "trailer": [
+            "鄂A6391挂",
+            "鄂A6392挂"
+          ]
+        }
+      },
+      "additionalTms": {
+        "opened": [
+          "pending",
+          "loaded",
+          "pickupAppointment",
+          "deliveryAppointment",
+          "exceptions",
+          "delivery",
+          "driverQuery",
+          "driver",
+          "driverCertification",
+          "companyCertification",
+          "blacklist",
+          "serviceCase"
+        ],
+        "returned": [
+          "pending",
+          "loaded",
+          "pickupAppointment",
+          "deliveryAppointment",
+          "exceptions",
+          "delivery",
+          "driverQuery",
+          "driver",
+          "driverCertification",
+          "companyCertification",
+          "blacklist",
+          "serviceCase"
+        ],
+        "scope": "H5 live route and back, no write or record-count assertions",
+        "iframeBuild": "qa-handoff63-h5"
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseWebDictionary, readWebDictionary, readWebDictionaryTable } from '../../packages/mobile-core/src/web-dictionary.ts'
+import { parseWebDictionary, readWebDictionary, readWebDictionaryTable } from '../../packages/mobile-core/src/api/directory/web-dictionary.ts'
 
 const url = path => new URL(path, 'https://dictionary.test')
 

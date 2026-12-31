@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pointMapFrame, project } from '../../packages/mobile-core/src/map-tiles.ts'
+import { pointMapFrame, project } from '../../packages/mobile-core/src/utils/map/map-tiles.ts'
 
 const destinationTiles = (longitude, latitude, width, height) =>
   pointMapFrame([{ longitude, latitude }], width, height).tiles

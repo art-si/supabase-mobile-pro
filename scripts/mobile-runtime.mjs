@@ -1,89 +1,20 @@
 import { mobileVueGlass } from '../packages/mobile-core/glass-kit/vite.mjs'
 export { shareGlassRenderer } from '../packages/mobile-core/glass-kit/vite.mjs'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+export { checkMobileScaffold } from './mobile-scaffold.mjs'
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { createRequire } from 'node:module'
 import { installedMobileProRoot } from './consumer.mjs'
+import { mobileCoreRoot as sourceDirectory } from './mobile-core-source.mjs'
+import { prepareMobileCore } from './mobile-core-sync.mjs'
+export { prepareMobileCore }
 import { mobileDevPortPlugin } from './mobile-dev-port.mjs'
+import { nativeTextProfile, tmsFamily, tmsWeights } from './mobile-text.mjs'
+import { embedWebWotIcons } from './mobile-x-wot.mjs'
 import { normalizeScopedWxss, prepareWeixinView } from './mobile-weixin-view.mjs'
-import { weixinPageBack } from './mobile-page-back.mjs'
+import { h5PageRedirect, weixinAppPages } from './mobile-pages.mjs'
+import { clients, management } from './workspace-clients.mjs'
 import { workspaceLocalPreview } from './workspace-local-preview.mjs'
-
-const sourceDirectory = resolve(import.meta.dirname, '../packages/mobile-core/src')
-const fontLicense = resolve(sourceDirectory, '../assets/fonts/NotoSansSC-OFL.txt')
-const iconLicense = resolve(sourceDirectory, '../assets/fonts/BootstrapIcons-MIT.txt')
-const generatedMarker = '.mobile-pro-generated'
-const markerText = 'Generated from supabase-mobile-pro/packages/mobile-core/src.'
-
-function ensureLocalDirectory(path) {
-  mkdirSync(path, { recursive: true })
-  if (!lstatSync(path).isDirectory()) throw new Error(`不是应用内普通目录：${path}`)
-}
-
-function writeIfChanged(from, to) {
-  const stat = lstatSync(to, { throwIfNoEntry: false })
-  if (stat && (!stat.isFile() || stat.nlink > 1)) throw new Error(`不会覆盖非普通文件：${to}`)
-  // Resolve kit types and render helpers from the same pnpm peer tree. The
-  // consumer may be outside the checkout or pin a different Vue patch.
-  const contents = from === join(sourceDirectory, 'web-glass-vue.ts')
-    ? Buffer.from('export * from ' + JSON.stringify(relative(dirname(to), from.slice(0, -3)).split(sep).join('/')) + '\n')
-    : readFileSync(from)
-  if (!existsSync(to) || !contents.equals(readFileSync(to))) writeFileSync(to, contents)
-}
-
-function syncDirectory(source, target) {
-  mkdirSync(target, { recursive: true })
-  const entries = readdirSync(source, { withFileTypes: true })
-  const expected = new Map(entries.map((entry) => [entry.name, entry]))
-
-  for (const entry of readdirSync(target, { withFileTypes: true })) {
-    if (entry.name === generatedMarker) continue
-    // Only descend into checked directories created for build output. Unlink symlinks.
-    const original = expected.get(entry.name)
-    if (!original || original.isDirectory() !== entry.isDirectory() || entry.isSymbolicLink()) {
-      rmSync(join(target, entry.name), { force: true, recursive: entry.isDirectory() })
-    }
-  }
-
-  for (const entry of entries) {
-    const from = join(source, entry.name)
-    const to = join(target, entry.name)
-    if (entry.isDirectory()) {
-      syncDirectory(from, to)
-    } else {
-      writeIfChanged(from, to)
-    }
-  }
-}
-
-export function prepareMobileCore(applicationRoot) {
-  const appSource = join(realpathSync(applicationRoot), 'src')
-  if (!lstatSync(appSource).isDirectory()) {
-    throw new Error(`${appSource} 必须是项目中的目录。`)
-  }
-  const directory = join(appSource, '_mobile-core')
-  ensureLocalDirectory(directory)
-  const marker = join(directory, generatedMarker)
-  const mark = lstatSync(marker, { throwIfNoEntry: false })
-  if (mark) {
-    if (!mark.isFile() || readFileSync(marker, 'utf8').trim() !== markerText) {
-      throw new Error(`不能确认生成目录归属，不会覆盖：${directory}`)
-    }
-  } else {
-    if (readdirSync(directory).length > 0) {
-      throw new Error(`${directory} 已存在手动保存的文件。请先移走这些文件再构建。`)
-    }
-    writeFileSync(marker, markerText + '\n', { flag: 'wx' })
-  }
-  const staticRoot = join(appSource, 'static')
-  const staticFonts = join(staticRoot, 'fonts')
-  ensureLocalDirectory(staticRoot)
-  ensureLocalDirectory(staticFonts)
-  syncDirectory(sourceDirectory, directory)
-  writeIfChanged(fontLicense, join(staticFonts, 'NotoSansSC-OFL.txt'))
-  writeIfChanged(iconLicense, join(staticFonts, 'BootstrapIcons-MIT.txt'))
-  return directory
-}
 
 // Uni resolves components inside the app's source tree. Keep that generated
 // copy current for each running H5 consumer, including renames and removals.
@@ -144,11 +75,14 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
   const xProject = process.env.MOBILE_X_PROJECT
   const mobileCore = xProject ? join(xProject, '_mobile-core') : prepareMobileCore(applicationRoot)
   const h5 = process.env.UNI_PLATFORM === 'h5'
+  const localPreview = h5 && process.env.MOBILE_WORKSPACE_LOCAL_SOURCE_PREVIEW === '1' &&
+    process.env.MOBILE_WORKSPACE_MULTI_SERVERS !== '1' && process.env.VITE_MOBILE_LOCAL_WORKSPACE_BUILD === '1' &&
+    process.env.VITE_MOBILE_LOCAL_WORKSPACE_APP !== 'note'
   const appPlatform = process.env.UNI_APP_PLATFORM || process.env.UNI_PLATFORM?.replace(/^app-/, '')
   const nativeX = xProject && ['android', 'ios', 'harmony'].includes(appPlatform)
   const recipe = resolve(applicationRoot, 'mobile-x.json')
-  const nativeText = nativeX && existsSync(recipe) && JSON.parse(readFileSync(recipe, 'utf8').replace(/^\uFEFF/, '')).nativeTypography === 'noto-sc'
-    ? appPlatform : undefined
+  const nativeText = nativeX && existsSync(recipe)
+    ? nativeTextProfile(JSON.parse(readFileSync(recipe, 'utf8').replace(/^\uFEFF/, '')), appPlatform) : undefined
   // Both Uni CLI and HBuilderX pin Vite 5.2.8, which only calls Sass.render.
   // Switch to api: 'modern' when both compilers support Vite >= 5.4.
   const sassOptions = {
@@ -157,7 +91,11 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
   }
   let parseView
   const alias = { '@mobile-core': mobileCore }
+  const cssPlugins = xProject ? [normalizeMobileCss(xProject, nativeX, nativeText, appPlatform === 'android')] : []
   if (h5 || process.env.UNI_PLATFORM === 'web') {
+    const note = process.env.VITE_MOBILE_LOCAL_WORKSPACE_APP === 'note' ||
+      basename(realpathSync(applicationRoot)) === 'supabase-mobile-note'
+    if (!nativeX && !note) cssPlugins.push(embedWebWotIcons(applicationRoot))
     // Staged consumer sources can be outside Pro's node_modules lookup path.
     const css = createRequire(import.meta.url).resolve('@thegw/liquidglass-vue/style.css')
     alias['@thegw/liquidglass-vue/style.css'] = 'virtual:mobile-glass-vue-style'
@@ -181,7 +119,8 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
     ...(xProject ? { envDir: applicationRoot } : {}),
     ...(nativeX ? { define: {
       __MOBILE_PRO_SC__: nativeText === 'harmony',
-      __MOBILE_PRO_CJK_ADVANCE__: nativeText === 'android',
+      __MOBILE_TMS_SC__: nativeText === 'tms-sc' ? JSON.stringify(tmsWeights) : 'null',
+      __MOBILE_PRO_CJK_ADVANCE__: appPlatform === 'android' && !!nativeText,
       // A leaked environment variable cannot enable tracing in a consumer build.
       __MOBILE_PRO_QA_DOCK__: ['android', 'harmony'].includes(appPlatform) &&
         /^build-[a-zA-Z0-9_-]{6}$/.test(process.env.MOBILE_PRO_QA_DOCK || '') &&
@@ -191,23 +130,32 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
     } } : {}),
     resolve: { alias },
     css: {
-      ...(xProject ? { postcss: { plugins: [normalizeMobileCss(xProject, nativeX, nativeText)] } } : {}),
+      ...(cssPlugins.length ? { postcss: { plugins: cssPlugins } } : {}),
       preprocessorOptions: {
         scss: { ...sassOptions },
         sass: { ...sassOptions }
       }
     },
-    build: xProject ? {} : { rolldownOptions: { checks: { pluginTimings: false } } },
+    build: xProject ? {} : {
+      rolldownOptions: { checks: { pluginTimings: false } },
+      ...(localPreview ? { cssMinify: false, reportCompressedSize: false } : {})
+    },
     plugins: [
       {
         name: 'mobile-public-env',
         enforce: 'pre',
-        async config(config, { mode }) {
+        async config(config, { mode, command }) {
           // Vite snapshots build-time constants before configResolved runs.
           const { loadEnv } = await import('vite')
           const directory = resolve(config.root || applicationRoot, config.envDir || '.')
           const names = privateMobileKeys(loadEnv(mode, directory))
-          return { define: Object.fromEntries(names.map(key => ['import.meta.env.' + key, 'undefined'])) }
+          const define = Object.fromEntries(names.map(key => ['import.meta.env.' + key, 'undefined']))
+          // Local handoff uses the launcher's allowlist, never a list from the URL or a deployed app.
+          if (h5 && (command === 'serve' || localPreview)) {
+            define.__MOBILE_PREVIEW_HOSTS__ = JSON.stringify(management)
+            define.__MOBILE_PREVIEW_CLIENTS__ = JSON.stringify(clients)
+          }
+          return { define }
         },
         configResolved({ env }) {
           // Legacy local env files may still contain server credentials. Vite
@@ -255,7 +203,7 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
           return outputFiles[0].text
         }
       },
-      process.env.UNI_PLATFORM === 'mp-weixin' && weixinPageBack(xProject || join(applicationRoot, 'src')),
+      process.env.UNI_PLATFORM === 'mp-weixin' && weixinAppPages(xProject || join(applicationRoot, 'src')),
       process.env.UNI_PLATFORM === 'mp-weixin' && {
         name: 'mobile-weixin-view',
         enforce: 'pre',
@@ -328,18 +276,20 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
         transformIndexHtml(html) {
           const marker = '<!-- mobile-boot -->'
           const tags = []
+            const redirect = h5PageRedirect(xProject || join(applicationRoot, 'src'))
+            if (redirect) tags.push({ tag: 'script', children: redirect, injectTo: 'head-prepend' })
           if (html.includes(marker)) {
             const title = html.match(/<title>([^<]+)<\/title>/i)?.[1]
             if (!title?.trim()) throw new Error('H5 启动页需要在 index.html 中设置页面标题。')
-            const markup = readFileSync(join(sourceDirectory, 'h5-boot.html'), 'utf8').trim()
+            const markup = readFileSync(join(sourceDirectory, 'assets/boot/h5-boot.html'), 'utf8').trim()
             html = html.replace(marker, () => markup.replace('{{title}}', () => title))
-            tags.push({ tag: 'style', children: readFileSync(join(sourceDirectory, 'styles/h5-boot.css'), 'utf8'), injectTo: 'head' })
+            tags.push({ tag: 'style', children: readFileSync(join(sourceDirectory, 'styles/boot/h5-boot.css'), 'utf8'), injectTo: 'head' })
           }
           // A host can supply its own branded markup without copying the recovery controller.
           if (!html.includes('data-mobile-boot-root')) return tags.length ? { html, tags } : undefined
           tags.push(
-            { tag: 'script', children: readFileSync(join(sourceDirectory, 'h5-boot-recovery.js'), 'utf8'), injectTo: 'head-prepend' },
-            { tag: 'style', children: readFileSync(join(sourceDirectory, 'styles/h5-boot-recovery.css'), 'utf8'), injectTo: 'head' }
+            { tag: 'script', children: readFileSync(join(sourceDirectory, 'assets/boot/h5-boot-recovery.js'), 'utf8'), injectTo: 'head-prepend' },
+            { tag: 'style', children: readFileSync(join(sourceDirectory, 'styles/boot/h5-boot-recovery.css'), 'utf8'), injectTo: 'head' }
           )
           return { html, tags }
         }
@@ -469,6 +419,17 @@ function prepareNativeStyles(root, list, path) {
       rule.walkDecls('min-height', decl => {
         if (decl.value === '100%') decl.replaceWith({ prop: 'flex', value: '1' })
       })
+    // Vapor rejects percentage max-width. Let long, wrappable text shrink
+    // inside a row while short runs keep their intrinsic width.
+    if (rule.nodes.some(n => n.prop === 'overflow-wrap' && /^(anywhere|break-word)$/.test(n.value))) {
+      rule.walkDecls('max-width', decl => {
+        if (decl.value !== '100%') return
+        if (!rule.nodes.some(n => n.prop === 'min-width')) decl.cloneBefore({ prop: 'min-width', value: '0px' })
+        if (!rule.nodes.some(n => n.prop === 'flex' || n.prop === 'flex-shrink'))
+          decl.cloneBefore({ prop: 'flex-shrink', value: '1' })
+        decl.remove()
+      })
+    }
     if (path.startsWith('_wot/components/wd-popup/')) {
       // Wot emits :deep() before Vue's scoped-style rewrite. Its close icon
       // receives this unique class on its own native text node.
@@ -502,12 +463,38 @@ function prepareNativeStyles(root, list, path) {
   })
 }
 
+// An editor or an icon picker still contains ordinary text. Match the
+// styled element, not ancestor classes or a component name in a BEM prefix.
+function nativeTextSelector(selector) {
+  const subject = selector.trim().split(/[\s>+~]+/).at(-1).replace(/\[[^\]]*\]|:[\w-]+/g, '')
+  const protectedRole = /(?:^|[-_.])(icon|glyph|emoji|input|textarea|editor|code)(?:$|--|[.])/
+  if (protectedRole.test(subject)) return false
+  if (/(?:^|[-_.])(?:glyph|emoji|input|textarea|code)(?:[-_]|$)/.test(subject)) return false
+  return !/(?:^|[-_.])icon[-_]/.test(subject) ||
+    /[-_](?:text|name|count|label|title|caption|hint|description)(?:--[\w-]+)?$/.test(subject)
+}
+
 // Keep icons, authored faces, form controls and third-party styles out of
 // the body type ramp. Mobile Chrome uses Medium at 500 and Bold from 600.
-export function applyNativeTypography(root, platform) {
+function proSCFamily(value) {
+  const weight = value === 'bold' ? 700 : value === 'normal' || value == null ? 400 : Number(value)
+  if (!Number.isFinite(weight)) return
+  return weight >= 600 ? 'ProSC700' : weight >= 500 ? 'ProSC500' : 'ProSC400'
+}
+
+export function applyNativeTypography(root, platform, androidTracking = platform === 'android') {
   const weighted = new WeakMap()
   const tracked = new Set()
-  if (platform === 'android') root.walkDecls('letter-spacing', d => {
+  const tms = platform === 'tms-sc'
+  // An inherited token can vary by section (for example grouped row labels).
+  // Keep its family next to the authored weight so both follow the cascade.
+  const weightToken = /^--mobile-(?:font-(?:medium|bold|semibold)|[\w-]+-weight)$/
+  const familyFor = tms ? tmsFamily : proSCFamily
+  if (tms || platform === 'harmony') root.walkDecls(weightToken, d => {
+    const family = familyFor(d.value)
+    if (family) d.cloneAfter({ prop: d.prop + '-family', value: family })
+  })
+  if (androidTracking) root.walkDecls('letter-spacing', d => {
     for (const selector of d.parent.selectors ?? []) tracked.add(selector)
   })
   // reading.scss exports a namespaced 600 weight. Keep the reference live
@@ -518,31 +505,48 @@ export function applyNativeTypography(root, platform) {
       declaration.value = '700'
   })
   root.walkRules(rule => {
-    if (!rule.selector || /(?:^|[-_.\s])(icon|glyph|emoji|input|textarea|editor|code)(?:$|[-_.\s,:])/.test(rule.selector)) return
+    if (!rule.selector) return
     const declarations = rule.nodes.filter(node => node.type === 'decl')
     if (declarations.some(d => d.prop === 'font-family' || d.prop === 'font')) return
-    if (platform === 'android' && !rule.selectors.some(selector => tracked.has(selector))) {
+    if (!declarations.some(d => d.prop === 'font-size' || d.prop === 'font-weight')) return
+    const selectors = rule.selectors
+    const labels = selectors.filter(nativeTextSelector)
+    if (!labels.length) return
+    if (labels.length !== selectors.length) {
+      rule.cloneBefore({ selector: selectors.filter(s => !nativeTextSelector(s)).join(', ') })
+      rule.selectors = labels
+    }
+    if (androidTracking && !rule.selectors.some(selector => tracked.has(selector))) {
       const size = declarations.findLast(d => d.prop === 'font-size')
       const role = size?.value.match(/^var\((--(?:mobile-type-[\w-]+|[\w-]+-(?:title|text|heading|name|action|caption|label|small|nav|value)-size))\s*[,)]/)?.[1]
       if (role) rule.append({ prop: 'letter-spacing', value: 'var(' + role + '-advance, 0px)' })
     }
     const weight = declarations.findLast(d => d.prop === 'font-weight')
-    const body = declarations.some(d => d.prop === 'font-size' && /var\(--mobile-type-/.test(d.value))
+    const body = declarations.some(d => d.prop === 'font-size' && (tms || /var\(--mobile-type-/.test(d.value)))
     if (!body && !weight) return
-    const readingTitle = weight && /^var\(--[\w-]+-title-weight\)$/.test(weight.value) &&
-      declarations.some(d => d.prop === 'font-size' && d.value === 'var(--mobile-header-title-size)')
+    const titleToken = weight?.value.match(/^var\((--[\w-]+)-title-weight\)$/)
+    const readingTitle = titleToken && declarations.some(d => d.prop === 'font-size' &&
+      (d.value === 'var(--mobile-header-title-size)' || d.value === 'var(' + titleToken[1] + '-heading-size)'))
     // The reading header centres a 1.25 line box. Both native text engines
     // put the CJK baseline half a CSS pixel above Chrome's line box. Keep
     // the box, wrapping and any authored transform intact.
-    if (readingTitle && declarations.some(d => d.prop === 'line-height' && d.value === '1.25') &&
+    if (readingTitle && declarations.some(d => d.prop === 'font-size' && d.value === 'var(--mobile-header-title-size)') &&
+      declarations.some(d => d.prop === 'line-height' && d.value === '1.25') &&
       !declarations.some(d => d.prop === 'transform' || d.prop === 'flex-direction' || d.prop === 'display'))
       rule.append({ prop: 'transform', value: 'translateY(0.5px)' })
-    if (weight && !readingTitle && !/^(?:[4-7]\d\d|bold|normal)$/.test(weight.value)) return
+    const token = weight?.value.match(/^var\((--mobile-[\w-]+)(?:,\s*(\d{3}))?\)$/)
+    let tokenFamily
+    if (token && weightToken.test(token[1])) {
+      const fallback = token[2] ?? (token[1] === '--mobile-font-medium' ? 550 : token[1] === '--mobile-font-bold' ? 700 : 650)
+      tokenFamily = 'var(' + token[1] + '-family, ' + familyFor(fallback) + ')'
+    }
+    if (weight && !readingTitle && !tokenFamily && !/^(?:[3-9]\d\d|bold|normal)$/.test(weight.value)) return
     if (platform === 'android') {
       // Android already ships Noto CJK SC. Keep its variable text face.
       if (weight?.value === '600' && /(?:fold-native|mobile-segmented|bottom-nav)__label\b/.test(rule.selector))
         weight.value = '700'
-    } else if (platform === 'harmony') {
+      rule.append({ prop: 'font-family', value: 'var(--mobile-display-family, sans-serif)' })
+    } else if (platform === 'harmony' || tms) {
       // A later size-only rule may group labels with different weights.
       // Preserve their existing families when resolving native size tokens.
       const seen = weighted.get(rule.parent)
@@ -556,14 +560,14 @@ export function applyNativeTypography(root, platform) {
         if (labels.length !== rule.selectors.length)
           rule = rule.cloneAfter({ selector: labels.join(', ') }).removeAll()
       }
-      const bold = readingTitle || (weight && (weight.value === 'bold' || Number(weight.value) >= 600))
-      const face = bold ? 'ProSC700' : weight?.value === '500' ? 'ProSC500' : 'ProSC400'
-      rule.append({ prop: 'font-family', value: face })
+      const face = familyFor(readingTitle ? 600 : weight?.value)
+      // Variable weights already resolve the preference in MobileWorkspace.
+      rule.append({ prop: 'font-family', value: tokenFamily || 'var(--mobile-display-family, ' + face + ')' })
     }
   })
 }
 
-export function normalizeMobileCss(project, native, nativeText) {
+export function normalizeMobileCss(project, native, nativeText, androidTracking) {
   return {
     postcssPlugin: 'mobile-pro-platform-css',
     Once(root, { list }) {
@@ -583,7 +587,7 @@ export function normalizeMobileCss(project, native, nativeText) {
       if (native) {
         prepareNativeStyles(root, list, path.replaceAll('\\', '/'))
         if (nativeText && !path.replaceAll('\\', '/').startsWith('_wot/'))
-          applyNativeTypography(root, nativeText)
+          applyNativeTypography(root, nativeText, androidTracking)
         // Vapor has no inherited font shorthand. This value makes its parser drop the whole sheet.
         root.walkDecls('font', declaration => {
           if (declaration.value === 'inherit') declaration.remove()

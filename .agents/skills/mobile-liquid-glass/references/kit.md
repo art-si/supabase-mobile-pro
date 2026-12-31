@@ -1,6 +1,6 @@
 # Liquid Glass UI 与 Pro 的组件对应关系
 
-[官网组件目录](https://liquidglass.onemorethink.dev/docs) 对应 [上游源码](https://github.com/bilalgursen/liquid-glass/tree/38ed8b9b2792e80cc6878230f395318a9c1d4d61/src/components/liquid-glass)。阅读 [官方示例](../../liquid-glass/references/components.md) 后，使用主仓 Vue 组件。项目已有的图标、键盘、状态栏、系统返回、权限和服务调用继续由原组件或宿主处理。
+[官网组件目录](https://liquidglass.onemorethink.dev/docs) 对应 [上游源码](https://github.com/bilalgursen/liquid-glass/tree/2107a389cc0afecacc98e94c3ebb935123eea4d9/src/components/liquid-glass)。阅读 [官方示例](../../liquid-glass/references/components.md) 后，使用主仓 Vue 组件。项目已有的图标、键盘、状态栏、系统返回、权限和服务调用继续由原组件或宿主处理。
 
 仅在 Pro 工作台（Workspace）的外观设置中打开「体验液态玻璃组件」。示例中的行程数据只在当前组件内存在。新页面仅引入需要的组件。组件路径为 `@mobile-core/components/组件名.vue`。
 
@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Button | `MobileAction tone="primary"` | 弹层页打开对话框。按压不移动热区，忙碌时禁止重复触发。 |
 | Action Button | `MobileGlassActionButton` | 操作页保存行程。宿主管理 pending、success 与失败重试。H5 右侧水滴合并后显示转圈，成功时画勾、回弹并复位。用 audit-glass-action.mjs 独立比较同状态帧，勿同时点击两个 iframe 后抓图。Sweep 仅在非敏感场景显式传等待的任务，保持业务触发一次。 |
-| Tab Bar | H5 示例用 `web-glass-tab-bar.vue`，应用导航用 `MobileBottomNav` | 检查拖过边界后回弹、两种镜片、方向键和独立选中态。 |
+| Tab Bar | H5 示例用 `web-glass-tab-bar.vue`，Android、鸿蒙示例用 `MobileNativeGlassTabBar.vue`，应用导航用 `MobileBottomNav` | 检查拖过边界后回弹、两种镜片、方向键和独立选中态。 |
 | Tabs | `MobileSegmented single-row`、`MobileDirectoryTabs` | 日周月年联动 `MobileGlassCounter`。检查长按、滑动、松开、方向键、快速反向。 |
 | Counter | `MobileGlassCounter` | 依次切换日周月年，再在数字停下前反向切换。核对千位分隔符、旧列位置、滚动方向和减少动态效果。 |
 | Carousel | `MobileGlassCarousel` | 参照上游 `glass-carousel-basic.tsx` 单独验收，横滑、点相邻卡片、逐个点分页、播放、暂停、方向键和首尾。仅在无敏感信息的静态展示图集开启 bend。检查两侧画布、滑动取消、离开后释放与禁用动效。上游 defaultPage 从 1 开始，Pro 的 v-model 从 0 开始。 |
@@ -89,11 +89,11 @@ H5 保留官方 GlassLayer 的最后一帧，控件离开可见区域时暂停�
 
 以 [Select 文档](https://liquidglass.onemorethink.dev/docs/select) 和本地 `src/docs/demos/glass-select-basic.tsx` 为基线。记录两边的实际尺寸。默认字号下触发器高 48px，左、右内边距 20px、16px，文字 15px。弹层与按钮等宽，间隔 12px，外圆角 24px，列表内边距 6px。单行选项高 40px，圆角 16px。禁用项透明度为 0.4，不能触发选择。长文字、放大字体及可访问性设置允许增高。
 
-选中后重新展开，当前行保持 600 字重，亮色使用 8% 黑色，暗色使用 12% 白色。触控移开后仍要看得出选中了哪一行。移动端额外保留右侧的 `MobileSelectionMark`，固定占位 22px，不改变文字区宽度。单选仅当前行显示品牌色勾，不阻止收起。多选保留空圈，选中后填色并居中显示勾。点击整行切换，图形不单独获取焦点。减少动态效果时直接切换。方向键跳过禁用项，触摸清除或按 Delete、Backspace 只清空当前字段，保留所有选项。清空后不高亮第一项。必填校验独立于清除操作。运行 `node scripts/audit-glass-select.mjs`，分别在两个前台示例中打开 Express 并比对尺寸、实际绘制色和截图。再运行 `node scripts/audit-glass-selection.mjs`，在体验页「输入」中检验 `MobileMultiSelect` 的搜索、逐项取消和清空，以及 `MobileMultiChoice` 的确认和放弃草稿。业务页复测钓友集举报与司机端费用项目。用 `node scripts/audit-glass-water.mjs --species` 在隔离的发帖页检验鱼种多选、回填和取消，不发帖。
+选中后重新展开，当前行保持 600 字重，亮色使用 8% 黑色，暗色使用 12% 白色。触控移开后仍要看得出选中了哪一行。移动端额外保留右侧的 `MobileSelectionMark`，固定占位 22px，不改变文字区宽度。单选仅当前行显示品牌色勾，不阻止收起。多选保留空圈，选中后填色并居中显示勾。点击整行切换，图形不单独获取焦点。减少动态效果时直接切换。方向键跳过禁用项，触摸清除或按 Delete、Backspace 只清空当前字段，保留所有选项。清空后不高亮第一项。必填校验独立于清除操作。运行 `node scripts/audit-glass-select.mjs`，分别在两个前台示例中打开 Express 并比对尺寸、实际绘制色和截图。再运行 `node scripts/audit-glass-selection.mjs`，在体验页「输入」中检验 `MobileMultiSelect` 的搜索、逐项取消和清空，以及 `MobileMultiChoice` 的确认和放弃草稿。业务页复测钓友集举报与司机端费用项目。使用授权账号打开已有业务页面，核对选择与取消后的显示。
 
-日期、时间、地区、多选和长列表仍从底部弹出，保留标题、遮罩、安全区、搜索和返回手势。短列表在字段旁展开。二者共用面板材质及 GlassPopup 的展开和返回节奏。抽屉从底边起步，不把触发器当成定位点。H5 使用 GOOEY 弹簧采样并支持减少动态效果，原生分支用平台过渡近似。运行 `node scripts/audit-glass-water.mjs`，在钓友集本地测试页检查浅色、深色和窄屏的选中、清除、地区搜索、日期取消与确认、时间回填、关闭后滚动及底栏两个按钮的边缘。使用隔离数据，避免实际提交。
+日期、时间、地区、多选和长列表仍从底部弹出，保留标题、遮罩、安全区、搜索和返回手势。短列表在字段旁展开。二者共用面板材质及 GlassPopup 的展开和返回节奏。抽屉从底边起步，不把触发器当成定位点。H5 使用 GOOEY 弹簧采样并支持减少动态效果，原生分支用平台过渡近似。使用授权账号检查钓友集页面的选中、清除、地区搜索、日期与时间以及底栏按键边缘。
 
-司机端启动隔离 H5 服务后运行 `node scripts/audit-glass-exception.mjs`。脚本默认连接本机端口 18772，使用司机端测试数据，检查关联运单、异常类型、发生环节、时间、长文本与金额。勿提交真实报备。对照弹层的按压、展开、停稳和收起，核实回填值和底栏可达性。页面级测试必须与体验页一起执行。
+使用已授权司机账号查看现有异常报备。核实关联运单、异常类型、发生环节、时间、长文本与金额的排版，以及收起弹层后的底栏可达性。
 
 ### 本地双侧对照
 
@@ -128,21 +128,21 @@ node scripts/preview-glass-reference.mjs ../liquid-glass
 - Card 默认圆角 28px、3px 模糊、亮色 85% 白色和暗色 62% 深灰。独立 Input 保留官方投影。紧凑表单中，仅外卡片使用完整双层投影，字段缩短投影以免盖住下一行。多行编辑是 Pro 对 Input 的扩展，沿用 48px 单行输入的边缘尺寸和 24px 圆角。只允许采样显式声明且对辅助技术隐藏的装饰背景，排除用户输入、账号、运单和页面内容。
 - 比对 Card 动态示例时，先检查画布随背景重绘，再将两个独立动画同步到第 3 秒比对。下拉菜单居中示例使用 `over="center"`，展开后 176px 宽、选项高 40px，危险操作前有分隔线。Select 保持与触发器等宽和 12px 间距，空值首次打开不得暗示已选第一项。
 - 搜索在 393px 视口的示例应为 353 × 48px。用单个及多个结果检查输入前后宽度、分类筛选、触控选中与清空。表单错误提示的间距和配色只作用于提示。保留业务关闭、系统返回、无障碍焦点和窄屏滚动。
-- 运行 `node scripts/audit-glass-cargo.mjs` 和 `node scripts/audit-glass-exception.mjs`。覆盖司机端卸货打卡和异常报备，检查净重、毛重、皮重、时间选择、长说明与运费。按 393px 亮暗色与 320px 减少动态效果检查。与大型构建错开，尽量使用隔离输出，留存失败日志和重测结果。仅生成原生项目或模拟视口时不标记真机已通过。
+- 使用司机端已有卸货或异常记录，检查净重、毛重、皮重、时间、长说明与运费。分别检查亮暗色和窄屏，记录实际验证过的平台和页面状态。
 
 ### 混合表单与费用弹窗
 
 - 在真实页面里同时观察金额和日期、商户和支付方式、备注和上传按钮。子仓的自定义分区用 `mobile-card-surface` 接入主仓卡片。外层卡片拥有完整投影，表单内的输入、文本域与选择框共用 GlassPopup 静止态光边和短投影。独立 Input 仍使用官方独立展示参数。不要把独立控件的大投影叠加到表单说明文字上。
 - 对挂载到 body 的日历单独检查取消、确定、选中日和返回。用主仓的 `mountGlassControls` 挂载和清理独立渲染根，已在工作台树内的控件不可重复挂载。减弱动态效果时复核同一排输入与选择的填充色、圆角、等高和焦点。
-- 启动司机端隔离 H5 后执行 `node scripts/audit-glass-expense.mjs`。用本地模拟账号与附件检查选择项目、金额、日期变更、支付、长备注、上传及移除和提交按钮禁用状态。保留亮暗色与窄屏截图，不提交审批。按页面分别保存对照，不能仅凭独立控件截图判定业务页通过。
+- 使用司机端已授权业务页检查费用项目、金额、日期、长备注与附件的排版，并核实提交按钮可达。
 - 费用项目用 11 个本地选项验证长列表抽屉。依次筛选到 1 项、0 项，再清空恢复 11 项。键盘视口不变时搜索框不得随列表高度跳动，重新打开必须能辨认当前项。独立搜索采用官方 18px 图形、16px 起始边距和 10px 文字间距，抽屉内复用表单短投影。
 - H5 根抽屉会挂到 `.wd-root-portal`，脱离页面主题容器。通过 `.mobile-sheet--portal-glass` 复用页面字段的样式。用自定义多选的“添加其他随身物品”验证空值、输入、清空、再添加。玻璃绘制后量取 48px 胶囊和内层控件的零边框，确认输入底色没有遮盖镜片。分别检查 320px 的内置清空键和常规宽度的尾部按钮，关闭玻璃后恢复原有表单。
 - 普通玻璃输入框有值时显示清空键，金额为 0 也可清空。密码、验证码、只读和禁用字段不自动添加。自定义尾部操作需显式启用 clearable 并检查两个触控区域互不重叠。按下清空后检查模型与原生输入内容、焦点和再次输入。多行备注与清空热区分开，窄栏保留内置清空，宽栏单独显示。
 - 用隔离附件验证提交按钮由禁用到可用再回到禁用。禁用时保留静态边缘和材质，不响应按下。可用时检查按下放大、取消回弹和像素变化，避免真正提交审批。减少动态效果时验证静态按钮和可操作性。
 - APP Vapor 滑动确认使用独立的 `trackId`，仅在支持 Canvas 2D、玻璃开启且无自定义图标时绘制轨道和镜片。只折射本控件的图层，画布失效时保留可操作的基础滑块。用 `node --test scripts/tests/glass-slide-model.test.mjs` 检查弹簧。运行 `node scripts/audit-glass-native-slide.mjs`，再加 `--harmony` 复测另一分支。两者均为浏览器模拟。检查按住时投影、反向拖动、换指及第二指取消、禁用、页面隐藏和重开、减弱动效下箭头对比度与无画布回退。真机单独核实触摸、帧率和留白。
-- 对照滑动确认时运行 `node scripts/audit-glass-slide.mjs`，等待提示动画复位后，分别拖到中途、系统取消、短滑松手、滑到底、等待成功和复位。在两种主题下对照轨道、滑块、色带和画布的实际尺寸。用 `node scripts/audit-glass-driver-slide.mjs` 在司机端隔离签收抽屉复验，取消和停留不得提交，完整松手仅有一次模拟请求。手机上必须滚到滑块让画布激活后再测页面宽度。原生端和减少动态效果的回退路径单列。
+- 对照滑动确认时运行 `node scripts/audit-glass-slide.mjs`，等待提示动画复位后，分别拖到中途、系统取消、短滑松手、滑到底、等待成功和复位。在两种主题下对照轨道、滑块、色带和画布的实际尺寸。司机端可在打开的签收抽屉中量取轨道、画布和页面宽度。原生端和减少动态效果的回退路径单列。
 - 只包含固定内容的抽屉可用 `fit-height` 指定含标题、把手和底栏的所需高度，底部安全区由公共组件计算。显式传入 `snap-points` 时按调用方档位。单项菜单沿用工作台的 `MobileInlineLabel` 与 20px 图标，避免使用半屏空白。
-- 日期用 `node scripts/audit-glass-spot.mjs 348 light --calendar-fit` 验证。补测 320 暗色、393 竖屏和 812 横屏。先量日历首末行位置，再点选六周月份的月底，确认后重开，键盘换月并取消。横屏保留切月和星期栏，日期区域可滚动。底部按钮在所有状态下保持可用。
+- 在真实页面检查日期控件的首末行及底部按钮。补测 320 暗色、393 竖屏和 812 横屏。横屏保留切月和星期栏，日期区域可滚动。
 - 时间滚轮对照五列尺寸、预设回填、方向键与步长。日期日历和时间滚轮各自验证，不能互相代替。双侧预览运行 `node scripts/audit-glass-interactions.mjs` 复核按钮组、滑动确认、多级菜单、对话框、折叠面板、轻提示、轮播及转场。记录仍有差异的图标、位置、运动过程与平台。
 
 ### 双侧示例与真实设置页
@@ -167,13 +167,13 @@ node scripts/preview-glass-reference.mjs ../liquid-glass
 ### 业务按钮和地点选择
 
 - 业务页使用 `MobileAction`、`MobileGlassMenu` 和 `MobileGlassButtonGroup`。只在用户需要做出选择时突出主操作，菜单项和对话框底部保留轻量操作。H5 着色操作保留指针高光和缩放，限制长按产生的亮度，避免再叠加整个按钮的透明度。对照示例保持上游参数。
-- 用 `node scripts/audit-glass-spot.mjs 348 light --providers` 在信息流打开地址，复测复制、两种地图及其网页版，收起后重开。加 `--long-place` 检查长地名，另测 320 暗色和减少动态效果。每个动作前先检查底栏、滚动区和命中位置，禁止依赖自动滚动来掩盖按钮被遮挡的问题。测试拦截地图跳转和剪贴板，只核对地址。
+- 在已授权页面打开已有地址，检查地图选项、长地名、收起后重开，以及窄屏底栏命中位置。
 - 业务页面有内容增减时用 `fit-height` 调整初始停靠位置，已手动拖到其他档位时保持用户选择。Vue 抽屉程序化更改高度还需检查实际内容区底边，不能只读取停靠比例。
 
 ### 连续通知与子菜单
 
 - 在同一主题、视口和文字下运行 `node scripts/audit-glass-layers.mjs`。保持官方和 Pro 两个预览服务运行，双侧同时检查通知，菜单单独操作和截图。跨窗口移动焦点会收起官方菜单。
-- 抽屉内的通知与抽屉共用顶层。用 `node scripts/audit-glass-expense.mjs --receipt` 模拟识别与回填，逐次检查关闭按钮中心的实际命中、点击后表单仍在、金额保留。只检查通知是否可见会漏掉遮罩拦截。
+- 抽屉内的通知与抽屉共用顶层。如果真实业务页面已显示识别通知，可检查关闭按钮中心的实际命中以及关闭后原表单的状态。
 - 同一通知连点三次，确认前后卡片独立。收起时每层缩小 5%，底边错开 10px。展开后标题栏占 54px，相邻卡片间隔 10px。检查收起、重新展开、清除全部、回到页面和继续滚动。
 - 触屏向对应边缘滑动可关闭，反向滑动应回弹。H5 同时检查键盘 F6、Esc、页面隐藏与恢复，尊重减少动态效果。分别记录动画中间帧与结束位置，不能用动画中的宽度当静止宽度。
 - 320px、393px 两种宽度检查子菜单没有裁切。真机另外核对系统返回、焦点、触控和安全区。不要把浏览器触屏模拟记作真机通过。
@@ -198,10 +198,12 @@ node scripts/preview-glass-reference.mjs ../liquid-glass
 1. 视觉、材质、控件状态、交互和动画优先对照 bilalgursen/liquid-glass 的 React 源码和文档示例。页面扫光使用该项目的 glass-sweep。Vue 只作为实现参考和补充抽屉等 React 缺少的组件。发生差异时以 React 为准。适配时对照同版本 LiquidGlass-Vue 的 `src/site/ComponentDemo.vue`、`src/site/site.css`、`src/site/examples` 和 `src/components`。先在「体验液态玻璃组件 → React 示例」对比 59 个文档示例，再检查「移动场景」及业务页面。「Vue 参考」包含 25 个组件与 Sweep。运行 `node scripts/audit-mobile-glass-source.mjs ../liquid-glass ../LiquidGlass-Vue` 核对导出、版本和示例清单。
 2. H5 由 `web-glass-vue.ts` 懒加载 Vue 实现，`web-glass-catalog.ts` 仅负责示例。组件库的原生 DOM、CSS 和 Vue 单例由 Pro 的 Vite 配置适配。业务仓使用 Mobile 组件，避免引入第三方渲染器。Vapor 不能运行 DOM、CSS 滤镜和 WebGL2，沿用原生绘制、手势和令牌并单独取证。保留普通外观、减少动态效果和高对比模式。
    - 桌面鼠标与手机触摸分开验收。H5 玻璃按钮对照 `glass-layer.tsx`，移入放大 4%，按下放大 8%，目标宽度最多增加 12 CSS px。跟光按缩放后的中心计算。鼠标从左到右移动、移出、拖出、窗口失焦及禁用后都要复查。触屏只验证按压、取消和回位，模拟触控时没有持续悬停。减少动态效果和禁用按钮保持静止。对话框内的操作沿用平面按钮，不得套用入口的放大动效。
-   - 运行 `node scripts/audit-glass-spot.mjs 393 light --hover`，再分别加 `--no-webgl`、改用 `393 dark` 和 `320 dark` 检查降级、暗色和减少动态效果。将 `--hover` 换成 `--touch-feedback` 复测按下和取消。无 WebGL2 时保留 CSS 光斑和同一套弹簧，不能声称完成实时折射。对照工作台「移动场景 → 弹层」和司机首页实际按钮，记录静止、悬停、左右跟光、移出的画面和宽度。不要只量外层排版容器。
+   - 对照实际按钮在两种主题和减少动态效果时的按下、移出和取消状态。检查 WebGL2 和 CSS 回退的宽度与光斑。
    - H5 的 Vue 抽屉沿用原有手势、吸附和键盘处理，借用 React 镜片引擎和 Vue 的普通移动背景绘制。升级 Vue 包时跑 `node --test scripts/tests/glass-renderer.test.mjs`，对照独立构建，检查首次打开没有额外 WebGL2 上下文、没有着色器阻塞、手柄和背景在拖动中连续，随后复测关闭与重开。
 3. 卡片以官方天气示例的双行彩带检查边缘折射与透光。示例的天气数值固定，不访问定位或天气服务。业务卡片取真实下层内容，禁止给全站添加彩带。检查React 卡片浅色 85%、深色 62% 的色层、3px 模糊、28px 圆角、径向折射（深度 0.7、曲线 12）和零色散。长列表优先轻量材质，限制同时绘制的画布。
 4. 玻璃复选框统一圆形。多选的整行负责触控和读屏，右侧指示器只绘制。单选保留右侧勾。勾选、取消时检查中心、高度、选中底色、清空、追加和重新打开。抽屉用 MobileBottomSheet，拖动把手切档，内容滚动与底部操作分离。锚定菜单和全屏流程保留原来的定位方式。检查拖动、关闭、父级滚动位置、键盘、安全区和系统返回。弹层只允许最上层的按钮参与玻璃融合。检查亮暗主题下抽屉、日历与滚轮的明暗是否一致，检查底部操作重开后没有变黑、裁切或透出下层按钮。自定义标题按内容高度排布，关闭触区至少 44 × 44，键盘打开后焦点进入指定控件。
    - H5 玻璃抽屉沿用 GlassSheet 的 24px 正文留白，视口不足 340px 时收至 20px，并避开两侧安全区。标题、搜索框、选中行和底部按钮共用同一边线。正文可用 `sheet-content-insets`，不要再给滚动容器叠加内边距。日历保留七列触区。只在材质层限制镜片横向溢出，不裁掉抽屉阴影和子菜单。检查抽屉宽度及表单内短菜单和触发器两侧是否对齐。减少动态效果时也要检查备用抽屉。
-   - 在本地隔离预览运行 `node scripts/audit-glass-spot.mjs 348 light --point`、`node scripts/audit-glass-spot.mjs 320 dark --point --motion`，再去掉 `--motion` 复测。用 `node scripts/audit-glass-spot.mjs 348 light --cards` 以及 `320 dark --cards` 检查设置页主题选项、首行镜片和关开恢复。模拟地图返回，比较主次按钮变更前后的截图采样与文字色，确认画布不叠加。检查单选、多选、添加、重开及底栏间距。
-5. 启动 `node scripts/preview-mobile-controls.mjs glass`，依次运行 `node scripts/audit-glass-react-gallery.mjs`、`node scripts/audit-glass-catalog.mjs`、`node scripts/audit-glass-vue.mjs` 和 `node scripts/audit-glass-selection.mjs`。本地钓友集预览用 `node scripts/audit-glass-spot.mjs 393 light` 及 `node scripts/audit-glass-spot.mjs 320 dark --date` 验证。记录实际截图、跳转、缺数据与未覆盖状态。编译及截图数量不能代替真机视觉验收。
+   - 在发布目标上检查地图、设置页主题选项和底栏间距。核实弹层重开和减少动态效果下的选中状态。
+5. 启动 `node scripts/preview-mobile-controls.mjs glass`，依次运行 `node scripts/audit-glass-react-gallery.mjs`、`node scripts/audit-glass-catalog.mjs`、`node scripts/audit-glass-vue.mjs` 和 `node scripts/audit-glass-selection.mjs`。在实际目标平台记录已验证的页面和缺少覆盖的状态。
+
+6. H5、Android 与鸿蒙共用 `web-glass-examples.ts` 的顺序、背景数据和 `glass-example-state.ts` 的交互状态。对照上游运行 `node scripts/audit-mobile-glass-source.mjs ../liquid-glass`，确认每项都能在原生示例中找到渲染分支。H5 体验页通过 GLASS_PREVIEW 指定控件预览地址。原生独立预览分别使用 `node scripts/preview-mobile-controls.mjs app-android --glass` 和 `node scripts/preview-mobile-controls.mjs app-harmony --glass`，生成可供调试宿主加载的 Vapor 资源。按本机规则逐项排队，分开记录源码覆盖、构建、模拟器和真机结果。

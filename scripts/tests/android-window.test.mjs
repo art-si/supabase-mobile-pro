@@ -1,3 +1,4 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -25,7 +26,7 @@ for (const role of ['driver', 'shipper']) {
     const plugin = readFileSync(join(java, 'MobileWindowTheme.java'), 'utf8')
     assert.ok(plugin.startsWith('package ' + namespace + ';'))
     const styles = readFileSync(join(main, 'res', 'values', 'window_themes.xml'), 'utf8')
-    const scss = readFileSync(new URL('../../packages/mobile-core/src/styles/workbench.scss', import.meta.url), 'utf8')
+    const scss = coreSource('styles/workbench.scss')
     for (const mode of ['Light', 'Dark']) {
       const color = scss.split('$' + mode.toLowerCase() + ': (')[1].match(/canvas: (#[a-f0-9]{6})/i)[1]
       const style = styles.split('name="MobileWindow' + mode + '"')[1].split('</style>')[0]

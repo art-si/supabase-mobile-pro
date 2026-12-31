@@ -1,0 +1,14 @@
+export function beginFileClipboard(id: string, paste: boolean, url: string): Promise<string> {
+  const context = UTSHarmony.getUIAbilityContext()
+  if (context == null) return Promise.resolve('cancel')
+  const ui = UTSHarmony.getCurrentWindow().getUIContext()
+  return FileClipboard.begin(ui, context.cacheDir, id, paste, url)
+}
+
+export function publishFileClipboard(id: string): Promise<string> {
+  return FileClipboard.publish(id)
+}
+
+export function releaseFileClipboard(id: string): void {
+  FileClipboard.release(id)
+}

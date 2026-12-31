@@ -1,23 +1,52 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
 function load(name) {
-  const source=readFileSync(new URL('../../packages/mobile-core/src/'+name+'.ts',import.meta.url),'utf8')
+  const source=coreSource(name+'.ts')
   const {outputText}=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
   const api={}
   Function('exports','require',outputText)(api,load)
   return api
 }
 const {tabMotion,tabHit,tabHold,tabGrace}=load('glass-tab-model')
+test('content tabs retain H5 label offsets, inner gaps and a minimum usable width',()=>{
+  const {contentTabRow}=load('glass-tab-model')
+  const items=['全部','自然水域','水库','河流','湖泊'].map(label=>({label}))
+  const widths=contentTabRow(329,13,items)
+  assert.deepEqual(widths,[57.4,83.4,57.4,57.4,57.4])
+  assert.deepEqual(contentTabRow(268,13,items),[48,60,48,48,48])
+  assert.equal(contentTabRow(267,13,items),undefined)
+  assert.equal(contentTabRow(329,26,items),undefined)
+  assert.equal(contentTabRow(0,13,items),undefined)
+})
+test('the tab lens uses the same registered faces as the resting labels',()=>{
+  const raw=coreSource('native-glass-tab-ink.ts')
+  const {outputText}=ts.transpileModule(raw,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
+  for (const profile of ['system','pro','tms']) {
+    const api={}, ctx={}
+    Function('exports','require','__MOBILE_PRO_SC__','__MOBILE_TMS_SC__',outputText)(
+      api,load,profile==='pro',profile==='tms'?[400,500,600]:null)
+    api.tabCanvasFont(ctx,'600',14)
+    assert.equal(ctx.font,'600 14px '+({system:'sans-serif',pro:'ProSC700',tms:'TmsSC600'})[profile])
+    api.tabCanvasFont(ctx,'500',14)
+    assert.equal(ctx.font,'500 14px '+({system:'sans-serif',pro:'ProSC500',tms:'TmsSC500'})[profile])
+    for (const family of ['serif','monospace']) {
+      api.tabCanvasFont(ctx,'500',14,true,family)
+      assert.equal(ctx.font,'500 14px '+family)
+    }
+    api.tabCanvasFont(ctx,'600',14,false,'wd-icons')
+    assert.equal(ctx.font,'600 14px '+({system:'sans-serif',pro:'ProSC700',tms:'TmsSC600'})[profile])
+  }
+})
 const a={x:40,y:24,w:72,h:40}
 const b={x:120,y:24,w:80,h:40}
 const c={x:198,y:24,w:68,h:40}
 const advance=(motion,n)=>{for(let i=0;i<n;i++)motion.step(1/60,false)}
 
 test('native equal-width glass segments share the entire track between its outer insets',()=>{
-  const raw=readFileSync(new URL('../../packages/mobile-core/src/components/MobileSegmented.vue',import.meta.url),'utf8')
+  const raw=coreSource('components/MobileSegmented.vue')
   const script=raw.slice(raw.indexOf('const insets = inject('),raw.indexOf('let resize: ResizeObserver'))
   const {outputText}=ts.transpileModule(script,{compilerOptions:{target:ts.ScriptTarget.ES2022}})
   const options=[{value:'a',label:'举报指引'},{value:'b',label:'我的上报记录'}]
@@ -26,14 +55,20 @@ test('native equal-width glass segments share the entire track between its outer
   const computed=fn=>({get value(){return fn()}})
   const tabs={enabled:true,trackStyle:{borderRadius:'24px'},itemStyle:()=>({borderRadius:'22px'})}
   const setup=Function('props','inject','systemInsetsKey','computed','useNativeGlassTabs','glass',
-    outputText+'; return {trackStyle, optionLayout, label:tabs.label, hybrid:tabs.hybrid}')
+    outputText+'; return {trackStyle, optionLayout, label:tabs.label, hybrid:tabs.hybrid, readingTrack}')
   const glass={value:true}
   const row=setup(props,()=>insets,{},computed,(_on,_active,_count,_vertical,_select,label,_canvas,hybrid)=>({...tabs,label,hybrid}),glass)
   assert.equal(row.hybrid(),false)
+  assert.equal(row.readingTrack.value,false)
   props.surface='hybrid'
   assert.equal(row.hybrid(),true)
+  assert.equal(row.readingTrack.value,true)
+  insets.value['--mobile-glass-track']='#34353b'
+  assert.equal(row.readingTrack.value,false)
+  delete insets.value['--mobile-glass-track']
   glass.value=false
   assert.equal(row.hybrid(),false)
+  assert.equal(row.readingTrack.value,false)
   glass.value=true
   assert.equal(row.trackStyle.value.padding,'4px')
   assert.equal(row.optionLayout(options[0],0).margin,'0px')
@@ -46,10 +81,81 @@ test('native equal-width glass segments share the entire track between its outer
   assert.equal(row.trackStyle.value.padding,undefined)
   assert.equal(row.optionLayout(options[0],0).margin,undefined)
   assert.equal(row.label(0).sizeToken,'--mobile-type-name')
+  for (const [size, height, padding, font, weight] of [
+    ['lg', '40px', '0 16px', 14, '600'], ['sm', '28px', '0 12px', 12, '500']
+  ]) {
+    props.nativeFitSize = size
+    const item = row.optionLayout(options[0],0)
+    assert.equal(row.trackStyle.value.width,'auto')
+    assert.equal(item.flexBasis,'auto')
+    assert.equal(item.minHeight,height)
+    assert.equal(item.padding,padding)
+    assert.equal(row.label(0).size,font)
+    assert.equal(row.label(0).weight,weight)
+  }
+  props.vertical=false
+  props.fit=true
+  props.singleRow=true
+  props.surface=undefined
+  props.nativeFitSize='md'
+  assert.equal(row.trackStyle.value.width,'100%')
+  assert.equal(row.trackStyle.value.justifyContent,'flex-start')
+  assert.equal(row.trackStyle.value.backgroundColor,'rgba(0,0,0,.05)')
+  insets.value['--mobile-glass-track']='#34353b'
+  assert.equal(row.trackStyle.value.backgroundColor,'rgba(255,255,255,.08)')
+  for (const [index, option] of options.entries()) {
+    const item=row.optionLayout(option,index)
+    assert.equal(item.flexGrow,0)
+    assert.equal(item.flexBasis,'auto')
+    assert.equal(item.minWidth,'52px')
+    assert.equal(item.minHeight,'30px')
+    assert.equal(item.padding,'0 13px')
+    assert.equal(row.label(index).size,13)
+    assert.equal(row.label(index).weight,'600')
+  }
+  props.surface='hybrid'
+  assert.deepEqual(row.trackStyle.value,tabs.trackStyle)
+  props.nativeFitSize='lg'
+  assert.equal(row.trackStyle.value.width,'auto')
+  props.options=[{value:'a',label:'待处理'},{value:'b',label:'已处理'}]
+  assert.equal(row.readingTrack.value,false)
+  delete insets.value['--mobile-glass-track']
+  assert.equal(row.readingTrack.value,true)
+  glass.value=false
+  assert.equal(row.readingTrack.value,false)
+  glass.value=true
+  props.surface=undefined
+  assert.equal(row.readingTrack.value,false)
+  props.surface='hybrid'
+  assert.equal(row.trackStyle.value.width,'160px')
+  for(const [index, option] of props.options.entries()) {
+    const layout=row.optionLayout(option,index)
+    assert.equal(layout.flexBasis,'74px')
+    assert.equal(layout.minHeight,'40px')
+    assert.equal(layout.flexShrink,1)
+    assert.equal(row.label(index).size,14)
+    assert.equal(row.label(index).weight,'600')
+  }
+  props.options[1].icon='check'
+  assert.equal(row.readingTrack.value,false)
+  assert.equal(row.trackStyle.value.width,'auto')
+  delete props.options[1].icon
+  props.options[0].label='ABC'
+  assert.equal(row.trackStyle.value.width,'auto')
+  props.options[0].label='待处理'
+  props.vertical=true
+  assert.equal(row.trackStyle.value.width,'auto')
+})
+
+test('the Harmony Vue preview keeps compact tabs and a live card',()=>{
+  const scene=coreSource('components/MobileHarmonyVueShowcase.vue')
+  assert.match(scene,/<MobileSegmented[^>]*v-model="cardTab"[^>]*native-fit-size="md"[^>]*label="卡片信息"/)
+  assert.match(scene,/<MobileGlassCard live surface="hybrid">/)
+  assert.match(scene,/<MobileGlassBadge label="内容预览" flow paint="#3291ff" ink="#ffffff" :width="62"/)
 })
 
 test('native hybrid tabs use the same track, mark and neutral ink in static and interactive groups',()=>{
-  const raw=readFileSync(new URL('../../packages/mobile-core/src/native-glass-tabs.ts',import.meta.url),'utf8')
+  const raw=coreSource('native-glass-tabs.ts')
   const {outputText}=ts.transpileModule(raw,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
   const api={},ref=value=>({value}),palette=ref({})
   const vue={ref,shallowRef:ref,inject:()=>palette,computed:fn=>({get value(){return fn()}}),
@@ -75,9 +181,12 @@ test('native hybrid tabs use the same track, mark and neutral ink in static and 
 })
 
 test('first native drag follows the finger while the canvas is missing, late or unusable',()=>{
-  const raw=readFileSync(new URL('../../packages/mobile-core/src/native-glass-tabs.ts',import.meta.url),'utf8')
+  const raw=coreSource('native-glass-tabs.ts')
   const {outputText}=ts.transpileModule(raw,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
-  for (const proSC of [false,true]) for (const mode of ['live','loading','resizing','failed']) {
+  for (const profile of ['system','pro','tms']) for (const mode of ['live','loading','resizing','failed']) {
+    const proSC=profile==='pro', tms=profile==='tms'
+    const selectedFace=proSC?'ProSC700':tms?'TmsSC600':undefined
+    const normalFace=proSC?'ProSC500':tms?'TmsSC500':undefined
     const api={}, changes=[]
     let render, mount, sync, now=1, selected=0
     const ref=value=>({value})
@@ -96,7 +205,8 @@ test('first native drag follows the finger while the canvas is missing, late or 
     const uni={getElementById:id=>({getBoundingClientRect:()=>({
       left: id.endsWith('-1') ? 100 : 0, top:0, width:id==='glass-tabs-5'?200:100,height:44
     })})}
-    Function('exports','require','uni','Date','__MOBILE_PRO_SC__',outputText)(api,id=>imports[id]??load(id),uni,{now:()=>now},proSC)
+    Function('exports','require','uni','Date','__MOBILE_PRO_SC__','__MOBILE_TMS_SC__',outputText)(
+      api,id=>imports[id]??load(id),uni,{now:()=>now},proSC,tms?[400,500,600]:null)
     const tabs=api.useNativeGlassTabs(()=>true,()=>selected,()=>2,()=>false,
       i=>{changes.push(i);selected=i;sync(i)},i=>({label:'Tab',size:13,sizeToken:'--mobile-segmented-label-size',weight:i===selected?'600':'500'}),mode!=='live')
     const tick=n=>{for(let i=0;i<n;i++){now+=16;render()}}
@@ -105,8 +215,8 @@ test('first native drag follows the finger while the canvas is missing, late or 
     assert.equal(tabs.textStyle(true,0).fontSize,'13px')
     assert.equal(tabs.textStyle(true,0).letterSpacing,proSC?undefined:'0.125')
     assert.equal(tabs.textStyle(false,1).fontWeight,'500')
-    assert.equal(tabs.textStyle(true,0).fontFamily,proSC?'ProSC700':undefined)
-    assert.equal(tabs.textStyle(false,1).fontFamily,proSC?'ProSC500':undefined)
+    assert.equal(tabs.textStyle(true,0).fontFamily,selectedFace)
+    assert.equal(tabs.textStyle(false,1).fontFamily,normalFace)
     tabs.down(touch(50))
     tick(10)
     assert.ok(parseFloat(tabs.liveStyle.height)>44)
@@ -118,8 +228,8 @@ test('first native drag follows the finger while the canvas is missing, late or 
     tabs.tap(0)
     assert.deepEqual(changes,[1])
     assert.equal(tabs.textStyle(true,1).fontWeight,'600')
-    assert.equal(tabs.textStyle(false,0).fontFamily,proSC?'ProSC500':undefined)
-    assert.equal(tabs.textStyle(true,1).fontFamily,proSC?'ProSC700':undefined)
+    assert.equal(tabs.textStyle(false,0).fontFamily,normalFace)
+    assert.equal(tabs.textStyle(true,1).fontFamily,selectedFace)
     tick(140)
     assert.equal(tabs.liveStyle,undefined)
     tabs.down(touch(150))

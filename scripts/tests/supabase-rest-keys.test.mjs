@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
-import { createSupabaseRest, keysToCamel, keysToSnake } from '../../packages/mobile-core/src/supabase-rest.ts'
+import { createSupabaseRest, keysToCamel, keysToSnake } from '../../packages/mobile-core/src/api/transport/supabase-rest.ts'
 
 test('maps dictionary rows returned by a different JavaScript realm', () => {
   const rows = runInNewContext('[{ type_id: "vehicle", dict_type: { node_type: "dictionary" } }]')

@@ -10,7 +10,7 @@
 
 用 **uni-app、Vue 3、TypeScript 和 Wot UI** 开发跨端业务应用。你可以从一个独立模板起步，也可以把已有应用接入同一套登录、导航、表单和主题组件。配套移动工作台通过 Supabase 读取应用目录，按当前账号的权限展示入口。
 
-标准 uni-app 构建用于 H5 和微信小程序。需要 **uni-app x 蒸汽模式（Vapor）** 时，使用独立的构建命令和 HBuilderX 工具链。
+标准 uni-app 构建用于 H5 和微信小程序。除时光记事 Note 外，Android 和鸿蒙使用 **uni-app x 蒸汽模式（Vapor）**，通过独立构建命令和 HBuilderX 工具链导出。
 
 ## 钓友集三端渲染验收
 
@@ -18,25 +18,35 @@
 
 1. 安装钓友集依赖，配置 `HBUILDERX_ROOT` 和 `MOBILE_AMAP_PLUGIN_DIR`，运行 `pnpm prepare:render`。它在 `artifacts/render-check/build-*` 生成独立的访客 H5 和两份 Vapor 构建。将输出中的 `MOBILE_RENDER_H5` 路径设为同名环境变量。
 2. 用与编译器匹配的 SDK 将本次产物装入禁用网络的独立 QA 宿主。Android 使用 `local.review.vapor.fishingqa`，包含 `uni-canvas-dom2` 与 `uni-canvas-component`。HarmonyOS 使用 `com.diaoyouji.fishing.renderqa`。启动后停在浅色、默认字号的「钓友圈」访客页。检查包名和前台状态无法证明宿主内的代码版本，换版本时需重新打包。
-3. 确保 Chrome、`adb` 和 `hdc` 可用。设置 `MOBILE_RENDER_ANDROID`（如 `emulator-5580`）、`MOBILE_RENDER_HARMONY`（如 `127.0.0.1:5555`）和 `MOBILE_RENDER_HARMONY_DPI`（该模拟器实际逻辑密度，如 560）。运行 `pnpm check:render`。若内存不足，使用 `pnpm check:render --sequential` 先测鸿蒙，收到提示后关闭鸿蒙并启动安卓，在 10 分钟内按提示创建本轮目录的 `android.ready` 空文件。
+3. 确保 Chrome、`adb` 和 `hdc` 可用。设置 `MOBILE_RENDER_ANDROID`（如 `emulator-5580`）、`MOBILE_RENDER_HARMONY`（如 `127.0.0.1:5555`）和 `MOBILE_RENDER_HARMONY_DPI`（该模拟器实际逻辑密度，如 560）。运行 `pnpm check:render`。若内存不足，使用 `pnpm check:render --sequential` 先测鸿蒙，收到提示后关闭鸿蒙并启动安卓，按提示在本轮目录创建 `android.ready` 空文件。加 `--android-first` 可先测安卓，再按提示创建 `harmony.ready`。交接默认等待 10 分钟，冷启动较慢时可设置 `MOBILE_RENDER_HANDOFF_MINUTES` 为 1 至 60 的整数。它只影响模拟器交接，不改变动画采样和判定时限。若第二台启动失败，用同名的 `.failed` 文件代替 `.ready`，保留第一台的采集结果并将本轮标记为失败。
 
-也可以用 `--sequential --android-first` 先测安卓，再按提示创建 `harmony.ready`。两个参数同样适用于 `pnpm check:cross-platform`。
+也可以用 `--sequential --android-first` 先测安卓，再按提示创建 `harmony.ready`。两个参数同样适用于 `pnpm check:cross-platform`。模拟器长按时容易断开，可用 `pnpm check:render --tabs-first` 先采集切页。切页异常会停止该端的后续操作。缺少手势时仍保留已采集的静态原图比对，验收继续判失败。
 
 鸿蒙本地导出会把镜片的 C++ 源码、CMake 配置和 Node-API 类型声明放入 `mobile-pro-harmony` 模块。同步模块后在 DevEco 宿主安装本地依赖，再构建 HAP。检查包内目标架构的 `libs/<abi>/libmobile_pro_dock.so`。计算只读取底栏的透明图文层，在 TaskPool 中运行，页面和触摸仍由原生 Vapor 处理。直接使用 UTS 插件的工程保留同一算法的 ArkTS 实现。
 
-报告中的 `coverage.expected` 固定为 18。缺帧和重复帧分别列在 `missing` 和 `duplicates` 中。手势前的两张原图保存为 `*-before-gesture-*.png`。松手复位时在逻辑像素之外，还直接比较原生底栏的物理像素，结果写入 `motion[].changes.frame.physicalFromInitial`。同一渲染器复位和跨平台一致是两项独立检查。
+每台模拟器各采集 5 张静态图和 4 张底栏手势图。两台共 18 项，缺帧和重复帧分别列在 `missing` 和 `duplicates` 中。手势前的两张原图保存为 `*-before-gesture-*.png`。松手复位时在逻辑像素之外，还直接比较原生底栏的物理像素，结果写入 `motion[].changes.frame.physicalFromInitial`。同一渲染器复位和跨平台一致是两项独立检查。
 
-同一批原生截图还会与同密度的 H5 原图逐通道对比。浏览器按模拟器的实际像素密度和内容区尺寸重新渲染，按本轮触摸间隔回放手势。原图覆盖整个可用区域，保留不足一个逻辑像素的边缘。查看 `physical/report.json` 与 `physical/*-h5.png` 可核查每一帧。缩图会混合相邻像素，因此逻辑像素和物理像素分别报告。两组都须 18 项零差异，缺失或失败不能互相抵消。
+正式验收以模拟器实际密度下的 H5 为基准。浏览器按完整内容区尺寸渲染，按本轮触摸间隔回放手势。原图保留不足一个逻辑像素的边缘。脚本先逐通道比对物理原图，再将这对原图按相同边界、原点和滤镜缩至逻辑尺寸比对。`physical.coverage` 和 `scaled.coverage` 各须 18 项零差异，任何一个通道相差 1 都会失败。查看 `physical/report.json` 的 `stats`、`scaled.stats` 与 `physical/*-h5.png` 可核查每一帧。
+
+旧版曾同时要求同密度 H5 直比和另一份独立 DPR 1 H5 比对全过。两份 H5 的视口取整、文字栅格和采样可能不同。现在保留独立 DPR 1 截图、三联图、`results`、`motion`、`coverage` 及完整的旧判定 `legacy.passed`。旧版有差异仍显示失败。独立 DPR 1 的跨端像素差只作诊断，不再替代同一对原图的缩放结果。缺图、执行异常、时序无效、缺少触摸或折射证据、同端复位失败仍阻断正式验收。
+
+横向切页单独统计在 `tabTransitions` 中。安卓和鸿蒙各检查钓友圈到找钓位、反向返回、连续点击找钓位和我的、从我的跨栏返回钓友圈、快速切到找钓位再点回钓友圈、进入独立举报页以及从举报页返回。每场在切换前、切换中和稳定后采图，并在同密度 H5 重放。每张图都要求物理原图和同源缩放零差异。连续点击的两次抬手间隔须小于 300 毫秒。中间图须在末次抬手后 300 毫秒内发起，两端采样偏移相差不得超过一个 60 Hz 帧周期。单张中间图不能证明逐帧一致。
+
+通常正文必须在两个相邻阶段间都有变化。快速原路返回还要求各端起止整页零差异。若 H5 的第一次切页已排队、第二次点按前仍选中原页且点按后确实取消切页，则单独标记“入场前取消”，两端正文都必须保持不变。缺少实际触摸回调仍会失败。`report.json` 的 `passed` 要求原 18 项同源验收及新增 14 场切页均通过。
 
 必须将同一次 `prepare:render` 的产物配套使用。独立 QA 包在松手后记录本次构建编号和底栏收到、应用触摸事件的时间，不记录坐标。生产构建不启用该记录。验收核对前台进程、构建编号和事件顺序。缺少有效记录时保留图片用于排查，手势验收失败。浏览器按模拟器收到的触摸间隔和取帧偏移回放。查看 `report.json` 的 `gestures` 可核对注入命令、应用事件和浏览器时间。鸿蒙静态截图遇到明确的文件写入错误时，最多重试两次并记录在 `snapshotRetries`。手势中途不重拍。
 
 按住、有效拖动和松手三个阶段分别记录首次原生折射提交时间 `gestures[平台].input.submitted`。安卓记录着色器请求被原生桥接收的时刻，鸿蒙记录工作线程的折射纹理写入画布的时刻。若截图开始时仍未提交，或只有备用矢量动画，该帧失败。最终画面仍由系统截图逐像素核对。
 
-Chrome 验收进程关闭局部栅格复用，避免回到同一页面时沿用上一帧的局部图块。各区域的 `histogram` 按像素最大通道差统计，`bounds` 是差异像素的包围框。额外的 `diagnostics` 将原有缩放结果与物理像素中心采样对照，帮助定位缩放造成的差异。验收始终使用原有缩放结果，所有非零差异都计入失败。
+Chrome 验收进程关闭局部栅格复用，避免回到同一页面时沿用上一帧的局部图块。各区域的 `histogram` 按像素最大通道差统计，`bounds` 是差异像素的包围框。额外的 `diagnostics` 将原有缩放结果与物理像素中心采样对照，帮助定位缩放造成的差异。中心采样不能抵消任何原图或缩放差异。
 
-钓友集在 `mobile-x.json` 选择 `"nativeTypography": "noto-sc"`。Pro 为鸿蒙打包 [Pro SC 的 400、500 和 700 三个静态字重](packages/mobile-core/assets/fonts/README.md#pro-sc)，Android 使用系统中文字体，H5 保留原有字体选择。其他应用可以按各自 H5 的实际字体选择是否启用。
+钓友集在 `mobile-x.json` 选择 `"nativeTypography": "noto-sc"`。Pro 为鸿蒙打包 [Pro SC 的 400、500 和 700 三个静态字重](packages/mobile-core/assets/fonts/README.md#pro-sc)，Android 使用系统中文字体，H5 保留原有字体选择。使用 TMS Sans SC 的应用和启动模板选择 `"nativeTypography": "tms-sc"`，两个原生端都使用从 H5 字库生成的九个静态字重。正文和图标的映射由 Pro 统一维护。
 
-脚本按系统栏和密度换算可用视口，以每个逻辑像素一个采样点对照 H5。从钓友圈开始，依次点击找钓位、举报、我的并返回钓友圈。随后在第一个底栏入口内连续触摸，采集按住、拖动、松手回弹和稳定复位的画面。两端都要验证底栏发生变化并回到初始状态。H5 还会检查 WebGL 玻璃绘制标记。使用 Android 的 `input touchscreen motionevent` 和鸿蒙的 `uinput -T -g`，不依赖鼠标模拟或替换手势逻辑。
+启用外观设置的页面会将衬线体和等宽体的选择传给原生正文、输入框和分段动画。选择系统默认时恢复应用自己的字体。设备对中文、生僻字和表情可能使用不同的后备字体。验收时在相同字号、宽度、数据和主题下检查文字预览、图标、分段切换及回弹，再恢复默认确认字重、换行和行高。密码和图标使用各自的字体。
+
+在 Pro 根目录执行 `node scripts/check-native-fonts.mjs <应用目录> <APK或HAP文件> <原生应用ID>`，用该包实际的 uni-app x ID 检查字体目录和内容。H5 导航检查可设置 `NAVIGATION_FONTS=1` 记录浏览器实际绘制底栏文字和图标的字体。单独核对安装包签名、插件、设备运行版本和画面。独立项目通过固定版本安装 Pro，更新到包含这些改动的版本后才会使用相应修正。
+
+脚本按系统栏和密度换算可用视口。从钓友圈开始，依次点击找钓位、举报、我的并返回钓友圈。随后在第一个底栏入口内连续触摸，采集按住、拖动、松手回弹和稳定复位的画面。两端都要验证底栏发生变化并回到初始状态。H5 还会检查 WebGL 玻璃绘制标记。使用 Android 的 `input touchscreen motionevent` 和鸿蒙的 `uinput -T -g`，不依赖鼠标模拟或替换手势逻辑。
 
 每轮在 `artifacts/render-check/run-*` 保存原图、H5 图、三联图（右侧为放大 4 倍的色差）、`index.html` 和 `report.json`。整页及玻璃区域逐像素统计。返回钓友圈时，H5 和原生各自与首次进入的截图再比一次，以区分跨端差异和页面自身的复位差异。十组静态和八组动态样本中，任何像素差异、缺图、时间窗口无效或执行异常均失败。动态样本按手势阶段配对，报告保留两端时间戳和采集耗时。四个采样点不能证明整个动画逐帧一致。当前场景为离线访客，登录态和在线地图需另验。
 
@@ -46,7 +56,7 @@ Chrome 验收进程关闭局部栅格复用，避免回到同一页面时沿用�
 | :---: | :---: | :---: |
 | [![显示模式和三种主题色](docs/images/pages/appearance.png)](docs/images/pages/appearance.png) | [![深色模式下的日期选择面板](docs/images/pages/date-picker.png)](docs/images/pages/date-picker.png) | [![移动工作台实际登录界面](docs/images/pages/workspace-login.png)](docs/images/pages/workspace-login.png) |
 
-前两张来自[交互示例](examples/pages/home.vue)，第三张来自[移动工作台](https://gitee.com/art-si/supabase-mobile-workspace)的未登录页面。均为 H5 浏览器截图。点击图片可查看原图。
+前两张来自[交互示例](examples/pages/Home.vue)，第三张来自[移动工作台](https://gitee.com/art-si/supabase-mobile-workspace)的未登录页面。均为 H5 浏览器截图。点击图片可查看原图。
 
 **首次访问**　使用组织账号登录[工作台](https://art-si.github.io/supabase-mobile-pro/)，按账号权限打开应用。想先看看界面，可以直接打开[免登录示例](https://art-si.github.io/supabase-mobile-pro/demo/)，切换到暗色和青松绿，刷新检查偏好保存，再试试日期选择和恢复默认设置。
 
@@ -118,16 +128,16 @@ pnpm modules:install workspace
 | --- | --- | --- |
 | H5 / 微信小程序 | uni-app + Vue 3 | 使用常规 `dev:*`、`build:*` 命令。Pages 发布其中的 H5 静态资源 |
 | Web / 微信小程序 / Android / iOS / HarmonyOS | uni-app x + Vapor | 查看应用自己的 `mobile-x.json` 和 `build:x:*`，安装 HBuilderX 及编译插件，指定 `HBUILDERX_ROOT` |
-| 司机端、货主端 Android 调试包 | Capacitor 8 加载应用内置 H5 | 安装 JDK 21、Android SDK Platform 36、Build-Tools 35.0.0，设置 `JAVA_HOME` 和 `ANDROID_HOME` |
+| Android 调试 APK | uni-app x Vapor 原生宿主 | 配置 `HBUILDERX_ROOT`、`UNI_APP_X_ANDROID_SDK`（匹配编译器的离线 SDK 根目录）、`JAVA_HOME` 和 `ANDROID_HOME`，安装 Android SDK 36 |
 
 [起步模板](templates/starter/mobile-x.json)已设置 `"uni-app-x": { "vapor": true }`。例如，在已配置对应目标的应用里运行 `pnpm build:x:web`，或在主仓执行 `pnpm modules:dispatch build:x:app-harmony platform`。签名、权限和设备测试随各应用维护。
 
 <details>
 <summary>构建 Android 调试包</summary>
 
-检出并安装司机端或货主端后，执行 `pnpm build:android driver` 或 `pnpm build:android shipper`。两个应用都就绪时可运行 `pnpm build:android`。APK 在 `artifacts/android/driver/` 和 `artifacts/android/shipper/`，使用本机调试证书，版本来自各应用的 `src/manifest.json`。
+除时光记事 Note 外，Android 和鸿蒙统一使用 Vapor。主仓执行 `pnpm build:native:android driver` 或 `pnpm build:native:harmony driver` 导出原生资源。应用别名可用 `pnpm modules:list` 查询。鸿蒙使用本应用的 DevEco 工程和签名。安装包和设备验收分开记录。
 
-使用 Android Studio 时，先执行 `pnpm android:sync driver` 或 `pnpm android:sync shipper`，再打开子仓的 `dist/mobile-pro-android/android`。默认使用 Gradle Wrapper，必要时可用 `GRADLE_HOME` 指向匹配的 Gradle 安装。
+运行 `pnpm android:sync driver` 生成 Android Studio 工程，或 `pnpm build:android driver` 直接生成调试 APK。不指定应用时依次处理司机端和货主端。每次构建独立存入 `artifacts/android/<应用>/vapor-*/`，工程位于 `host`。使用本机调试签名。可设置 `GRADLE_HOME` 和 `MOBILE_PRO_GRADLE_OFFLINE=1`。应用身份和权限见各自的 `mobile-x.json` 中的 `androidDebug`。缺少正式 AppID 的应用只使用本地调试标识。[配置与验收](docs/mobile-consumer.md)
 
 </details>
 
@@ -160,14 +170,14 @@ pnpm modules:install workspace
 
 1. 在「客户端入口」配置生产 H5 地址并允许显示和打开。切换到「工作台」，选择内置、在线或独立打开，按需设置支持平台、租户或角色、登录方式和维护状态。独立 App 需要已注册的应用链接，未安装时可选择在线版或应用市场。浏览器打开 HTTPS 应用链接时，未安装的落地页由该链接所属网站提供。
 2. Web 点击「导出打包清单」，或在手机端复制已保存的打包清单，保存为 `workspace-plan.json`。清单只包含版本和各系统的内置应用标识，不包含网址、账号或访问凭证。主仓构建时需要已选子仓、依赖以及工作台的生产公开配置。
-3. 在主仓执行以下命令。第一步按平台生成应用资源，第二步用 JDK 21、Android SDK 36 和 Build-Tools 35.0.0 生成调试 APK。首次构建会在 `artifacts/workspace-android-host` 安装锁定的 Capacitor 8 依赖。可将第一步的 `android` 换成 `ios` 或 `harmony` 导出对应 WebView 资源，宿主需使用匹配的安全来源、链接处理和签名配置。
+3. 在主仓按目标导出工作台。选择 Android 或鸿蒙时，校验清单并编译工作台的 Vapor 原生页面。iOS 继续使用原有流程。
 
 ```sh
 pnpm build:workspace android workspace-plan.json
-pnpm build:android workspace
+pnpm build:workspace harmony workspace-plan.json
 ```
 
-`artifacts/workspace-android/workspace-package.json` 记录装入的客户端和查询页。修改内置清单后要重新打包和安装。在线、独立、维护和范围设置在工作台重新加载目录后生效，已装包内的旧资源在下一次打包时移除。未内置的查询模块使用线上查询页。使用其他站点时设置 `PAGES_BASE_URL` 和配套的生产入口，并验证登录和返回。GitHub Pages 继续发布完整 H5 站点，独立打开的应用不接收工作台登录凭证。小程序沿用小程序入口。
+在 `artifacts/workspace-<目标>-vapor-*/workspace-package.json` 中核对已编入的查询页与独立客户端清单。`unbundledClients` 列出需要通过独立应用或线上入口访问的客户端。原生宿主、调试安装和登录返回还需在对应平台核验。GitHub Pages 继续独立发布 H5。
 
 从工作台进入应用后，可通过「返回工作台」回到应用列表。在[独立平台管理](https://art-si.github.io/supabase-mobile-pro/apps/platform/)等独立入口，应用沿用自己的登录流程，不显示该按钮。组件示例保留在 `demo/`。
 

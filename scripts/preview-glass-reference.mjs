@@ -37,7 +37,11 @@ await requirePreview('esbuild').build({
   nodePaths:[deps], define:{'process.env.NODE_ENV':'"production"'}, outfile:join(dir,'reference-kit.js'),
 })
 const source = folder => '@source ' + JSON.stringify(relative(dir,folder).replaceAll('\\','/')) + ';'
-writeFileSync(join(dir,'reference.css'), ['@import "tailwindcss" source(none);',source(components),source(demos)].join('\n'))
+writeFileSync(join(dir,'reference.css'), ['@import "tailwindcss" source(none);',source(components),source(demos),
+  // In GlassSelect this utility runs directly into an interpolation. Keep
+  // the dark highlight present in the official site's compiled stylesheet.
+  '@source inline("dark:data-[highlighted]:bg-white/12");',
+].join('\n'))
 const tailwind = JSON.parse(read(join(deps,'@tailwindcss/cli/package.json')))
 execFileSync(process.execPath, [join(deps,'@tailwindcss/cli',tailwind.bin.tailwindcss),'-i','reference.css','-o','reference-kit.css'], {cwd:dir})
 const shell = read(join(import.meta.dirname, 'fixtures/glass-stage.html'))

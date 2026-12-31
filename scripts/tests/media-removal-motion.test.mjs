@@ -1,9 +1,9 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
 import ts from 'typescript'
 
-const src=readFileSync(new URL('../../packages/mobile-core/src/media-removal-motion.ts',import.meta.url),'utf8')
+const src=coreSource('media-removal-motion.ts')
 const script=ts.transpileModule(src,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText
 const {mediaRemovalMotion}=await import('data:text/javascript;base64,'+Buffer.from(script).toString('base64'))
 

@@ -7,7 +7,7 @@
 - 将 Fishing 的 9 份和三个子仓各 22 份本地技能迁到 Pro，消费仓删除副本与各自的技能锁文件，安装后链接固定版本 Pro 的 `.agents/skills`。源文件、适配与来源记录只在 Pro 维护；消费仓的项目身份、后端范围和业务约束留在各自 `AGENTS.md`。
 - Pro 技能库共 26 项，包含原有 `mobile-platform`。新增 `mobile-native`、`break-ui` 和 `uniapp`，固定来源提交并保留上游参考。浏览器规则、测试数据与原作者工程约定经过 Pro 入口适配。
 - 新项目模板和四个现有消费仓使用 `postinstall: mobile-pro design --link`。入口拒绝覆盖普通技能目录；升级时只替换链接，不删除链接目标。三个子仓补齐与 Pro 一致的 pnpm / Node 版本要求。
-- 地图 SDK 的并发加载、超时、失败清理、重试和迟到回调处理由 `packages/mobile-core/src/browser-sdk.ts` 提供，Fishing 和 SMIS 复用。高德安全代理、Key、插件就绪检查、业务错误文案及地点查询仍归宿主。
+- 地图 SDK 的并发加载、超时、失败清理、重试和迟到回调处理由 `packages/mobile-core/src/utils/account/browser-sdk.ts` 提供，Fishing 和 SMIS 复用。高德安全代理、Key、插件就绪检查、业务错误文案及地点查询仍归宿主。
 - 司机端复用 Pro 的 Capacitor 定位机制，通过参数保留精确定位要求及原有时间选项。Fishing 继续默认接受大致位置；原生端的系统定位路径保持原有平台实现。
 
 ## 保留在业务仓的内容

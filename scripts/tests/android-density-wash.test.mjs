@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { workspaceWashPlan } from '../../packages/mobile-core/src/native-workspace-wash.ts'
+import { workspaceWashPlan } from '../../packages/mobile-core/src/utils/glass/dock/native-workspace-wash.ts'
 
 const plan = workspaceWashPlan({
   width: 411, height: 838, base: '#f2f3f7', accent: '#0f6b5b', dark: false, tabbed: true, auth: false

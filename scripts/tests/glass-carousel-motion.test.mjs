@@ -1,9 +1,9 @@
+import { coreSource } from '../mobile-core-source.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
 import ts from 'typescript'
 
-const source=readFileSync(new URL('../../packages/mobile-core/src/glass-carousel-motion.ts',import.meta.url),'utf8')
+const source=coreSource('glass-carousel-motion.ts')
 const {outputText}=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
 const api={}
 Function('exports',outputText)(api)
