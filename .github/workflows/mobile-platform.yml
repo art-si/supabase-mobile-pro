@@ -81,9 +81,13 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm exec mobile-pro design
-      - name: Check Fishing types and tests
+      - name: Check Fishing types
         working-directory: .ci-fishing
-        run: pnpm typecheck && pnpm test
+        run: pnpm typecheck
+      - name: Run Fishing tests
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        working-directory: .ci-fishing
+        run: pnpm test
       - name: Build Fishing H5
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: .ci-fishing

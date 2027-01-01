@@ -1,5 +1,7 @@
 # Project instructions
 
+- Before pushing Pro master, run `pnpm check:push` on the final commit to verify the recorded submodule revisions and both Fishing dependency modes. See [mobile quality](docs/mobile-quality.md#推送前检查).
+
 - Android and HarmonyOS builds, packages and acceptance use uni-app x Vapor exclusively, including the workspace, platform, driver and shipper. Exclude `modules/supabase-mobile-note` from this migration. Never use a Capacitor APK, H5 shell or a silent fallback for these targets. Verify the renderer, app identity and native plugins of each actual artifact separately from device and visual results.
 
 - For every new HarmonyOS app submission, verify the app's actual server deployment, attach a separate app-specific server deployment declaration PDF, and name that file and summarize the deployment in the review notes. Check both the uploaded attachment and saved notes before submission. Never reuse another app's identifiers or signature. For offline apps, state that no server is used. Check filing requirements separately.

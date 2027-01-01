@@ -29,7 +29,13 @@ function checkButtonState(platform) {
   assert.equal(lens.value, false)
   assert.deepEqual(disabledGlassStyle.value, { opacity:.4 })
   props.glassMaterial = 'clear'
+  assert.deepEqual(disabledGlassStyle.value, { opacity:.4, backgroundColor:'rgba(255,255,255,.36)' })
+  props.glassBackdrop = true
+  assert.deepEqual(disabledGlassStyle.value, { opacity:.4, backgroundColor:'rgba(255,255,255,.42)', backdropFilter:'blur(6px)' })
+  props.glassBackdrop = false
+  props.block = true
   assert.deepEqual(disabledGlassStyle.value, { opacity:.4, backgroundColor:'#ffffff' })
+  props.block = false
   props.glassTint = 0
   assert.deepEqual(disabledGlassStyle.value, { opacity:.4 })
   delete props.glassTint

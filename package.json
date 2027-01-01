@@ -84,6 +84,7 @@
     "icons:build": "node scripts/build-mobile-icons.mjs",
     "test:platform": "node --test scripts/tests/*.test.mjs",
     "audit:live": "node packages/mobile-core/testing/live-account.mjs",
+    "check:push": "node scripts/check-push.mjs",
     "check:quality": "node scripts/check-mobile-quality.mjs && node scripts/sync-note-back.mjs --check && node --test --test-concurrency=2 scripts/tests/*.test.mjs scripts/test-media-picker-session.mjs scripts/test-video-posters-mini.mjs",
     "preview:controls": "node scripts/preview-mobile-controls.mjs",
     "check:cross-platform": "node scripts/check-mobile-css.mjs",
