@@ -12,6 +12,7 @@ import MobileIcon from "../../base/MobileIcon/index.vue";
 import MobilePickerTrigger from "../../pickers/MobilePickerTrigger/index.vue";
 import MobileSearch from "../../navigation/MobileSearch/index.vue";
 import { searchTerms } from "../../../utils/forms/search-terms";
+import { useOptionReload } from "../../../composables/lists/option-reload";
 import { glassSelectResults, type SelectOption, type SelectResult } from "../../../utils/forms/select-typeahead";
 // #ifdef H5
 import { inActiveOverlay, revealSheetItem } from "../../../composables/overlays/overlay-focus";
@@ -60,6 +61,13 @@ const checkable = computed(() => !props.compact || Boolean(model.value));
 const canClear = computed(() => props.clearable && !props.disabled && Boolean(model.value));
 const inlineClear = computed(() => canClear.value && (props.compact || props.iconOnly));
 const availableOptions = computed(() => props.clearable && checkable.value ? props.options.filter(option => option.id !== "") : props.options);
+// An empty field without a refresh action has nothing to open. Preserve existing
+// selections, prerequisite placeholders, and the trigger while a sheet is open.
+const inlineEmpty = computed(() => !!props.emptyLabel && !availableOptions.value.length &&
+  !model.value && !visible.value && !props.disabled && !props.reloadOptions &&
+  !props.compact && !props.iconOnly && !props.inlineLabel);
+const emptyText = computed(() => props.emptyLabel && !availableOptions.value.length
+  ? props.emptyLabel : query.value ? "没有匹配的选项" : "暂无可选项");
 const searchEnabled = computed(() => !!props.searchPlaceholder || availableOptions.value.length > 8);
 const glass = useControlGlass();
 const triggerPill = computed(() => {
@@ -124,9 +132,6 @@ const enabledOptions = computed(() => choices.value.filter(choice => !choice.dis
 const pageSize = 32;
 const optionLimit = ref(pageSize);
 const renderedChoices = computed(() => choices.value.slice(0, optionLimit.value));
-const reloading = ref(false);
-const reloadError = ref(false);
-let reloadVersion = 0;
 function includeChoice(id: string | null | undefined) {
   if (!id) return;
   const index = choices.value.findIndex(choice => choice.id === id);
@@ -138,28 +143,11 @@ function moreOptions() {
 watch([visible, filterQuery], () => {
   optionLimit.value = pageSize;
   if (visible.value && !filterQuery.value) includeChoice(model.value);
-  if (!visible.value) {
-    reloadVersion++;
-    reloadError.value = reloading.value = false;
-  }
 }, { flush: "sync" });
-async function reload() {
-  if (!visible.value || !props.reloadOptions || reloading.value) return;
-  const version = ++reloadVersion;
-  reloadError.value = false;
-  reloading.value = true;
-  try {
-    await props.reloadOptions();
-    if (version === reloadVersion) {
-      optionLimit.value = pageSize;
-      includeChoice(model.value);
-    }
-  } catch {
-    if (version === reloadVersion) reloadError.value = true;
-  } finally {
-    if (version === reloadVersion) reloading.value = false;
-  }
-}
+const { reloading, reloadError, reload } = useOptionReload(visible, props, () => {
+  optionLimit.value = pageSize;
+  includeChoice(model.value);
+});
 // A touch opens the panel with just a tick. A query or arrow key starts
 // highlighting, without moving the input's focus into the result rows.
 const highlight = ref<string | null>();
@@ -308,7 +296,7 @@ watch([entered, choices, model], async () => {
 watch(query, value => { if (value) stopReveal(); });
 
 function open() {
-  if (props.disabled) return;
+  if (props.disabled || inlineEmpty.value) return;
   entered.value = false;
   scrollTarget.value = "";
   revealPending = true;
@@ -471,7 +459,8 @@ function clearSelection() {
 
 <template>
   <view class="mobile-select" :id="anchorId" @touchstart="rememberTouch" :class="{ 'mobile-select--compact': compact, 'mobile-select--pill': pill, 'mobile-select--clearable': canClear, 'mobile-select--inline-clear': inlineClear }">
-    <MobilePickerTrigger
+    <text v-if="inlineEmpty" :id="triggerId" class="mobile-select__hint" role="status">{{ emptyLabel }}</text>
+    <MobilePickerTrigger v-else
       :id="triggerId"
       class="mobile-select__control"
       :style="menuFrame ? { transform: menuFrame.trigger } : undefined"
@@ -626,7 +615,7 @@ function clearSelection() {
           class="mobile-select__empty"
           :class="{ 'mobile-select__empty--search': glassSearch }"
           role="status"
-          >{{ query ? emptyLabel || "没有匹配的选项" : "暂无可选项" }}</text
+          >{{ emptyText }}</text
         >
       </view>
       <MobileListFooter v-if="renderedChoices.length < choices.length" auto-load can-load-more
@@ -760,6 +749,10 @@ function clearSelection() {
   outline-offset: -3px;
 }
 /* #endif */
+.mobile-select__hint {
+  font-size: var(--mobile-type-body, 16px);
+  color: var(--mobile-workspace-muted);
+}
 .mobile-select__empty {
   /* #ifndef APP */
   display: block;

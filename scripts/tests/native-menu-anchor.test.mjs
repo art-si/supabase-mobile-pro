@@ -23,6 +23,7 @@ function compile(source, platform, expose, params) {
 }
 
 for (const platform of ['APP_ANDROID','APP_HARMONY']) {
+  const optionReload = compile(coreSource('option-reload.ts'), platform, 'useOptionReload', ['require'])({require:() => vue})
   const selectSearch = compile(typeahead, platform, 'glassSelectResults', [])({})
   const locate = compile(anchor, platform, 'nativeAnchor,bridgeStyle,nativePanelFill', [
     'computed','ref','uni','systemInsets','props','equalColumnGap','popupGap','nativeVisible',
@@ -121,6 +122,7 @@ for (const platform of ['APP_ANDROID','APP_HARMONY']) {
     const select = scope.run(()=>city({
       require:name=>name === 'vue' ? { ...vue,getCurrentInstance:()=>({uid:24}) } :
         name === '../display-settings' ? { useControlGlass:()=>glass } :
+        name === '../option-reload' ? optionReload :
         name === '../select-typeahead' ? selectSearch :
         name === '../search-terms' ? { searchTerms:q=>q && (label=>label.includes(q)) } : {},
       defineProps:()=>settings, defineEmits:()=>()=>{}, defineModel:()=>vue.ref(''),

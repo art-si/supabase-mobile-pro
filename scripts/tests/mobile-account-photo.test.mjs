@@ -99,3 +99,61 @@ test('no profile means no request and a failed account lookup keeps the fallback
   assert.equal(photo.value, undefined)
   assert.equal(pending.length, 1)
 })
+
+test('a manual pull supersedes a working session photo and a later passive profile read keeps the new one', async t => {
+  const { account, profile, photo, refreshPhoto, pending } = setup(t)
+  account.value.user_metadata = { avatar_url: cached }
+  profile.value = {}
+  await nextTick()
+  assert.equal(pending.length, 0)
+  const pull = refreshPhoto()
+  assert.equal(refreshPhoto(), pull)
+  assert.equal(photo.value, cached)
+  pending[0].resolve({ id: 'a', user_metadata: { picture: fresh } })
+  await pull
+  assert.equal(photo.value, fresh)
+  profile.value = {}
+  await nextTick()
+  assert.equal(photo.value, fresh)
+  const offline = refreshPhoto()
+  pending[1].reject(new Error('offline'))
+  await offline
+  assert.equal(photo.value, fresh)
+  profile.value = { avatarUrl: main }
+  await refreshPhoto()
+  assert.equal(photo.value, main)
+  assert.equal(pending.length, 2)
+})
+
+test('an account that removed its avatar or changed during reload never displays the old picture', async t => {
+  const { account, profile, photo, refreshPhoto, pending } = setup(t)
+  account.value.user_metadata = { picture: cached }
+  profile.value = {}
+  const pull = refreshPhoto()
+  pending[0].resolve({ id: 'a', user_metadata: { avatar_url: null } })
+  await pull
+  assert.equal(photo.value, undefined)
+  const later = refreshPhoto()
+  account.value = { id: 'b', user_metadata: { avatar_url: main } }
+  assert.equal(photo.value, undefined)
+  profile.value = {}
+  pending[1].resolve({ id: 'a', user_metadata: { avatar_url: fresh } })
+  await later
+  assert.equal(photo.value, main)
+})
+
+test('an identical URL from the account service retries a transient failure only once', async t => {
+  const { account, profile, photo, rejectPhoto, pending } = setup(t)
+  account.value.user_metadata = { avatar_url: cached }
+  profile.value = {}
+  rejectPhoto(cached)
+  await nextTick()
+  assert.equal(photo.value, undefined)
+  pending[0].resolve({ id: 'a', user_metadata: { picture: cached } })
+  await nextTick()
+  assert.equal(photo.value, cached)
+  rejectPhoto(cached)
+  await nextTick()
+  assert.equal(photo.value, undefined)
+  assert.equal(pending.length, 1)
+})

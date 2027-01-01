@@ -1,17 +1,25 @@
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { publicAvatar } from '../../api/auth/account-profile.ts'
 
 type Account = { id: string; user_metadata?: Record<string, unknown> }
 
-// Prefer the business profile. Only ask the account service for a fresh URL
-// after the known pictures are missing or have failed to load.
+function photoUrl(value: unknown) {
+  const url = publicAvatar(value)
+  return /["'<>]/.test(url) ? '' : url
+}
+
+function pictures(account?: Account | null) {
+  const metadata = account?.user_metadata
+  return [metadata?.avatar_url, metadata?.picture].map(photoUrl).filter(Boolean)
+}
+
 export function useAccountPhoto(
   profile: () => { avatarUrl?: string } | undefined | null,
   account: () => Account | undefined | null,
   refreshAccount: () => Promise<Account>,
 ) {
   const failed = ref<string[]>([])
-  const fallback = ref<string[]>([])
+  const fresh = ref<string[]>()
   // The previous page resource can outlive its session until the next render.
   const profileOwner = ref(account()?.id)
   watch(profile, () => { profileOwner.value = account()?.id }, { flush: 'sync' })
@@ -19,39 +27,59 @@ export function useAccountPhoto(
     const owner = account()?.id
     return owner && owner === profileOwner.value ? profile() : undefined
   })
-  let refreshed = false
+  const businessPhoto = computed(() => photoUrl(identity.value?.avatarUrl))
   const photo = computed(() => {
     if (!identity.value) return
-    const metadata = account()?.user_metadata
-    for (const raw of [identity.value.avatarUrl, metadata?.avatar_url, metadata?.picture, ...fallback.value]) {
-      const url = publicAvatar(raw)
-      if (url && !/["'<>]/.test(url) && !failed.value.includes(url)) return url
-    }
+    const candidates = fresh.value ?? pictures(account())
+    return [businessPhoto.value, ...candidates].find(url => url && !failed.value.includes(url))
   })
 
-  watch([profile, () => account()?.id], () => {
+  let generation = 0
+  let requested = false
+  let pending: Promise<void> | undefined
+  function invalidate() {
+    generation++
+    requested = false
+    pending = undefined
     failed.value = []
-    fallback.value = []
-    refreshed = false
+  }
+  watch(profile, invalidate, { flush: 'sync' })
+  watch([() => account()?.id, () => account()?.user_metadata?.avatar_url, () => account()?.user_metadata?.picture], () => {
+    invalidate()
+    fresh.value = undefined
   }, { flush: 'sync' })
+  onScopeDispose(invalidate)
 
-  watch([identity, photo, () => account()?.id], async ([record, url, owner], _, onCleanup) => {
-    if (!record || !owner || url || refreshed) return
-    refreshed = true
-    let current = true
-    onCleanup(() => { current = false })
-    try {
-      const user = await refreshAccount()
-      if (!current || user.id !== owner || account()?.id !== owner || record !== identity.value) return
-      fallback.value = [user.user_metadata?.avatar_url, user.user_metadata?.picture].map(publicAvatar)
-    } catch {
-      // A missing picture must not prevent use of the account page.
-    }
+  // An explicit pull must detect a changed account picture even while the
+  // old session URL is still valid. Passive opens use the known picture.
+  function refreshPhoto() {
+    const record = identity.value
+    const owner = account()?.id
+    if (!record || !owner || (businessPhoto.value && photo.value === businessPhoto.value)) return
+    if (pending) return pending
+    const current = generation
+    requested = true
+    pending = refreshAccount().then(user => {
+      if (current !== generation || user.id !== owner || account()?.id !== owner || record !== identity.value) return
+      const urls = pictures(user)
+      fresh.value = urls
+      // A temporary image failure may have preceded a fresh response with
+      // the same URL. Retry once, only if no different candidate works.
+      if (!photo.value && urls.length) failed.value = failed.value.filter(url => url !== urls[0])
+    }).catch(() => {
+      // A failed lookup must not evict the last working picture.
+    }).finally(() => {
+      if (current === generation) pending = undefined
+    })
+    return pending
+  }
+  watch([identity, photo, () => account()?.id], ([record, url, owner]) => {
+    if (record && owner && !url && !requested) void refreshPhoto()
   }, { immediate: true })
 
   function rejectPhoto(url: string) {
     if (url && photo.value === url) failed.value.push(url)
   }
 
-  return { photo, rejectPhoto }
+  return { photo, rejectPhoto, refreshPhoto }
 }
