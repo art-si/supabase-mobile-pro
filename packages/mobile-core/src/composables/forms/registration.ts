@@ -1,9 +1,17 @@
 import { onShow } from '@dcloudio/uni-app'
 import { getUserFacingErrorMessage } from '../../utils/errors/supabase-errors'
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, inject, nextTick, provide, ref, shallowRef, watch } from 'vue'
 import { nativeFieldOf, type ElementTarget } from './form-focus'
-import { passwordConfirmationError, passwordPolicyError, registrationEmailError, type PlatformPasswordPolicy } from '../../api/auth/register-validation'
+import { passwordConfirmationError, passwordPolicyError, passwordPolicyHint, registrationEmailError, type PlatformPasswordPolicy } from '../../api/auth/register-validation'
 import type { LoginAvailability } from '../../api/auth/login-policy'
+
+const registrationFieldsKey = Symbol('mobile-registration-fields')
+
+export function useRegistrationFields() {
+  const fields = inject<ReturnType<typeof useRegistration>>(registrationFieldsKey)
+  if (!fields) throw new Error('MobileRegistrationFields requires useRegistration() in its parent')
+  return fields
+}
 
 export function useRegistration<T extends LoginAvailability>(
   readLoginOptions: () => Promise<T>,
@@ -32,13 +40,7 @@ export function useRegistration<T extends LoginAvailability>(
   const validatedPassword = computed(() => passwordPolicy.value ? passwordPolicyError(password.value, passwordPolicy.value) : '')
   const validatedConfirmation = computed(() => passwordConfirmationError(password.value, confirmation.value))
   const consentError = computed(() => submitted.value && !accepted.value ? '请先阅读并同意注册隐私说明' : '')
-  const passwordHint = computed(() => {
-    const policy = passwordPolicy.value
-    if (!policy) return ''
-    return policy.complex
-      ? `至少 ${policy.minLength} 位，含大小写字母、数字和特殊字符`
-      : `至少 ${policy.minLength} 位`
-  })
+  const passwordHint = computed(() => passwordPolicy.value ? passwordPolicyHint(passwordPolicy.value) : '')
   const unavailable = computed(() => {
     const policy = options.value
     if (!policy) return ''
@@ -110,9 +112,12 @@ export function useRegistration<T extends LoginAvailability>(
     }
   }
 
-  return {
+  const form = {
     options, sending, registered, policyError, unavailable, refreshPolicy, emailControl, email,
     focusField, submitted, validatedEmail, passwordControl, password, validatedPassword, passwordHint,
     confirmationControl, confirmation, validatedConfirmation, submit, accepted, consentError, privacyVisible, submitError
   }
+  // Keep input refs local to this form. H5 reads them before a delayed model update.
+  provide(registrationFieldsKey, form)
+  return form
 }

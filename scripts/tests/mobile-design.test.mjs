@@ -15,6 +15,10 @@ test('new mobile apps get shared glass controls with independent storage', t => 
     const dir = scaffoldMobileApp(platform, join(root, name), 'file:../local-pro.tgz')
     const { pages } = checkMobileScaffold(dir)
     assert.ok(pages.includes('pages/home/index'))
+    const ignored = readFileSync(join(dir, '.gitignore'), 'utf8').split(/\r?\n/)
+    for (const generated of ['src/_mobile-core/', 'src/static/fonts/', 'src/static/mobile-core/']) {
+      assert.ok(ignored.includes(generated), 'missing generated directory ' + generated)
+    }
     assert.throws(() => checkMobileScaffold(dir, { bundleName: 'wrong.bundle' }), /鸿蒙包名/)
     assert.throws(() => checkMobileScaffold(dir, { dependencies: [] }), /依赖白名单/)
     const entry = readFileSync(join(dir, 'src/main.ts'), 'utf8')

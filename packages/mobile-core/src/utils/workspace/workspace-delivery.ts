@@ -1,3 +1,5 @@
+import { isRecord } from '../data/api-values'
+
 /** The directory exposes only launch data. Audience IDs never belong in the client handoff. */
 export interface WorkspaceLaunch {
   mode: 'builtin' | 'online' | 'standalone'
@@ -39,9 +41,6 @@ export function validLaunchLink(value:string) {
     !/^(?:http|https|data|file|intent|content|blob|javascript|market|about|chrome|sms|tel|mailto|vbscript|capacitor|ftp|ws|wss):/.test(value)
 }
 
-function isRecord(raw:unknown): raw is Record<string,unknown> {
-  return !!raw && typeof raw === 'object' && !Array.isArray(raw)
-}
 export function readLaunch(raw:unknown): WorkspaceLaunch | null {
   if (!isRecord(raw)) return null
   const {mode,status,login,link,fallback,storeUrl} = raw
@@ -55,7 +54,7 @@ export function readLaunch(raw:unknown): WorkspaceLaunch | null {
 }
 
 export function launchMap(value: unknown) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  if (!isRecord(value)) return undefined
   const profiles:Record<string,WorkspaceLaunch | null> = {}
   for (const [id, raw] of Object.entries(value)) {
     if (/^[a-z][a-z0-9-]{0,63}$/.test(id) && id !== 'constructor' && id !== 'prototype') profiles[id]=readLaunch(raw)

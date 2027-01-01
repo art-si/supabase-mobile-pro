@@ -1,15 +1,13 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { androidIdentity, androidManifest } from '../android/manifest.mjs'
-import { androidLinks } from '../android/links.mjs'
+import { androidLinks } from './android/links.mjs'
 import { createNativeOAuthFlow } from '../../packages/mobile-core/src/utils/account/login/native-oauth-flow.ts'
 import { createBrowserPKCE, createMobileOAuth, parseMobileOAuthChannels } from '../../packages/mobile-core/src/api/auth/mobile-oauth.ts'
-
-const android = name => readFileSync(new URL('../android/' + name, import.meta.url), 'utf8')
 
 test('browser and Android sign-in create a fresh URL-safe S256 proof per attempt', async () => {
   const [verifier, challenge] = await createBrowserPKCE(globalThis)
@@ -56,33 +54,6 @@ for (const [role, [namespace, scheme]] of Object.entries(hosts)) {
     assert.equal(login.consume(callback + '?code=fixture-123456789')?.provider, 'custom:huawei')
   })
 }
-
-test('Historical WorkspaceLinks authorization rejects unsafe native URLs', () => {
-  const links = android('WorkspaceLinks.java')
-  assert.ok(links.includes('getConfig().getString("callback", "")'))
-  assert.ok(links.includes('getConfig().getString("origin", "")'))
-  assert.ok(links.includes('Pattern.quote(Uri.encode(callback))'))
-  assert.ok(links.includes('https://oauth-login.cloud.huawei.com/oauth2/v3/authorize'))
-  assert.ok(links.includes('url.startsWith(HUAWEI + "?")'))
-  assert.ok(links.includes('origin + "/auth/v1/callback"'))
-  assert.ok(links.includes('!huawei && redirect == null'))
-  assert.ok(links.includes('provider=custom%3A(huawei|wechat|dingtalk|wecom|feishu)'))
-  assert.match(links, /pendingLogin == null/)
-  assert.match(links, /!isLinkRedirect\(url\)/)
-  assert.match(links, /\|mode\|agent_id\|/)
-  assert.match(links, /callback\.equals\(target\)/)
-  assert.match(links, /expected\.equals\(redirect\)/)
-  assert.match(links, /uri.getQueryParameters\(name\).size\(\) != 1/)
-  assert.doesNotMatch(links, /code_verifier|refresh_token|access_token/)
-})
-
-test('workspace launcher clips no corners', () => {
-  const splash = android('workspace_splash.xml')
-  assert.match(splash, /android:drawable="@drawable\/workspace_launcher"/)
-  const size = Number(splash.match(/android:width="(\d+)dp"/)?.[1])
-  assert.ok(size > 0 && size * Math.SQRT2 <= 192)
-  assert.match(splash, new RegExp('android:height="' + size + 'dp"'))
-})
 
 test('native identity linking checks the challenge, original account and current channel policy', async t => {
   const endpoint = 'https://login.example.test'

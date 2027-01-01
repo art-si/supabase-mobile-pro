@@ -1,3 +1,4 @@
+import { isRecord } from '../../utils/data/api-values'
 import { directoryPlatform, launchMap, type WorkspaceLaunch } from '../../utils/workspace/workspace-delivery'
 import { isLocalWorkspacePreview } from '../../utils/workspace/workspace-preview'
 
@@ -64,7 +65,7 @@ export function parseApplicationDirectory(payload: unknown): DirectoryApplicatio
   const local = import.meta.env.DEV || isLocalWorkspacePreview()
   const list: DirectoryApplication[] = []
   for (const value of payload) {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('平台目录返回格式异常')
+    if (!isRecord(value)) throw new Error('平台目录返回格式异常')
     const row: Record<string, unknown> = value
     const code = text(row.code)
     if (!applicationCode(code) || seen.has(code)) continue

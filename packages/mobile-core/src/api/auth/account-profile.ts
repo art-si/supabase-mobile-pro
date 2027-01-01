@@ -1,3 +1,5 @@
+import { isRecordId } from '../../utils/data/record-id.ts'
+
 export function phoneKey(value: string) {
   if (!/^\+?[\d ()-]+$/.test(value)) return ''
   return value.replace(/\D/g, '').replace(/^86(1\d{10})$/, '$1')
@@ -26,7 +28,7 @@ export function publicAvatar(value: unknown) {
 }
 
 export function accountProfilePath(id: string, includeContacts = false) {
-  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) throw new Error('无法确认当前用户')
+  if (!isRecordId(id)) throw new Error('无法确认当前用户')
   const columns = 'user_name,nick_name,avatar' + (includeContacts ? ',user_email,user_phone' : '')
   return '/rest/v1/sys_user?select=' + columns + '&auth_user_id=eq.' + id + '&deleted_at=is.null&limit=1'
 }

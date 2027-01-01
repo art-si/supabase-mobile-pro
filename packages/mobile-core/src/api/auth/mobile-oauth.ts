@@ -1,3 +1,4 @@
+import { isRecordId } from '../../utils/data/record-id.ts'
 import { UserFacingError } from '../../utils/errors/user-facing-error.ts'
 import { createPkcePair } from '../../utils/account/recovery/browser-pkce.ts'
 import { readText, readRecord as record } from '../../utils/data/api-values.ts'
@@ -127,7 +128,6 @@ type LoginConfig = {
 type OAuthSession = { accessToken: string; refreshToken?: string; linkedLabel?: string; grant?: Record<string, unknown> }
 type Account = { userId: string; identities: OAuthIdentity[]; hasPasswordFallback: boolean }
 
-const validID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const changed = '账号或登录方式已变更，请刷新后重试'
 const unreachable = '连接授权服务失败，请稍后重试'
 
@@ -162,7 +162,7 @@ async function accountRequest(target: OAuthBrowser, session: AccountSession, url
 async function readAccount(target: OAuthBrowser, session: AccountSession): Promise<Account> {
   const result = await accountRequest(target, session, target.endpoint + '/auth/v1/user')
   const user = record(result?.user) ?? result
-  if (typeof user?.id !== 'string' || !validID.test(user.id) || !Array.isArray(user.identities)) {
+  if (typeof user?.id !== 'string' || !isRecordId(user.id) || !Array.isArray(user.identities)) {
     throw new UserFacingError('无法核对当前账号的登录方式')
   }
   const identities: OAuthIdentity[] = []
@@ -171,7 +171,7 @@ async function readAccount(target: OAuthBrowser, session: AccountSession): Promi
     const identity = record(item)
     const id = identity?.identity_id
     const provider = identity?.provider
-    if (typeof id !== 'string' || !validID.test(id) || typeof provider !== 'string' || !provider ||
+    if (!isRecordId(id) || typeof provider !== 'string' || !provider ||
         (identity?.user_id != null && identity.user_id !== user.id) || seen.has(id)) {
       throw new UserFacingError('无法核对当前账号的登录方式')
     }
@@ -385,7 +385,7 @@ export function createMobileOAuth(config: LoginConfig) {
     const key = pending?.key
     const provider = pending?.provider
     if (!pending || pending.callback !== target.callback.href || pending.endpoint !== target.endpoint ||
-      (pending.linkUserId !== undefined && (typeof pending.linkUserId !== 'string' || !validID.test(pending.linkUserId))) ||
+      (pending.linkUserId !== undefined && (typeof pending.linkUserId !== 'string' || !isRecordId(pending.linkUserId))) ||
       typeof key !== 'string' || !safeChannelKey.test(key) || typeof provider !== 'string' || !validProvider(provider) ||
       typeof verifier !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(verifier) || !Number.isFinite(age) || age < 0 || age > lifetime) {
       throw new UserFacingError('第三方登录已失效，请在原浏览器页面重新发起')

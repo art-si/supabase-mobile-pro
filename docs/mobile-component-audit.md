@@ -1,6 +1,6 @@
 # Pro 公共组件验收清单
 
-范围：`packages/mobile-core/src/components` 下的 79 个 Vue 组件。以发布基线 `d381e2d` 建立清单，在隔离 H5 环境测核心交互。本表的 **来源** 是源码依赖关系，不是逐端运行证明。
+本清单记录发布基线 `d381e2d` 的 79 个 Vue 组件及其源码依赖关系。核心交互在隔离的 H5 环境验收。链接指向按[现行目录规范](mobile-source-layout.md)整理后的源码，组件数量与验收结论沿用该基线。
 
 - **直接用 Wot：8 个。** 某些端使用 Wot 的弹层、裁切、复选、按钮、图标或加载控件。
 - **组合时间接含 Wot：16 个。** 组件通过别的 Pro 组件使用上述底层能力，是否实际启用取决于编译目标。
@@ -95,7 +95,7 @@
 | [MobileStageProgress](../packages/mobile-core/src/components/layouts/MobileStageProgress/index.vue) | 未见 Wot 组件依赖 | — |
 | [MobileStartup](../packages/mobile-core/src/components/feedback/MobileStartup/index.vue) | 未见 Wot 组件依赖 | — |
 | [MobileStatusTag](../packages/mobile-core/src/components/feedback/MobileStatusTag/index.vue) | 未见 Wot 组件依赖 | — |
-| [TmsPageSkeleton](../packages/mobile-core/src/components/feedback/TmsPageSkeleton/index.vue) | 未见 Wot 组件依赖 | — |
+| [MobilePageSkeleton](../packages/mobile-core/src/components/feedback/MobilePageSkeleton/index.vue)（原 TmsPageSkeleton） | 未见 Wot 组件依赖 | — |
 
 ### 账户、主题与隐私（18）
 
@@ -128,7 +128,7 @@
 | [MobileConversation](../packages/mobile-core/src/components/conversation/MobileConversation/index.vue) | 直接使用 Wot | `wd-loading` |
 | [MobileEmojiPicker](../packages/mobile-core/src/components/conversation/MobileEmojiPicker/index.vue) | 经 Pro 组件间接使用 Wot | — |
 | [MobileEvidence](../packages/mobile-core/src/components/media/MobileEvidence/index.vue) | 未见 Wot 组件依赖 | — |
-| [MobileHarmonyImageViewer](../packages/mobile-core/src/components/MobileHarmonyImageViewer.vue) | 未见 Wot 组件依赖 | — |
+| [MobileNativeImageViewer](../packages/mobile-core/src/components/media/MobileImagePreview/modules/MobileNativeImageViewer.vue)（原 MobileHarmonyImageViewer） | 未见 Wot 组件依赖 | — |
 | [MobileImagePreview](../packages/mobile-core/src/components/media/MobileImagePreview/index.vue) | 未见 Wot 组件依赖 | — |
 | [MobileImageViewer](../packages/mobile-core/src/components/media/MobileImageViewer/index.vue) | 未见 Wot 组件依赖 | — |
 | [MobileLocationFeedback](../packages/mobile-core/src/components/feedback/MobileLocationFeedback/index.vue) | 未见 Wot 组件依赖 | — |

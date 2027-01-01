@@ -1,3 +1,12 @@
+type RecordId = `${string}-${string}-${string}-${string}-${string}`
+
+const canonicalRecordId = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
+
+/** Validate the complete UUID shape only. Record ownership is checked by the caller. */
+export function isRecordId(value: unknown): value is RecordId {
+  return typeof value === 'string' && canonicalRecordId.test(value)
+}
+
 /** Local record and idempotency IDs. Never use these as authentication credentials. */
 export function createRecordId() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()

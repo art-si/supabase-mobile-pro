@@ -1,3 +1,5 @@
+import { recordOrEmpty } from '../../utils/data/api-values'
+import { isRecordId } from '../../utils/data/record-id'
 import { computed, readonly, ref, watch } from 'vue'
 import { systemIsDark, watchSystemTheme } from '../../utils/appearance/system-appearance'
 import { normalizeDisplay, type DisplaySettings } from '../../stores/appearance/display-settings'
@@ -8,16 +10,11 @@ const metadataKey = 'mobile_appearance_v1'
 const displayKey = 'mobile_display_v1'
 export type AppearanceChange = { mode?: AppearanceMode; display?: DisplaySettings }
 type Patch = { mode?: AppearanceMode; display?: Partial<DisplaySettings> }
-const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 type AccountTransport = {
   scope: string
   userId?: string
   read: () => Promise<unknown>
   write: (value: AppearanceChange) => Promise<unknown>
-}
-function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown> : {}
 }
 export function parseAppearanceMode(value: unknown): AppearanceMode | undefined {
   return value === 'auto' || value === 'light' || value === 'dark' ? value : undefined
@@ -28,15 +25,15 @@ export function appearanceUpdate(value: AppearanceChange | AppearanceMode) {
   return { data: { ...(mode ? { [metadataKey]: mode } : {}), ...(display ? { [displayKey]: normalizeDisplay(display) } : {}) } }
 }
 function cleanFields(value: unknown) {
-  const fields = asRecord(value)
+  const fields = recordOrEmpty(value)
   const clean = normalizeDisplay(fields)
   return Object.fromEntries(Object.entries(clean).filter(([key, val]) => fields[key] === val)) as Partial<DisplaySettings>
 }
 function decode(payload: unknown) {
-  const outer = asRecord(payload)
-  const user = outer.user ? asRecord(outer.user) : outer
-  if (typeof user.id !== 'string' || !uuid.test(user.id)) throw new Error('Invalid appearance account')
-  const data = asRecord(user.user_metadata)
+  const outer = recordOrEmpty(payload)
+  const user = outer.user ? recordOrEmpty(outer.user) : outer
+  if (!isRecordId(user.id)) throw new Error('Invalid appearance account')
+  const data = recordOrEmpty(user.user_metadata)
   const fields = cleanFields(data[displayKey])
   return {
     id: user.id.toLowerCase(), mode: parseAppearanceMode(data[metadataKey]),
@@ -140,7 +137,7 @@ function useAccount(scope: string, id: string) {
   identity = id
   const key = cacheKey(scope, id)
   let saved: Record<string, unknown> = {}
-  try { saved = asRecord(uni.getStorageSync(key + ':pending')) } catch { /* memory only */ }
+  try { saved = recordOrEmpty(uni.getStorageSync(key + ':pending')) } catch { /* memory only */ }
   pending = mergeEdits({ mode: parseAppearanceMode(saved.mode), display: cleanFields(saved.display) }, pending)
   mode.value = pending.mode ?? stored(key) ?? 'auto'
   product?.useAccount(key, pending)
@@ -226,7 +223,7 @@ export function connectAppearanceAccount(account: AccountTransport | null) {
   foregroundHolds.clear()
   mode.value = account ? 'auto' : stored(storageKey) ?? 'auto'
   if (product?.hosted()) return
-  if (account?.userId && uuid.test(account.userId)) useAccount(account.scope, account.userId.toLowerCase())
+  if (account?.userId && isRecordId(account.userId)) useAccount(account.scope, account.userId.toLowerCase())
   else product?.useAccount(account ? '' : undefined)
   if (account) void refreshAppearance()
 }

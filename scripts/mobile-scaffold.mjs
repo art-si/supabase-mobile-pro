@@ -77,7 +77,7 @@ export function scaffoldMobileApp(platformRoot, target, source) {
   recipe.androidDebug = { bundle: 'dev.mobileworkspace.app_' + name.replaceAll('-', '_') + '.debug' }
   writeFileSync(mobileConfig, JSON.stringify(recipe, null, 2) + '\n')
   writeFileSync(entry, readFileSync(entry, 'utf8').replace('mobile-starter.display.v1', name + '.display.v1'))
-  writeFileSync(join(directory, '.gitignore'), 'node_modules/\ndist/\n.agents/skills/\nsrc/_mobile-core/\nsrc/static/fonts/\n.env.local\n.env.*.local\n')
+  writeFileSync(join(directory, '.gitignore'), 'node_modules/\ndist/\n.agents/skills/\nsrc/_mobile-core/\nsrc/static/fonts/\nsrc/static/mobile-core/\n.env.local\n.env.*.local\n')
   writeFileSync(join(directory, 'package.json'), JSON.stringify({
     name,
     private: true,

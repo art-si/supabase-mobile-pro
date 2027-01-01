@@ -3,6 +3,15 @@ import { getCurrentInstance, onBeforeUnmount, watch } from 'vue'
 import { onHide, onShow } from '@dcloudio/uni-app'
 // #endif
 
+/** H5 onLoad has already decoded the text. A changed hash may retain one encoded layer. */
+export function readPageQueryText(value: unknown, fromLocation: boolean) {
+  if (typeof value !== 'string') return ''
+  // #ifdef H5
+  if (!fromLocation) return value.trim()
+  // #endif
+  try { return decodeURIComponent(value).trim() } catch { return value.trim() }
+}
+
 export function watchMobilePageQuery(path: string, onChange: (query: Record<string, unknown>) => void) {
   // #ifdef H5
   const instance = getCurrentInstance()

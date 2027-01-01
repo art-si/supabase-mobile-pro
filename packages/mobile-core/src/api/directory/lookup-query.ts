@@ -38,6 +38,8 @@ export type Lookup = LookupQuery & {
   code: string
   title: string
   list: string
+  /** App-specific status labels and semantic colors shared across its queries. */
+  statusTags?: Record<string, { label: string; tone: string } | undefined>
   features?: ModuleFeature[]
 }
 
@@ -50,7 +52,7 @@ export function featureLookup(spec: Lookup, name = ''): Lookup | undefined {
   if (!name || name === spec.list) return spec
   const feature = spec.features?.find(item => item.lookup && item.name === name)
   if (!feature?.query) return
-  return { ...feature.query, title: spec.title, code: spec.code, list: feature.name }
+  return { ...feature.query, title: spec.title, code: spec.code, list: feature.name, statusTags: spec.statusTags }
 }
 
 export const batchSize = 20

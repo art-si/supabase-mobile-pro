@@ -1,3 +1,4 @@
+import { isRecord } from '../data/api-values'
 import {
   applyProductMode, onAppearanceModeEdit, parseAppearanceMode, queueAppearanceChange,
   registerAppearanceProduct, type AppearanceMode
@@ -26,14 +27,14 @@ if (typeof window !== 'undefined') {
 // #endif
 
 function decode(input: unknown): Preferences | undefined {
-  if (!input || typeof input !== 'object') return
-  const { display, mode } = input as Record<string, unknown>
-  if (!display || typeof display !== 'object' || Array.isArray(display)) return
+  if (!isRecord(input)) return
+  const { display, mode } = input
+  if (!isRecord(display)) return
   const clean = normalizeDisplay(display)
   // Always send the full set. A partial or malformed message cannot reset
   // unrelated preferences or inject arbitrary CSS into another application.
   for (const field of Object.keys(clean) as (keyof DisplaySettings)[]) {
-    if (clean[field] !== (display as Record<string, unknown>)[field]) return
+    if (clean[field] !== display[field]) return
   }
   if (mode !== undefined && !parseAppearanceMode(mode)) return
   return { display: clean, mode: parseAppearanceMode(mode) }
@@ -82,7 +83,7 @@ export function acceptProductAppearance(view: Display, input: { changes?: unknow
   const base = latest?.display ?? view.settings
   const changes = input.changes
   if (changes !== undefined) {
-    if (!changes || typeof changes !== 'object' || Array.isArray(changes) || input.mode !== undefined) return
+    if (!isRecord(changes) || input.mode !== undefined) return
     const fields = Object.keys(changes)
     if (!fields.length || !fields.every(field => Object.prototype.hasOwnProperty.call(defaults, field))) return
   } else if (!parseAppearanceMode(input.mode)) return

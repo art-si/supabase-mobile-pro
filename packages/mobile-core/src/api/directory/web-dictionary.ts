@@ -1,3 +1,4 @@
+import { readRecord } from '../../utils/data/api-values.ts'
 import { readRecordPages } from '../transport/record-pages.ts'
 
 /**
@@ -8,13 +9,9 @@ import { readRecordPages } from '../transport/record-pages.ts'
 export type WebDictionaryRequest = (path: string) => Promise<unknown>
 export type WebDictionaryOption = { id: string; name: string; tagType?: string; color?: string }
 type WebDictionaryTable = 'sys_dict_type' | 'sys_dictionary'
-type Row = Record<string, unknown>
 
 const section = 'dict_type_table'
 const optionColumns = 'value,label,dict_type_table:sys_dict_type!inner(code,name)'
-function record(value: unknown): Row | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Row : undefined
-}
 
 function scalar(value: unknown): string {
   if (typeof value === 'string') return value.trim()
@@ -34,7 +31,7 @@ function query(table: WebDictionaryTable, filters: Record<string, string>) {
 export function parseWebDictionary(value: unknown): WebDictionaryOption[] {
   const seen = new Set<string>()
   return rows(value).flatMap(item => {
-    const row = record(item)
+    const row = readRecord(item)
     const id = scalar(row?.value)
     const name = scalar(row?.label) || scalar(row?.name)
     if (!row || !id || !name) throw new Error('平台字典项不完整，请重试')

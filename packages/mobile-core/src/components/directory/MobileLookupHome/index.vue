@@ -18,7 +18,7 @@ import MobileGlassMenu from '../../glass/controls/MobileGlassMenu/index.vue'
 import MobileListFooter from '../../feedback/MobileListFooter/index.vue'
 import MobileSearch from '../../navigation/MobileSearch/index.vue'
 import MobileStatusTag from '../../feedback/MobileStatusTag/index.vue'
-import type { MobileStatusTone } from '../../../stores/appearance/theme'
+import { lookupStatus } from '../../../utils/data/lookup-status'
 import type { Lookup } from '../../../api/directory/workspace-lookup'
 // #ifdef H5
 import { createLookup } from '../../../api/directory/workspace-lookup'
@@ -148,43 +148,8 @@ async function save() {
 }
 const menuOpen = ref(false)
 const searchLabel = computed(() => '搜索' + props.spec.fields[0].label)
-const states = new Map<string, { label: string; tone: MobileStatusTone }>([
-  ['enabled', { label: '启用', tone: 'green' }],
-  ['disabled', { label: '停用', tone: 'gray' }],
-  ['draft', { label: '草稿', tone: 'gray' }],
-  ['approved', { label: '已通过', tone: 'green' }],
-  ['pending_review', { label: '待审核', tone: 'orange' }],
-  ['rejected', { label: '已驳回', tone: 'red' }],
-  ['pending', { label: '待处理', tone: 'orange' }],
-  ['effective', { label: '已生效', tone: 'green' }],
-  ['completed', { label: '已完成', tone: 'green' }],
-  ['cancelled', { label: '已取消', tone: 'gray' }],
-  ['awaiting_payment', { label: '待付款', tone: 'orange' }],
-  ['paid', { label: '已付款', tone: 'green' }],
-  ['voided', { label: '已作废', tone: 'gray' }],
-  ['closed', { label: '已关闭', tone: 'gray' }],
-  ['counting', { label: '盘点中', tone: 'blue' }],
-  ['posted', { label: '已过账', tone: 'green' }],
-  ['abnormal', { label: '异常', tone: 'red' }],
-  ['confirmed', { label: '已确认', tone: 'green' }],
-  ['submitted', { label: '已提交', tone: 'blue' }],
-  ['expired', { label: '已过期', tone: 'gray' }],
-  ['purchasing', { label: '采购中', tone: 'blue' }],
-  ['reported', { label: '已报修', tone: 'orange' }],
-  ['in_progress', { label: '处理中', tone: 'blue' }],
-  ['pending_confirm', { label: '待确认', tone: 'orange' }],
-])
 function statusTag(row: Row) {
-  if (typeof row.statusLabel === 'string' && row.statusLabel) {
-    const tag = row.statusTagType
-    const tone: MobileStatusTone = tag === 'success' ? 'green' : tag === 'warning' ? 'orange'
-      : tag === 'danger' ? 'red' : tag === 'primary' ? 'blue' : 'gray'
-    return { label: row.statusLabel, tone }
-  }
-  const status = String(row.status ?? '')
-  const label = props.spec.statusLabels?.[status]
-  const state = states.get(status)
-  return { label: label || state?.label || display(status), tone: state?.tone || 'gray' as const }
+  return lookupStatus(props.spec, row)
 }
 function display(value: unknown) {
   if (typeof value === 'boolean') return value ? '是' : '否'

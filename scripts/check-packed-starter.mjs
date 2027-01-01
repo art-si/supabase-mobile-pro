@@ -24,6 +24,7 @@ try {
   // npm invokes no package lifecycle hooks. Test the shipped file list, not a linked source tree.
   const [packed] = JSON.parse(run('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination',
     process.platform === 'win32' ? `"${temp}"` : temp], root, true))
+  assert.ok(!packed.files.some(file => file.path.startsWith('scripts/fixtures/')), '控件对照数据不能进入 Pro 安装包')
   const archive = packed.filename
   const unpack = join(temp, 'unpacked')
   mkdirSync(unpack)
@@ -34,7 +35,8 @@ try {
     '.agents/skills/uni-app-x-compatibility/SKILL.md', '.agents/skills/uni-app-x-compatibility/agents/openai.yaml',
     '.agents/skills/uni-app-x-compatibility/references/targets.md', '.agents/skills/uni-app-x-compatibility/references/sources.json',
     '.agents/skills/uni-app-x-compatibility/scripts/compare-controls.mjs',
-    'scripts/mobile-weixin-view.mjs', 'scripts/mobile-page-back.mjs', 'scripts/workspace-local-preview.mjs',
+    'scripts/mobile-weixin-view.mjs', 'scripts/mobile-weixin-packages.mjs', 'scripts/mobile-weixin-audit.mjs',
+    'scripts/mobile-page-back.mjs', 'scripts/workspace-local-preview.mjs',
     'scripts/mobile-core-source.mjs', 'scripts/mobile-core-sync.mjs', 'scripts/mobile-pages.mjs', 'docs/mobile-source-layout.md',
     'scripts/workspace-clients.mjs',
     'packages/mobile-core/src/static/auth-icons/github-fill.png',

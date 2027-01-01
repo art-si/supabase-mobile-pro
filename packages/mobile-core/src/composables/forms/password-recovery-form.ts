@@ -2,7 +2,7 @@ import { computed, nextTick, onScopeDispose, ref } from 'vue'
 import { createLatestRequest } from '../../utils/data/latest-request.ts'
 import {
   defaultPasswordPolicy, passwordConfirmationError, passwordPolicyError,
-  passwordPolicyHint, registrationEmailError, type PlatformPasswordPolicy,
+  passwordPolicyHint, recoveryTitle, registrationEmailError, type PlatformPasswordPolicy,
 } from '../../api/auth/register-validation.ts'
 import { getUserFacingErrorMessage } from '../../utils/errors/supabase-errors.ts'
 
@@ -41,6 +41,8 @@ export function usePasswordRecoveryForm(actions: RecoveryActions) {
   const mode = ref<Mode>('send')
   const sent = ref(false)
   const complete = ref(false)
+  const showForm = computed(() => !complete.value && !sent.value)
+  const screenTitle = computed(() => recoveryTitle(complete.value, sent.value, mode.value === 'reset'))
   const busy = ref(false)
   const rulesBusy = ref(false)
   const loadedRules = ref<PlatformPasswordPolicy>()
@@ -139,7 +141,7 @@ export function usePasswordRecoveryForm(actions: RecoveryActions) {
   }
 
   return {
-    email, mode, sent, complete, busy, rulesBusy, rules, invalid, errorText, enteredViaReset,
+    email, mode, sent, complete, showForm, screenTitle, busy, rulesBusy, rules, invalid, errorText, enteredViaReset,
     canSend, passwordHint, beginReset, clearError, submit,
   }
 }

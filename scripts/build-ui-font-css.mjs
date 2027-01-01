@@ -1,31 +1,14 @@
-import { readFile, readdir, writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { collectFontHan } from './font-sources.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const core = resolve(root, 'packages/mobile-core')
 const fonts = resolve(core, 'assets/fonts')
 const fontPath = resolve(fonts, 'tms-sans-sc.woff2')
-const applications = [
-  'supabase-mobile-tms-driver',
-  'supabase-mobile-tms-shipper',
-  'supabase-mobile-smis'
-]
-const excludedDirectories = new Set(['assets', 'static', '_mobile-core'])
 const require = createRequire(import.meta.url)
-
-async function collectSourceHan(directory, characters) {
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const path = resolve(directory, entry.name)
-    if (entry.isDirectory()) {
-      if (!excludedDirectories.has(entry.name)) await collectSourceHan(path, characters)
-    } else if (/\.(vue|ts|scss|json)$/.test(entry.name)) {
-      const text = await readFile(path, 'utf8')
-      for (const character of text.match(/\p{Script=Han}/gu) ?? []) characters.add(character)
-    }
-  }
-}
 
 export async function buildUiFont(sourcePath) {
   if (sourcePath) {
@@ -33,10 +16,7 @@ export async function buildUiFont(sourcePath) {
     const characters = new Set(await readFile(resolve(fonts, 'common-han.txt'), 'utf8'))
     for (let code = 32; code <= 126; code++) characters.add(String.fromCharCode(code))
     for (const character of '，。！？：；（）【】《》、·—…％℃㎡³¥￥✓×→←↑↓‐－　“”‘’•①②③') characters.add(character)
-    for (const application of applications) {
-      await collectSourceHan(resolve(root, 'modules', application, 'src'), characters)
-    }
-    await collectSourceHan(resolve(core, 'src'), characters)
+    collectFontHan('tms-sc', characters)
 
     const source = await readFile(resolve(sourcePath))
     const subset = await subsetFont(source, [...characters].join(''), {

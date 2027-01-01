@@ -3,10 +3,11 @@
 // --check regenerates entirely in memory and compares existing files.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import subsetFont from 'subset-font'
 import { tables, checksum, nameInstance } from './font-instance.mjs'
+import { collectFontHan } from './font-sources.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 
@@ -16,21 +17,8 @@ assert.ok(input, 'Provide Noto Sans SC 2.04 variable TTF as the first argument')
 const source = readFileSync(input)
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 assert.equal(digest(source), '763146584cf0710223441356b4395e279021b0806c196614377a7a0174ae074a')
-const han = new Set()
-function collect(path) {
-  for (const char of readFileSync(path, 'utf8').match(/\p{Script=Han}/gu) ?? []) han.add(char)
-}
-function walk(dir) {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name)
-    if (entry.isDirectory() && !['_mobile-core', 'node_modules', 'dist', 'build', '.git'].includes(entry.name)) walk(path)
-    else if (entry.isFile() && /\.(?:[cm]?[jt]sx?|u?vue|[ue]ts|s?css|html|json5?|xml|plist|txt|java|kt|md)$/i.test(entry.name)) collect(path)
-  }
-}
-
-collect(join(fonts, 'common-han.txt'))
-walk(join(root, 'packages/mobile-core/src'))
-walk(join(root, 'modules/supabase-mobile-fishing/src'))
+const han = new Set(readFileSync(join(fonts, 'common-han.txt'), 'utf8').match(/\p{Script=Han}/gu))
+collectFontHan('noto-sc', han)
 const marks = '　、。，；：？！“”‘’《》〈〉「」『』【】〔〕（）［］｛｝…—·～－％￥'
 const text = [...new Set([...han, ...marks])].sort((a, b) => a.codePointAt(0) - b.codePointAt(0)).join('')
 

@@ -31,7 +31,7 @@ test('OAuth accepts only the configured workspace preview root in development', 
 const read = file => coreSource(file)
 function load(window, env, uni = {}, preview = true) {
   const modules = {}
-  for (const file of ['workspace-preview', 'workspace-delivery', 'application-directory', 'workspace-sso', 'application-navigation']) {
+  for (const file of ['api-values', 'workspace-preview', 'workspace-delivery', 'application-directory', 'workspace-sso', 'application-navigation']) {
     const source = read(file+'.ts').replaceAll('import.meta.env', 'env')
       .replace(/\/\/ #ifdef (?:APP-\w+|MP-WEIXIN)[\s\S]*?\/\/ #endif/g, '')
     const output = ts.transpileModule(source, { compilerOptions: { module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ESNext } })

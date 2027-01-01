@@ -19,6 +19,8 @@
     "scripts/mobile-core-source.mjs",
     "scripts/mobile-core-sync.mjs",
     "scripts/mobile-text.mjs",
+    "scripts/mobile-weixin-audit.mjs",
+    "scripts/mobile-weixin-packages.mjs",
     "scripts/mobile-weixin-view.mjs",
     "scripts/mobile-page-back.mjs",
     "scripts/mobile-pages.mjs",

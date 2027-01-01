@@ -11,6 +11,7 @@ export { prepareMobileCore }
 import { mobileDevPortPlugin } from './mobile-dev-port.mjs'
 import { nativeTextProfile, tmsFamily, tmsWeights } from './mobile-text.mjs'
 import { embedWebWotIcons } from './mobile-x-wot.mjs'
+import { miniappComponents } from './mobile-weixin-packages.mjs'
 import { normalizeScopedWxss, prepareWeixinView } from './mobile-weixin-view.mjs'
 import { h5PageRedirect, weixinAppPages } from './mobile-pages.mjs'
 import { clients, management } from './workspace-clients.mjs'
@@ -81,8 +82,10 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
   const appPlatform = process.env.UNI_APP_PLATFORM || process.env.UNI_PLATFORM?.replace(/^app-/, '')
   const nativeX = xProject && ['android', 'ios', 'harmony'].includes(appPlatform)
   const recipe = resolve(applicationRoot, 'mobile-x.json')
-  const nativeText = nativeX && existsSync(recipe)
-    ? nativeTextProfile(JSON.parse(readFileSync(recipe, 'utf8').replace(/^\uFEFF/, '')), appPlatform) : undefined
+  const weixin = process.env.UNI_PLATFORM === 'mp-weixin'
+  const settings = (nativeX || weixin) && existsSync(recipe)
+    ? JSON.parse(readFileSync(recipe, 'utf8').replace(/^\uFEFF/, '')) : {}
+  const nativeText = nativeX ? nativeTextProfile(settings, appPlatform) : undefined
   // Both Uni CLI and HBuilderX pin Vite 5.2.8, which only calls Sass.render.
   // Switch to api: 'modern' when both compilers support Vite >= 5.4.
   const sassOptions = {
@@ -203,8 +206,8 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
           return outputFiles[0].text
         }
       },
-      process.env.UNI_PLATFORM === 'mp-weixin' && weixinAppPages(xProject || join(applicationRoot, 'src')),
-      process.env.UNI_PLATFORM === 'mp-weixin' && {
+      weixin && weixinAppPages(xProject || join(applicationRoot, 'src')),
+      weixin && {
         name: 'mobile-weixin-view',
         enforce: 'pre',
         transform(source, id) {
@@ -231,7 +234,7 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
             return { ...options, chunkFileNames: mobileH5ChunkNames(original) }
         }
       },
-      process.env.UNI_PLATFORM === 'mp-weixin' && {
+      weixin && {
         name: 'mobile-weixin-scoped-styles',
         enforce: 'post',
         generateBundle(_, bundle) {
@@ -276,8 +279,8 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
         transformIndexHtml(html) {
           const marker = '<!-- mobile-boot -->'
           const tags = []
-            const redirect = h5PageRedirect(xProject || join(applicationRoot, 'src'))
-            if (redirect) tags.push({ tag: 'script', children: redirect, injectTo: 'head-prepend' })
+          const redirect = h5PageRedirect(xProject || join(applicationRoot, 'src'))
+          if (redirect) tags.push({ tag: 'script', children: redirect, injectTo: 'head-prepend' })
           if (html.includes(marker)) {
             const title = html.match(/<title>([^<]+)<\/title>/i)?.[1]
             if (!title?.trim()) throw new Error('H5 启动页需要在 index.html 中设置页面标题。')
@@ -300,7 +303,9 @@ export function createMobileViteConfig(applicationRoot, uniPlugin) {
         writeBundle({ dir }) {
           if (h5 && dir) writeFileSync(join(dir, '.nojekyll'), '')
         }
-      }
+      },
+      // Resolve ownership after Uni has emitted the platform-specific component graph.
+      weixin && settings.weixinSubpackageComponents === true && miniappComponents()
     ]
   }
 }

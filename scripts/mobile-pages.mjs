@@ -13,19 +13,23 @@ export function registeredPages(manifest) {
   ]
 }
 
-export function readMobilePages(root) {
+export function readMobilePageManifest(root) {
   const file = join(root, 'pages.json')
   const text = readFileSync(file, 'utf8').replace(/^\uFEFF/, '')
   try {
-    return registeredPages(JSON.parse(text))
+    return JSON.parse(text)
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error
     // Uni page manifests may include comments and platform guards.
     const { parseConfigFileTextToJson } = createRequire(import.meta.url)('typescript')
     const parsed = parseConfigFileTextToJson(file, text)
     if (parsed.error) throw error
-    return registeredPages(parsed.config)
+    return parsed.config
   }
+}
+
+export function readMobilePages(root) {
+  return registeredPages(readMobilePageManifest(root))
 }
 
 // Generate link aliases from this application's registered pages only. Never

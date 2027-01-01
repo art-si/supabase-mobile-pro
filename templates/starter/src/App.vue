@@ -23,12 +23,7 @@ useNativeIconFont()
 @use '@mobile-core/styles/workbench.scss' as workbench;
 @use '@mobile-core/styles/grouped-list.scss' as groups;
 
-/* #ifdef MP-WEIXIN */
-@include platform.apply('tms', $embed-body-font: false);
-/* #endif */
-/* #ifndef MP-WEIXIN */
 @include platform.apply('tms');
-/* #endif */
 @include workspace.apply();
 @include groups.styles();
 @include typography.apply();

@@ -1,12 +1,9 @@
+import { recordOrEmpty } from '../../utils/data/api-values.ts'
 import { UserFacingError } from '../../utils/errors/user-facing-error.ts'
 import { fetchPasswordPolicy } from './register-validation.ts'
 import type { LoginAvailability } from './login-policy.ts'
 
 type AccountRequest = (path: string, payload?: Record<string, unknown>, token?: string, method?: 'PUT') => Promise<unknown>
-
-function record(input: unknown): Record<string, unknown> {
-  return input && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : {}
-}
 
 // Public account endpoints never inherit an active account's access token.
 export function createAccountAccess(send: AccountRequest, readLoginOptions: () => Promise<LoginAvailability>) {
@@ -19,8 +16,8 @@ export function createAccountAccess(send: AccountRequest, readLoginOptions: () =
     if (policy.maintenance) throw new UserFacingError(policy.maintenanceMessage || '平台正在维护，请稍后再试')
     if (!policy.registration) throw new UserFacingError('当前站点未开放注册')
     if (policy.captcha) throw new UserFacingError('当前注册接口未接入人机验证，暂不能注册')
-    const result = record(await publicRequest('/functions/v1/register-and-sync-user', { email: email.trim().toLowerCase(), password }).catch(error => {
-      const status = record(error).status
+    const result = recordOrEmpty(await publicRequest('/functions/v1/register-and-sync-user', { email: email.trim().toLowerCase(), password }).catch(error => {
+      const status = recordOrEmpty(error).status
       if (status === 403) throw new UserFacingError('当前移动端地址未获注册授权')
       if (status === 409) throw new UserFacingError('该邮箱无法注册，请尝试登录或找回密码')
       if (status === 0) throw new UserFacingError('无法连接注册服务，请检查网络或移动端域名授权')
@@ -38,7 +35,7 @@ export function createAccountAccess(send: AccountRequest, readLoginOptions: () =
   }
 
   async function exchangeRecoveryCode(code: string, verifier: string) {
-    const result = record(await publicRequest('/auth/v1/token?grant_type=pkce', { auth_code: code, code_verifier: verifier }))
+    const result = recordOrEmpty(await publicRequest('/auth/v1/token?grant_type=pkce', { auth_code: code, code_verifier: verifier }))
     if (typeof result.access_token !== 'string' || !result.access_token) throw new UserFacingError('重置链接无效或已过期')
     return result.access_token
   }

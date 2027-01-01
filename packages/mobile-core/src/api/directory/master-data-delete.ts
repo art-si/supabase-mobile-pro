@@ -1,8 +1,10 @@
+import { readField } from '../../utils/data/api-values.ts'
+import { isRecordId } from '../../utils/data/record-id.ts'
+
 export type DeleteReference = { name: string; summary: string; status: string; url?: string }
 type Query = (path: string, body: Record<string, unknown>) => Promise<unknown>
 type ReferenceSource = { rpc: string; body: Record<string, unknown>; checkTenantRole?: boolean }
 type Link = (table: string, id: string) => string | undefined
-const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 
 // The same record query is used by multiple consumers. A consumer with a
 // resource-specific endpoint supplies its own source instead of a table name.
@@ -19,8 +21,7 @@ async function resolveSource(request: Query, source: string | ReferenceSource, i
 
 function reference(entry: Record<string, unknown>, link: Link): DeleteReference {
   function value(key: string) {
-    const column = key.replace(/[A-Z]/g, char => '_' + char.toLowerCase())
-    return String(entry[key] ?? entry[column] ?? '').trim()
+    return String(readField(entry, key) ?? '').trim()
   }
   const id = value('targetId') || value('recordId')
   const source = value('sourceTable') || value('dependencyCode')
@@ -30,13 +31,13 @@ function reference(entry: Record<string, unknown>, link: Link): DeleteReference 
     name: number || summary || source || '关联记录',
     summary: number ? summary : id,
     status: value('recordStatus'),
-    url: uuid.test(id) ? link(source, id) : undefined,
+    url: isRecordId(id) ? link(source, id) : undefined,
   }
 }
 
 export async function readDeleteReferences(request: Query, source: string | ReferenceSource, ids: string[], link: Link) {
   const selected = new Set(ids)
-  if (!ids.length || ids.some(id => !uuid.test(id)) || selected.size !== ids.length) throw Error('请重新选择记录')
+  if (!ids.length || ids.some(id => !isRecordId(id)) || selected.size !== ids.length) throw Error('请重新选择记录')
   const { rpc, body } = await resolveSource(request, source, ids)
   if (!/^[a-z][a-z0-9_]*$/.test(rpc)) throw Error('引用检查接口无效')
   const refs: DeleteReference[] = []

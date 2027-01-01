@@ -5,7 +5,8 @@ import { effectScope } from 'vue'
 import { useCursorList } from '../../packages/mobile-core/src/composables/lists/cursor-list.ts'
 import { runtimeFailure } from '../../packages/mobile-core/src/utils/errors/runtime-failure.ts'
 import { fetchPasswordPolicy, passwordPolicyError } from '../../packages/mobile-core/src/api/auth/register-validation.ts'
-import { readRecord, readText } from '../../packages/mobile-core/src/utils/data/api-values.ts'
+import { createRecordId, isRecordId } from '../../packages/mobile-core/src/utils/data/record-id.ts'
+import { isRecord, readField, readFieldText, readRecord, readScalarText, readText, recordOrEmpty } from '../../packages/mobile-core/src/utils/data/api-values.ts'
 import { mediaSignature } from '../../packages/mobile-core/src/utils/media/media-signature.ts'
 import { useOffsetList } from '../../packages/mobile-core/src/composables/lists/offset-list.ts'
 import { consumerMatches } from './consumer-sources.mjs'
@@ -14,6 +15,62 @@ import { mapLinks } from '../../packages/mobile-core/src/utils/map/links/map-lin
 import { readRecordPages } from '../../packages/mobile-core/src/api/transport/record-pages.ts'
 import { batchSize, lookupPath, lookupTermLength, requireLookupPermission, LookupAccessDenied } from '../../packages/mobile-core/src/api/directory/lookup-query.ts'
 import { createSupabaseRest } from '../../packages/mobile-core/src/api/transport/supabase-rest.ts'
+
+test('record IDs keep all five UUID segments and never coerce other values', () => {
+  const id = createRecordId()
+  assert.equal(isRecordId(id), true)
+  assert.equal(isRecordId(id.toUpperCase()), true)
+  for (const invalid of [null, undefined, 0, {}, [id], { toString: () => id },
+    ' ' + id, id + '\n', id.replace('-', ''), id.slice(1), 'z' + id.slice(1)]) {
+    assert.equal(isRecordId(invalid), false)
+  }
+})
+
+test('field readers preserve zero and empty overrides and reject non-scalar text', () => {
+  assert.equal(isRecord({}), true)
+  assert.equal(isRecord(null), false)
+  assert.equal(isRecord([]), false)
+  const row = { item_count: 8, itemCount: 0, short_name: ' fallback ', shortName: '' }
+  assert.equal(readField(row, 'itemCount'), 0)
+  assert.equal(readField(row, 'item_count'), 8)
+  assert.equal(readField({ itemCount: 0 }, 'item_count'), 0)
+  assert.equal(readField({ a_b_c: false, aBC: true }, 'a_b_c'), false)
+  assert.equal(readField({ a_b_c: null, aBC: true }, 'a_b_c'), true)
+  assert.equal(readField(undefined, 'itemCount'), undefined)
+  assert.equal(readFieldText({ shortName: '' }, 'short_name'), '')
+  assert.equal(readScalarText('  01  '), '01')
+  assert.equal(readScalarText(0), '0')
+  assert.equal(readFieldText(row, 'itemCount'), '0')
+  assert.equal(readFieldText(row, 'shortName'), '')
+  assert.equal(readFieldText({ ...row, shortName: null }, 'shortName'), 'fallback')
+  for (const value of [undefined, null, true, [], {}, NaN, Infinity]) {
+    assert.equal(readFieldText({ field: value }, 'field'), '')
+    assert.equal(readScalarText(value), '')
+  }
+})
+
+test('only fields returned in a record are eligible for key conversion', () => {
+  const row = Object.create({ itemCount: 3, other_value: 'inherited' })
+  row.item_count = 0
+  assert.equal(readField(row, 'itemCount'), 0)
+  assert.equal(readField(row, 'otherValue'), undefined)
+  assert.equal(readField({}, 'constructor'), undefined)
+  assert.equal(readField({}, 'to_string'), undefined)
+  assert.equal(readField({ hasOwnProperty: false, enabled: null }, 'enabled'), null)
+  const dictionary = Object.assign(Object.create(null), { itemCount: false })
+  assert.equal(readField(dictionary, 'item_count'), false)
+})
+
+test('missing records stay distinct from explicit empty objects and optional fallbacks are private', () => {
+  const row = { enabled: false }
+  assert.equal(readRecord(row), row)
+  assert.equal(recordOrEmpty(row), row)
+  for (const value of [undefined, null, 'text', [], 0, true]) {
+    assert.equal(readRecord(value), undefined)
+    assert.deepEqual(recordOrEmpty(value), {})
+  }
+  assert.notEqual(recordOrEmpty(null), recordOrEmpty(null))
+})
 
 test('discarding a failed sign-in revokes only its grant and explicit logout keeps the default scope', async t => {
   const urls = []
