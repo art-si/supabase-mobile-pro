@@ -85,6 +85,7 @@ test('the actual rim observes a collapsed card before the 2D context is availabl
     const deps = {
       vue: { ...Vue, getCurrentInstance: () => ({uid:1}), onMounted(fn) { mount = fn },
         onBeforeUnmount(fn) { unmount = fn }, inject: key => key === 'moving' ? moving : null },
+      '../native-glass-return': evaluate('native-glass-return.ts', () => ({ onPageShow() {}, onPageHide() {} })),
       '../native-motion': { tabPanelMoving: 'moving' },
       '../native-glass-surface': { ...surface, paintNativeSurface(_ctx,w,h) { paints.push([w,h]); return true } },
       '../native-glass-tracks': { openTrackCanvas(_id,_owner,ready) { if (height > 0) pending.push(ready) } }
