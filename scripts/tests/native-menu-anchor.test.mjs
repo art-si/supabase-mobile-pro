@@ -78,6 +78,32 @@ for (const platform of ['APP_ANDROID','APP_HARMONY']) {
     assert.equal(box({ props:{ anchorTouch:{ x:195, y:138 } } }).left, 40)
   })
 
+  test(platform + ' short native selects fit codes and group headings before the first measurement', t => {
+    const scope = vue.effectScope()
+    t.after(() => scope.stop())
+    const settings = vue.reactive({ anchored:true, compactRows:false, clearable:false,
+      options:Array.from({length:3}, (_,i) => ({ id:String(i), name:'项目 ' + i, secondaryLabel:'PJ-' + i })) })
+    const select = scope.run(() => city({
+      require:name => name === 'vue' ? { ...vue, getCurrentInstance:() => ({ uid:25 }) } :
+        name === '../display-settings' ? { useControlGlass:() => vue.ref(true) } :
+        name === '../option-reload' ? optionReload :
+        name === '../select-typeahead' ? selectSearch :
+        name === '../search-terms' ? { searchTerms:() => undefined } : {},
+      defineProps:() => settings, defineEmits:() => () => {}, defineModel:() => vue.ref(''),
+      defineOptions(){}, withDefaults:value => value,
+    }))
+    assert.equal(select.anchorMenu.value, true)
+    assert.equal(select.optionHeight.value, 180)
+    settings.options[0].secondaryLabel = ''
+    assert.equal(select.optionHeight.value, 168)
+    settings.compactRows = true
+    assert.equal(select.optionHeight.value, 164)
+    settings.options.forEach(row => { row.group = '分摊项目' })
+    assert.equal(select.optionHeight.value, 200)
+    settings.options = Array.from({length:8}, (_,i) => ({ id:String(i), name:'部门', secondaryLabel:String(i) }))
+    assert.equal(select.optionHeight.value, 364)
+  })
+
   test(platform + ' unsafe or unavailable geometry leaves the ordinary sheet in charge', () => {
     for (const props of [
       { triggerId:'gone' }, { triggerId:'detached' }, { anchored:false }, { keyboardHeight:285 },
