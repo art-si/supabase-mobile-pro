@@ -194,10 +194,20 @@ const sheetTrigger = computed(() => {
   // #endif
   return triggerId.value
 })
+// Native menus can open before the list is measurable. Include the second
+// line and each group header in the initial fit, then allow for wrapped text.
+const shortListHeight = computed(() => {
+  const plain = props.compactRows ? 40 : 44;
+  const estimate = choices.value.reduce((height, row, index, rows) => {
+    const heading = row.group && (!index || row.group !== rows[index - 1].group);
+    return height + (row.secondaryLabel ? 56 : plain) + (heading ? 36 : 0);
+  }, 12);
+  return Math.min(364, Math.max(measuredHeight.value || 0, estimate));
+});
 const optionHeight = computed(() =>
   // #ifdef APP-HARMONY || APP-ANDROID
   glassSearch.value && !keyboardHeight.value ? searchListHeight.value :
-  anchorMenu.value && !searchEnabled.value && glass.value ? Math.min(364, Math.max(measuredHeight.value || 0, choices.value.length * (props.compactRows ? 40 : 44) + 12)) :
+  anchorMenu.value && !searchEnabled.value && glass.value ? shortListHeight.value :
   // #endif
   // Filtering must not move the search field under the user’s finger. The sheet
   // still shrinks to the available viewport when the keyboard opens.
