@@ -25,9 +25,21 @@ const display = useDisplaySettings()
 const blackOptions = displayChoices.black.map(id => ({ id, label: id }))
 const pending = ref<string>()
 const resets = {
-  palette: { message: '确定要重置吗？', changes: { color: defaults.color, style: defaults.style } },
-  scale: { message: '确定要恢复系统字号吗？', changes: { scale: defaults.scale } },
-  display: { message: '确定要恢复默认显示选项吗？', changes: defaults },
+  palette: {
+    title: '恢复预设配色？',
+    message: '将清除自定义颜色，配色风格恢复为「' + defaults.style + '」。',
+    changes: { color: defaults.color, style: defaults.style },
+  },
+  scale: {
+    title: '恢复系统字号？',
+    message: '文字大小将跟随系统，其他显示选项保持不变。',
+    changes: { scale: defaults.scale },
+  },
+  display: {
+    title: '恢复默认显示选项？',
+    message: '配色、字号、底栏等将恢复默认设置。保留已选的主题预设和显示模式。',
+    changes: defaults,
+  },
 }
 const confirming = ref(false)
 const target = ref<keyof typeof resets>('palette')
@@ -73,8 +85,8 @@ function retry() {
     <text v-else-if="showHint !== false" class="mobile-appearance-settings__hint">切换后立即应用，下次打开时保留。</text>
     <MobileAppearanceOptions v-if="showPreview" @reset="requestReset" />
     <slot v-if="glassControls" name="examples" />
-    <MobileConfirmDialog v-if="showPreview" v-model="confirming" alert title="提示" :message="resets[target].message"
-      confirm-text="重置" cancel-text="取消" @confirm="reset" />
+    <MobileConfirmDialog v-if="showPreview" v-model="confirming" alert :title="resets[target].title" :message="resets[target].message"
+      :destructive="false" confirm-text="恢复" cancel-text="取消" @confirm="reset" />
   </view>
 </template>
 

@@ -2,6 +2,9 @@
 // #ifdef APP-ANDROID || APP-HARMONY
 import { useNativeSearchReveal } from '../../../composables/layout/native-search-reveal'
 // #endif
+// #ifdef APP-HARMONY && VUE3-VAPOR
+import { onHide, onShow } from '@dcloudio/uni-app'
+// #endif
 // #ifdef APP && VUE3-VAPOR
 import MobileGlassInputLayer from '../../glass/surfaces/MobileGlassInputLayer/index.vue'
 import MobileGlassRim from '../../glass/surfaces/MobileGlassRim/index.vue'
@@ -88,6 +91,8 @@ const props = withDefaults(
     clearable?: boolean;
     /** Keep the clear control outside a standalone search even inside an inline panel. */
     separateClear?: boolean;
+    /** Supply the picker visibility so a closing sheet cannot reclaim the keyboard. */
+    clearFocusActive?: boolean;
     inlineCompletion?: boolean;
     suggestionStatus?: string;
     autoSelectFirst?: boolean;
@@ -102,7 +107,7 @@ const props = withDefaults(
     /** Harmony-only resolved surface color for busy backgrounds such as a map. */
     harmonySurfaceColor?: string;
   }>(),
-  { maxlength: 64, loadingLabel: "正在加载", live: true, clearable: true },
+  { maxlength: 64, loadingLabel: "正在加载", live: true, clearable: true, clearFocusActive: undefined },
 );
 const emit = defineEmits<{
   "update:modelValue": [value: string];
@@ -632,6 +637,10 @@ function select(id: string) {
 
 async function clear() {
   if (props.disabled) return;
+  // #ifdef APP-HARMONY && VUE3-VAPOR
+  const restore = canReturnFocus.value && !nativeComposition.value
+  const revision = clearRevision
+  // #endif
   // #ifdef H5
   startSuggestionExit();
   clearedList.value = { previous: props.suggestions };
@@ -639,6 +648,15 @@ async function clear() {
   // #endif
   text.value = "";
   emit("clear");
+  // #ifdef APP-HARMONY && VUE3-VAPOR
+  // ArkUI can blur on touch-down. Let the disappearing clear button and
+  // updated results settle before requesting focus on the same input.
+  if (restore) {
+    await nextTick()
+    if (revision === clearRevision && canReturnFocus.value && !nativeComposition.value && !text.value)
+      clearFocus.value = true
+  }
+  // #endif
   // #ifdef H5
   await nextTick();
   editable.value?.focus({ preventScroll: true });
@@ -723,6 +741,27 @@ const editing = ref(false)
 const nativeCaret = ref<number>()
 const nativeCursor = ref(-1)
 const nativeComposition = ref(false)
+// #ifdef APP-HARMONY
+const managesClearFocus = computed(() => !props.layered && !props.nativeTrigger && !props.menuList &&
+  (props.separateClear || (props.fitKeyboard && props.clearFocusActive !== undefined)))
+const clearFocus = ref(false)
+const pageShown = ref(true)
+const canReturnFocus = computed(() => managesClearFocus.value && props.clearFocusActive !== false &&
+  pageShown.value && !panelMoving?.value && !props.disabled && props.clearable)
+let clearRevision = 0
+function releaseClearFocus() {
+  clearRevision++
+  clearFocus.value = false
+}
+function blurClearInput() {
+  clearFocus.value = false
+  reportKeyboard(undefined, false)
+}
+watch(canReturnFocus, enabled => { if (!enabled) releaseClearFocus() }, { flush: 'sync' })
+onHide(() => { pageShown.value = false })
+onShow(() => { pageShown.value = true })
+onScopeDispose(releaseClearFocus)
+// #endif
 const acceptingTap = ref<{ id:string; label:string; query:string }>()
 let blurTimer: ReturnType<typeof setTimeout> | undefined
 function endCompletionTap() {
@@ -1000,6 +1039,15 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
             <slot v-else name="completionScope" />
           </view>
         </view>
+        <!-- #ifdef APP-HARMONY -->
+        <input v-else-if="managesClearFocus" ref="field" v-model="text" class="mobile-search__field"
+          :style="nativeLayout?.input" :class="{ 'mobile-search__field--disabled': disabled }"
+          :name="name" :aria-label="label" :placeholder="placeholder" placeholder-class="mobile-search__placeholder"
+          :maxlength="maxlength" :disabled="disabled" :adjust-position="!fitKeyboard" :focus="clearFocus"
+          autocomplete="off" confirm-type="search" @input="trackNativeInput" @confirm="confirm"
+          @focus="reportKeyboard($event, true)" @blur="blurClearInput"
+          @keyboardheightchange="reportKeyboard" />
+        <!-- #endif -->
         <template v-else>
         <!-- #endif -->
         <input

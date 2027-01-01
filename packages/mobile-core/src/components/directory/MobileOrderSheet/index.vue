@@ -82,7 +82,12 @@ function scrollTo(index:number){
   anchor.value=''
   void nextTick(()=>{if(open.value)anchor.value=index<=0?'order-start':'order-item-'+index})
 }
-const canDrag=computed(()=>!query.value.trim()&&!props.disabled&&!loading.value&&!saving.value)
+const canDrag=computed(()=>!batch.value&&!query.value.trim()&&!props.disabled&&!loading.value&&!saving.value)
+const batchAction=computed(()=>{
+  if(!batch.value)return {icon:'ui-checks',label:'多选类型',caption:'多选'} as const
+  if(!ids.value.length)return {icon:'close',label:'取消多选',caption:'取消'} as const
+  return {icon:'check',label:'选定目标',caption:'选定'} as const
+})
 const markers={before:'放在前面',after:'放在后面',inside:'移入下级'}
 const drop=shallowRef<{target:string;position:OrderPosition}>()
 // Keep the caption on the target, but draw an after marker below its entire expanded branch.
@@ -157,12 +162,14 @@ function toggle(id:string){
   else next.add(id)
   expanded.value=next
 }
-function pick(id:string){
-  if(saving.value||props.disabled)return
+function canPick(id:string){
   const node=nodes.value.get(id)
-  if(node?.disabled)return
+  return !!node&&!node.disabled&&(!batch.value||!!node.batchable)
+}
+function pick(id:string){
+  if(saving.value||props.disabled||!canPick(id))return
   hint.value=''
-  if(batch.value && node?.batchable && !target.value){
+  if(batch.value){
     ids.value=ids.value.includes(id)?ids.value.filter(x=>x!==id):[...ids.value,id]
   }else if(!ids.value.length || ids.value.includes(id)){
     ids.value=ids.value.includes(id)?[]:[id]
@@ -177,6 +184,7 @@ function setExpansion(all:boolean){
   expanded.value=new Set(all?tree.value.rows.filter(row=>row.branch).map(row=>row.id):[])
 }
 function toggleBatch(){
+  if(saving.value||props.disabled||dragging.value)return
   batch.value=!batch.value
   if(batch.value)ids.value=[]
   hint.value=''
@@ -319,8 +327,8 @@ onBeforeUnmount(()=>{++revision;cancel()})
             <MobileToolButton icon="arrows-expand" label="全部展开" caption="展开" :disabled="saving" @click="setExpansion(true)" />
             <MobileToolButton icon="arrows-collapse" label="全部收起" caption="收起" :disabled="saving" @click="setExpansion(false)" />
           </view>
-          <MobileToolButton v-if="props.batch" :icon="batch?'check':'ui-checks'" :label="batch?'选定目标':'多选类型'"
-            :caption="batch?'选定':'多选'" :pressed="batch" tone="accent" :disabled="saving||(batch&&!ids.length)" @click="toggleBatch" />
+          <MobileToolButton v-if="props.batch" :icon="batchAction.icon" :label="batchAction.label"
+            :caption="batchAction.caption" :pressed="batch" tone="accent" :disabled="saving||disabled||!!dragging" @click="toggleBatch" />
         </view>
         <MobileEmptyState v-if="!rows.length" :icon="filtered?'search':'folder2'" density="compact" :title="filtered?'没有匹配的项目':'暂无可排序的项目'"
           :show-actions="filtered">
@@ -336,7 +344,7 @@ onBeforeUnmount(()=>{++revision;cancel()})
               <MobileIcon :name="expanded.has(row.id)?'chevron-down':'chevron'" size="14px" tone="muted" color="var(--mobile-workspace-muted)"/>
             </MobileAction>
             <view v-else-if="nested&&!filtered" class="order-spacer" aria-hidden="true" />
-            <MobileAction variant="row" class="order-name" :class="{'order-name--flat':!nested||filtered}" :aria-label="'选择位置：'+row.label" :disabled="saving||row.disabled"
+            <MobileAction variant="row" class="order-name" :class="{'order-name--flat':!nested||filtered}" :aria-label="'选择位置：'+row.label" :disabled="saving||disabled||!canPick(row.id)"
               :aria-pressed="ids.includes(row.id)" @click="pick(row.id)">
               <view class="order-icon">
                 <MobileIcon :name="itemIcon(row.branch,row.id)" size="20px" :color="ids.includes(row.id)||row.branch||row.match||target===row.id?'var(--mobile-workspace-accent)':'var(--mobile-workspace-muted)'" />

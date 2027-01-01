@@ -25,6 +25,7 @@ test('static template joins are accepted but dynamic shader expressions fail bef
   const source = 'float tabProfile() {}\nvec3 tabLens() { textureLod(uFront, p, 0.0); }\nvec4 tabFace() {}\n#endif'
   assert.equal(prepareDockShader(source.replaceAll('\n', '\r\n')), prepareDockShader(source))
   const insert = value => source.replace('vec3 tabLens', () => value + 'vec3 tabLens')
+  assert.equal(prepareDockShader(source.replaceAll('\n', '\r\n')), prepareDockShader(source))
   assert.equal(prepareDockShader(insert('` +\r\n // `tabLens`\r\n  `')), prepareDockShader(source))
   for (const expression of ['` + computed + `', '${computed}']) {
     assert.throws(() => prepareDockShader(insert(expression)), /static GLSL/)

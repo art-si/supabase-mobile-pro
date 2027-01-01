@@ -50,6 +50,8 @@ const props = withDefaults(defineProps<{
   nativeInline?: boolean
   /** Opt in to the inset glass notice and the Android confirmation layout. */
   nativeNotice?: boolean
+  /** Opt a standard two-action preview into the wide Harmony glass panel. */
+  nativeGlassPair?: boolean
   busy?: boolean
 }>(), { cancelText: '取消', showCancel: true, confirmText: '确认', busyText: '处理中…', destructive: true, nativeNotice: true })
 const emit = defineEmits<{ cancel: []; confirm: []; 'after-enter': []; 'after-close': [] }>()
@@ -110,11 +112,29 @@ const noticeLayout = computed(() => {
   return false
   // #endif
 })
+const pairLayout = computed(() => {
+  // #ifdef APP-HARMONY && VUE3-VAPOR
+  return !!props.nativeGlassPair && !props.nativeNotice && glass.value && !!props.showCancel
+    && !props.destructive && !props.alert && !props.inline && !props.nativeInline
+  // #endif
+  // #ifndef APP-HARMONY && VUE3-VAPOR
+  return false
+  // #endif
+})
+const wideLayout = computed(() => noticeLayout.value || pairLayout.value)
 // #ifdef APP && VUE3-VAPOR
 const noticeLabelStyle = computed(() => {
-  if (!noticeLayout.value) return undefined
+  if (!wideLayout.value) return undefined
   const action = Number.parseFloat(insets.value['--mobile-type-action']) || 15
   return { fontSize: Math.max(15, action) + 'px' }
+})
+const pairCancelStyle = computed(() => {
+  if (!pairLayout.value) return undefined
+  // Vapor does not evaluate the web dialog's color-mix(ink 10%, transparent).
+  const color = insets.value['--mobile-workspace-ink'] || ''
+  const ink = /^#[0-9a-f]{6}$/i.test(color) ? color : insets.value['--mobile-glass-track'] === '#34353b' ? '#f5f5f7' : '#172033'
+  const rgb = [1, 3, 5].map(i => Number.parseInt(ink.slice(i, i + 2), 16))
+  return { backgroundColor: 'rgba(' + rgb.join(',') + ',0.1)', borderColor: 'transparent' }
 })
 // #endif
 const localDialog = computed(() => {
@@ -151,7 +171,7 @@ const panelSize = computed(() => {
         transitionTimingFunction: 'ease-out', transform: expanded.value ? 'scale(1)' : 'scale(.95)'
       }
     if (localDialog.value) return { ...transition, width: '100%', maxWidth: '448px', alignSelf:'center' }
-    if (noticeLayout.value) {
+    if (wideLayout.value) {
       const top = Math.max(0, Number.parseFloat(insets.value['--mobile-safe-top']) || 0)
       const bottom = Math.max(0, Number.parseFloat(insets.value['--mobile-safe-bottom']) || 0)
       const limit = props.alert || props.destructive ? 320 : 448
@@ -287,7 +307,7 @@ function close(outcome: 'cancel' | 'confirm') {
     <view
       ref="panel"
       class="mobile-confirm"
-      :class="{ 'mobile-confirm--soft': !!display, 'mobile-confirm--open': (!!display || glass) && visible, 'mobile-confirm--glass': glass, 'mobile-confirm--notice': noticeLayout }"
+      :class="{ 'mobile-confirm--soft': !!display, 'mobile-confirm--open': (!!display || glass) && visible, 'mobile-confirm--glass': glass, 'mobile-confirm--notice': wideLayout }"
       :style="panelSize"
       tabindex="-1"
       :role="alert || destructive ? 'alertdialog' : 'dialog'"
@@ -297,21 +317,22 @@ function close(outcome: 'cancel' | 'confirm') {
       :aria-busy="busy || undefined"
     >
       <slot name="icon" />
-      <text class="mobile-confirm__title" :class="{ 'mobile-confirm__title--with-copy': message || $slots.default, 'mobile-confirm__title--notice': noticeLayout }" role="heading" aria-level="2">{{ title }}</text>
+      <text class="mobile-confirm__title" :class="{ 'mobile-confirm__title--with-copy': message || $slots.default, 'mobile-confirm__title--notice': wideLayout }" role="heading" aria-level="2">{{ title }}</text>
       <scroll-view v-if="message || $slots.default" class="mobile-confirm__body" scroll-y enhanced :show-scrollbar="false">
         <view class="mobile-confirm__copy">
-          <text v-if="message" :id="messageId" class="mobile-confirm__message" :class="{ 'mobile-confirm__message--notice': noticeLayout }">{{ message }}</text>
+          <text v-if="message" :id="messageId" class="mobile-confirm__message" :class="{ 'mobile-confirm__message--notice': wideLayout }">{{ message }}</text>
           <slot />
         </view>
       </scroll-view>
-      <view class="mobile-confirm__actions" :class="{ 'mobile-confirm__actions--notice': noticeLayout }">
+      <view class="mobile-confirm__actions" :class="{ 'mobile-confirm__actions--notice': wideLayout }">
         <slot name="actions" :close="close">
         <MobileControlRow :field-basis="showCancel ? 104 : 0" :action-basis="104" :field-grow="showCancel ? 1 : 0" :action-grow="1" :gap="showCancel ? 10 : 0" stretch>
         <!-- #ifdef APP && VUE3-VAPOR -->
 <MobileAction
           v-if="showCancel"
           class="mobile-action mobile-confirm__button mobile-confirm__cancel"
-          :class="{ 'mobile-confirm__button--disabled': busy, 'mobile-confirm__button--soft': noticeLayout }"
+          :class="{ 'mobile-confirm__button--disabled': busy, 'mobile-confirm__cancel--pair': pairLayout, 'mobile-confirm__button--soft': noticeLayout }"
+          :style="pairCancelStyle"
           role="button"
           :tabindex="busy ? -1 : 0"
           :disabled="busy || undefined"
@@ -319,7 +340,7 @@ function close(outcome: 'cancel' | 'confirm') {
           hover-class="mobile-action--pressed"
           @click="close('cancel')"
         >
-          <text class="mobile-confirm__cancel-label" :class="{ 'mobile-confirm__cancel-label--notice': noticeLayout }" :style="noticeLabelStyle">{{ cancelText }}</text>
+          <text class="mobile-confirm__cancel-label" :class="{ 'mobile-confirm__cancel-label--notice': noticeLayout, 'mobile-confirm__cancel-label--pair': pairLayout }" :style="noticeLabelStyle">{{ cancelText }}</text>
         </MobileAction>
 <!-- #endif -->
 <!-- #ifndef APP && VUE3-VAPOR -->
@@ -343,7 +364,7 @@ function close(outcome: 'cancel' | 'confirm') {
         <!-- #ifdef APP && VUE3-VAPOR -->
 <MobileAction
           class="mobile-action mobile-confirm__button mobile-confirm__submit"
-          :class="{ 'mobile-confirm__submit--danger': destructive, 'mobile-confirm__submit--normal': !destructive, 'mobile-confirm__button--disabled': busy || confirmDisabled, 'mobile-confirm__submit--notice': noticeLayout, 'mobile-confirm__button--soft': noticeLayout && destructive }"
+          :class="{ 'mobile-confirm__submit--danger': destructive, 'mobile-confirm__submit--normal': !destructive, 'mobile-confirm__button--disabled': busy || confirmDisabled, 'mobile-confirm__submit--notice': wideLayout, 'mobile-confirm__button--soft': noticeLayout && destructive }"
           role="button"
           :tabindex="busy || confirmDisabled ? -1 : 0"
           :disabled="busy || confirmDisabled || undefined"
@@ -351,7 +372,7 @@ function close(outcome: 'cancel' | 'confirm') {
           hover-class="mobile-action--pressed"
           @click="close('confirm')"
         >
-          <text class="mobile-confirm__submit-label" :class="{ 'mobile-confirm__submit-label--danger': destructive, 'mobile-confirm__submit-label--notice': noticeLayout }" :style="noticeLabelStyle">{{ busy ? busyText : confirmText }}</text>
+          <text class="mobile-confirm__submit-label" :class="{ 'mobile-confirm__submit-label--danger': destructive, 'mobile-confirm__submit-label--notice': wideLayout }" :style="noticeLabelStyle">{{ busy ? busyText : confirmText }}</text>
         </MobileAction>
 <!-- #endif -->
 <!-- #ifndef APP && VUE3-VAPOR -->
@@ -642,10 +663,13 @@ $button-border: 1px;
 .mobile-confirm__message--notice { line-height: 1.34; font-weight: 400; }
 // Vapor has no flex gap. The web action margin follows a 6px gap.
 .mobile-confirm__actions--notice { margin-top: 26px; }
+.mobile-confirm__cancel--pair.mobile-action,
 .mobile-confirm__submit--notice.mobile-action {
   min-height: calc(48px - #{2 * ($button-padding + $button-border)});
   border-radius: 24px;
 }
+.mobile-confirm__cancel-label--pair { color: var(--mobile-workspace-ink, #172033); }
+.mobile-confirm__cancel-label--pair,
 .mobile-confirm__submit-label--notice { line-height: 1.4; font-weight: 600; }
 /* #ifdef APP-ANDROID */
 .mobile-confirm__title--notice { font-size: var(--mobile-confirm-title-size, 17px); }

@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { installedMobileProRoot } from './consumer.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const modulesRoot = resolve(root, 'modules')
@@ -187,13 +188,17 @@ function run([command, ...args]) {
   const apps = getApplications()
   if (command === 'list') return printList(apps)
   if (!command || command === '--help' || command === '-h') {
-    console.log('用法：pnpm modules:dispatch <命令> [应用 ...] [--dry-run] [--include-local] [子仓参数]')
+    console.log('用法：pnpm modules:dispatch <命令> [应用 ...] [--dry-run] [--include-local] [--installed-pro] [子仓参数]')
+    console.log('类型检查和构建可用 --installed-pro 验证子仓已安装的 Pro 包。')
     console.log('安装、检查、构建可选多个应用；启动和独立平台命令只接收一个。')
     console.log('应用清单：pnpm modules:list；默认批量仅处理已登记应用。')
     return
   }
   const dryRun = extractSwitch(args, '--dry-run')
   const includeLocal = extractSwitch(args, '--include-local')
+  const installed = extractSwitch(args, '--installed-pro')
+  if (installed && (args.includes('--installed-pro') || !(command === 'typecheck' || command.startsWith('build'))))
+    throw new Error('--installed-pro 仅用于类型检查和构建，请指定一次。')
   const requested = new Set()
   while (args[0] && !args[0].startsWith('-')) {
     const alias = args.shift()
@@ -209,7 +214,7 @@ function run([command, ...args]) {
   const selected = requested.size ? [...requested].map(alias => apps.get(alias)) : [...apps.values()].filter(app =>
     (app.registered || (includeLocal && app.present)) &&
     // Note retains its independent release process, but can be built explicitly.
-    !(standalonePro.has(app.alias) && command.startsWith('build')))
+    !(standalonePro.has(app.alias) && (installed || command.startsWith('build'))))
   const manifests = selected.map(app => [app, readManifest(app)])
   const scripts = command === 'build' ? ['build:h5', 'build:mp-weixin'] : [command]
   const plan = []
@@ -229,6 +234,13 @@ function run([command, ...args]) {
         throw new Error(app.name + ' 缺少本地 Pro 启动程序，请先运行 pnpm modules:install ' + app.alias + '。')
       const env = { ...process.env, MOBILE_PRO_ROOT: root }
       if (standalonePro.has(app.alias)) delete env.MOBILE_PRO_ROOT
+      else if (installed) {
+        // Unsetting the variable still selects the parent checkout under modules/.
+        const directory = installedMobileProRoot(app.cwd)
+        if (!dryRun && (directory === realpathSync(root) || !existsSync(resolve(directory, 'scripts/mobile-runtime.mjs'))))
+          throw new Error(app.name + ' 缺少独立的 Pro 包，请先运行 pnpm modules:install ' + app.alias + '。')
+        env.MOBILE_PRO_ROOT = directory
+      }
       const uniBuild = script === 'build:h5' || script === 'build:mp-weixin'
       const destination = uniBuild ? (outputDirectory ?? env.UNI_OUTPUT_DIR) : undefined
       if (destination) env.UNI_OUTPUT_DIR = resolve(app.cwd, destination)
@@ -240,7 +252,8 @@ function run([command, ...args]) {
   for (const { app, runner, argv, env, destination } of plan) {
     const marker = app.registered ? '已登记' : '仅本机'
     const formatted = argv.map(arg => /\s/.test(arg) ? JSON.stringify(arg) : arg).join(' ')
-    console.log('[' + app.name + ' | ' + marker + '] ' + runner + ' ' + formatted +
+    const source = installed && env.MOBILE_PRO_ROOT ? ' | 子仓已安装的 Pro' : ''
+    console.log('[' + app.name + ' | ' + marker + source + '] ' + runner + ' ' + formatted +
       (destination ? ' -> ' + env.UNI_OUTPUT_DIR : ''))
     if (dryRun) continue
     // npm_execpath can point to either a JS launcher or a standalone pnpm binary.

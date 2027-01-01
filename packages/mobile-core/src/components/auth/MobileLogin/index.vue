@@ -18,6 +18,8 @@ import { useEditingViewport } from '../../../composables/layout/visible-viewport
 // #endif
 import { nativeFieldOf, syncNativeField, useNativeFieldAttributes } from '../../../composables/forms/form-focus'
 // #ifdef APP-HARMONY && VUE3-VAPOR
+import { onHide, onShow } from '@dcloudio/uni-app'
+import { onScopeDispose } from 'vue'
 import { workspaceScrollBodyKey } from '../../../composables/forms/form-focus'
 import { getSafeTop } from '../../../composables/layout/system-insets'
 // #endif
@@ -330,16 +332,54 @@ function blurInput(field: LoginField) {
   if (focusField.value === field) focusField.value = ''
 }
 
+// #ifdef APP-HARMONY && VUE3-VAPOR
+let accountClearRevision = 0
+let accountComposing = false
+let loginHidden = false
+function cancelAccountFocus() { accountClearRevision++ }
+watch([account, focusField, loading, recoveryVisible, isWorkbench, glass], cancelAccountFocus, { flush: 'sync' })
+onHide(() => { loginHidden = true; accountComposing = false; cancelAccountFocus() })
+onShow(() => { loginHidden = false })
+onScopeDispose(cancelAccountFocus)
+// #endif
+
+function trackAccountInput(event: { detail: number | { cursor?: number; composing?: boolean } }) {
+  // #ifdef APP-HARMONY && VUE3-VAPOR
+  if (typeof event.detail === 'number') return
+  accountComposing = !!event.detail?.composing
+  if (accountComposing) cancelAccountFocus()
+  // #endif
+}
+
 function clearAccount() {
   if (loading.value) return
-  account.value = ''
+  // #ifdef APP-HARMONY && VUE3-VAPOR
+  if (separateAccountClear.value) {
+    if (loginHidden || recoveryVisible.value) return
+    account.value = ''
+    if (accountComposing) return
+    // On a second tap ArkUI can still report the account as focused. Let
+    // the clear button disappear before issuing a fresh false → true edge.
+    focusField.value = ''
+    const revision = ++accountClearRevision
+    void nextTick(() => {
+      if (revision === accountClearRevision && !account.value && !focusField.value) focusInput('account')
+    })
+    return
+  }
+  // #endif
   // #ifdef APP && VUE3-VAPOR
-  focusField.value = ''
-  void nextTick(() => focusInput('account'))
+  if (focusField.value === 'account') {
+    account.value = ''
+    focusField.value = ''
+    void nextTick(() => {
+      if (!account.value && !focusField.value && !recoveryVisible.value) focusInput('account')
+    })
+    return
+  }
   // #endif
-  // #ifndef APP && VUE3-VAPOR
   focusInput('account')
-  // #endif
+  account.value = ''
 }
 
 function togglePassword() {
@@ -520,6 +560,7 @@ function forgotPassword() {
             :cursor-spacing="16" confirm-type="next"
             :maxlength="-1"
             :disabled="loading"
+            @input="trackAccountInput"
             @focus="fieldFocused('account')"
             @keyboardheightchange="loginKeyboard($event, 'account')"
             @blur="blurInput('account')"

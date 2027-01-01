@@ -187,17 +187,60 @@ try {
             await click('Reply')
             await visible('Replying to Hollis Grant')
           } else if(name==='toast-types'){
-            for(const [type,message] of [['Success','Changes saved'],['Info','A new version is ready'],['Warning','Storage is almost full'],['Error','Changes not saved'],['Promise','Uploading photos…']]){
-              await click(type)
-              await visible(message)
+            // A browser under load can take longer to acknowledge the tap
+            // than a short-lived toast stays on screen. Start observing first.
+            const show = (type,message)=>Promise.all([visible(message),tap(text(type))])
+            for(const [type,message] of [['Success','Changes saved'],['Info','A new version is ready'],['Warning','Storage is almost full'],['Error','Changes not saved']]){
+              await show(type,message)
+              await page.waitForTimeout(430)
               await checkToast()
               if(type==='Error')await panel()
             }
-            await visible('Photos uploaded')
-            await click('Promise')
-            await visible('Upload failed')
-            await click('Retry')
-            await visible('Photos uploaded')
+            // Track rendered frames inside the child document. Waiting for
+            // Playwright to read the geometry first could miss the result of
+            // the two-second upload before the notification timed out.
+            const upload = async (action, expected) => {
+              const events = await side.locator('body').evaluateHandle((root,{selector,expected})=>{
+                const start=performance.now()
+                let loading, frame, timer
+                const states=[]
+                const done=new Promise(resolve=>{
+                  const finish=outcome=>{
+                    cancelAnimationFrame(frame)
+                    clearTimeout(timer)
+                    resolve({outcome,states})
+                  }
+                  const read=()=>{
+                    const card=root.querySelector(selector)
+                    if(card?.checkVisibility({opacityProperty:true,visibilityProperty:true})){
+                      const rect=card.getBoundingClientRect()
+                      const title=['Uploading photos…','Photos uploaded','Upload failed'].find(t=>card.innerText.includes(t))
+                      if(title && rect.width && rect.height && rect.y<innerHeight && rect.bottom>0 && title!==states.at(-1)?.title){
+                        states.push({title,ms:Math.round(performance.now()-start),width:card.offsetWidth,height:card.offsetHeight})
+                        if(title==='Uploading photos…')loading=card
+                        else if(loading)return finish(card!==loading?'replaced':title===expected?'updated':'wrong status')
+                      }
+                    }
+                    frame=requestAnimationFrame(read)
+                  }
+                  timer=setTimeout(()=>finish('no transition'),30000)
+                  frame=requestAnimationFrame(read)
+                })
+                return {done}
+              },{selector:index?'.glass-toast[data-front]':'[data-glass-toast][data-front]',expected})
+              try{
+                await tap(text(action))
+                const result=await events.evaluate(observer=>observer.done)
+                console.log('upload',colorScheme,index,action,JSON.stringify(result))
+                assert.equal(result.outcome,'updated',action+' '+expected)
+                assert.deepEqual(result.states.slice(-2).map(item=>item.title),['Uploading photos…',expected])
+                if(index)assert.ok(result.states.every(item=>Math.abs(item.width-360)<1 && item.height>=56 && item.height<=96))
+              }finally{await events.dispose()}
+            }
+            await upload('Promise','Photos uploaded')
+            await text('Photos uploaded').waitFor({state:'hidden'})
+            await upload('Promise','Upload failed')
+            await upload('Retry','Photos uploaded')
           } else if(name==='slide-to-confirm-mirror'){
             await click('Snooze')
             const b=await page.locator(index?'#right':'#left').boundingBox()
@@ -216,6 +259,11 @@ try {
             for (const swatch of await swatches.all()) {
               const box=await swatch.boundingBox()
               assert.deepEqual([box.width,box.height],[36,36])
+              assert.equal(await swatch.evaluate(el=>{
+                const style=getComputedStyle(el),rect=el.getBoundingClientRect()
+                return style.opacity==='1' && style.visibility==='visible' &&
+                  el.ownerDocument.elementFromPoint(rect.x+18,rect.y+18)===el
+              }),true,'The visible colour well must be the input itself')
             }
             await swatches.first().fill('#abcd25')
             await side.getByText(/#abcd25/).waitFor()

@@ -95,6 +95,16 @@ pages/
 
 ## 交付检查
 
+父仓联调默认使用当前工作区的 Pro。子仓新增公共接口后，先把提供接口的 Pro 提交推到远端，再同步子仓的 `package.json` 和 `pnpm-lock.yaml`。父仓最后更新子仓指针。可以在工作区内验证子仓安装的包，例如依次运行以下命令。各步遵循本机任务队列配置。
+
+```sh
+pnpm modules:install fms
+pnpm modules:dispatch typecheck fms --installed-pro
+pnpm modules:dispatch build:h5 fms --installed-pro --outDir dist/check-installed-h5
+```
+
+`modules:install` 按锁文件冻结安装。依赖有变动时重新执行此步，`--installed-pro` 只选择已经安装的包。检查和构建会显式指定每个子仓的 Pro 路径，缺包或链接回父仓时停止。独立检出时还需核对已提交的源码、配置和资源是否齐全。
+
 运行 `node scripts/check-mobile-quality.mjs` 检查命名、归属、模块路径和路由。检查器按磁盘上的实际文件名核对本仓导入和 `@mobile-core` 标识，Windows 下同样区分大小写，禁止从另一个子仓直接导入源码。用 `pnpm run check:quality` 覆盖控件与纯逻辑回归，按受影响应用继续做类型检查、独立目录构建和真实账号验收。遵守工作区的本机任务队列配置。不要把账号、访问令牌、返回的个人信息或模拟业务记录写进仓库。
 
 司机、货主、安监、平台、工作台、主数据管理与钓友集的控件或纯逻辑用例由子仓的 `test` 脚本收集。可以在子仓运行 `pnpm test`，也可以在 Pro 工作区指定单个应用，例如 `pnpm run modules:dispatch test shipper`。业务验收与这类测试分开执行。独立的单测输入放在测试目录。源码检查会报告误放到 `src/` 的测试文件、模拟数据目录和测试账号开关，也会检查是否从应用源码导入了外部测试目录。核对本地 `supabase/config.toml` 中的 `db.seed.enabled` 和 `auth.sms.test_otp`，保持测试数据初始化关闭，不配置固定验证码。`scripts/fixtures/` 中的控件文案用于上游视觉对照。工作台只在 H5 本地开发预览中提供对应的文档示例，构建时通过 `import.meta.env.DEV` 去除。随应用发布的控件预览使用当前日期、输入与控件状态。对图片、字体等二进制资源只核对目录和名称。脚本、模板、样式、静态图片和 `new URL(相对路径, import.meta.url)` 等本地引用按磁盘上的实际大小写检查。

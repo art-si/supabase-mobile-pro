@@ -246,11 +246,13 @@ test('reading screens keep H5 typography, responsive card geometry and accessibl
     assert.equal(normal['--mobile-type-' + role], size + 'px')
   }
   assert.equal(normal['--mobile-header-title-size'], '16px')
+  assert.equal(normal['--mobile-glass-sheet-title-size'], '18.4px')
   assert.equal(normal['--mobile-workspace-card-padding'], '14.44px')
   assert.equal(normal['--mobile-workspace-card-radius'], '28px')
   assert.equal(normal['--tms-control-height'], '48px')
   const large = nativeReadingMetrics({ '--mobile-text-scale': '1.5', '--mobile-window-width': '320px' }, true)
   assert.equal(large['--mobile-header-title-size'], '27px')
+  assert.equal(large['--mobile-glass-sheet-title-size'], '27.6px')
   assert.equal(large['--mobile-type-body'], '21px')
   assert.equal(large['--mobile-workspace-card-padding'], '14px')
   assert.equal(large['--tms-control-height'], '51px')

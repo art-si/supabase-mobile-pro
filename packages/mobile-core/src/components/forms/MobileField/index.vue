@@ -52,6 +52,8 @@ const props = withDefaults(
     focus?: boolean;
     password?: boolean;
     allowPasswordReveal?: boolean;
+    /** Accessible name of a masked value that is not a password. */
+    revealLabel?: string;
     multiline?: boolean;
     /** Show the beginning of a long value when leaving an editor preview. */
     previewFromStart?: boolean;
@@ -74,8 +76,9 @@ const props = withDefaults(
 
 const model = defineModel<string>({ default: "" });
 const passwordVisible = ref(false);
+const revealAction = computed(() => (passwordVisible.value ? "隐藏" : "显示") + (props.revealLabel?.trim() || "密码"));
 // Editing a revealed password must not hide it again on every keystroke.
-watch([() => props.password, () => props.disabled, () => props.allowPasswordReveal], () => {
+watch([() => props.password, () => props.disabled, () => props.allowPasswordReveal, () => props.revealLabel], () => {
   passwordVisible.value = false;
 });
 watch(() => model.value === "", empty => {
@@ -231,6 +234,8 @@ const controlState = computed(() => ({
   "mobile-field__control--grouped-textarea": props.multiline && !props.plain,
   // #ifdef APP-HARMONY && VUE3-VAPOR
   'mobile-field__control--frame-inset': insetTextarea.value,
+  // #endif
+  // #ifdef APP && VUE3-VAPOR
   'mobile-field__control--centered': props.multiline && props.plain && props.centeredMultiline,
   // #endif
 }));
@@ -642,7 +647,7 @@ const type = computed(() => {
           role="button"
           :tabindex="disabled ? -1 : 0"
           :aria-disabled="disabled || undefined"
-          :aria-label="passwordVisible ? '隐藏密码' : '显示密码'"
+          :aria-label="revealAction"
           :aria-pressed="passwordVisible"
           :hover-class="disabled ? 'none' : 'mobile-action--pressed'"
           @click="togglePassword"
@@ -663,7 +668,7 @@ const type = computed(() => {
           v-if="password && allowPasswordReveal"
           class="mobile-action mobile-field__reveal"
           :disabled="disabled || undefined"
-          :aria-label="passwordVisible ? '隐藏密码' : '显示密码'"
+          :aria-label="revealAction"
           :aria-pressed="passwordVisible"
           @mousedown.prevent
           @click="togglePassword"
@@ -1004,6 +1009,7 @@ const type = computed(() => {
   padding-bottom: var(--mobile-field-plain-inset, 0px);
 }
 .mobile-field__control--readonly { height: auto; }
+.mobile-field__control--centered { caret-color: var(--mobile-workspace-ink, #172033); }
 /* #ifdef APP-HARMONY */
 .mobile-field__control--readonly { line-height: 1.4; }
 /* Vapor positions TextArea after its left padding, then ArkUI applies it

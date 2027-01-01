@@ -2,6 +2,8 @@
 // #ifdef APP && VUE3-VAPOR
 import { inject } from 'vue'
 import { systemInsetsKey } from '../../../composables/layout/system-insets'
+import { observeCardCanvas as observeBounds, type GlassParent } from '../../../utils/glass/native/native-glass-surface'
+import { createFrameScheduler } from '../../../utils/layout/frame-scheduler'
 // #endif
 
 import MobileGlassIcon from '../../glass/actions/MobileGlassIcon/index.vue'
@@ -48,12 +50,18 @@ const selected = computed(() => Math.max(0, props.options.findIndex(option => op
 // or available space changes. The decision must not depend on the grid
 // it activates, otherwise shrinking the window can lock a row in place.
 const autoRow = ref(false)
-const linear = computed(() => props.singleRow || props.vertical || autoRow.value)
+const linear = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  if (props.contentWidth && !props.singleRow && !props.vertical) return !!contentLayout.value?.single
+  // #endif
+  return props.singleRow || props.vertical || autoRow.value
+})
 const selectedOption = computed(() => props.options.some(option => option.value === props.modelValue))
 const adaptive = computed(() => glass.value && !props.singleRow && !props.vertical
   && props.options.length >= 2 && props.options.length <= 5 && selectedOption.value)
 
 // #ifdef APP && VUE3-VAPOR
+const measuredWidth = ref(0)
 const insets = inject(systemInsetsKey, null)
 // Keep the native label and the moving lens on the same scale. The Vue
 // showcase uses the kit's medium tabs in a stretched, start-aligned row.
@@ -101,7 +109,9 @@ const balanceFive = computed(() => {
 })
 const contentLayout = computed(() => {
   if (!props.contentWidth || props.vertical) return
-  const width = tabs.width() || (parseFloat(insets?.value['--mobile-window-width'] || '') || 320)
+  // A panel may have no native bounds on its first render. Both wrapping and
+  // the item bases must use the same estimate until its own width is known.
+  const width = measuredWidth.value || (parseFloat(insets?.value['--mobile-window-width'] || '') || 320)
     - 2 * (parseFloat(insets?.value['--mobile-workspace-inset'] || '') || 16)
   const row = contentTabRow(width, labelSize.value, props.options)
   if (row) return { widths:row, single:true }
@@ -174,7 +184,13 @@ function onKeyUp(event: KeyboardEvent, value: Value) {
   if (!event.isComposing) activateActionKey(event, () => select(value))
 }
 const tabs = useNativeGlassTabs(
-  () => glass.value && !props.disabled && !!linear.value,
+  () => {
+    // #ifdef APP && VUE3-VAPOR
+    // Do not bind a lens to estimated positions before the first layout.
+    if (props.contentWidth && !props.singleRow && !props.vertical && (!measuredWidth.value || !selectedOption.value)) return false
+    // #endif
+    return glass.value && !props.disabled && !!linear.value
+  },
   () => props.options.findIndex(option => option.value === props.modelValue),
   () => props.options.length, () => !!props.vertical, index => select(props.options[index].value),
   index => {
@@ -244,15 +260,45 @@ onBeforeUnmount(() => {
 })
 // #endif
 // #ifdef APP && VUE3-VAPOR
+type NativeTrack = GlassParent & { getBoundingClientRect(): { width: number; height: number } }
+let disconnect: (() => void) | undefined
+let retries = 0
+const layoutFrame = createFrameScheduler(measureContent)
+function measureContent() {
+  const host = uni as unknown as { getElementById?(id: string): NativeTrack | null }
+  try {
+    const track = tabs.id && host.getElementById?.(tabs.id)
+    if (track) {
+      const bounds = track.getBoundingClientRect()
+      disconnect ??= observeBounds(track, bounds, measureContent)
+      if (bounds.width > 0) {
+        measuredWidth.value = bounds.width
+        return
+      }
+    }
+  } catch { /* A panel can detach while navigation is settling. */ }
+  if (retries-- > 0) layoutFrame.schedule()
+}
+function stopMeasuring() {
+  layoutFrame.cancel()
+  disconnect?.()
+  disconnect = undefined
+}
 function updateNativeRow() {
-  const font = labelSize.value
-  const width = tabs.width()
-  autoRow.value = adaptive.value && (props.contentWidth
-    ? !!contentTabRow(width, font, props.options)
-    : fitsTabRow(width, font, props.options))
+  if (props.contentWidth && !props.vertical) {
+    // Some hosts expose the element a frame after mount or window resize.
+    retries = 3
+    measureContent()
+    layoutFrame.schedule()
+    return
+  }
+  stopMeasuring()
+  measuredWidth.value = 0
+  autoRow.value = adaptive.value && fitsTabRow(tabs.width(), labelSize.value, props.options)
 }
 onMounted(updateNativeRow)
-watch([adaptive, () => props.options, () => insets?.value], updateNativeRow, { flush: 'post', deep: true })
+watch([adaptive, () => props.contentWidth, () => props.vertical, () => props.options, () => insets?.value], updateNativeRow, { flush: 'post', deep: true })
+onBeforeUnmount(stopMeasuring)
 // #endif
 </script>
 

@@ -44,13 +44,13 @@ const pendingNames = computed(() => props.items.filter(item => item.pending).map
 const palette = inject(systemInsetsKey, null)
 const glass = useControlGlass()
 // #endif
-// Geometry lives on the tile itself. Only the glass shadow is renderer-specific.
+// Keep the workbench tile radius on the native view across theme overrides.
 function providerStyle(item: Provider) {
   // #ifdef APP && VUE3-VAPOR
   if (!props.workbench) return
   const raised = glass.value && !props.disabled && !item.disabled && !props.busyKey
-  // The clear glass face already paints its contour at the 44px boundary.
-  return { boxShadow: raised ? pressShadow(44, 0) : 'none', borderWidth: glass.value ? '0px' : '1px' }
+  // The glass face paints its own contour. Solid tiles keep the native border.
+  return { borderRadius: '12px', boxShadow: raised ? pressShadow(44, 0) : 'none', borderWidth: glass.value ? '0px' : '1px' }
   // #endif
 }
 // #ifdef APP && VUE3-VAPOR

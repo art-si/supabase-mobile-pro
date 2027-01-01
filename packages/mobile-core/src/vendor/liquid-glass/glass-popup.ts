@@ -151,7 +151,8 @@ type Box = { L: number; T: number; W: number; H: number }
 
 /** The shared physics and shape of one popup: the anchor's canvas and the surface's both draw it. */
 export function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: GlassPopupFrom,
-  paintDecoration?: (back:CanvasRenderingContext2D, left:number, top:number) => void) {
+  paintDecoration?: (back:CanvasRenderingContext2D, left:number, top:number) => void,
+  paintReflection?: (around:CanvasRenderingContext2D, bounds:Pick<DOMRect,'left'|'top'|'width'|'height'>, reach:number) => void) {
   /** Its own tempo (the `tempo` prop), if it has one; else the page's (see GlassTempo in engine.ts). */
   let tempo: GlassTempo | undefined
   const quick = () => tempoOf(tempo) === 'quick'
@@ -1189,6 +1190,10 @@ export function createMorph(matchWidth: boolean, opening: GlassPopupOpening, fro
         )
         return {
           ...lensFor(box, s, s.grow ? s.card : 0),
+          reflection: paintReflection ? {
+            height: a.height,
+            paint: (around,reach) => paintReflection(around,{left:box.L,top:box.T,width:box.W,height:box.H},reach),
+          } : undefined,
           blob: s.parted ? undefined : s.blob,
           ...single(s, box),
           left: box.L - a.left - s.edge.hostLeft,

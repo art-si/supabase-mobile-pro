@@ -16,8 +16,13 @@ const component = name => {
 const options = component('AppearanceOptions')
 const slider = component('GlassSlider')
 
-test('Vapor appearance preview matches H5 outer sizes including the track padding', () => {
-  const source = component('AppearancePreview').styles[0].content
+test('Vapor preview preserves both reading border-box and workbench content-box dimensions', () => {
+  const preview = component('AppearancePreview')
+  const source = preview.styles[0].content
+  assert.match(component('Workspace').scriptSetup.content, /provide\('mobile-reading-border-box', !!props\.brandDisplay\)/)
+  assert.match(preview.scriptSetup.content, /const contentBox = !inject\('mobile-reading-border-box', false\)/)
+  assert.match(preview.template.content, /'switch--content-box': contentBox/)
+  assert.match(preview.template.content, /'dock--content-box': contentBox && display\?\.settings\.dock !== '固定'/)
   const readSize = (css, selector, property) => {
     const rules = Array.from(css.matchAll(new RegExp('\\.' + selector + '\\s*\\{([^}]+)\\}', 'g')))
     return rules.map(match => match[1].match(new RegExp(property + ':\\s*([0-9]+)px'))?.[1])
@@ -29,9 +34,10 @@ test('Vapor appearance preview matches H5 outer sizes including the track paddin
   assert.match(web, /\.dock\s*\{[^}]+padding: 3px 12px 3px 3px;/)
   for (const os of ['APP_HARMONY', 'APP_ANDROID']) {
     const native = css({ APP: true, VUE3_VAPOR: true, [os]: true })
-    assert.equal(readSize(native,'switch','width'), readSize(web,'switch','width') + 4)
-    assert.equal(readSize(native,'switch','height'), readSize(web,'switch','height') + 4)
-    assert.equal(readSize(native,'dock','width'), readSize(web,'dock','width') + 15)
+    for (const [selector, property, padding] of [['switch','width',4], ['switch','height',4], ['dock','width',15]]) {
+      assert.equal(readSize(native,selector,property), readSize(web,selector,property))
+      assert.equal(readSize(native,selector+'--content-box',property), readSize(web,selector,property) + padding)
+    }
     assert.equal(readSize(native,'knob','height'), readSize(web,'knob','height'))
     assert.match(native, /\.dock--fixed\s*\{ width: 100%;/)
   }
@@ -55,13 +61,26 @@ for (const [name, flags] of Object.entries({
   Android: { APP: true, APP_ANDROID: true, VUE3_VAPOR: true },
   HarmonyOS: { APP: true, APP_HARMONY: true, VUE3_VAPOR: true }
 })) {
-  test(name + ' 字号操作保留平台表面，避免全角加号依赖原生字体', () => {
+  test(name + ' 字号按钮跟随工作区的玻璃和链接设置，原生图标保留全角占位', () => {
     const script = preprocess(options.scriptSetup.content, flags, { type: 'js' })
     const template = preprocess(options.template.content, flags, { type: 'html' })
-    assert.equal(script.includes("scaleVariant = 'link'"), !!flags.APP)
+    const policy = script.match(/^const scaleVariant = (.+)$/m)?.[1]
+    assert.ok(policy)
+    const variant = Function('inject', 'return ' + policy)
+    for (const inline of [false, true]) {
+      assert.equal(variant((key, fallback) => {
+        assert.equal(key, 'mobile-inline-actions')
+        assert.equal(fallback, false)
+        return inline
+      }), inline ? 'link' : undefined)
+    }
+    assert.equal(template.split(`:glass-material="scaleVariant ? undefined : 'clear'"`).length - 1, 2)
     assert.equal(template.includes('A＋'), !flags.APP)
     assert.equal(template.includes('<MobileIcon name="add"'), !!flags.APP)
+    assert.equal(template.includes('class="scale-plus"'), !!flags.APP)
     if (flags.APP) {
+      assert.match(template, /<MobileIcon name="add"(?:[^">]|"[^"]*")*\ssize="1\.5em"/)
+      assert.match(options.styles[0].content, /\.scale-plus\s*\{[^}]*width: var\(--mobile-type-body, 16px\)/)
       assert.match(template, /'scale-label--disabled': scale <= 80/)
       assert.match(template, /'scale-label--disabled': scale >= 140/)
       assert.match(template, /:tone="scale >= 140 \? 'muted' : 'accent'"/)

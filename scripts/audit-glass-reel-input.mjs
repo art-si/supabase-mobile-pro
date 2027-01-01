@@ -7,7 +7,7 @@ import { waitForReel } from './fixtures/wait-for-reel.mjs'
 
 const colorScheme = process.argv[2] ?? 'light'
 assert.ok(['light', 'dark'].includes(colorScheme))
-const out = join(import.meta.dirname, '../artifacts/glass-controls/reel-edit', colorScheme)
+const out = join(process.env.GLASS_AUDIT_DIR || join(import.meta.dirname, '../artifacts/glass-controls/reel-edit'), colorScheme)
 mkdirSync(out, { recursive: true })
 const browser = await chromium.launch(process.env.GLASS_CHROME ? { channel: 'chrome' } : {})
 const page = await browser.newPage({
@@ -19,7 +19,7 @@ page.on('pageerror', e => errors.push(e.message))
 const rows = []
 try {
   await page.clock.install({ time: new Date('2028-02-28T14:20:00+08:00') })
-  await page.goto('http://127.0.0.1:18780/#date-reel', { waitUntil: 'domcontentloaded' })
+  await page.goto('http://127.0.0.1:' + (process.env.GLASS_REFERENCE_PORT || 18780) + '/#date-reel', { waitUntil: 'domcontentloaded' })
   const cols = ['#left', '#right'].map(id => page.frameLocator(id).locator('[role=spinbutton]'))
   await Promise.all(cols.map(f => f.last().waitFor({ timeout: 45000 })))
   await Promise.all(cols.map(f => f.first().evaluate(n => new Promise(resolve => {

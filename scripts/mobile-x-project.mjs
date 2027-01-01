@@ -130,6 +130,7 @@ export function prepareTabBarMotion(source) {
 export function prepareDockShader(engine) {
   const begin = engine.indexOf('float tabProfile(')
   const end = engine.indexOf('\n#endif', begin)
+  // Stop before the CR as well when a Windows checkout uses CRLF.
   const source = engine.slice(begin, end).trimEnd()
   if (begin < 0 || end < 0 || !source.includes('vec4 tabFace(') ||
       !source.includes('textureLod(uFront,') || !source.includes('vec3 tabLens(')) {

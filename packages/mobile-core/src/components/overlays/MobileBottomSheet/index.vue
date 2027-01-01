@@ -626,19 +626,37 @@ const nativeInsetHeading = computed(() => {
   const list = !props.picker && props.menuBackdrop && props.hideFooter && props.glassControls
   // insetForm already checks picker stops and excludes independent panels.
   const standard = props.contentInsets && (props.picker || !props.menuBackdrop)
+  // #ifdef APP-HARMONY
+  // Tall editors keep their own frame width and heading gutter.
+  if (props.tall && !props.picker && !props.menuBackdrop) return false
+  // #endif
   const preference = preferenceDrawer.value && !!nativePreferenceMaterial.value?.surface
-  if (((insetForm.value && (list || standard)) || preference) && !props.compactTitle && !hasHeading()) {
-    // GlassSheet uses 1.15rem. Uni H5 scales its 16px root at 375px and
-    // switches back to that base above the mobile rpx breakpoint.
+  return ((insetForm.value && (list || standard)) || preference) && !props.compactTitle && !hasHeading()
+  // #endif
+  // #ifndef APP-HARMONY || APP-ANDROID
+  return false
+  // #endif
+})
+const nativeSheetTitle = computed(() => {
+  // Reading layouts use the browser's text preference for GlassSheet's
+  // 1.15rem title. Leave custom headers and compact menus in their own roles.
+  const readingSize = systemInsets.value['--mobile-glass-sheet-title-size']
+  let fontSize = readingSize && glassDrawer.value && !props.compactTitle && !hasHeading()
+    ? readingSize : undefined
+  // #ifdef APP-HARMONY || APP-ANDROID
+  const tallForm = insetForm.value && props.contentInsets && props.tall && !props.picker && !props.menuBackdrop
+  if (!fontSize && (nativeInsetHeading.value || (tallForm && !props.compactTitle && !hasHeading()))) {
+    // Layouts that retain Uni's H5 root still scale below the rpx breakpoint.
     const width = parseFloat(systemInsets.value['--mobile-window-width'])
     const size = 1.15 * 16 * (width > 0 && width <= 480 ? width / 375 : 1)
-    const family = systemInsets.value['--mobile-display-family'] ||
-      (typeof __MOBILE_TMS_SC__ !== 'undefined' && __MOBILE_TMS_SC__ ? 'TmsSC680' : undefined)
-    return { fontSize: size.toFixed(2) + 'px', fontWeight: '680', lineHeight: 1.35,
-      ...(family ? { fontFamily: family } : {}) }
+    fontSize = size.toFixed(2) + 'px'
   }
   // #endif
-  return undefined
+  if (!fontSize) return undefined
+  const family = systemInsets.value['--mobile-display-family'] ||
+    (typeof __MOBILE_TMS_SC__ !== 'undefined' && __MOBILE_TMS_SC__ ? 'TmsSC680' : undefined)
+  return { fontSize, fontWeight: '680', lineHeight: 1.35,
+    ...(family ? { fontFamily: family } : {}) }
 })
 // Match the GlassSheet tint and radius on the outer moving frame only.
 // A nested sheet or solid theme keeps its own opaque surface.
@@ -761,6 +779,14 @@ const panelSize = computed(() => {
     const available = Math.max(0, height - safeTop - safeBottom)
     const maxHeight = available + 'px'
     if (props.fullscreen) return { maxHeight, height: maxHeight }
+    // Keep a searchable drawer at its selected fraction of the visible viewport.
+    // Size from the keyboard frame so filtering down to zero rows cannot
+    // move the field. Leave room for the header, search row and one option.
+    if (props.keyboardHeight && glassDrawer.value && props.contentInsets && props.glassControls &&
+      !props.fitHeight && hasToolbar() && (props.picker || (props.menuBackdrop && props.hideFooter))) {
+      const target = Math.max(196, available * sheetSnap.value)
+      return { maxHeight, height: Math.min(available, target) + 'px' }
+    }
     if ((props.resizable || glassDrawer.value) && !props.keyboardHeight) return { maxHeight, height: Math.min(available, stopHeight(height) * (stops.drag.value || sheetSnap.value)) + 'px' }
     return props.tall ? { maxHeight, height: Math.min(available * 0.9, 800) + 'px' } : { maxHeight }
   }
@@ -913,7 +939,7 @@ function close() {
       <view v-if="!nativeAnchor" class="mobile-sheet__header" :style="nativePreferenceContentStyle" @touchstart="pull.start" @touchmove="pull.move"
         @touchend="pull.end" @touchcancel="pull.cancel" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls && hasToolbar(), 'mobile-sheet__header--compact': compactTitle, 'mobile-sheet__header--preference': insetDrawer, 'mobile-sheet__header--form': insetForm, 'mobile-sheet__header--without-grip': insetForm && (keyboardHeight || busy || sheetPoints.length < 2), 'mobile-sheet__header--pending': insetForm && hasHeading() && busy && !keyboardHeight && sheetPoints.length > 1 }">
         <view v-if="hasHeading()" class="mobile-sheet__heading"><slot name="heading" /></view>
-        <text v-else class="mobile-sheet__title" :style="nativeInsetHeading" :class="{ 'mobile-sheet__title--compact': compactTitle }" role="heading" aria-level="2">{{ title }}</text>
+        <text v-else class="mobile-sheet__title" :style="nativeSheetTitle" :class="{ 'mobile-sheet__title--compact': compactTitle }" role="heading" aria-level="2">{{ title }}</text>
         <MobileAction v-if="!headerActions"
           :variant="fullscreen && glassControls ? 'icon' : undefined"
           :glass-material="fullscreen && glassControls ? 'clear' : undefined"

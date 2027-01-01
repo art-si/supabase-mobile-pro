@@ -37,6 +37,7 @@ function step(direction: number) {
 }
 .example-browser__step.mobile-action { min-height:44px; padding:0 16px; }
 .example-browser__scene.paired {
+  --scene-outset:16px;
   width:calc(100% + 32px); margin:0 -16px;
   min-height:clamp(340px, 55svh, 560px);
 }

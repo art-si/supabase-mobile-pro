@@ -1,14 +1,15 @@
-// Adapted from LiquidGlass-Vue 0.7.1, src/site/ComponentDemo.vue and examples.
+// Adapted from LiquidGlass-Vue 0.11.0, src/site/ComponentDemo.vue and examples.
 // MIT, see vendor/liquid-glass/LICENSE.vue.txt. Keep the native DOM in the kit.
 import { defineComponent, ref, type Ref } from 'vue'
 import {
   h, type VNodeChild, GlassActionButton, GlassBadge, GlassButton, GlassButtonGroup, GlassCarousel,
   GlassCard, reactCard, GlassCheckbox, GlassDateReel, GlassDialog, GlassDropdownMenu,
   GlassInput, GlassMenu, GlassMenuTrigger, GlassMenuContent, GlassMenuItem, GlassMenuSeparator,
-  GlassPopover, GlassSearch, GlassSelect, GlassSheet, GlassSlideToConfirm, GlassSlider,
+  GlassPopover, GlassRadioGroup, GlassSearch, GlassSelect, GlassSheet, GlassSlideToConfirm, GlassSlider,
   GlassSwipeList, GlassSwitch, GlassTabs, GlassTabBar, GlassThinkingOrbs, GlassToaster,
   GlassAccordion, createToaster,
 } from '../web-glass-vue'
+import MobileAction from '../../../../components/actions/MobileAction/index.vue'
 import { changeWithSweep } from '../../../../composables/glass/glass-sweep'
 
 import { swipeOptions as mail } from '../../models/glass-swipe-examples'
@@ -44,24 +45,26 @@ const section = (id: string, title: string, content: VNodeChild) =>
     ]),
   ])
 const simple = (label: string, onClick: () => void) => h(GlassButton, { onClick }, () => label)
+const resetLink = (onClick: () => void) => h(MobileAction, { variant: 'link', onClick }, () => '还原演示')
 
 export default defineComponent({
   name: 'MobileGlassCatalog',
   setup() {
     const group = ref('展示'), page = ref(2), open = ref<string[]>([])
     const sheet = ref(false), dialog = ref(false), popover = ref(false)
-    const snap = ref(.6), repeat = ref(false), enabled = ref(true), amount = ref(68)
+    const snap = ref(.6), checked = ref(false), enabled = ref(true), amount = ref(68)
+    const repeat = ref<string | null>('all')
     const email = ref(''), query = ref(''), selected = ref('夜色'), date = ref('2026-12-10')
     const saved = ref(false), tab = ref('周'), nav = ref('首页')
     const picked = ref(''), menu = ref(''), dropdown = ref(''), alt = ref(false)
     const inbox = ref(mail.slice()), toaster = createToaster()
     const reset = (state: Ref<boolean>, render: () => VNodeChild) => [
       h('div', { key: state === done ? saveKey.value : slideKey.value, style: { width: '100%', display: 'grid', justifyItems: 'center' } }, [render()]),
-      state.value && h(GlassButton, { onClick: () => {
+      state.value && resetLink(() => {
         state.value = false
         if (state === done) saveKey.value++
         else slideKey.value++
-      } }, () => '还原演示'),
+      }),
     ]
     const saveKey = ref(0), slideKey = ref(0)
     const done = ref(false), unlocked = ref(false)
@@ -86,12 +89,13 @@ export default defineComponent({
       ])),
       section('GlassPopover', '气泡弹层', h(GlassPopover, { ...model(popover), label: '材质说明', trigger: '查看材质' },
         () => h('div', { style: { maxWidth: '200px' } }, [h('strong', '透明玻璃'), h('p', '微微磨砂，保留背景的层次。')]))),
-      section('GlassAccordion', '折叠面板', h(GlassAccordion, { ...model(open), items: [
+      section('GlassAccordion', '折叠面板', h(GlassAccordion, { ...model(open),
+        labels: { previous: '上一项', next: '下一项', close: '关闭回答' }, items: [
         { value: 'motion', title: '动态折射', content: '玻璃边缘会折弯光线。' },
         { value: 'style', title: '自定义样式', content: '用 CSS 变量调整颜色。' },
       ] })),
     ]
-    const checkbox = () => h(GlassCheckbox, { ...model(repeat), shape: 'circle', label: '记住此设备' })
+    const checkbox = () => h(GlassCheckbox, { ...model(checked), shape: 'circle', label: '记住此设备' })
     const openDrawer = () => simple('打开抽屉', () => { snap.value = .6; sheet.value = true })
     const form = () => [
       section('GlassInput', '输入框', h(GlassInput, { ...model(email), label: '电子邮箱', placeholder: 'name@example.com',
@@ -107,6 +111,10 @@ export default defineComponent({
         icon('M2 10V14M6 6V18M10 3V21M14 8V16M18 5V19M22 10V14'), h(GlassSwitch, { ...model(enabled), label: '环境光' }),
       ])),
       section('GlassCheckbox', '圆形复选框', checkbox()),
+      section('GlassRadioGroup', '单选组', h(GlassRadioGroup, {
+        ...model(repeat), orientation: 'horizontal', label: '循环播放',
+        options: [{ value: 'off', label: '关闭' }, { value: 'all', label: '列表' }],
+      })),
       section('GlassDateReel', '日期滚轮', h(GlassDateReel, { ...model(date), mode: 'date', label: '到访日期', locale: 'zh-CN', startYear: 2020, endYear: 2040 })),
     ]
     const actions = () => [
@@ -131,7 +139,7 @@ export default defineComponent({
         h(GlassSwipeList, { items: inbox.value, openLabel: '显示操作', closeLabel: '隐藏操作', exitAnimation: 'liquid',
           actions: [{ id: 'archive', label: '归档', tint: .18, radius: 22 }, { id: 'clear', label: '清除', material: 'clear', color: '#ee9aa8', tint: .22, radius: 14 }],
           onAction(_action, entry) { inbox.value = inbox.value.filter(m => m.id !== entry.id) },
-        }), inbox.value.length < mail.length && simple('还原演示', () => { inbox.value = mail.slice() }),
+        }), inbox.value.length < mail.length && resetLink(() => { inbox.value = mail.slice() }),
       ]),
       section('GlassDropdownMenu', '下拉菜单', [
         h(GlassDropdownMenu, { items: options('分享链接', '添加收藏', '创建副本'), label: '更多操作', onSelect: value => { dropdown.value = value } }),

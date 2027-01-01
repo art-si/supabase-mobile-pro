@@ -40,6 +40,11 @@ if (existsSync(modules)) for (const app of readdirSync(modules)) {
     assert.ok(displayed)
     assert.equal(displayed,content(resolve(import.meta.dirname,'fixtures/glass/react-documentation.ts')),
       'The Workspace React examples must match the documentation comparison')
+    const home = read(resolve(src, 'pages/home/index.vue'))
+    const startup = home.match(/<MobileStartup\b[^>]*:error="embeddedError"[^>]*>/)?.[0]
+    assert.match(startup ?? '', /\ssecondary-action="返回工作台"/)
+    assert.match(startup, /\sloading-action="返回工作台"/)
+    assert.doesNotMatch(startup, /\s:?action="[^"]*返回工作台/)
     continue
   }
   for (const file of appSources(src)) {
@@ -66,6 +71,9 @@ assert.deepEqual(components.sort(), [...inventory.map(([f]) => f), ...sharedFile
 const examples = resolve(upstream, '../../docs/demos')
 const docs = files(examples, '.tsx')
 const preview = shared('components/WebGlassReactDemo.vue')
+const arrow = read(resolve(upstream,'glass-action-button.tsx')).split('const Arrow =')[1].split('const Spinner =')[0]
+const arrowPaths = source => [...source.matchAll(/<path d="([^"]+)"/g)].map(match=>match[1])
+assert.deepEqual(arrowPaths(shared('components/MobileGlassActionButton.vue').split('<slot v-else name="icon">')[1].split('</slot>')[0]),arrowPaths(arrow))
 const registry = shared('web-glass-examples.ts')
 const ids = [...registry.matchAll(/id: '([^']+)'/g)].map(match => match[1])
 const comparisonPage = read(resolve(import.meta.dirname, 'fixtures/MobileGlass.vue'))
@@ -136,21 +144,31 @@ const pinned = [
   'glass-tab-bar-motion.ts','glass-adapt.ts','engine.ts','dom-snapshot.ts','glass-gather.ts','glass-sweep.ts','glass-wave-model.ts','glass-wave-renderer.ts',
   'controls/glass/draw.ts','controls/glass/physics.ts','controls/glass/runtime.ts','controls/glass/tokens.ts',
 ]
-// Reviewed adaptations documented in vendor/liquid-glass/README.md. Pin both
-// sides so a change to either the React sources or the mobile port fails.
-const adaptations = {
-  'engine.ts': '12622d47c51fddb21bfd1c74d6f0ae524550fb626437b5e2ddf586305db140ac', // async linking
-  'dom-snapshot.ts': 'e1798cf5f465f98443fe6aa89be12200fe8dff2a6de9ef591a4bf947035194ea', // wrapped CJK labels
-}
-// 4.0.4+ includes lazy shader variants and parallel linking upstream.
+// The two H5 ports add opt-in deferred linking and actual CJK line breaks.
+// Pin the complete LF-normalized files on both sides. Revisit the port when
+// either side changes, including when updating to a new upstream checkout.
+const ports = new Map([
+  ['engine.ts', {
+    upstream: 'be9cc882649371717ba430a4cc2f82d81e7bfd633382be2483e9f7180d541ea5',
+    local: '7d353a3beb9cb3b2d21e8a11345c06f62059e7695890d9b5f83393f0d5f30173',
+  }],
+  ['dom-snapshot.ts', {
+    upstream: 'a9d00276d5080f2565e9c35f3ebd2b1f457df642fc4b8c120b45f7953476807a',
+    local: 'fec85539e00f2266845f608c0a6b3b59d88c94ac829eb5003253e56b0958b4cb',
+  }],
+])
+const digest = source => createHash('sha256').update(source).digest('hex')
 for (const file of pinned) {
   const local = read(resolve(core,'vendor/liquid-glass',file))
   const reference = read(resolve(upstream,file))
   if (file === 'engine.ts') assert.match(local, /beside\.COMPLETION_STATUS_KHR/)
-  if (adaptations[file]) {
-    const digest = createHash('sha256').update([reference, local].join('\0')).digest('hex')
-    assert.equal(digest, adaptations[file], 'Review upstream and local adaptations to ' + file)
-  } else assert.equal(local === reference, true, file + ' diverged from the local checkout')
+  const port = ports.get(file)
+  if (port) {
+    assert.equal(digest(reference), port.upstream, 'Review upstream changes to ' + file)
+    assert.equal(digest(local), port.local, 'Review the H5 adaptation of ' + file)
+  } else {
+    assert.equal(local === reference, true, file + ' diverged from the local checkout')
+  }
 }
 // Keep both the animation and the optics in sync. A change in demo geometry
 // can look like a material defect. Verify every grid against the actual checkout.
@@ -169,6 +187,18 @@ assert.ok(surfaceKit.includes("host.addEventListener('glass-measure'") && surfac
 // Vue owns the DOM and selection. Keep the motion, optics and text painter in sync with GlassLens.
 const lensSource = read(resolve(upstream,'glass-lens.tsx'))
 const lensPort = shared('vendor/liquid-glass/glass-lens.ts')
+// Only the text-node paint loop differs here. Both lens layers must follow
+// the line breaks used by the DOM snapshot. Check both bodies before comparing
+// the remaining optics and gestures to the original source.
+const paint = [lensSource, lensPort].map(source => {
+  const from = source.indexOf('range.selectNodeContents(n)')
+  const to = source.indexOf('  walk(root)', from)
+  assert.ok(from >= 0 && to > from, 'Missing lens text paint loop')
+  return source.slice(from, to)
+})
+assert.match(paint[1], /wrappedTextLines\(n, n\.textContent, range\)/)
+assert.equal(digest(paint.join('\0')), '5b9af97cd23cac573618f0feafb1f8bc77bfcd9a6a21f5a90562b37a22734643',
+  'Review the lens text adaptation')
 assert.ok(surfaceKit.includes('bindGlassLens(host, engine)'))
 assert.ok(lensPort.includes('drawAround(around, root,') && !lensPort.includes('document.body'))
 // The options painter uses the browser's actual CJK line breaks. Compare all
@@ -178,7 +208,7 @@ const painters = [
   lensPort.slice(lensPort.indexOf('const OPTION_UNITS ='), lensPort.indexOf('export function bindGlassLens')),
 ]
 assert.match(painters[1], /wrappedTextLines\(n, n.textContent, range\)/)
-assert.equal(createHash('sha256').update(painters.join('\0')).digest('hex'),
+assert.equal(digest(painters.join('\0')),
   '827dcc1aba9d0043b6f3dbc772117dd360951fa9ab76088b3d05742d5c028446', 'Review tab lens text painting')
 for (const [start,end] of [
   ['const luminance =','const options ='],
@@ -199,6 +229,33 @@ for (const line of ['const HOVER_SPEED = 3.5','const HOVER_ACCEL = 1.6','Math.ro
 const mirror = surfaceKit.match(/function mirrorPigment\([\s\S]*?\n\}/)?.[0] ?? ''
 assert.ok(mirror.includes('style.backgroundColor') && mirror.includes('ctx.roundRect'))
 assert.doesNotMatch(mirror,/drawDom|drawImage|drawAround|textContent|innerText|innerHTML/)
+for (const component of ['glass-input', 'glass-search']) {
+  const field = read(resolve(upstream, component + '.tsx'))
+  assert.match(field, /const tint = ownTint \?\? 0\.74/)
+  assert.match(field, /mirror: 0\.25/)
+}
+assert.ok(surfaceKit.includes('face.kitLight = .74'))
+assert.ok(surfaceKit.includes("input && host.closest('.paired[data-glass-scene]:is(.glass-input-basic,.glass-search-basic)')"))
+assert.ok(surfaceKit.includes("input ? ':scope > .subscribe.mobile-action--primary'"))
+const fieldReflection = surfaceKit.match(/reflection: peers\.length \? \{([\s\S]*?)\n +\} : undefined/)?.[1] ?? ''
+assert.match(fieldReflection, /mirrorPigment\(around, peers, box, reach\)/)
+assert.doesNotMatch(fieldReflection, /drawDom|drawImage|textContent|innerText|innerHTML|\.value\b/)
+const examplesOnly = surfaceKit.match(/function exampleMirrors\([\s\S]*?\n\}/)?.[0] ?? ''
+assert.match(surfaceKit,/frame: overlay \? frameOf\(darkCard\) : undefined/)
+assert.match(surfaceKit,/border: overlay \? undefined/)
+assert.match(examplesOnly,/:scope > \.kit-types > \.sample-btn/)
+assert.match(examplesOnly,/:scope > \.kit-open/)
+assert.doesNotMatch(examplesOnly,/\.kit-custom|\.glass-toast__body/)
+assert.match(examplesOnly, /host\.closest\('\.paired\[data-glass-scene\]'\)/)
+assert.doesNotMatch(examplesOnly, /document\.|innerHTML|textContent|\.value\b/)
+const mirrors = surfaceKit.match(/function mirrorExamples\([\s\S]*?\n\}/)?.[0] ?? ''
+assert.match(mirrors,/\.kit-types > \.sample-btn\[data-material="clear"\]/)
+assert.match(mirrors,/:scope > canvas\[data-glass-lens\]/)
+assert.match(mirrors,/el instanceof HTMLCanvasElement && el !== lens/)
+assert.doesNotMatch(mirrors,/document\.|innerHTML|textContent|\.value\b/)
+for(const id of ['glass-sweep-options','glass-toast-types','glass-select-basic','glass-select-search']){
+  assert.ok(examplesOnly.includes('.'+id),'Missing reflected caption for '+id)
+}
 const cardOptics = read(resolve(upstream,'glass-card.tsx'))
 for (const [source, params] of [[cardOptics,['const TINT = 0.85','tint: 0.62','borderWidth: 0.95','const BLUR = 3']],
   [accordion,['const TINT = 0.6','borderWidth: 0.3','frostMix: 0.89','const BLUR = 10.25']]]) {
@@ -225,7 +282,7 @@ for (const [start, end, pin] of [
     assert.ok(tiles >= 0 && from > tiles && to > from, 'Missing accordion block ' + start)
     return source.slice(from,to)
   })
-  assert.equal(createHash('sha256').update(pair.join('\0')).digest('hex'), pin, 'Review accordion adaptation ' + start)
+  assert.equal(digest(pair.join('\0')), pin, 'Review accordion adaptation ' + start)
   expectedFold = expectedFold.replace(pair[0], () => pair[1])
 }
 assert.equal(expectedFold === localFolding, true, 'Accordion frame, pill or tile logic differs from upstream')
@@ -291,13 +348,15 @@ assert.ok(bend.length && shared('vendor/liquid-glass/glass-carousel.ts').include
 console.log(`PASS ${inventory.length} Vue mappings + Sweep, ${docs.length} paired demos indexed, ${pinned.length} runtime files, accordion pills and tiles, counter drums, slide springs and optics, carousel edges and renderer import boundary`)
 
 // The Vue catalog is optional for installations with just the React checkout.
-const vueRoot = resolve(process.argv[3] || resolve(import.meta.dirname, '../../LiquidGlass-Vue'))
+const vuePath = process.argv.slice(3).find(arg => !arg.startsWith('--'))
+const vueRoot = resolve(vuePath || resolve(import.meta.dirname, '../../LiquidGlass-Vue'))
+if (vuePath) assert.ok(existsSync(resolve(vueRoot, 'src/site/ComponentDemo.vue')), 'Missing Vue demo source')
 if (existsSync(resolve(vueRoot, 'src/site/ComponentDemo.vue'))) {
   const entry = read(resolve(vueRoot, 'src/components/index.ts'))
   const docs = read(resolve(vueRoot, 'src/site/ComponentDemo.vue'))
   const sample = shared('web-glass-catalog.ts')
   const names = [...docs.matchAll(/slug === '([\w-]+)'/g)].map(([, slug]) =>
-    slug === 'sweep' ? 'sweepPage' : slug === 'toast' ? 'GlassToaster' :
+    slug === 'sweep' ? 'sweepPage' : slug === 'toast' ? 'GlassToaster' : slug === 'radio' ? 'GlassRadioGroup' :
       'Glass' + slug.replace(/(^|-)([a-z])/g, (_, _dash, c) => c.toUpperCase()))
   const stages = new Set([...sample.matchAll(/section\('([\w]+)'/g)].map(([, name]) => name))
   assert.deepEqual([...stages].sort(), names.sort(), 'Review every Vue demo, including additions')
