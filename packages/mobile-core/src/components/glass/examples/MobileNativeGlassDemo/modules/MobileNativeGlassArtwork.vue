@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { calendarLegend } from '../../../../../utils/glass/models/glass-preview'
+import { createGlassPreview } from '../../../../../utils/glass/models/glass-preview'
 import { computed, getCurrentInstance, inject, nextTick, onMounted, ref, watch } from 'vue'
 import { onPageHide, onPageShow } from '@dcloudio/uni-app'
 import { systemInsetsKey } from '../../../../../composables/layout/system-insets'
 import { useControlGlass } from '../../../../../stores/appearance/display-settings'
 import { bindGlass } from '../../../../../utils/glass/render/glass-binding'
-import { pills, badges, apps, typeSizes, gaugeLevels, dockIcons } from '../../../../../composables/glass/examples/glass-example-state'
+import { pills, badges, apps, dockIcons } from '../../../../../composables/glass/examples/glass-example-state'
 import { artworkLayout, cornerBackdrop, ticketBackdrop, ticketBands } from '../../../../../utils/glass/models/glass-artwork-layout'
 import { activityImage, coverImage, wallpaperImage, weatherImages } from '../../../../../utils/glass/native/native-glass-artwork'
 import MobileAction from '../../../../actions/MobileAction/index.vue'
@@ -34,6 +34,7 @@ function measure() {
 const layout = computed(()=>artworkLayout(measured.value || viewport.value-40,viewport.value))
 watch(viewport,()=>nextTick(measure),{flush:'post'})
 const today = new Date()
+const { card, ring: arc, bar, gauges, legend, badges: labels, rows } = createGlassPreview(today)
 const weekday = today.toLocaleDateString(undefined,{weekday:'long'})
 
 const weather = computed(()=>weatherImages(ink.value))
@@ -92,15 +93,15 @@ watch(playing,(active,_,cleanup)=>{
       <MobileGlassCard class="weather" live>
         <view>
           <view class="row">
-            <text class="city" :style="{color:ink}">Calendar</text>
+            <text class="city" :style="{color:ink}">{{ card.title }}</text>
             <image :src="weather.navigation" aria-hidden="true" class="plane" />
           </view>
-          <text class="temp" :style="{color:ink}">{{ today.getDate() }}</text>
+          <text class="temp" :style="{color:ink}">{{ card.value }}</text>
         </view>
         <view>
           <image :src="weather.cloud" aria-hidden="true" class="sky" />
-          <text class="forecast" :style="{color:ink}">{{ weekday }}</text>
-          <text class="forecast" :style="{color:ink,opacity:.8}">{{ today.getFullYear() }} · {{ today.getMonth() + 1 }}</text>
+          <text class="forecast" :style="{color:ink}">{{ card.label }}</text>
+          <text class="forecast" :style="{color:ink,opacity:.8}">{{ card.note }}</text>
         </view>
       </MobileGlassCard>
       <MobileGlassCard v-if="layout.calendar" live class="agenda" style="padding:20px">
@@ -109,7 +110,7 @@ watch(playing,(active,_,cleanup)=>{
           <text class="day" :style="{color:ink}">{{today.getDate()}}</text>
         </view>
         <view>
-          <view v-for="(event,i) in calendarLegend" :key="event.title" class="event" :style="{marginTop:i?'8px':'0px'}">
+          <view v-for="(event,i) in legend" :key="event.title" class="event" :style="{marginTop:i?'8px':'0px'}">
             <view class="event-line" :style="{backgroundColor:event.colour}" />
             <view>
               <text class="event-title" :style="{color:ink}">{{event.title}}</text>
@@ -128,14 +129,14 @@ watch(playing,(active,_,cleanup)=>{
             <image :src="ring" aria-label="70%" :style="{width:layout.ring+'px',height:layout.ring+'px'}"/>
             <view>
               <view class="row">
-                <text class="figure" :style="{color:ink,fontSize:layout.large?'26px':'20px',lineHeight:layout.large?'26px':'20px'}">70</text>
-                <text class="figure" :style="{color:ink,fontSize:layout.large?'26px':'20px',lineHeight:layout.large?'26px':'20px',opacity:.5}">/100</text>
+                <text class="figure" :style="{color:ink,fontSize:layout.large?'26px':'20px',lineHeight:layout.large?'26px':'20px'}">{{ arc.value }}</text>
+                <text class="figure" :style="{color:ink,fontSize:layout.large?'26px':'20px',lineHeight:layout.large?'26px':'20px',opacity:.5}">/{{ arc.max }}</text>
               </view>
-              <text class="move" :style="{fontSize:layout.large?'11px':'10px'}">ARC · PERCENT</text>
+              <text class="move" :style="{fontSize:layout.large?'11px':'10px'}">{{ arc.label }}</text>
             </view>
           </MobileGlassCard>
           <MobileGlassCard backdrop class="widget" :style="square">
-            <view v-for="device in gaugeLevels" :key="device[0]">
+            <view v-for="device in gauges" :key="device[0]">
               <view class="row">
                 <MobileGlassIcon :glyph="device[2]" name="phone" size="14px" :color="ink"/>
                 <text class="device grow" :style="{color:ink,fontSize:layout.large?'12px':'11px',marginLeft:layout.large?'6px':'4px'}">{{device[0]}}</text>
@@ -151,15 +152,15 @@ watch(playing,(active,_,cleanup)=>{
           :style="{marginTop:layout.gap+'px',padding:layout.recordPadding+'px',height:layout.recordHeight+'px'}">
           <image :src="coverImage" aria-hidden="true" class="album" :style="{width:layout.cover+'px',height:layout.cover+'px',marginRight:layout.recordPadding+'px'}"/>
           <view class="grow">
-            <text class="playing" :style="{color:ink}">PROGRESS BAR</text>
-            <text class="track-name" :style="{color:ink}">Bar length</text>
-            <text class="artist" :style="{color:ink}">Linear fill</text>
+            <text class="playing" :style="{color:ink}">{{ bar.title }}</text>
+            <text class="track-name" :style="{color:ink}">{{ bar.label }}</text>
+            <text class="artist" :style="{color:ink}">{{ bar.note }}</text>
             <view class="progress" :style="{backgroundColor:track,marginTop:'12px'}">
               <view class="bar" :style="{backgroundColor:ink,width:'38%'}"/>
             </view>
             <view class="between" style="margin-top:6px">
-              <text class="time" :style="{color:ink}">38%</text>
-              <text class="time" :style="{color:ink}">100%</text>
+              <text class="time" :style="{color:ink}">{{ bar.value }}</text>
+              <text class="time" :style="{color:ink}">{{ bar.max }}</text>
             </view>
           </view>
         </MobileGlassCard>
@@ -177,18 +178,18 @@ watch(playing,(active,_,cleanup)=>{
       </view>
     </view>
     <view v-else-if="example==='glass-badge-inline'" :style="{width:layout.palette+'px'}">
-      <view v-for="(plan,i) in typeSizes" :key="plan[0]" class="plan row" :style="{backgroundColor:paper,marginTop:i?'8px':'0px'}">
+      <view v-for="(row,i) in rows" :key="row[0]" class="plan row" :style="{backgroundColor:paper,marginTop:i?'8px':'0px'}">
         <view class="grow">
           <view class="row">
-            <text class="title" :style="{color:ink}">{{plan[0]}}</text>
+            <text class="title" :style="{color:ink}">{{row[0]}}</text>
             <view v-if="i===1" style="margin-left:10px">
-              <MobileGlassBadge flow label="Popular" :width="72" paint="#7f22fe" ink="#ffffff" dot-color="#c4b5fd"
+              <MobileGlassBadge flow :label="labels.highlight" :width="72" paint="#7f22fe" ink="#ffffff" dot-color="#c4b5fd"
                 :backdrop="paperBackdrop" />
             </view>
           </view>
-          <text class="note" :style="{color:muted}">{{plan[2]}}</text>
+          <text class="note" :style="{color:muted}">{{row[2]}}</text>
         </view>
-        <text class="price" :style="{color:ink}">{{plan[1]}}</text>
+        <text class="price" :style="{color:ink}">{{row[1]}}</text>
       </view>
     </view>
     <view v-else-if="example==='glass-badge-colors'">
@@ -221,14 +222,14 @@ watch(playing,(active,_,cleanup)=>{
         <view class="disc"><view class="pink"><view class="centre"/></view></view>
       </view>
       <view class="between product-info">
-        <text class="title" :style="{color:ink}">Text contrast</text>
+        <text class="title" :style="{color:ink}">{{ labels.title }}</text>
         <view class="row">
-          <text class="old" :style="{color:note}">Aa</text>
-          <text class="sale-price" :style="{color:ink}">Aa</text>
+          <text class="old" :style="{color:note}">{{ labels.before }}</text>
+          <text class="sale-price" :style="{color:ink}">{{ labels.after }}</text>
         </view>
       </view>
       <view class="tag">
-        <MobileGlassBadge flow label="Sale" dot-color="#ffd60a" paint="#ec003f" ink="#ffffff"
+        <MobileGlassBadge flow :label="labels.label" dot-color="#ffd60a" paint="#ec003f" ink="#ffffff"
           :backdrop="productBackdrop" />
       </view>
     </view>
@@ -237,9 +238,9 @@ watch(playing,(active,_,cleanup)=>{
         <view v-for="bg in ticketBands" :key="bg" :style="{backgroundColor:bg,flex:1}"/>
       </view>
       <text class="ticket-title">Colour Fields</text>
-      <text class="ticket-info">Four bands · Tinted glass</text>
+      <text class="ticket-info">{{ labels.note }}</text>
       <view class="sold">
-        <MobileGlassBadge flow label="Sold out" dot-color="#ffd60a" :speed=".25" :tint=".35" :width="96"
+        <MobileGlassBadge flow :label="labels.tint" dot-color="#ffd60a" :speed=".25" :tint=".35" :width="96"
           paint="#000000" ink="#ffffff" :backdrop="bands" />
       </view>
     </view>

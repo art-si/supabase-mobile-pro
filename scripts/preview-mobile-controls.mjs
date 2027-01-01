@@ -32,7 +32,12 @@ if (!process.argv.includes('--starter')) {
   const page = target === 'h5' && process.argv.includes('--example')
     ? join(root, 'examples/pages/Home.vue')
     : join(import.meta.dirname, 'fixtures', fixture)
-  copyFileSync(page, join(app, 'src/pages/home/index.vue'))
+  const home = join(app, 'src/pages/home')
+  copyFileSync(page, join(home, 'index.vue'))
+  if (page === join(import.meta.dirname, 'fixtures/MobileGlass.vue')) {
+    mkdirSync(join(home, 'glass'), { recursive: true })
+    copyFileSync(join(import.meta.dirname, 'fixtures/glass/react-documentation.ts'), join(home, 'glass/react-documentation.ts'))
+  }
 }
 const cli = join(root, 'scripts/mobile-cli.mjs')
 const classic = ['h5', 'mp-weixin'].includes(target)

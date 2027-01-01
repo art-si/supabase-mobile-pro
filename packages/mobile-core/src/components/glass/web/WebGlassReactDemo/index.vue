@@ -25,26 +25,21 @@ import MobileGlassToast from '../../controls/MobileGlassToast/index.vue'
 import MobileConfirmDialog from '../../../overlays/MobileConfirmDialog/index.vue'
 import {
   useGlassExampleState, spans, pillars, palettes, fruit, seeds, library, moreActions, sizes, questions,
-  dockIcons, badges, apps, waveOptions, sides, simpleActions, album, tips,
-  typeSamples, actions, reminders, searchLayers, reelButtons, speeds, pills,
+  dockIcons, badges, apps, waveOptions, sides, simpleActions, album, actions, reminders, searchLayers, reelButtons, speeds, pills,
 } from '../../../../composables/glass/examples/glass-example-state'
+import { createGlassPreview, type GlassPreview } from '../../../../utils/glass/models/glass-preview'
 import { exampleGrid, glassCities } from '../../../../utils/glass/web/examples/web-glass-examples'
 import { elementOf, nativeFieldOf, type ElementTarget } from '../../../../composables/forms/form-focus'
 import GlassTabBar from './modules/WebGlassTabBar.vue'
 
-const demoProps = defineProps<{ example: string; releaseOnly?: boolean; loop?: boolean }>()
+const demoProps = defineProps<{ example: string; releaseOnly?: boolean; loop?: boolean; content?: GlassPreview }>()
 // The host keys each example by id to reset timers, form state and focus.
 const example = demoProps.example
 const today = new Date()
 const weekday = today.toLocaleDateString(undefined, { weekday: 'long' })
-// Static artwork from the React card demos (2107a389), confined to this gallery.
-const agendaEvents = [
-  { title: 'Design review', note: '10:00 · Studio', colour: '#0a84ff' },
-  { title: 'Team standup', note: '14:30 · Room 4', colour: '#ff6b3d' },
-]
-const batteries = [
-  ['Phone', 82, 'Smartphone'], ['Earbuds', 64, 'Headphones'], ['Watch', 18, 'SmartWatch01'],
-] as const
+const content = demoProps.content ?? createGlassPreview(today)
+const { card, counter, ring, bar, palette, dialog, tip, transition, validation } = content
+const { tips, typeSamples } = content.messages
 
 const {
   city, range, month, deploying, deployed, resetDeployment, deploy, slide, pillar, notice, board, draft, editing,
@@ -54,13 +49,7 @@ const {
   alarm, stopped, stopAlarm, viewOptions, setView, copied, removed, suppress, draftResult, removeSample, confirmRemoval, saveBoard,
   sequence, notify, sender, reply, details, retryLabel, toastKind, showType, receive, checks, sliders, switches,
   reminder, remind, find, opened, openResult, dateISO, timeISO, preset, delivery, email, message, subscribed, subscribe,
-} = useGlassExampleState(example)
-const distance: Record<string, string> = { day: '8.4', week: '52.1', month: '214', year: '2,480' }
-const plans = [
-  ['Starter', '$0', 'One project, community support'],
-  ['Team', '$24', 'Unlimited projects, shared library'],
-  ['Scale', '$96', 'Audit log, SSO and priority support'],
-] as const
+} = useGlassExampleState(example, content.messages)
 // The SDK focuses the popup itself on touch. Uni's normalized pointer
 // event can drop pointerType, so listen on the actual opener before click.
 const dialogByTouch = ref(false)
@@ -199,30 +188,30 @@ const cells = exampleGrid(example)?.opacity ?? []
         <view class="kit-widget-grid" data-glass-card-group="">
           <MobileGlassCard backdrop class="kit-widget">
             <view class="kit-ring" role="img" aria-label="70%"><MobileGlassIcon name="heart" glyph="Flame" size="16px"/></view>
-            <view class="kit-cal">420<text style="opacity:.5">/600</text><view>Move · kcal</view></view>
+            <view class="kit-cal">{{ ring.value }}<text style="opacity:.5">/{{ ring.max }}</text><view>{{ ring.label }}</view></view>
           </MobileGlassCard>
           <MobileGlassCard backdrop class="kit-widget">
-            <view v-for="([name,level,glyph]) in batteries" :key="name">
+            <view v-for="([name,level,glyph]) in content.gauges" :key="name">
               <view class="kit-device"><MobileGlassIcon :glyph="glyph" name="phone" size="14px"/><text style="flex:1">{{name}}</text><text style="opacity:.6">{{level}}%</text></view>
               <view class="kit-progress"><view :style="{width:level+'%',background:level>20?'#30d158':'#ff375f'}"/></view>
             </view>
           </MobileGlassCard>
           <MobileGlassCard backdrop class="kit-record">
             <view class="kit-vinyl" aria-hidden="true"/><view style="flex:1;min-width:0">
-              <view style="opacity:.6;letter-spacing:.025em;text-transform:uppercase">Now playing</view>
-              <view class="kit-track" style="font-size:17px;margin-top:4px;line-height:1.25;letter-spacing:-.01em">Slow Liquid</view>
-              <view class="kit-track" style="opacity:.6;font-size:13px;font-weight:500">Glasswork</view>
+              <view style="opacity:.6;letter-spacing:.025em;text-transform:uppercase">{{ bar.title }}</view>
+              <view class="kit-track" style="font-size:17px;margin-top:4px;line-height:1.25;letter-spacing:-.01em">{{ bar.label }}</view>
+              <view class="kit-track" style="opacity:.6;font-size:13px;font-weight:500">{{ bar.note }}</view>
               <view class="kit-progress" style="margin-top:12px"><view style="width:38%;background:currentColor"/></view>
-              <view class="kit-duration"><text>1:12</text><text>-2:04</text></view>
+              <view class="kit-duration"><text>{{ bar.value }}</text><text>{{ bar.max }}</text></view>
             </view>
           </MobileGlassCard>
         </view>
       </view>
       <view v-else-if="example==='glass-dialog-inline'" class="kit-album" data-glass-scene="">
-        <view class="kit-photos" data-glass-decor="" aria-hidden="true"><view>Lisbon, May <text>8 photos</text></view><view v-for="bg in album" :key="bg" :style="{background:bg}" /></view>
-        <MobileAction ref="dialogTrigger" glass-material="clear" class="sample-btn" @click="editing=true"><MobileGlassIcon name="link-45deg" glyph="Link02" size="18px"/>{{copied?'Link copied':'Share album'}}</MobileAction>
-        <MobileConfirmDialog inline v-model="editing" :initial-focus="dialogByTouch ? ':scope' : undefined" title="Share This Album" message="Anyone with the link can see all 8 photos. You can turn it off at any time."
-          confirm-text="Copy Link" cancel-text="Not Now" :destructive="false" @confirm="copied=true" />
+        <view class="kit-photos" data-glass-decor="" aria-hidden="true"><view>{{ palette.title }} <text>{{ palette.count }}</text></view><view v-for="bg in album" :key="bg" :style="{background:bg}" /></view>
+        <MobileAction ref="dialogTrigger" glass-material="clear" class="sample-btn" @click="editing=true"><MobileGlassIcon name="link-45deg" glyph="Link02" size="18px"/>{{ copied ? palette.done : palette.open }}</MobileAction>
+        <MobileConfirmDialog inline v-model="editing" :initial-focus="dialogByTouch ? ':scope' : undefined" :title="palette.dialog" :message="palette.hint"
+          :confirm-text="palette.confirm" :cancel-text="palette.cancel" :destructive="false" @confirm="copied=true" />
       </view>
       <view v-else-if="example==='glass-slide-to-confirm-mirror'" class="kit-clock">
         <view><view class="kit-wake"><MobileGlassIcon glyph="AlarmClock" name="clock" size="20px"/><view><text class="kit-light">Time to</text> wake up</view></view><view class="kit-time">{{alarm}}</view></view>
@@ -328,8 +317,8 @@ const cells = exampleGrid(example)?.opacity ?? []
         <view><MobileGlassButtonGroup material="clear" v-for="size in sizes" :key="size" :size="size" :label="size" :items="['Cut','Copy','Paste'].map(label=>({id:label,label}))" /></view>
       </view>
       <view v-else-if="example==='glass-tabs-basic'" class="distance">
-        <MobileGlassCounter :value="distance[range]" unit="km" />
-        <text class="distance-note">Distance this {{ range }}</text>
+        <MobileGlassCounter :value="counter.values[range]" :unit="counter.unit" />
+        <text class="distance-note">{{ counter.label }} {{ range }}</text>
         <MobileSegmented surface="hybrid" keyboard-activation="radio" label="Range" fit v-model="range" :options="spans" single-row />
       </view>
       <view v-else-if="example==='glass-action-button-basic'" class="deploy">
@@ -350,11 +339,11 @@ const cells = exampleGrid(example)?.opacity ?? []
         </view>
       </view>
       <view v-else-if="example==='glass-badge-inline'" class="kit-plans">
-        <view v-for="([plan,price,note],i) in plans" :key="plan" class="kit-plan">
+        <view v-for="([name,value,note],i) in content.rows" :key="name" class="kit-plan">
           <view class="kit-plan-copy">
-            <view class="kit-tier">{{plan}}<MobileGlassBadge v-if="i===1" flow label="Popular" dot-color="#c4b5fd" class="kit-popular"/></view>
+            <view class="kit-tier">{{name}}<MobileGlassBadge v-if="i===1" flow :label="content.badges.highlight" dot-color="#c4b5fd" class="kit-popular"/></view>
             <view class="kit-note">{{note}}</view>
-          </view><text class="kit-plan-price">{{price}}</text>
+          </view><text class="kit-plan-price">{{value}}</text>
         </view>
       </view>
       <view v-else-if="example==='glass-badge-colors'" class="kit-apps">
@@ -373,16 +362,16 @@ const cells = exampleGrid(example)?.opacity ?? []
       </view>
       <view v-else-if="example==='glass-badge-product'" class="kit-product" data-glass-scene="">
         <view class="kit-cover" aria-hidden="true" data-glass-decor=""><view><view><view/></view></view></view>
-        <view class="kit-price">Night Drive LP <view class="kit-amount"><text>$26</text> $18</view></view>
-        <MobileGlassBadge flow label="Sale" dot-color="#ffd60a" class="kit-sale" />
+        <view class="kit-price">{{ content.badges.title }} <view class="kit-amount"><text>{{ content.badges.before }}</text> {{ content.badges.after }}</view></view>
+        <MobileGlassBadge flow :label="content.badges.label" dot-color="#ffd60a" class="kit-sale" />
       </view>
       <view v-else-if="example==='glass-badge-tint'" class="kit-ticket" data-glass-scene="">
         <view class="kit-bands" aria-hidden="true" data-glass-decor="">
           <view v-for="bg in ['#0a84ff','#ff375f','#ffd60a','#30d158']" :key="bg" :style="{background:bg,flex:1}"/>
         </view>
         <view>Colour Fields</view>
-        <view style="font-size:15px;line-height:1.5;font-weight:400;opacity:.8;margin-top:4px">Tonight, 21:00 · Hall B</view>
-        <MobileGlassBadge flow label="Sold out" dot-color="#ffd60a" :speed=".25" :tint=".35" class="kit-sold" />
+        <view style="font-size:15px;line-height:1.5;font-weight:400;opacity:.8;margin-top:4px">{{ content.badges.note }}</view>
+        <MobileGlassBadge flow :label="content.badges.tint" dot-color="#ffd60a" :speed=".25" :tint=".35" class="kit-sold" />
       </view>
       <view v-else-if="example==='glass-badge-basic'" class="badge-month">
         <text class="month">{{ month }}</text>
@@ -396,13 +385,13 @@ const cells = exampleGrid(example)?.opacity ?? []
           </view>
         </view>
         <MobileGlassCard live class="weather">
-          <view><view class="place">Istanbul<view class="plane" aria-hidden="true" /></view><text class="temp">16°</text></view>
-          <view class="forecast"><view class="sky" aria-hidden="true" /><text>Cloudy</text><text style="opacity:.8">H:19° L:15°</text></view>
+          <view><view class="place">{{ card.title }}<view class="plane" aria-hidden="true" /></view><text class="temp">{{ card.value }}</text></view>
+          <view class="forecast"><view class="sky" aria-hidden="true" /><text>{{ card.label }}</text><text style="opacity:.8">{{ card.note }}</text></view>
         </MobileGlassCard>
         <MobileGlassCard live class="agenda">
           <view class="agenda-head">{{ weekday }}<text>{{ today.getDate() }}</text></view>
           <view>
-            <view v-for="event in agendaEvents" :key="event.title" class="agenda-row">
+            <view v-for="event in content.legend" :key="event.title" class="agenda-row">
               <view class="agenda-line" :style="{backgroundColor:event.colour}" />
               <view>{{ event.title }}<text>{{ event.note }}</text></view>
             </view>
@@ -430,7 +419,7 @@ const cells = exampleGrid(example)?.opacity ?? []
           <MobileAction glass-material="clear" class="sample-btn" @click="draftResult?draftResult='':editing=true">
             <MobileGlassIcon name="close" :glyph="draftResult?'FileEdit':'Cancel01'" size="18px"/>{{draftResult||'Close Draft'}}
           </MobileAction>
-          <MobileConfirmDialog v-model="editing" title="Save the changes to “Spring launch”?" alert message="If you don’t, they will be lost.">
+          <MobileConfirmDialog v-model="editing" :title="dialog.prompt" alert message="If you don’t, they will be lost.">
             <template #actions="{close}">
               <view class="kit-stack">
                 <MobileAction class="mobile-confirm__cancel" @click="close('cancel')">Cancel</MobileAction>
@@ -454,9 +443,9 @@ const cells = exampleGrid(example)?.opacity ?? []
           <MobileGlassToast v-model="notice" :sequence="sequence" less-label="Show less" clear-label="Clear" :kind="toastKind" :description="details" side="bottom" align="end" :action-label="retryLabel" @action="showType(4)"/>
         </view>
         <view v-else-if="example==='glass-toast-custom'" class="kit-custom">
-          <MobileAction class="sample-btn" glass-material="clear" @click="receive"><MobileGlassIcon name="message" glyph="Mail01" size="18px"/>New message</MobileAction>
+          <MobileAction class="sample-btn" glass-material="clear" @click="receive"><MobileGlassIcon name="message" glyph="Mail01" size="18px"/>{{ tip.show }}</MobileAction>
           <view style="min-height:20px;color:#737373">{{reply}}</view>
-          <MobileGlassToast v-model="notice" :sequence="sequence" less-label="Show less" clear-label="Clear" side="bottom" :description="tips[sender]?.[1]" action-label="Reply" :duration="8000" @action="reply='Replying to '+$event">
+          <MobileGlassToast v-model="notice" :sequence="sequence" less-label="Show less" clear-label="Clear" side="bottom" :description="tips[sender]?.[1]" :action-label="tip.action" :duration="8000" @action="reply=tip.selected+' '+$event">
             <template #icon="{ text }"><view class="kit-initial" :style="{background:tips.find(s=>s[0]===text)?.[3]}">{{tips.find(s=>s[0]===text)?.[2]}}</view></template>
           </MobileGlassToast>
         </view>
@@ -489,7 +478,7 @@ const cells = exampleGrid(example)?.opacity ?? []
           <MobileAction ref="dialogTrigger" class="kit-open" data-mobile-popup="grow" @click="beginRename">
             <MobileGlassIcon glyph="Pencil" name="pencil" size="18px" />{{ board }}
           </MobileAction>
-          <MobileConfirmDialog v-model="editing" title="Rename Board" message="Everyone on the team will see the new name."
+          <MobileConfirmDialog v-model="editing" title="Rename Board" :message="dialog.hint"
             cancel-text="Cancel" confirm-text="Save" :destructive="false" keep-open-on-confirm @confirm="renameForm?.requestSubmit()"
             :initial-focus="dialogByTouch ? ':scope' : 'input'">
             <RenameForm />
@@ -502,12 +491,12 @@ const cells = exampleGrid(example)?.opacity ?? []
           <MobileGlassToast v-model="notice" :sequence="sequence" less-label="Show less" clear-label="Clear" title="Notifications" align="end" :description="details" :action-label="retryLabel" />
         </template>
         <view v-else-if="example==='glass-sweep-basic'" class="deploy kit-transition" :class="{played}">
-          <text class="kit-step">{{ played ? 'Paid' : '$48.00' }}</text>
-          <MobileGlassActionButton id="glass-transition" label="Pay now" pending-label="Paying" success-label="Paid" :pending="playing" :success="played" @action="playTransition">
+          <text class="kit-step">{{ played ? transition.done : transition.ready }}</text>
+          <MobileGlassActionButton id="glass-transition" :label="transition.start" :pending-label="transition.pending" :success-label="transition.done" :pending="playing" :success="played" @action="playTransition">
             <template #icon><MobileGlassIcon name="arrow-up" glyph="ArrowUp02" size="18px" style="stroke-width:2" /></template>
           </MobileGlassActionButton>
-          <MobileAction v-if="played" class="restart" variant="link" @click="played=false">Back to the order</MobileAction>
-          <text v-else class="kit-copy">Two tickets, Friday at 20:00</text>
+          <MobileAction v-if="played" class="restart" variant="link" @click="played=false">{{ transition.reset }}</MobileAction>
+          <text v-else class="kit-copy">{{ transition.hint }}</text>
         </view>
         <MobileGlassCarousel v-else-if="example.startsWith('glass-carousel-')" v-model="slide" bend :loop="demoProps.loop" :items="fruit" :interval="3000"
           :vertical="example==='glass-carousel-vertical'" :height="example==='glass-carousel-vertical'?512:299" label="Not just a fruit">
@@ -553,7 +542,7 @@ const cells = exampleGrid(example)?.opacity ?? []
               <text :id="id" role="alert" class="email-announcement">{{ hint }}</text>
             </template>
           </MobileField>
-          <MobileAction tone="primary" class="subscribe" @click="submitEmail">{{ subscribed?'Subscribed':'Subscribe' }}</MobileAction>
+          <MobileAction tone="primary" class="subscribe" @click="submitEmail">{{ subscribed ? validation.valid : validation.check }}</MobileAction>
         </SubscriptionForm>
       </template>
     </view>

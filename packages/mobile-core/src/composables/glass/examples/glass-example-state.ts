@@ -1,7 +1,8 @@
-// Shared interactive fixtures from bilalgursen/liquid-glass src/docs/demos (MIT).
+// Shared control interactions from bilalgursen/liquid-glass src/docs/demos (MIT).
 // See vendor/liquid-glass/LICENSE. No business data or network actions.
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { useGlassSweep } from '../glass-sweep'
+import { previewMessages } from '../../../utils/glass/models/glass-preview'
 
 export const spans = ['day','week','month','year'].map(value=>({value,label:value[0].toUpperCase()+value.slice(1)}))
 export const pillars = [
@@ -40,11 +41,6 @@ export const apps = [
   ['Radio','#ff375f','Live','#fff','#ff375f'],
   ['Studio','#0a84ff','Pro','#ffb900','#fff']
 ]
-export const typeSizes = [
-  ['Caption', '12px', 'Labels and secondary text'],
-  ['Body', '16px', 'Standard paragraph text'],
-  ['Title', '24px', 'Section headings'],
-]
 export const waveOptions = ['Top','Bottom','Left','Right','Button'].map((label,i)=>({label,value:i===4?'center':label.toLowerCase()}))
 export const palettesWave = [
   ['#35d6f2','#2f7dff','#5a4bff','#9a4dff'], ['#0d4d1e','#3fae2a','#86d44a','#e4f5dc'],
@@ -56,28 +52,7 @@ export const sides=[
   {side:'right',label:'Open to the right',glyph:'ArrowRight02'}, {side:'bottom',label:'Open below',glyph:'ArrowDown02'}
 ] as const
 export const simpleActions=['Rename','Duplicate','Archive'].map(label=>({id:label,label}))
-export const gaugeLevels = [
-  ['Full', 100, 'Smartphone'], ['Half', 50, 'Headphones'], ['Low', 10, 'SmartWatch01'],
-] as const
 export const album=['#0a84ff','#ff6b3d','#ffd60a','#30d158','#bf5af2','#ff375f','#64d2ff','#ff9f0a']
-// Reference content for the isolated React gallery. These notifications, messages
-// and upload transitions never access a business inbox or network service.
-const news = [
-  ['Event created', 'Friday, June 12 at 10:00', 'Undo'],
-  ['Message sent', 'To the whole design team', 'Undo'],
-  ['Hollis joined the board', 'They can edit the launch plan', 'Open'],
-  ['Invoice sent', 'Inès Moreau · $240.00', 'View'],
-]
-export const tips = [
-  ['Hollis Grant', 'Can you review the draft before noon?', 'HG', '#2563eb'],
-  ['Inès Moreau', 'The invoice went out this morning.', 'IM', '#db2777'],
-  ['Tomás Rey', 'Lunch at one? The usual place.', 'TR', '#059669'],
-]
-export const typeSamples = [
-  ['Success','Changes saved',''],['Info','A new version is ready','Reload the page to use it.'],
-  ['Warning','Storage is almost full',''],['Error','Changes not saved','You are offline. Reconnect, then try again.'],
-  ['Promise','Uploading photos…','']
-]
 const colors = ['Blue','Green','Orange','Pink'].map((label,i)=>({ label, color:['#3291ff','#34c759','#ff9500','#ff2d55'][i] }))
 export const actions = [
   { id:'rename', label:'Rename', icon:'pencil', glyph:'Pencil' },
@@ -114,7 +89,8 @@ export const pills = ['#0a84ff','#ff6b3d','#30d158','#ff375f','#ffd60a','#bf5af2
 
 // Both galleries key by example. Unmounting a scene releases its timers and
 // creates fresh state on the next visit, including notification sequences.
-export function useGlassExampleState(example:string) {
+export function useGlassExampleState(example: string, messages = previewMessages) {
+  const { news, tips, typeSamples } = messages
   const changeWithSweep = useGlassSweep()
   const city = ref('İzmir')
 
@@ -145,7 +121,7 @@ export function useGlassExampleState(example:string) {
     deploymentRun++
     clearTimeout(timer)
   })
-  const slide=ref(1), pillar=ref(''), notice=ref(''), board=ref('Spring launch'), draft=ref(''), editing=ref(false)
+  const slide=ref(1), pillar=ref(''), notice=ref(''), board=ref(messages.title), draft=ref(''), editing=ref(false)
   const played=ref(false), playing=ref(false), sending=ref(false), sent=ref(false)
   const mailGroups=messageActions.map(group=>group.map(item=>({...item,reveal:example==='glass-button-group-basic',showLabel:example==='glass-dropdown-menu-group' && item.id!=='back'})))
   function sendSample(){
@@ -279,8 +255,8 @@ export function useGlassExampleState(example:string) {
       transitions.delete(handle)
       sequence.value = id
       toastKind.value = fails ? 'error' : 'success'
-      notice.value = fails ? 'Upload failed' : 'Photos uploaded'
-      details.value = fails ? 'Check your connection and try again.' : '12 photos added to Summer trip'
+      notice.value = fails ? messages.failure : messages.success
+      details.value = fails ? messages.retryHint : messages.successHint
       retryLabel.value = fails ? 'Retry' : ''
     }, 2000)
     transitions.add(handle)

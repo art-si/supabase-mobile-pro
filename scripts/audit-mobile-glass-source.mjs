@@ -31,7 +31,15 @@ if (existsSync(modules)) for (const app of readdirSync(modules)) {
   const src = resolve(modules, app, 'src')
   if (!app.startsWith('supabase-mobile-') || !existsSync(src)) continue
   if (app === 'supabase-mobile-workspace') {
-    assert.match(read(resolve(src, 'pages/settings/Appearance.vue')), /<MobileGlassExamples\b/)
+    const page = read(resolve(src, 'pages/settings/Appearance.vue'))
+    assert.match(page, /<MobileGlassExamples\b/)
+    assert.match(page, /if \(import\.meta\.env\.DEV\) provide\(reactExampleContentKey, reactExampleContent\)/,
+      'The original documentation content is restricted to the development gallery')
+    const content = file => read(file).split('export const reactExampleContent: GlassPreview = ')[1]?.trim()
+    const displayed = content(resolve(src,'assets/data/glass-react-examples.ts'))
+    assert.ok(displayed)
+    assert.equal(displayed,content(resolve(import.meta.dirname,'fixtures/glass/react-documentation.ts')),
+      'The Workspace React examples must match the documentation comparison')
     continue
   }
   for (const file of appSources(src)) {
@@ -50,9 +58,9 @@ const adapters = {
 const primitives = { Switch:'MobileGlassSwitch', Checkbox:'MobileCheckbox', RangeSlider:'MobileGlassSlider' }
 const inventory = Object.entries(adapters).map(([name, host]) => ['glass-' + name + '.tsx', host])
 for (const [name, host] of Object.entries(primitives)) inventory.push(['controls/' + name + '.tsx',host])
-const shared = ['glass-surface.tsx','glass-popup.tsx','glass-layer.tsx','glass-lens.tsx','controls/Icon.tsx']
+const sharedFiles = ['glass-surface.tsx','glass-popup.tsx','glass-layer.tsx','glass-lens.tsx','controls/Icon.tsx']
 const components = files(upstream,'.tsx').concat(files(resolve(upstream,'controls'),'.tsx').map(f => 'controls/' + f))
-assert.deepEqual(components.sort(), [...inventory.map(([f]) => f), ...shared].sort(), 'Review added or removed upstream components')
+assert.deepEqual(components.sort(), [...inventory.map(([f]) => f), ...sharedFiles].sort(), 'Review added or removed upstream components')
 // Match every documentation example to the inventory, including variants
 // (e.g. button-group-* must not silently fall under button-*).
 const examples = resolve(upstream, '../../docs/demos')
@@ -60,7 +68,12 @@ const docs = files(examples, '.tsx')
 const preview = shared('components/WebGlassReactDemo.vue')
 const registry = shared('web-glass-examples.ts')
 const ids = [...registry.matchAll(/id: '([^']+)'/g)].map(match => match[1])
-for (const entry of [read(resolve(import.meta.dirname, 'fixtures/MobileGlass.vue')), shared('components/WebGlassReact.vue')]) {
+const comparisonPage = read(resolve(import.meta.dirname, 'fixtures/MobileGlass.vue'))
+const reactGallery = shared('components/WebGlassReact.vue')
+assert.match(comparisonPage, /provide\(reactExampleContentKey, reactExampleContent\)/)
+assert.match(reactGallery, /inject\(reactExampleContentKey, undefined\)/)
+assert.doesNotMatch(shared('web-glass-react-content.ts'), /react-documentation|\bmessages\s*:/)
+for (const entry of [comparisonPage, reactGallery]) {
   assert.match(entry, /WebGlassReactDemo.vue/, 'Gallery and fixtures must share a renderer')
   assert.match(entry, /web-glass-examples/, 'Gallery and fixtures must share the registry')
 }
@@ -71,6 +84,8 @@ assert.deepEqual(ids, order, 'Follow the first appearance of each example in the
 const stems = [...Object.keys(adapters).map(id => 'glass-' + id), 'checkbox', 'switch', 'range-slider', 'glass-sweep']
   .sort((a,b) => b.length - a.length)
 const covered = new Set()
+  assert.match(entry, /web-glass-react-content/, 'Use the same documentation examples in the gallery and comparison')
+  assert.match(entry, /<ReactDemo\b[^>]*:content="[^"]*\breactExampleContent"/, 'Pass the documentation content to the renderer')
 for (const file of docs) {
   const stem = stems.find(id => file === id + '.tsx' || file.startsWith(id + '-'))
   assert.ok(stem, 'Review unrecognized official demo ' + file)
@@ -87,7 +102,8 @@ assert.match(selector, /import \{ glassExamples \} from '\.\.\/web-glass-example
 assert.match(selector, /const options = glassExamples\.map\(/)
 assert.match(selector, /<ReactDemo :key="current" :example="current"/)
 const native = nativeFile('MobileNativeGlassDemo')
-for (const view of [preview, native]) assert.match(view, /useGlassExampleState\(example\)/)
+assert.match(native, /useGlassExampleState\(example\)/)
+assert.match(preview, /useGlassExampleState\(example, content\.messages\)/)
 // Count the actual rendering branches. A name in the shared picker doesn't
 // prove the native view can render it. Buttons and artwork use child views.
 const views = [native, nativeFile('MobileNativeGlassButtons'), nativeFile('MobileNativeGlassArtwork')]

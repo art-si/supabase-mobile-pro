@@ -1,10 +1,22 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { coreSourcePath } from '../mobile-core-source.mjs'
+import { coreSource, coreSourcePath, mobileCoreFiles } from '../mobile-core-source.mjs'
 
-const { calendarHours } = await import(pathToFileURL(coreSourcePath('glass-preview.ts')))
+const { calendarHours, createGlassPreview } = await import(pathToFileURL(coreSourcePath('glass-preview.ts')))
 const { useGlassPreview } = await import(pathToFileURL(coreSourcePath('useGlassPreview.ts')))
+
+test('upstream comparison content is kept out of the shipped control source', async () => {
+  const { reactExampleContent } = await import('../fixtures/glass/react-documentation.ts')
+  const { messages, palette, transition } = reactExampleContent
+  const labels = [messages.title, messages.tips[0][0], messages.successHint, palette.hint, transition.hint]
+  assert.ok(labels.every(label => typeof label === 'string' && label.length > 8))
+  for (const id of mobileCoreFiles().keys()) {
+    if (id.startsWith('vendor/') || !/\.(?:ts|u?vue|js)$/.test(id)) continue
+    const source = coreSource(id)
+    assert.ok(!labels.some(label => source.includes(label)), 'Comparison text in ' + id)
+  }
+})
 
 test('the preview counter uses the current calendar, including leap days and year rollover', () => {
   assert.deepEqual(calendarHours(new Date(2024, 1, 29)), {
@@ -30,4 +42,18 @@ test('preview input stays in its own instance and the volume control respects it
   assert.equal(a.volume.value, 0)
   a.changeVolume('重置')
   assert.equal(a.volume.value, b.volume.value)
+})
+
+test('gallery cards and counter use the same local date at month and year boundaries', () => {
+  for (const date of [new Date(2024, 1, 29), new Date(2025, 11, 31), new Date(2026, 0, 1)]) {
+    const { counter, card, ring, bar } = createGlassPreview(date)
+    assert.deepEqual(counter.values, calendarHours(date))
+    assert.equal(counter.unit, 'h')
+    assert.equal(card.title, 'Calendar')
+    assert.equal(card.value, String(date.getDate()))
+    assert.equal(card.note, [date.getFullYear(), date.getMonth() + 1].join(' · '))
+    assert.equal(card.label, date.toLocaleDateString(undefined, { weekday: 'long' }))
+    assert.equal(Number(ring.value) / Number(ring.max), 0.7)
+    assert.equal(bar.value, '38%')
+  }
 })

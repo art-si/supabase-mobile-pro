@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, nextTick } from 'vue'
+import { onMounted, nextTick, provide } from 'vue'
 onMounted(() => uni.setNavigationBarTitle({ title:'液态玻璃 · React 与 Vue 组件示例' }))
 import MobileAppearanceMode from '@mobile-core/components/MobileAppearanceMode.vue'
 import MobileWorkspace from '@mobile-core/components/MobileWorkspace.vue'
@@ -8,10 +8,16 @@ import MobileGlassExamples from '@mobile-core/components/MobileGlassExamples.vue
 import MobileGlassSetting from '@mobile-core/components/MobileGlassSetting.vue'
 import ReactDemo from '@mobile-core/components/WebGlassReactDemo.vue'
 import { glassExamples } from '@mobile-core/web-glass-examples'
-const releaseOnly = new URLSearchParams(location.search).has('releaseOnly')
-const loop = new URLSearchParams(location.search).has('loop')
-const launcher = new URLSearchParams(location.search).has('launcher')
-const example = new URLSearchParams(location.search).get('example') || ''
+import { reactExampleContentKey } from '@mobile-core/web-glass-react-content'
+import { reactExampleContent as documentation } from './glass/react-documentation'
+
+const query = new URLSearchParams(location.search)
+const reactExampleContent = query.has('local') ? undefined : documentation
+provide(reactExampleContentKey, reactExampleContent)
+const releaseOnly = query.has('releaseOnly')
+const loop = query.has('loop')
+const launcher = query.has('launcher')
+const example = query.get('example') || ''
 const paired = glassExamples.some(item => item.id === example)
 // Reuse the embedded workspace sizing in the isolated comparison iframe.
 // The standalone preview has no workspace session to install this class.
@@ -29,7 +35,7 @@ const targets:Record<string,[number,string]> = {
   sweep:[3,'#glass-turn'], carousel:[3,'.glass-carousel'], counter:[0,'.glass-counter'], tabs:[0,'.glass-counter'],
 }
 onMounted(async () => {
-  const id = new URLSearchParams(location.search).get('component')
+  const id = query.get('component')
   if (paired || !id || !Object.prototype.hasOwnProperty.call(targets,id)) return
   const [group, selector] = targets[id]
   await nextTick()
@@ -42,7 +48,7 @@ onMounted(async () => {
 </script>
 <template>
   <MobileWorkspace :container-class="['mobile-page', 'appearance-host', 'appearance-indigo', paired ? 'glass-reference-host' : '']" scroll-body-id="home-body" protect-weixin-capsule>
-    <ReactDemo v-if="paired" :example="example" :loop="loop" :release-only="releaseOnly" />
+    <ReactDemo v-if="paired" :example="example" :content="reactExampleContent" :loop="loop" :release-only="releaseOnly" />
     <view v-else class="gallery">
       <text class="kicker">MOBILE PRO　/　React 与 Vue 组件示例</text>
       <text class="title">液态玻璃</text>

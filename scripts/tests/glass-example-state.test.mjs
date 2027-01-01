@@ -1,17 +1,20 @@
-import { coreSource } from '../mobile-core-source.mjs'
+import { pathToFileURL } from 'node:url'
+import { coreSource, coreSourcePath } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import * as vue from 'vue'
 
+const preview = await import(pathToFileURL(coreSourcePath('glass-preview.ts')))
 const source = coreSource('glass-example-state.ts')
 const { outputText } = ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
-function fixture(t, example) {
+function fixture(t, example, messages) {
   t.mock.timers.enable({apis:['setTimeout']})
   const exports = {}
   const sweeps = []
   const modules = {
+    './glass-preview': preview,
     vue:{ ...vue, onBeforeUnmount:vue.onScopeDispose },
     './glass-sweep':{ useGlassSweep:() => async (id, change, direction, colors, work) => {
       sweeps.push({id,direction,colors})
@@ -24,7 +27,7 @@ function fixture(t, example) {
     require:name => modules[name],
   })
   const scope = vue.effectScope()
-  const state = scope.run(() => exports.useGlassExampleState(example))
+  const state = scope.run(() => exports.useGlassExampleState(example, messages))
   const stop = () => scope.stop()
   t.after(stop)
   return { ...state, sweeps, stop, advance:ms => t.mock.timers.tick(ms) }
@@ -61,7 +64,7 @@ test('board rename applies required to the raw input, then trims the submitted n
   editing.value = true
   draft.value = ''
   saveBoard()
-  assert.equal(board.value,'Spring launch')
+  assert.equal(board.value,'Untitled')
   assert.equal(editing.value,true)
   draft.value = '   '
   saveBoard()
@@ -74,19 +77,19 @@ test('board rename applies required to the raw input, then trims the submitted n
   assert.equal(editing.value,false)
 })
 
-test('reference notifications and message identities cycle independently', t => {
+test('notification hints and control tips cycle independently', t => {
   const basic = fixture(t,'glass-toast-basic')
   const notifications = [
-    ['Event created', 'Friday, June 12 at 10:00', 'Undo'],
-    ['Message sent', 'To the whole design team', 'Undo'],
-    ['Hollis joined the board', 'They can edit the launch plan', 'Open'],
-    ['Invoice sent', 'Inès Moreau · $240.00', 'View'],
+    ['First notification', 'Tap to expand the stack.', 'Close'],
+    ['Second notification', 'Swipe to dismiss this item.', 'Close'],
+    ['Third notification', 'Show less collapses the list.', 'Close'],
+    ['Fourth notification', 'Clear removes all the items.', 'Close'],
   ]
   for (const expected of [...notifications, notifications[0]]) {
     basic.notify()
     assert.deepEqual([basic.notice.value,basic.details.value,basic.retryLabel.value],expected)
   }
-  const messages = ['Hollis Grant', 'Inès Moreau', 'Tomás Rey']
+  const messages = ['Swipe control', 'Text input', 'Card preview']
   for (const [i, name] of [...messages, messages[0]].entries()) {
     basic.receive()
     assert.equal(basic.sender.value,i % messages.length)
@@ -94,31 +97,42 @@ test('reference notifications and message identities cycle independently', t => 
   }
 })
 
-test('two quick uploads and Info publish independent completions in attempt order', t => {
+test('custom comparison copy stays inside its mounted instance', t => {
+  const messages = { ...preview.previewMessages, title: 'Before', success: 'After' }
+  const { board, notice, showType, advance } = fixture(t, 'glass-toast-types', messages)
+  assert.equal(board.value, 'Before')
+  showType(4)
+  advance(2000)
+  assert.equal(notice.value, 'After')
+  assert.equal(preview.createGlassPreview().messages.title, 'Untitled')
+  assert.equal(preview.createGlassPreview().messages.success, 'Transition complete')
+})
+
+test('two quick transitions and Info publish independent completions in attempt order', t => {
   const { showType, sequence, notice, toastKind, retryLabel, details, advance, stop } = fixture(t,'glass-toast-types')
   const current = () => [sequence.value,toastKind.value,notice.value,retryLabel.value]
   showType(4)
-  assert.deepEqual(current(),[1,'loading','Uploading photos…',''])
+  assert.deepEqual(current(),[1,'loading','Playing transition…',''])
   advance(10)
   showType(4)
-  assert.deepEqual(current(),[2,'loading','Uploading photos…',''])
+  assert.deepEqual(current(),[2,'loading','Playing transition…',''])
   showType(1)
   advance(1989)
-  assert.deepEqual(current(),[3,'info','A new version is ready',''])
+  assert.deepEqual(current(),[3,'info','Information preview',''])
   advance(1)
-  assert.deepEqual(current(),[1,'success','Photos uploaded',''])
-  assert.equal(details.value,'12 photos added to Summer trip')
+  assert.deepEqual(current(),[1,'success','Transition complete',''])
+  assert.equal(details.value,'The progress indicator has finished.')
   advance(10)
-  assert.deepEqual(current(),[2,'error','Upload failed','Retry'])
-  assert.equal(details.value,'Check your connection and try again.')
+  assert.deepEqual(current(),[2,'error','Retry preview','Retry'])
+  assert.equal(details.value,'Tap Retry to replay the effect.')
   showType(4)
-  assert.deepEqual(current(),[4,'loading','Uploading photos…',''])
+  assert.deepEqual(current(),[4,'loading','Playing transition…',''])
   advance(2000)
-  assert.deepEqual(current(),[4,'success','Photos uploaded',''])
+  assert.deepEqual(current(),[4,'success','Transition complete',''])
   showType(4)
   stop()
   advance(2000)
-  assert.deepEqual(current(),[5,'loading','Uploading photos…',''])
+  assert.deepEqual(current(),[5,'loading','Playing transition…',''])
 })
 
 test('the Kit shader and the four editable Kit swatches remain distinct after editing', async t => {

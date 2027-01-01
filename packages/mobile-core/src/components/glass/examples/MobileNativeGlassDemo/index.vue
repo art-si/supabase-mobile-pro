@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { calendarHours } from '../../../../utils/glass/models/glass-preview'
+import { createGlassPreview } from '../../../../utils/glass/models/glass-preview'
 import { computed, getCurrentInstance, inject, onMounted, ref, watch } from 'vue'
 import { systemInsetsKey } from '../../../../composables/layout/system-insets'
 import { bindGlass } from '../../../../utils/glass/render/glass-binding'
@@ -32,8 +32,7 @@ import MobileNativeGlassArtwork from './modules/MobileNativeGlassArtwork.vue'
 import MobileNativeGlassTabBar from './modules/MobileNativeGlassTabBar.vue'
 import {
   useGlassExampleState, spans, pillars, palettes, fruit, seeds, library, moreActions, sizes, questions,
-  waveOptions, sides, simpleActions, album, tips,
-  typeSamples, actions, reminders, searchLayers, reelButtons, speeds,
+  waveOptions, sides, simpleActions, album, actions, reminders, searchLayers, reelButtons, speeds,
 } from '../../../../composables/glass/examples/glass-example-state'
 
 const props = defineProps<{ example:string }>()
@@ -47,7 +46,8 @@ const {
   sequence, notify, sender, reply, details, retryLabel, toastKind, showType, receive, checks, sliders, switches,
   reminder, remind, find, opened, openResult, dateISO, timeISO, preset, delivery, email, message, subscribed, subscribe,
 } = useGlassExampleState(example)
-const hours = calendarHours()
+const { messages, counter, palette, dialog, tip, transition, validation } = createGlassPreview()
+const { tips, typeSamples } = messages
 const theme = inject(systemInsetsKey,null)
 const narrow = computed(() => (parseFloat(theme?.value['--mobile-window-width'] || '') || 375) < 360)
 // Match the 440px container breakpoint of glass-dropdown-menu-group.
@@ -215,17 +215,17 @@ function applyColor() {
     </view>
     <view v-else-if="example==='glass-dialog-inline'" class="album" :style="{backgroundColor:dark?'#171717':'#ffffff'}">
       <view class="album-photos" aria-hidden="true">
-        <view class="between album-header"><text class="album-title">Palette</text><text class="album-count">8 colours</text></view>
+        <view class="between album-header"><text class="album-title">{{ palette.title }}</text><text class="album-count">{{ palette.count }}</text></view>
         <view v-for="(row,index) in albumRows" :key="index" class="album-row" :class="{'album-row--last':index===1}">
           <view v-for="(bg,i) in row" :key="bg" class="photo" :style="{backgroundColor:bg,marginLeft:i?'12px':'0px'}" />
         </view>
       </view>
       <MobileAction glass-material="clear" class="button album-share" :disabled="editing" @click="editing=true">
-        <MobileGlassIcon name="link-45deg" glyph="Link02" size="18px"/><text class="button-label beside-icon">{{copied?'Link copied':'Share album'}}</text>
+        <MobileGlassIcon name="link-45deg" glyph="Link02" size="18px"/><text class="button-label beside-icon">{{ copied ? palette.done : palette.open }}</text>
       </MobileAction>
       <view v-show="editing" class="album-layer" :class="{'album-layer--dark':dark}">
-        <MobileConfirmDialog native-inline v-model="editing" title="Share options" message="Anyone with the link can see all 8 colours. You can turn it off at any time."
-          confirm-text="Copy Link" cancel-text="Not Now" :destructive="false" @confirm="copied=true" />
+        <MobileConfirmDialog native-inline v-model="editing" :title="palette.dialog" :message="palette.hint"
+          :confirm-text="palette.confirm" :cancel-text="palette.cancel" :destructive="false" @confirm="copied=true" />
       </view>
     </view>
     <view v-else-if="example==='glass-slide-to-confirm-mirror'" :id="alarmId" class="kit-clock" :class="{ 'kit-clock--wide':wideAlarm }">
@@ -270,8 +270,8 @@ function applyColor() {
       </view>
     </view>
     <view v-else-if="example==='glass-tabs-basic'" class="distance" :class="{'distance--small':narrow}">
-      <MobileGlassCounter :value="hours[range]" unit="h" large />
-      <text class="distance-note">Hours this {{range}}</text>
+      <MobileGlassCounter :value="counter.values[range]" :unit="counter.unit" large />
+      <text class="distance-note">{{ counter.label }} {{ range }}</text>
       <MobileSegmented surface="hybrid" label="Range" fit :native-fit-size="narrow?'sm':'lg'" v-model="range" :options="spans" single-row />
     </view>
     <MobileNativeGlassTabBar v-else-if="example==='glass-tab-bar-basic'" music label="Music library" />
@@ -310,7 +310,7 @@ function applyColor() {
       <MobileAction glass-material="clear" class="button" @click="draftResult?draftResult='':editing=true">
         <MobileGlassIcon name="close" :glyph="draftResult?'FileEdit':'Cancel01'" size="18px"/><text class="button-label beside-icon">{{draftResult||'Close Draft'}}</text>
       </MobileAction>
-      <MobileConfirmDialog v-model="editing" title="Save the changes to the preview?" alert message="If you don’t, they will be lost.">
+      <MobileConfirmDialog v-model="editing" :title="dialog.prompt" alert message="If you don’t, they will be lost.">
         <template #actions="{close}">
           <view class="kit-stack">
             <MobileAction class="stack-button save" @click="draftResult='Saved and closed'; close('confirm')"><text class="white">Save</text></MobileAction>
@@ -336,9 +336,9 @@ function applyColor() {
       <MobileGlassToast v-model="notice" :sequence="sequence" less-label="Show less" clear-label="Clear" :kind="toastKind" :description="details" side="bottom" align="end" :action-label="retryLabel" @action="showType(4)"/>
     </view>
     <view v-else-if="example==='glass-toast-custom'" class="column">
-      <MobileAction class="button" glass-material="clear" @click="receive"><MobileGlassIcon name="message" glyph="Mail01" size="18px"/><text class="button-label beside-icon">Show tip</text></MobileAction>
+      <MobileAction class="button" glass-material="clear" @click="receive"><MobileGlassIcon name="message" glyph="Mail01" size="18px"/><text class="button-label beside-icon">{{ tip.show }}</text></MobileAction>
       <text class="reply" aria-live="polite">{{reply}}</text>
-      <MobileGlassToast v-model="notice" :sequence="sequence" less-label="Show less" clear-label="Clear" side="bottom" :description="tips[sender]?.[1]" action-label="Select" :duration="8000" @action="reply='Selected '+$event">
+      <MobileGlassToast v-model="notice" :sequence="sequence" less-label="Show less" clear-label="Clear" side="bottom" :description="tips[sender]?.[1]" :action-label="tip.action" :duration="8000" @action="reply=tip.selected+' '+$event">
         <template #icon="{ text }"><view class="kit-initial" :style="{backgroundColor:tips.find(s=>s[0]===text)?.[3]}"><text class="initial-label">{{tips.find(s=>s[0]===text)?.[2]}}</text></view></template>
       </MobileGlassToast>
     </view>
@@ -381,7 +381,7 @@ function applyColor() {
         @touchcancel="renameFocus='manual'" @keydown="renameFocus='manual'" @click="beginRename">
         <MobileGlassIcon glyph="Pencil" name="pencil" size="18px" /><text class="button-label beside-icon">{{ board }}</text>
       </MobileAction>
-      <MobileConfirmDialog v-model="editing" title="Rename Board" message="Updated in this preview only."
+      <MobileConfirmDialog v-model="editing" title="Rename Board" :message="dialog.hint"
         cancel-text="Cancel" confirm-text="Save" :destructive="false" :confirm-disabled="!draft.trim()" @confirm="saveBoard" @after-enter="selectBoardName">
         <input aria-label="Board name" v-model="draft" confirm-type="done" :maxlength="-1" @confirm="saveBoard" class="kit-title"
           :selection-start="renameFocus==='select' ? 0 : -1" :selection-end="renameFocus==='select' ? board.length : -1"
@@ -395,14 +395,14 @@ function applyColor() {
       <MobileGlassToast v-model="notice" :sequence="sequence" less-label="Show less" clear-label="Clear" title="Notifications" align="end" :description="details" :action-label="retryLabel" />
     </template>
     <view v-else-if="example==='glass-sweep-basic'" class="action kit-transition" :class="{played}">
-      <text class="kit-step">{{ played ? 'Done' : 'Ready' }}</text>
+      <text class="kit-step">{{ played ? transition.done : transition.ready }}</text>
       <MobileGlassActionButton id="glass-transition" native-fit :native-fill="played?'#30d158':dark?'#ffffff':'#171717'"
-        :native-ink="played?'#0a0a0a':dark?'#171717':'#ffffff'" label="Preview" pending-label="Playing" success-label="Done"
+        :native-ink="played?'#0a0a0a':dark?'#171717':'#ffffff'" :label="transition.start" :pending-label="transition.pending" :success-label="transition.done"
         :pending="playing" :success="played" @action="playTransition">
         <template #icon><MobileGlassIcon name="arrow-up" glyph="ArrowUp02" size="18px" :color="dark?'#171717':'#ffffff'" /></template>
       </MobileGlassActionButton>
-      <MobileAction v-if="played" class="restart" variant="link" @click="played=false">Reset transition</MobileAction>
-      <text v-else class="note">Play the colour transition</text>
+      <MobileAction v-if="played" class="restart" variant="link" @click="played=false">{{ transition.reset }}</MobileAction>
+      <text v-else class="note">{{ transition.hint }}</text>
     </view>
     <MobileGlassCarousel v-else-if="example==='glass-carousel-basic' || example==='glass-carousel-vertical'"
       class="kit-carousel" :class="{'kit-carousel--vertical':example==='glass-carousel-vertical'}" v-model="slide" bend :items="fruit" :interval="3000"
@@ -456,7 +456,7 @@ function applyColor() {
       <view class="subscribe-wrap" :class="{'subscribe-wrap--wide':wideSubscription,'subscribe-wrap--moving':animateEmail}"
         :style="{transform:message && !wideSubscription?'translateY(44px)':'translateY(0px)'}">
         <MobileAction tone="primary" class="subscribe" :style="{ backgroundColor:dark ? '#0a84ff' : '#007aff' }"
-          @click="subscribe"><text class="subscribe-label">{{ subscribed?'Valid email':'Check email' }}</text></MobileAction>
+          @click="subscribe"><text class="subscribe-label">{{ subscribed ? validation.valid : validation.check }}</text></MobileAction>
       </view>
     </view>
   </view>
