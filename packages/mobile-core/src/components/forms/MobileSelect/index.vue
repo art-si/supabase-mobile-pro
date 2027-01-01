@@ -541,6 +541,7 @@ function clearSelection() {
           ref="searchRoot"
           @submit="confirmSearch"
           fit-keyboard
+          :clear-focus-active="visible && !disabled && !glassSearch"
           @keyboard="fitSearchKeyboard"
         />
         <view v-if="glassSearch" class="mobile-select__rule" aria-hidden="true" />

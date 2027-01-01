@@ -18,6 +18,20 @@ const android = { APP: true, VUE3_VAPOR: true, APP_ANDROID: true, APP_HARMONY: f
 const template = (component, flags) => preprocess(component.template.content, flags, { type: 'html' })
 const script = (component, flags) => preprocess(component.scriptSetup.content, flags, { type: 'js' })
 const shadowSource = read('glass-button-motion.ts').match(/export function pressShadow\([\s\S]*?^}/m)[0]
+test('only the Harmony Vapor opted-in editor binds clear focus, leaving the other inputs intact', () => {
+  const web = { H5:true, APP:false, VUE3_VAPOR:false, APP_ANDROID:false, APP_HARMONY:false }
+  const choice = parse(read('components/MobileMultiChoice.vue')).descriptor
+  assert.match(template(choice, harmony), /<MobileSearch\b[^>]*fit-keyboard\s+:clear-focus-active="opened && !disabled"/)
+  const select = parse(read('components/MobileSelect.vue')).descriptor
+  assert.match(template(select, harmony), /<MobileSearch\b[^>]*fit-keyboard\s+:clear-focus-active="visible && !disabled && !glassSearch"/)
+  const native = template(search, harmony)
+  assert.match(native, /<input v-else-if="managesClearFocus"[^>]*:focus="clearFocus"[^>]*@input="trackNativeInput"[^>]*@blur="blurClearInput"/)
+  assert.match(native, /:cursor="nativeCursor" :focus="editing"/)
+  for (const flags of [android, web, { ...web, H5:false, MP_WEIXIN:true }, { ...harmony, VUE3_VAPOR:false }]) {
+    assert.doesNotMatch(template(search, flags), /managesClearFocus|:focus="clearFocus"|blurClearInput/)
+    assert.doesNotMatch(script(search, flags), /clearRevision|canReturnFocus/)
+  }
+})
 const pressShadow = Function(ts.transpile(shadowSource.replace('export ', '')) + '\nreturn pressShadow')()
 
 // Use the same style selection as the rendered root, including disabled and

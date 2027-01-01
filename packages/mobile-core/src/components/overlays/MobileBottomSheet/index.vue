@@ -629,7 +629,17 @@ const nativeInsetHeading = computed(() => {
   // insetForm already validates both fitted and fractional picker stops.
   const picker = props.picker && props.contentInsets
   const preference = preferenceDrawer.value && !!nativePreferenceMaterial.value?.surface
-  if (((insetForm.value && (list || picker)) || preference) && !props.compactTitle && !hasHeading()) {
+  return ((insetForm.value && (list || picker)) || preference) && !props.compactTitle && !hasHeading()
+  // #endif
+  // #ifndef APP-HARMONY
+  return false
+  // #endif
+})
+const nativeSheetTitle = computed(() => {
+  // #ifdef APP-HARMONY
+  // Tall forms share the glass title, but keep their own frame width and gutters.
+  const tallForm = insetForm.value && props.tall && !props.picker && !props.menuBackdrop
+  if (nativeInsetHeading.value || (tallForm && !props.compactTitle && !hasHeading())) {
     // GlassSheet uses 1.15rem. Uni H5 scales its 16px root at 375px and
     // switches back to that base above the mobile rpx breakpoint.
     const width = parseFloat(systemInsets.value['--mobile-window-width'])
@@ -903,7 +913,7 @@ function close() {
       <view v-if="!nativeAnchor" class="mobile-sheet__header" :style="nativePreferenceContentStyle" @touchstart="pull.start" @touchmove="pull.move"
         @touchend="pull.end" @touchcancel="pull.cancel" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls && hasToolbar(), 'mobile-sheet__header--compact': compactTitle, 'mobile-sheet__header--preference': insetDrawer, 'mobile-sheet__header--form': insetForm }">
         <view v-if="hasHeading()" class="mobile-sheet__heading"><slot name="heading" /></view>
-        <text v-else class="mobile-sheet__title" :style="nativeInsetHeading" :class="{ 'mobile-sheet__title--compact': compactTitle }" role="heading" aria-level="2">{{ title }}</text>
+        <text v-else class="mobile-sheet__title" :style="nativeSheetTitle" :class="{ 'mobile-sheet__title--compact': compactTitle }" role="heading" aria-level="2">{{ title }}</text>
         <MobileAction v-if="!headerActions"
           :variant="fullscreen && glassControls ? 'icon' : undefined"
           :glass-material="fullscreen && glassControls ? 'clear' : undefined"
