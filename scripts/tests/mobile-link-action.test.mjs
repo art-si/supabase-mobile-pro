@@ -40,6 +40,20 @@ test('native business tools keep their hit areas without requesting a second gla
   assert.match(read('components/MobileToolButton.vue'), /min-width:44px;min-height:44px/)
 })
 
+test('startup keeps return links on their original event and retry as the primary action', () => {
+  const html = parse(read('components/MobileStartup.vue')).descriptor.template.content
+  const actions = html.slice(html.indexOf('class="mobile-startup__actions">'), html.indexOf('v-else-if="loadingAction"'))
+  const link = actions.match(/<MobileAction v-if="([^"]+)" variant="link" @click="emit\('action'\)"/)
+  assert.ok(link)
+  assert.ok(render(link[1], { action:'返回工作台', actionAsLink:true }))
+  assert.ok(!render(link[1], { action:'重试', actionAsLink:false }))
+  assert.ok(!render(link[1], { action:'', actionAsLink:true }))
+  assert.match(actions, /<MobileAction v-else-if="action" tone="primary" block @click="emit\('action'\)"/)
+  assert.match(actions, /<view v-else-if="action" class="mobile-startup__native-action"/)
+  assert.match(actions, /<MobileAction v-if="secondaryAction" variant="link" @click="emit\('secondary'\)"/)
+  assert.match(html, /v-else-if="loadingAction"[^>]*variant="link" @click="emit\('secondary'\)"/)
+})
+
 test('upload links respect the workspace, upload limit, busy state and explicit solid control', () => {
   const evidence = read('components/MobileEvidence.vue')
   const workspace = read('components/MobileWorkspace.vue')

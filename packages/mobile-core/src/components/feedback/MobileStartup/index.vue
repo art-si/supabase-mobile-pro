@@ -5,7 +5,18 @@ import MobileAction from '../../actions/MobileAction/index.vue'
 import { activateActionKey, preventActionKey } from '../../../utils/forms/action-keyboard'
 // #endif
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
-const props = defineProps<{ name: string; mark: string; message?: string; error?: string; action?: string; secondaryAction?: string; contained?: boolean; loadingAction?: string; fullMark?: boolean }>()
+const props = defineProps<{
+  name: string
+  mark: string
+  message?: string
+  error?: string
+  action?: string
+  actionAsLink?: boolean
+  secondaryAction?: string
+  contained?: boolean
+  loadingAction?: string
+  fullMark?: boolean
+}>()
 const markFailed = ref(false)
 // #ifdef H5
 const markReady = ref(false)
@@ -40,15 +51,16 @@ const emit = defineEmits<{ action: []; secondary: [] }>()
       <text v-else class="mobile-startup__message" role="status">{{ message || '正在启动…' }}</text>
       <view v-if="!error" class="mobile-startup__signal" aria-hidden="true" />
       <view v-if="error" class="mobile-startup__actions">
+        <MobileAction v-if="action && actionAsLink" variant="link" @click="emit('action')">{{ action }}</MobileAction>
         <!-- #ifdef APP && VUE3-VAPOR -->
-        <view v-if="action" class="mobile-startup__native-action" role="button" tabindex="0" :aria-label="action"
+        <view v-else-if="action" class="mobile-startup__native-action" role="button" tabindex="0" :aria-label="action"
           hover-class="mobile-startup__native-action--pressed" @click="emit('action')"
           @keydown="preventActionKey" @keyup="activateActionKey($event, () => emit('action'))">
           <text class="mobile-startup__native-label">{{ action }}</text>
         </view>
         <!-- #endif -->
         <!-- #ifndef APP && VUE3-VAPOR -->
-        <MobileAction v-if="action" tone="primary" block @click="emit('action')">{{ action }}</MobileAction>
+        <MobileAction v-else-if="action" tone="primary" block @click="emit('action')">{{ action }}</MobileAction>
         <!-- #endif -->
         <MobileAction v-if="secondaryAction" variant="link" @click="emit('secondary')">{{ secondaryAction }}</MobileAction>
       </view>
