@@ -115,13 +115,19 @@ try{
      const letters=trigger.locator('[data-glass-char]')
      await trigger.evaluate((el, {timeout,label})=>new Promise((resolve,reject)=>{
        const deadline=performance.now()+timeout
+       let stable=0
        function settled(){
          const chars=[...el.querySelectorAll('[data-glass-char]')]
-         if (!el.hasAttribute('data-glass-morphing') && chars.length &&
+         // The label is already in the DOM before its staggered reveal is
+         // installed. A single visible frame can be the start of the morph.
+         const ready=!el.hasAttribute('data-glass-morphing') && chars.length &&
            chars.map(c=>c.textContent).join('').replace(/\s/g,'')===label.replace(/\s/g,'') &&
-           chars.every(c=>Number(getComputedStyle(c).opacity)>.99))resolve()
+           chars.every(c=>Number(getComputedStyle(c).opacity)>.99 &&
+             !c.getAnimations().some(a=>a.pending || a.playState==='running'))
+         stable=ready?stable+1:0
+         if (stable>=6)resolve()
          else if(performance.now()>deadline)reject(Error('Trigger letters still hidden after selection'))
-        else requestAnimationFrame(settled)
+         else requestAnimationFrame(settled)
        }
        settled()
      }),{timeout,label})

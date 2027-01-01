@@ -436,16 +436,17 @@ onMounted(() => {
       if (entry.target === el) {
         viewport.value = entry.contentRect.width
         el.style.setProperty('--glass-scroll-pixel', 1 / (window.devicePixelRatio || 1) + 'px')
-      } else if (entry.contentRect.width > 0) {
-        // React's flex row advances by the laid-out slide width. A fresh cqw
-        // calculation per slide accumulates fractions that layout discarded.
-        el.style.setProperty('--glass-slide-width', entry.contentRect.width + 'px')
+      } else {
+        // Match the laid-out flex stride. Recalculating the size per slide
+        // accumulates the fractions that CSS layout discarded.
+        const span = props.vertical ? entry.contentRect.height : entry.contentRect.width
+        if (span > 0) el.style.setProperty('--glass-slide-span', span + 'px')
       }
     }
   })
   observer.observe(el)
-  watch(() => !props.vertical && props.items.length > 1 ? props.items[0]?.id : undefined, (id, _, cleanup) => {
-    el.style.removeProperty('--glass-slide-width')
+  watch([() => props.items.length > 1 ? props.items[0]?.id : undefined, () => props.vertical], ([id], _, cleanup) => {
+    el.style.removeProperty('--glass-slide-span')
     if (id === undefined) return
     const slide = el.querySelector('.glass-carousel__item--snap')
     if (!slide) return
@@ -456,6 +457,8 @@ onMounted(() => {
     // GlassCarousel accepts fractional cqw/cqh lengths. Rounding each
     // gutter independently makes the centre slide jump on odd widths.
     const geometry = carouselLayout(viewport.value, props.height, !!props.vertical, props.items.length, !!props.interval)
+    if (props.vertical) el.style.setProperty('--glass-column-slide', geometry.slide + 'px')
+    else el.style.removeProperty('--glass-column-slide')
     el.dataset.size = geometry.mode
     gutter.value = geometry.gutter
   })
@@ -480,7 +483,9 @@ onBeforeUnmount(() => {
   <view ref="root" :id="nativeId" class="glass-carousel" :style="nativePager?.frame" :class="{ 'glass-carousel--lit':glass, 'glass-carousel--vertical':vertical }"
     role="region" aria-roledescription="轮播" :aria-label="label">
     <!-- #ifdef H5 -->
-    <view class="glass-carousel__layout" :class="{ 'glass-carousel__layout--paused':paused }" tabindex="0">
+    <view class="glass-carousel__layout"
+      :class="{ 'glass-carousel__layout--paused':paused, 'glass-carousel__layout--snap':items.length > 1 }"
+      :style="{ '--glass-slide-page':current }" tabindex="0">
     <!-- #endif -->
     <!-- #ifdef APP && VUE3-VAPOR -->
     <view class="glass-carousel__contact" @touchstart="contact($event,'start')" @touchmove="contact($event,'move')"
@@ -495,8 +500,8 @@ onBeforeUnmount(() => {
         <!-- #ifdef H5 -->
         <!-- The lens samples the slide itself, excluding the space between slides. -->
         <view class="glass-carousel__item" role="tabpanel" :id="pagerId + index" :aria-label="item.label"
-          :class="{ 'glass-carousel__item--snap': !vertical && items.length > 1 }"
-          :style="{ '--glass-slide-index': index, '--glass-slide-page': current }">
+          :class="{ 'glass-carousel__item--snap': items.length > 1 }"
+          :style="{ '--glass-slide-index': index }">
         <!-- #endif -->
         <view class="glass-carousel__face" :class="{ 'glass-carousel__face--vertical':vertical, 'glass-carousel__face--current':current === index }"
           :style="faceStyle(index)" :role="nativeId ? 'tabpanel' : undefined" :id="nativeId ? pagerId + index : undefined"
@@ -608,22 +613,34 @@ onBeforeUnmount(() => {
 .glass-carousel--vertical .glass-carousel__layout { display:flex; align-items:center; gap:16px; }
 .glass-carousel--vertical .glass-carousel__window { flex:1; min-width:0; }
 .glass-carousel__item { height:100%; margin:0 8px; }
-/* Uni sizes a slide by subtracting two independently rounded gutters.
-   The horizontal React carousel sizes the picture first and only snaps
-   the viewport's scroll position. Keep the swiper's own touch transform. */
+.glass-carousel--vertical .glass-carousel__item { height:calc(100% - 16px); margin:8px 0; }
+/* Uni subtracts two independently rounded gutters. React sizes the picture
+   first and only snaps the scroll position. Keep Uni's touch transform. */
 @supports (left:round(nearest, 1cqw, 1px)) {
   .glass-carousel:not(.glass-carousel--vertical) .glass-carousel__layout { container-type:inline-size; }
-  .glass-carousel__item--snap {
-    --picture:min(72cqw,308px);
-    --stride:calc(var(--glass-slide-width,var(--picture)) + 16px);
-    position:relative;
-    width:var(--picture);
-    left:calc((var(--glass-slide-page) - var(--glass-slide-index)) * 100%
-      + var(--glass-slide-index) * var(--stride)
+  /* Apply the fractional scroll correction on the frame that owns the
+     gutter, before Uni composites each slide in its own transformed layer. */
+  .glass-carousel__layout--snap :deep(.uni-swiper-slide-frame) {
+    --picture:var(--glass-column-slide,min(72cqw,308px));
+    --stride:calc(var(--glass-slide-span,var(--picture)) + 16px);
+    --snap-offset:calc(var(--glass-slide-page) * var(--stride)
       - round(nearest, var(--glass-slide-page) * var(--stride), var(--glass-scroll-pixel,1px)));
   }
+  .glass-carousel:not(.glass-carousel--vertical) .glass-carousel__layout--snap :deep(.uni-swiper-slide-frame) { left:var(--snap-offset); }
+  .glass-carousel--vertical .glass-carousel__layout--snap :deep(.uni-swiper-slide-frame) { top:var(--snap-offset); }
+  .glass-carousel__item--snap {
+    position:relative;
+    --item-offset:calc((var(--glass-slide-page) - var(--glass-slide-index)) * (100% - var(--stride)));
+  }
+  .glass-carousel:not(.glass-carousel--vertical) .glass-carousel__item--snap {
+    width:var(--picture);
+    left:var(--item-offset);
+  }
+  .glass-carousel--vertical .glass-carousel__item--snap {
+    height:var(--picture);
+    top:var(--item-offset);
+  }
 }
-.glass-carousel--vertical .glass-carousel__item { height:calc(100% - 16px); margin:8px 0; }
 .glass-carousel__face { padding:0; }
 .glass-carousel--vertical .glass-carousel__controls { order:-1; margin:0; }
 .glass-carousel--vertical .glass-carousel__controls,.glass-carousel__arrows { display:flex; flex-direction:column; gap:8px; }
@@ -648,9 +665,8 @@ onBeforeUnmount(() => {
 .glass-carousel__step.mobile-action:focus-visible { outline:none; box-shadow:inset 0 0 0 2px #3291ff; border-radius:999px; }
 .glass-carousel--lit :is(.glass-carousel__controls,.glass-carousel__arrows) { --mobile-workspace-ink:#171717; }
 .mobile-appearance-dark .glass-carousel--lit :is(.glass-carousel__controls,.glass-carousel__arrows) { --mobile-workspace-ink:#fff; }
-.glass-carousel__play svg { color:var(--mobile-workspace-ink); }
-.glass-carousel[data-size="tight"] .glass-carousel__play svg,
-.glass-carousel[data-size^="column"] .glass-carousel__play svg { width:14px; height:14px; }
+/* The React glyphs keep their inline size even when the discs shrink to 32px. */
+.glass-carousel__play svg { color:var(--mobile-workspace-ink); width:18px; height:18px; }
 .glass-carousel [data-carousel-bud] svg {
   opacity:var(--bud-icon,0);
   scale:var(--bud-scale,.4);
@@ -704,9 +720,27 @@ onBeforeUnmount(() => {
 .glass-carousel[data-size="compact"] .glass-carousel__controls,
 .glass-carousel[data-size="tight"] .glass-carousel__controls { gap:4px; }
 .glass-carousel[data-size="tight"] .glass-carousel__step.mobile-action,
-.glass-carousel[data-size="tight"] .glass-carousel__dots { height:32px; }
+.glass-carousel[data-size="tight"] .glass-carousel__dots { height:32px; min-height:0; }
 .glass-carousel[data-size="tight"] .glass-carousel__play.mobile-action,
-.glass-carousel[data-size^="column"] .glass-carousel__play.mobile-action { width:32px; height:32px; min-height:32px; }
+.glass-carousel[data-size^="column"] .glass-carousel__play.mobile-action { position:relative; width:32px; height:32px; min-height:32px; }
+.glass-carousel[data-size="column-short"] .glass-carousel__controls,
+.glass-carousel[data-size="column-short"] .glass-carousel__arrows { gap:4px; }
+/* Keep the lens at 32px. Share the empty space between arrows equally
+   and put the rest of each 44px target on the outside of the pair. */
+.glass-carousel:is([data-size="tight"],[data-size^="column"]) :is(.glass-carousel__play,.glass-carousel__step).mobile-action {
+  overflow:visible;
+}
+.glass-carousel:is([data-size="tight"],[data-size^="column"]) :is(.glass-carousel__play,.glass-carousel__step).mobile-action::before {
+  content:""; position:absolute; pointer-events:auto;
+}
+.glass-carousel[data-size^="column"] .glass-carousel__play.mobile-action::before { inset:-8px -6px -4px; }
+.glass-carousel[data-size^="column"] .glass-carousel__arrows .glass-carousel__play + .glass-carousel__play::before { inset:-4px -6px -8px; }
+.glass-carousel[data-size="column-short"] .glass-carousel__play.mobile-action::before { inset:-10px -6px -2px; }
+.glass-carousel[data-size="column-short"] .glass-carousel__arrows .glass-carousel__play + .glass-carousel__play::before { inset:-2px -6px -10px; }
+.glass-carousel[data-size="tight"] .glass-carousel__play.mobile-action::before { inset:-6px -4px -6px -8px; }
+/* Consecutive dots already meet on the paging axis. */
+.glass-carousel[data-size="tight"] .glass-carousel__step.mobile-action::before { inset:-6px 0; }
+.glass-carousel[data-size^="column"] .glass-carousel__step.mobile-action::before { inset:0 -6px; }
 .glass-carousel[data-size^="column"] .glass-carousel__dots { width:32px; padding:8px 0; }
 .glass-carousel[data-size^="column"] .glass-carousel__step.mobile-action { padding:6px 0; }
 .glass-carousel[data-size="column-short"] .glass-carousel__dots { padding:6px 0; }

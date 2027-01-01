@@ -73,6 +73,15 @@ function visibleParts(demo,nodes,pro) {
     if (demo==='glass-slide-to-confirm-mirror') add('button',byButton)
   } else if (demo==='glass-button-link') {
     add('link',n=>n.tag==='A')
+  } else if (demo==='glass-action-button-basic' && nodes.some(n=>n.resetInk)) {
+    // The phone reserves 44px for a tap on the reference's 20px label.
+    // Compare the real text and glyph, retaining both raw button rectangles.
+    add('button',n=>byButton(n)&&!n.resetInk)
+    const reset=nodes.filter(n=>n.resetInk)
+    assert.equal(reset.length,1)
+    const {b,resetInk}=reset[0]
+    if(pro) assert.ok(b[2]>=44&&b[3]>=44,'Start over touch area')
+    for(const kind of ['text','icon']) parts.push({kind,b:resetInk[kind]})
   } else if (/^glass-(?:tabs|sweep|action-button|button|dialog|dropdown-menu|menu|popover|toast)-/.test(demo)) {
     add('button',byButton)
     if (['glass-button-group-split','glass-button-group-vertical'].includes(demo)) add('separator',byRole('separator'))
@@ -222,7 +231,21 @@ async function captureThemes(browser) {
       const surfaces=find('*').filter(n=>n.matches('canvas,button,uni-button,input,[role]')||
         [...n.children].some(e=>e.matches('canvas'))).map(n=>{
         const b=n.getBoundingClientRect()
-        return {tag:n.tagName,name:n.classList[0]||'',data:'role='+n.getAttribute('role'),b:[b.x,b.y,b.width,b.height]}
+        const rect=r=>[r.x,r.y,r.width,r.height]
+        const item={tag:n.tagName,name:n.classList[0]||'',data:'role='+n.getAttribute('role'),b:rect(b)}
+        if(n.matches('button,uni-button')&&n.textContent.trim()==='Start over'){
+          const walker=document.createTreeWalker(n,NodeFilter.SHOW_TEXT)
+          while(walker.nextNode()){
+            const text=walker.currentNode, start=text.data.indexOf('Start over')
+            if(start===-1)continue
+            const range=document.createRange()
+            range.setStart(text,start)
+            range.setEnd(text,start+'Start over'.length)
+            item.resetInk={text:rect(range.getBoundingClientRect()),icon:rect(n.querySelector('svg').getBoundingClientRect())}
+            break
+          }
+        }
+        return item
       })
       return {surfaces,width:root.clientWidth,overflow:root.scrollWidth-root.clientWidth,
         stageOverhang:el.scrollWidth-el.clientWidth,
@@ -416,6 +439,12 @@ async function captureThemes(browser) {
           assert.deepEqual(colors, ['#3291ff', '#34c759', '#ff9500', '#ff2d55'])
         }
         const pro = await right.locator('.paired.'+demo).evaluate(measure)
+        if (demo==='glass-action-button-basic') {
+          const a=officialBox.surfaces.find(n=>n.resetInk)?.b
+          const b=pro.surfaces.find(n=>n.resetInk)?.b
+          assert.ok(a&&b&&Math.abs(a[0]-b[0])<=tolerance&&Math.abs(a[2]-b[2])<=tolerance)
+          assert.ok(Math.abs(a[1]+a[3]/2-b[1]-b[3]/2)<=tolerance,'Start over vertical alignment')
+        }
         assert.ok(officialBox.content>0 && pro.content>0)
         assert.equal(pro.width,frameWidth)
         assert.equal(officialBox.width,frameWidth)
@@ -431,6 +460,69 @@ async function captureThemes(browser) {
         const parts=compareParts(demo,officialBox,pro)
         const data={parts,demo,component,colorScheme,clip,offset:end.x-box.x,official:officialBox,pro,errors,slideIdle,
           receipt}
+        if (demo.startsWith('glass-select-')) {
+          // A borderless pill can match the trigger box while its text and
+          // arrow each move one pixel when the glass first paints.
+          const field = (button,local) => {
+            const nodes = document.createTreeWalker(button,NodeFilter.SHOW_TEXT)
+            let value
+            while(nodes.nextNode()){
+              const node=nodes.currentNode
+              if(node.textContent.trim()&&!node.parentElement.closest('style,script,svg,[aria-hidden=true]')){
+                value=node
+                break
+              }
+            }
+            if(!value)throw Error('Missing visible selection')
+            const icon = button.querySelector(local?'.mobile-picker-trigger__chevron':'svg')
+            const text = document.createRange()
+            text.selectNodeContents(value)
+            const rect = b => [b.x,b.y,b.width,b.height]
+            return {value:value.textContent.trim(),text:rect(text.getBoundingClientRect()),arrow:rect(icon.getBoundingClientRect())}
+          }
+          const reference = await left.locator('#root button[role=combobox]').evaluate(field,false)
+          const local = await scene.locator('.mobile-picker-trigger').evaluate(field,true)
+          data.field={reference,local}
+          assert.ok(reference.value)
+          assert.equal(local.value,reference.value)
+          for (const part of ['text','arrow']) {
+            assert.ok(reference[part].every((n,i)=>Math.abs(n-local[part][i])<=tolerance),demo+' '+part+' '+JSON.stringify(data.field))
+          }
+        }
+        if (demo==='glass-button-pull'||demo==='glass-button-corners') {
+          const stage = node => {
+            const s=getComputedStyle(node)
+            return [s.overflowX,s.overflowY,s.borderTopLeftRadius,node.clientWidth,node.clientHeight]
+          }
+          const reference=await left.locator('#root .isolate.h-72.overflow-hidden').evaluate(stage)
+          const local=await scene.locator('.kit-round').evaluate(stage)
+          assert.deepEqual(local,reference,demo+' decoration clipping')
+          assert.equal(pro.stageOverhang,officialBox.stageOverhang)
+          data.decoration={reference,local}
+        }
+        if (demo==='glass-carousel-vertical') {
+          const glyphs=nodes=>nodes.map(node=>{
+            const style=getComputedStyle(node)
+            return [style.width,style.height]
+          })
+          const reference=await left.locator('#root button svg[viewBox="0 0 24 24"][width="18"]').evaluateAll(glyphs)
+          const local=await scene.locator('.glass-carousel__play svg').evaluateAll(glyphs)
+          assert.equal(reference.length,3)
+          assert.deepEqual(local,reference,'Vertical carousel play and step glyphs')
+          data.glyphs={reference,local}
+        }
+        if (demo==='glass-tabs-icons') {
+          const blocks=node=>[node,...node.children].map(el=>{
+            const b=el.getBoundingClientRect()
+            return [b.x,b.y,b.width,b.height]
+          })
+          const reference=await left.locator('#root .grid.w-72[aria-hidden=true]').evaluate(blocks)
+          const local=await scene.locator('.kit-layout-preview').evaluate(blocks)
+          assert.equal(reference.length,7)
+          assert.equal(local.length,reference.length)
+          assert.ok(reference.every((r,i)=>r.every((v,j)=>Math.abs(v-local[i][j])<=tolerance)),'Layout preview grid')
+          data.grid={reference,local}
+        }
         if (demo==='glass-card-widgets') {
           // Numeric columns can be misaligned even when all three cards fit.
           const numbers = root => {
@@ -501,6 +593,18 @@ async function captureThemes(browser) {
           }
           assert.equal(data.labels.official.length,demo==='switch-colors'?4:1)
           assert.deepEqual(data.labels.pro,data.labels.official)
+        }
+        if (process.env.GLASS_FALLBACK && demo.startsWith('glass-badge-')) {
+          const loops = nodes => nodes.map(node=>{
+            const css=getComputedStyle(node)
+            return [node.getClientRects().length>0,css.animationDuration,css.animationIterationCount,css.animationTimingFunction,node.children.length]
+          })
+          const reference=await left.locator('#root [data-glass-fallback] [data-glass-marquee]').evaluateAll(loops)
+          const local=await scene.locator('.glass-badge__loop').evaluateAll(loops)
+          assert.equal(reference.length,demo==='glass-badge-palette'?6:1)
+          for(const loop of reference) assert.deepEqual(loop,[true,'5s','infinite','linear',4])
+          assert.deepEqual(local,reference,demo+' CSS text fallback')
+          data.loops={reference,local}
         }
         if (demo === 'glass-badge-colors') {
           // The parent colour under the projecting part of the badge also
