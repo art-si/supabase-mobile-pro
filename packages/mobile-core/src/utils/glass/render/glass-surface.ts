@@ -14,39 +14,57 @@ export function clearPigment(hex: string) {
   return 'rgba(' + channel(0) + ',' + channel(1) + ',' + channel(2) + ',0.000)'
 }
 
+// The card's own origin is (0,0). H5 adds the sampling margins below.
+// Android can use the same two gradients in a Drawable without a GL surface
+// and a render thread for every row in the list.
+export function cardLightFrame(width: number, height: number, dark: boolean, transmission: number, concentration?: CardLightConcentration) {
+  if (concentration === 'focused-corner') {
+    return {
+      x: width * .91, y: Math.min(width * .06, height * .11, 24),
+      radius: Math.min(122, width * (dark ? .24 : .27)), squash: .62,
+      stop: .16, alpha: transmission * (dark ? .19 : .82),
+      edgeX: 0, edgeY: 0, edgeRadius: 0, edgeStop: 0, edgeAlpha: 0
+    }
+  }
+  const radius = Math.min(180, width * .52)
+  return {
+    x: width * .93, y: Math.min(height * .22, 40), radius, squash: 1,
+    stop: 0, alpha: transmission * (dark ? .26 : .52),
+    edgeX: width * .88, edgeY: -radius * .41, edgeRadius: radius * .73,
+    edgeStop: .73, edgeAlpha: transmission * (dark ? .13 : .32)
+  }
+}
+
 // A plain page has no colourful backdrop like the example's weather scene.
 // Refract theme light behind the glass without reading labels, fields or photos.
 // This is a static background, never a per-frame page capture.
 export function paintCardLight(ctx: CanvasRenderingContext2D, width: number, height: number, side: number, accent: string, dark: boolean, transmission = 1, concentration?: CardLightConcentration) {
   if (!accent) return
+  const frame = cardLightFrame(width, height, dark, transmission, concentration)
+  const x = side + frame.x, y = 16 + frame.y
+  const { squash, radius } = frame
   if (concentration === 'focused-corner') {
     // One static ellipse for cards with their own corner volume. Keep its
     // colour out of the label area rather than layering a second panel wash.
-    const x = side + width * .91, y = 16 + Math.min(width * .06, height * .11, 24)
-    const squash = .62
-    const radius = Math.min(122, width * (dark ? .24 : .27))
     ctx.save()
     ctx.translate(x, y)
     ctx.scale(1, squash)
     const reflection = ctx.createRadialGradient(0, 0, 0, 0, 0, radius)
     reflection.addColorStop(0, accent)
-    reflection.addColorStop(.16, accent)
+    reflection.addColorStop(frame.stop, accent)
     reflection.addColorStop(1, clearPigment(accent))
-    ctx.globalAlpha = transmission * (dark ? .19 : .82)
+    ctx.globalAlpha = frame.alpha
     ctx.fillStyle = reflection
     ctx.fillRect(-x, -y / squash, width + side * 2, (height + 64) / squash)
     ctx.restore()
     return
   }
-  const radius = Math.min(180, width * .52)
-  const x = side + width * .93
-  const y = 16 + Math.min(height * .22, 40)
   const light = ctx.createRadialGradient(x, y, 0, x, y, radius)
   const clear = transmission < 1 ? clearPigment(accent) : 'transparent'
   light.addColorStop(0, accent)
   light.addColorStop(1, clear)
   ctx.save()
-  ctx.globalAlpha = transmission * (dark ? .26 : .52)
+  ctx.globalAlpha = frame.alpha
   ctx.fillStyle = light
   ctx.fillRect(0, 0, width + side * 2, height + 64)
   // Only the scene sampler blurs a hard arc. A directly composited card
@@ -54,12 +72,12 @@ export function paintCardLight(ctx: CanvasRenderingContext2D, width: number, hei
   if (transmission < 1) {
     // Reproduce the blurred edge of the same arc after native compositing.
     // Only the upper corner receives this second reflection.
-    const cx = side + width * .88, cy = 16 - radius * .41
-    const feather = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius * .73)
+    const cx = side + frame.edgeX, cy = 16 + frame.edgeY
+    const feather = ctx.createRadialGradient(cx, cy, 0, cx, cy, frame.edgeRadius)
     feather.addColorStop(0, accent)
-    feather.addColorStop(.73, accent)
+    feather.addColorStop(frame.edgeStop, accent)
     feather.addColorStop(1, clear)
-    ctx.globalAlpha = transmission * (dark ? .13 : .32)
+    ctx.globalAlpha = frame.edgeAlpha
     ctx.fillStyle = feather
     ctx.fillRect(0, 0, width + side * 2, height + 64)
     ctx.restore()
@@ -70,7 +88,7 @@ export function paintCardLight(ctx: CanvasRenderingContext2D, width: number, hei
   ctx.fillStyle = accent
   ctx.globalAlpha = transmission * (dark ? .16 : .32)
   ctx.beginPath()
-  ctx.arc(side + width * .88, 16 - radius * .41, radius * .63, 0, Math.PI * 2)
+  ctx.arc(side + frame.edgeX, 16 + frame.edgeY, radius * .63, 0, Math.PI * 2)
   ctx.fill()
   ctx.restore()
 }

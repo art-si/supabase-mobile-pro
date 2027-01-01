@@ -26,6 +26,10 @@ export function updateGlassDock(_host: string, ..._frame: (number | string)[]): 
   return -1
 }
 
+export function updateGlassCard(_host: string, ..._frame: number[]): number {
+  return -1
+}
+
 export function updateGlassCheck(_host: string, ..._frame: number[]): number {
   return -1
 }

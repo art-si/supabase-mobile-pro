@@ -192,6 +192,7 @@ export function verifyOutput(platform, directory, nativePlugins = [], textProfil
         ensure(nativeSource + 'GlassWash.java')
         ensure(nativeSource + 'GlassInputSurface.java')
         ensure(nativeSource + 'GlassBadgeSurface.java')
+        ensure(nativeSource + 'GlassCardLight.java')
         ensure(nativeSource + 'GlassCheckSurface.java')
         ensure(nativeSource + 'GlassDockShadow.java')
         ensure(nativeSource + 'GlassTabSlide.java')

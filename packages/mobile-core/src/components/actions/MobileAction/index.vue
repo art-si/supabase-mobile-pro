@@ -29,6 +29,8 @@ const props = withDefaults(defineProps<{
   label?: string
   compactLabel?: boolean
   glassMaterial?: 'clear' | 'tinted'
+  /** The control floats over an image or a colored surface. */
+  glassBackdrop?: boolean
   glassTint?: number
   glassPull?: boolean
   wrap?: boolean
@@ -75,6 +77,11 @@ const { pressStyle, gleam, startPress, movePress, endPress, cancelPress } = useN
 const palette = inject(systemInsetsKey, null)
 const neutralClear = computed(() => props.glassMaterial === 'clear' &&
   props.glassTint == null && !props.tone && (!props.variant || props.variant === 'plain'))
+// Full-width sheet actions sit on a solid surface. Inline controls
+// must retain their translucent face even before the canvas is attached.
+const clearFace = computed(() => props.glassBackdrop
+  ? { backgroundColor:'rgba(255,255,255,.42)', backdropFilter:'blur(6px)' }
+  : { backgroundColor:props.block || props.nativeSearchClearDiameter ? '#ffffff' : 'rgba(255,255,255,.36)' })
 const disabledGlassStyle = computed(() => {
   // #ifdef APP-ANDROID || APP-HARMONY
   // web-glass keeps the stationary edge. The disabled fade in glass-controls
@@ -84,7 +91,7 @@ const disabledGlassStyle = computed(() => {
     const white = neutralClear.value && palette?.value['--mobile-glass-track'] !== '#34353b'
     return {
       ...(busy ? {} : { opacity: .4 }),
-      ...(white ? { backgroundColor: '#ffffff' } : {}),
+      ...(white ? clearFace.value : {}),
       ...(busy && props.block && props.tone === 'primary' ? { borderRadius: '24px', boxShadow: hybridActionShadow } : {})
     }
   }
@@ -102,7 +109,7 @@ const actionStyle = computed(() => clearBlock.value || lightFrost.value ? {
   ...(clearBlock.value ? { borderTopWidth: '0px', borderBottomWidth: '0px', borderColor: 'transparent' } : {}),
   // Like web-glass's light clearButton, keep the ink's accent out of the
   // glass. A consumer's .secondary fill would otherwise tint the entire lens.
-  ...(lightFrost.value ? { backgroundColor: '#ffffff' } : {}),
+  ...(lightFrost.value ? clearFace.value : {}),
   ...pressStyle.value
 } : roundIcon.value ? {
   borderWidth: '0px', borderColor: 'transparent',
@@ -173,7 +180,7 @@ const buttonKeyup = computed(() => delegateButtonKeys.value ? undefined :
     @keydown="preventActionKey"
     @keyup="activateActionKey($event, activate)"
   >
-    <MobileGlassRim v-if="lens && (!nativeSearchClearPainted || pressStyle)" action :gleam="gleam" :field="glassMaterial === 'clear'" :tinted="tinted" :round-icon="roundIcon" :frost="lightFrost" :radius="nativeGlassRadius" />
+    <MobileGlassRim v-if="lens && (!nativeSearchClearPainted || pressStyle)" action :gleam="gleam" :field="glassMaterial === 'clear'" :tinted="tinted" :round-icon="roundIcon" :frost="lightFrost && !glassBackdrop" :radius="nativeGlassRadius" />
     <!-- #ifdef APP-ANDROID || APP-HARMONY -->
     <MobileGlassRim v-else-if="disabledGlassStyle" action :radius="nativeGlassRadius" />
     <MobileActionSpinner v-if="loading" />

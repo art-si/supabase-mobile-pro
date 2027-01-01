@@ -221,7 +221,7 @@ function applyColor() {
           <view v-for="(bg,i) in row" :key="bg" class="photo" :style="{backgroundColor:bg,marginLeft:i?'12px':'0px'}" />
         </view>
       </view>
-      <MobileAction glass-material="clear" class="button album-share" :disabled="editing" @click="editing=true">
+      <MobileAction glass-material="clear" glass-backdrop class="button album-share" :disabled="editing" @click="editing=true">
         <MobileGlassIcon name="link-45deg" glyph="Link02" size="18px"/><text class="button-label beside-icon">{{ copied ? palette.done : palette.open }}</text>
       </MobileAction>
       <view v-show="editing" class="album-layer" :class="{'album-layer--dark':dark}">
@@ -278,6 +278,7 @@ function applyColor() {
     <MobileNativeGlassTabBar v-else-if="example==='glass-tab-bar-basic'" music label="Music library" />
     <view v-else-if="example==='glass-tab-bar-lens'" class="column">
       <MobileNativeGlassTabBar label="Frosted lens" />
+      <view class="kit-lens-gap" aria-hidden="true" />
       <MobileNativeGlassTabBar liquid label="Liquid lens" />
     </view>
     <view v-else-if="example==='glass-action-button-basic'" class="deploy">
@@ -469,13 +470,19 @@ function applyColor() {
 .scene--city { justify-content:flex-start; padding-top:60px; }
 .full,.column,.kit-wave { width:100%; max-width:384px; }
 .column,.kit-wave { align-items:center; }
+/* Each native bar already reserves 12px on each side of the 56px gap. */
+.kit-lens-gap { height:32px; flex-shrink:0; }
 .checks {
   align-self:center;
-  width:166px;
+  box-sizing:border-box;
+  width:100%;
+  max-width:202px;
+  padding:0 12px;
+  overflow:visible;
   --mobile-checkbox-min-height:38px;
   --mobile-checkbox-gap:12px;
 }
-.checks--colors { width:80px; --mobile-checkbox-min-height:42px; }
+.checks--colors { max-width:104px; --mobile-checkbox-min-height:42px; }
 .between,.row,.wrap { flex-direction:row; align-items:center; justify-content:center; }
 .between { justify-content:space-between; }
 .wrap { flex-wrap:wrap; }
@@ -542,7 +549,7 @@ function applyColor() {
 .kit-time--wide { align-items:flex-start; margin:0 32px 0 0; }
 .kit-wake { font-size:18px; line-height:28px; margin-left:5px; font-weight:400; }
 .kit-wake--light { font-weight:300; margin-left:8px; }
-.kit-digits { font-size:72px; line-height:72px; letter-spacing:-1.8px; margin-top:4px; font-weight:600; }
+.kit-digits { font-size:72px; line-height:72px; letter-spacing:-1.8px; margin-top:4px; transform:translateY(10px); font-weight:600; }
 .kit-alarm { width:100%; max-width:288px; flex-shrink:1; }
 .kit-snooze.mobile-action { height:96px; min-height:96px; margin:0 0 12px; width:100%; align-items:center; justify-content:center; border-radius:48px; background-color:#ff6900; transition-property:transform; transition-duration:150ms; }
 .kit-snooze--held { transform:scale(.97); }

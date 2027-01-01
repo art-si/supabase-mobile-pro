@@ -23,7 +23,13 @@ test('the neutral clear block keeps its press transform and owns only its vertic
   })
   const inline = read({...props, block:false}, enabled, palette, press, computed)
   assert.equal(inline.lightFrost.value, true)
-  assert.deepEqual(inline.actionStyle.value, {backgroundColor:'#ffffff', ...press.value})
+  assert.deepEqual(inline.actionStyle.value, {backgroundColor:'rgba(255,255,255,.36)', ...press.value})
+  const floating = read({...props, block:false, glassBackdrop:true}, enabled, palette, press, computed)
+  assert.deepEqual(floating.actionStyle.value, {
+    backgroundColor:'rgba(255,255,255,.42)', backdropFilter:'blur(6px)', ...press.value,
+  })
+  const cap = read({...props, block:false, nativeSearchClearDiameter:48}, enabled, palette, press, computed)
+  assert.equal(cap.actionStyle.value.backgroundColor,'#ffffff')
   palette.value['--mobile-glass-track'] = '#34353b'
   assert.equal(lightFrost.value, false)
   assert.equal(actionStyle.value.backgroundColor, undefined)
@@ -40,7 +46,7 @@ test('the neutral clear block keeps its press transform and owns only its vertic
     assert.deepEqual(other.actionStyle.value, press.value)
   }
   assert.doesNotMatch(action, /mobile-action__frost/)
-  assert.match(action, /<MobileGlassRim\b[^>]*:frost="lightFrost"/)
+  assert.match(action, /<MobileGlassRim\b[^>]*:frost="lightFrost && !glassBackdrop"/)
   const rim = coreSource('components/MobileGlassRim.vue')
   assert.match(rim, /\.glass-rim,\s*\.glass-rim__inner\s*\{[^}]*pointer-events:\s*none/)
 })

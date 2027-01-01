@@ -150,7 +150,7 @@ watch(playing,(active,_,cleanup)=>{
         </view>
         <MobileGlassCard backdrop class="record" style="flex-direction:row"
           :style="{marginTop:layout.gap+'px',padding:layout.recordPadding+'px',height:layout.recordHeight+'px'}">
-          <image :src="coverImage" aria-hidden="true" class="album" :style="{width:layout.cover+'px',height:layout.cover+'px',marginRight:layout.recordPadding+'px'}"/>
+          <image :src="coverImage" aria-hidden="true" class="album" :style="{borderRadius:'14px',width:layout.cover+'px',height:layout.cover+'px',marginRight:layout.recordPadding+'px'}"/>
           <view class="grow">
             <text class="playing" :style="{color:ink}">{{ bar.title }}</text>
             <text class="track-name" :style="{color:ink}">{{ bar.label }}</text>
@@ -296,8 +296,8 @@ watch(playing,(active,_,cleanup)=>{
 .track-name { margin-top:4px; font-size:17px; font-weight:600; line-height:21.25px; letter-spacing:-.17px; }
 .artist { font-size:13px; line-height:19.5px; font-weight:500; opacity:.6; }
 .palette-row { flex-direction:row; align-items:stretch; }
-.swatch { min-width:0; flex:1; border-radius:24px; padding:28px 16px; align-items:center; }
-.swatch-name { align-self:stretch; font-family:monospace; font-size:12px; line-height:16px; margin-top:16px; }
+.swatch { min-width:0; flex:1; border-radius:24px; padding:28px 12px; align-items:center; }
+.swatch-name { width:100%; max-width:88px; align-self:center; font-family:monospace; font-size:12px; line-height:16px; margin-top:16px; }
 .plan { border-radius:16px; padding:16px 20px; }
 .title { font-size:17px; line-height:25.5px; font-weight:600; letter-spacing:-.425px; }
 .note { margin-top:2px; font-size:14px; line-height:20px; }

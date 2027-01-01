@@ -31,7 +31,7 @@ export const checkWells = { light:checkWell(false), dark:checkWell(true) }
 type Surface = { getContext(type:'2d'): Context | null }
 type Options = { id:string; component:unknown; success:(surface:Surface)=>void; fail:()=>void }
 
-export function openTrackCanvas(id:string, component:unknown, ready:(ctx:Context)=>void) {
+export function openTrackCanvas(id:string, component:unknown, ready:(ctx:Context)=>void, pixels=true) {
   // #ifdef MP-WEIXIN
   // WeChat exposes the local canvas node through the owning component.
   // Do not sample the page or the login fields.
@@ -40,7 +40,7 @@ export function openTrackCanvas(id:string, component:unknown, ready:(ctx:Context
     try {
       const node = (result as { node?:Surface }).node
       const ctx = node?.getContext('2d')
-      if (ctx && typeof ctx.getImageData === 'function' && typeof ctx.putImageData === 'function') ready(ctx)
+      if (ctx && (!pixels || typeof ctx.getImageData === 'function' && typeof ctx.putImageData === 'function')) ready(ctx)
     } catch { /* The accessible view remains visible on hosts without a 2D context. */ }
   }).exec()
   return
@@ -51,7 +51,7 @@ export function openTrackCanvas(id:string, component:unknown, ready:(ctx:Context
     api.createCanvasContextAsync?.({ id, component, fail:()=>{}, success: surface => {
       try {
         const ctx = surface.getContext('2d')
-        if (ctx && typeof ctx.getImageData === 'function' && typeof ctx.putImageData === 'function') ready(ctx)
+        if (ctx && (!pixels || typeof ctx.getImageData === 'function' && typeof ctx.putImageData === 'function')) ready(ctx)
       } catch { /* Older hosts keep the view-based switch. */ }
     } })
   } catch { /* A host without a canvas binding still supports gestures. */ }

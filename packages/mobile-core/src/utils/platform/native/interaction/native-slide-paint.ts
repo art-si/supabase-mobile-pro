@@ -2,7 +2,7 @@
 // MIT, see vendor/liquid-glass/LICENSE. Paint only this track and its labels.
 import { beginTrack, trackAccent } from '../../../glass/native/native-glass-tracks'
 import { paintTrackLens } from '../../../glass/render/glass-track-raster'
-// #ifdef APP-HARMONY
+// #ifdef APP-HARMONY || APP-ANDROID
 import { paintVectorLens } from '../../../glass/native/native-glass-vector'
 // #endif
 import { clampSlide, type SlideFrame } from '../../../glass/models/glass-slide-model'
@@ -61,7 +61,7 @@ function labelFont(ctx:Context,text:string,size:number,available:number) {
   if (length>available && available>0) ctx.font='500 '+Math.max(11,Math.floor(size*available/length))+'px sans-serif'
   return ctx.measureText(text).width
 }
-// #ifdef APP-HARMONY
+// #ifdef APP-HARMONY || APP-ANDROID
 function travelInk(on:string,progress:number) {
   if (progress<=0) return '#171717'
   if (progress>=1) return on
@@ -136,11 +136,11 @@ export function paintSlide(ctx:Context,w:number,h:number,f:SlideFrame,palette:Pa
     ctx.textBaseline='middle'
     ctx.textAlign='center'
     membrane(ctx,f.off-f.lead+r,w+f.stretch-r,r,cx,f.amp,reach)
-    // Harmony's Canvas can turn a translucent track black over the brand fill.
-    // #ifdef APP-HARMONY
+    // Use the same composed rail on both native vector surfaces.
+    // #ifdef APP-HARMONY || APP-ANDROID
     ctx.fillStyle = mark ? (dark ? '#2a2b2c' : '#e3e3e5') : dark ? '#34353b' : '#e8e8eb'
     // #endif
-    // #ifndef APP-HARMONY
+    // #ifndef APP-HARMONY || APP-ANDROID
     ctx.fillStyle=dark ? 'rgba(255,255,255,.1)' : 'rgba(0,0,0,.06)'
     // #endif
     ctx.globalAlpha=1-f.tint
@@ -188,7 +188,7 @@ export function paintSlide(ctx:Context,w:number,h:number,f:SlideFrame,palette:Pa
   const tint='#'+rgb.map(v=>Math.round(255*mix(1,v,f.tint)).toString(16).padStart(2,'0')).join('')
   // At rest only the text shimmers. Reuse the small thumb region until
   // any gesture, palette, status or layout change invalidates the cache.
-  // #ifndef APP-HARMONY
+  // #ifndef APP-HARMONY || APP-ANDROID
   if (cache?.image) {
     ctx.putImageData(cache.image,0,0)
     return true
@@ -206,14 +206,14 @@ export function paintSlide(ctx:Context,w:number,h:number,f:SlideFrame,palette:Pa
     x:lightX/unit,y:lightY/unit,span:Math.max(36,.9*d)/unit,
     strength:light*(dark ? .16 : .3),aim:-Math.PI/2,mix:0,
   }
-  // #ifdef APP-HARMONY
+  // #ifdef APP-HARMONY || APP-ANDROID
   // The web hybrid face transmits the fill while the thumb is moving.
   // Keep a light veil on the vector lens and restore its frost on landing.
   if (fill) lens.frost=mix(lens.frost,.2,f.fill*f.ink*(1-f.c))
-  // Draw the lens directly. Pixel readback blocks Harmony's input queue during a drag.
+  // Draw the lens directly. Avoid blocking the native input queue with pixel readback during a drag.
   paintVectorLens(ctx,lens,scale*unit,dark,lighting,scale)
   // #endif
-  // #ifndef APP-HARMONY
+  // #ifndef APP-HARMONY || APP-ANDROID
   paintTrackLens(ctx,lens,scale*unit,colors,surface,lighting,'overlay')
   // #endif
   ctx.save()
@@ -236,12 +236,12 @@ export function paintSlide(ctx:Context,w:number,h:number,f:SlideFrame,palette:Pa
     ctx.translate(cx+pad-glyph/2,r+slideTop-glyph/2)
     ctx.scale(glyph/24,glyph/24)
     let ink=pc>.4 ? (fill ? on : text) : '#171717'
-    // #ifdef APP-HARMONY
+    // #ifdef APP-HARMONY || APP-ANDROID
     if (fill) ink=travelInk(on,f.ink)
     // #endif
     paintGlyph(ctx,f,ink,on,spinAngle,stop)
   } finally {ctx.restore()}
-  // #ifndef APP-HARMONY
+  // #ifndef APP-HARMONY || APP-ANDROID
   if (cache) cache.image=ctx.getImageData(0,0,Math.round((pad+h+1)*scale),ctx.canvas.height)
   // #endif
   return true

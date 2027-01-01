@@ -325,7 +325,7 @@ watch([mounted,enhanced,()=>props.trackId],([readyToBind,active],_,cleanup)=>{
       <template v-if="!painted">
       <!-- #endif -->
       <view v-if="glass && fill !== false && !done && !busy" class="slide-confirm__fill" :class="{ 'slide-confirm__fill--xl': size === 'xl' }" :style="{ width: (offset + (size === 'xl' ? 48 : 26)) + 'px', opacity: Math.min(1, offset / 6) }" />
-      <text class="slide-confirm__label" :class="{ 'slide-confirm__label--glass': glass && size !== 'xl', 'slide-confirm__label--xl': size === 'xl', 'slide-confirm__label--result': size === 'xl' && (busy || done) }">{{ done ? successLabel || '已提交' : busy ? pendingLabel || '正在提交…' : ready ? readyLabel || '松开确认' : idleLabel || '滑动' + label }}</text>
+      <text class="slide-confirm__label" :class="{ 'slide-confirm__label--glass': glass && size !== 'xl', 'slide-confirm__label--xl': size === 'xl', 'slide-confirm__label--hint': size === 'xl' && glass && !ready && !done && !busy, 'slide-confirm__label--result': size === 'xl' && (busy || done) }">{{ done ? successLabel || '已提交' : busy ? pendingLabel || '正在提交…' : ready ? readyLabel || '松开确认' : idleLabel || '滑动' + label }}</text>
       <view v-if="size === 'xl' && (busy || done)" class="slide-confirm__result" :class="{'slide-confirm__result--done': done}" aria-hidden="true">
         <MobileCheckMark v-if="done" size="32px" color="#ffffff" />
         <view v-else class="slide-confirm__spinner" />
@@ -427,6 +427,7 @@ watch([mounted,enhanced,()=>props.trackId],([readyToBind,active],_,cleanup)=>{
 }
 /* #ifdef APP && VUE3-VAPOR */
 .slide-confirm__label.slide-confirm__label--xl { line-height:1.25; font-weight:500; color:var(--mobile-workspace-muted, #737373); }
+.slide-confirm__label.slide-confirm__label--hint { color:#a1a1a1; }
 /* #endif */
 .slide-confirm__fill.slide-confirm__fill--xl {
   height:88px; top:4px; left:4px; border-radius:44px 0 0 44px; background-color:#3291ff;

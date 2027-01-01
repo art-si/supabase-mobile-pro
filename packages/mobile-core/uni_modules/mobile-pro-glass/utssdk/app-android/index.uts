@@ -1,4 +1,4 @@
-import { ReadTabSlide, UpdateTabSlide, ReadSystemTop, BindGlass, UpdateGlassWave, UpdateGlassDock, UpdateGlassWash, UpdateGlassInput, UpdateGlassBadge, UpdateGlassCheck, UpdateGlassDockShadow } from '../interface.uts'
+import { ReadTabSlide, UpdateTabSlide, ReadSystemTop, BindGlass, UpdateGlassWave, UpdateGlassDock, UpdateGlassWash, UpdateGlassInput, UpdateGlassBadge, UpdateGlassCard, UpdateGlassCheck, UpdateGlassDockShadow } from '../interface.uts'
 
 export const readTabSlide: ReadTabSlide = ticket => GlassTabSlide.fraction(ticket.toInt()).toDouble()
 
@@ -35,6 +35,13 @@ export const updateGlassDockShadow: UpdateGlassDockShadow = (host, rail, enabled
   const bar = uni.getElementById(rail)?.getAndroidView()
   if (view == null || bar == null) return -1
   return GlassDockShadow.update(view, bar, enabled, dark).toDouble()
+}
+
+export const updateGlassCard: UpdateGlassCard = (host, rgb, x, y, radius, squash, stop, alpha, edgeX, edgeY, edgeRadius, edgeStop, edgeAlpha) => {
+  const view = uni.getElementById(host)?.getAndroidView()
+  if (view == null) return 0
+  return GlassCardLight.update(view, rgb.toInt(), x.toFloat(), y.toFloat(), radius.toFloat(), squash.toFloat(),
+    stop.toFloat(), alpha.toFloat(), edgeX.toFloat(), edgeY.toFloat(), edgeRadius.toFloat(), edgeStop.toFloat(), edgeAlpha.toFloat()).toDouble()
 }
 
 export const updateGlassCheck: UpdateGlassCheck = (host, progress, size, radius, bevel, refraction, opacity,

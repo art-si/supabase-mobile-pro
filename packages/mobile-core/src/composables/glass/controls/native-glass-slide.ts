@@ -58,7 +58,7 @@ export function useNativeSlide(props:SlideProps,enabled:()=>boolean,dragging:Ref
     if (!rect) return
     x=clientX-rect.left-height.value/2-previous
     y=clientY===undefined ? 0 : clientY-rect.top-height.value/2
-    reduced=bindGlass(props.trackId,canvasId,false)===0
+    reduced=bindGlass('','',false)===0
     touched=true
     wake()
   }
@@ -112,7 +112,7 @@ export function useNativeSlide(props:SlideProps,enabled:()=>boolean,dragging:Ref
     stop()
     cache.image=undefined
     if (!enabled() || paused || disposed) return
-    reduced=bindGlass(props.trackId,canvasId,false)===0
+    reduced=bindGlass('','',false)===0
     wake()
   }
   function mount() {
@@ -131,7 +131,7 @@ export function useNativeSlide(props:SlideProps,enabled:()=>boolean,dragging:Ref
       if (disposed || ticket!==attempt) return
       ctx=context
       refresh()
-    })
+    },false)
   }
   onMounted(mount)
   watch([enabled,()=>props.trackId,height],()=>{cancel();mount()},{flush:'post'})
