@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { createGlassPreview } from '../../../../../utils/glass/models/glass-preview'
+import { createGlassPreview, reactExampleContentKey } from '../../../../../utils/glass/models/glass-preview'
 import { computed, getCurrentInstance, inject, nextTick, onMounted, ref, watch } from 'vue'
 import { onPageHide, onPageShow } from '@dcloudio/uni-app'
 import { systemInsetsKey } from '../../../../../composables/layout/system-insets'
@@ -34,7 +34,7 @@ function measure() {
 const layout = computed(()=>artworkLayout(measured.value || viewport.value-40,viewport.value))
 watch(viewport,()=>nextTick(measure),{flush:'post'})
 const today = new Date()
-const { card, ring: arc, bar, gauges, legend, badges: labels, rows } = createGlassPreview(today)
+const { card, ring: arc, bar, gauges, legend, badges: labels, rows } = inject(reactExampleContentKey, undefined) ?? createGlassPreview(today)
 const weekday = today.toLocaleDateString(undefined,{weekday:'long'})
 
 const weather = computed(()=>weatherImages(ink.value))
@@ -192,7 +192,7 @@ watch(playing,(active,_,cleanup)=>{
         <text class="price" :style="{color:ink}">{{row[1]}}</text>
       </view>
     </view>
-    <view v-else-if="example==='glass-badge-colors'">
+    <view v-else-if="example==='glass-badge-colors'" class="badge-apps">
       <view v-for="(row,r) in appRows" :key="r" class="apps row" :style="{marginTop:r?'40px':'0px'}">
         <view v-for="(i,k) in row" :key="i" class="app" :style="{marginLeft:k?'40px':'0px'}">
           <view class="tile">
@@ -302,8 +302,9 @@ watch(playing,(active,_,cleanup)=>{
 .title { font-size:17px; line-height:25.5px; font-weight:600; letter-spacing:-.425px; }
 .note { margin-top:2px; font-size:14px; line-height:20px; }
 .price { font-size:20px; line-height:28px; letter-spacing:-.5px; font-weight:600; margin-left:16px; }
-.apps { justify-content:center; }
-.app { align-items:center; }
+.badge-apps { overflow:visible; padding:8px 12px; }
+.apps { justify-content:center; overflow:visible; }
+.app { align-items:center; overflow:visible; }
 .tile { position:relative; width:112px; height:112px; margin-bottom:12px; overflow:visible; }
 .tile-color { width:112px; height:112px; border-radius:30px; }
 .app-tag { position:absolute; right:-12px; top:-8px; pointer-events:none; }

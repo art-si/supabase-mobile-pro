@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { huaweiGrant, huaweiPolicy } from '../../packages/mobile-core/src/utils/account/login/huawei-login.ts'
+import { businessLoginPolicy, huaweiGrant } from '../../packages/mobile-core/src/utils/account/login/huawei-login.ts'
 import { createNativeOAuthFlow } from '../../packages/mobile-core/src/utils/account/login/native-oauth-flow.ts'
 import { createMobileOAuth, parseMobileOAuthChannels } from '../../packages/mobile-core/src/api/auth/mobile-oauth.ts'
 import { loginProviderItems } from '../../packages/mobile-core/src/utils/account/login/login-provider-items.ts'
@@ -25,12 +25,20 @@ test('Huawei and DingTalk stay visible but only active providers are selectable'
   assert.deepEqual(checked, ['wecom', 'feishu'])
   assert.deepEqual(items.filter(x => x.pending && x.disabled).map(x => x.label), ['华为', '钉钉'])
   assert.deepEqual(items.map(x => x.key), ['huawei', 'dingtalk', 'wecom', 'feishu'])
-  assert.deepEqual(huaweiPolicy(site(rows[0])), { pending: true })
-  assert.equal(huaweiPolicy(site(huawei))?.channel.provider, 'custom:huawei')
-  assert.equal(huaweiPolicy(site(huawei, { maintenanceEnabled: true })), undefined)
-  assert.equal(huaweiPolicy(site({ ...huawei, provider: 'custom:wechat' })), undefined)
-  assert.equal(huaweiPolicy([{ param_value: 'invalid' }]), undefined)
-  assert.equal(huaweiPolicy([]), undefined)
+  for (const supported of [true, false]) {
+    const business = businessLoginPolicy([{ param_value: { authChannels: rows } }], supported)
+    assert.deepEqual(business.items, items.map(item => ({ ...item, disabled: true })))
+    assert.equal(business.channel, undefined)
+    const open = businessLoginPolicy(site(huawei, { authChannels: [huawei, ...rows.slice(1)] }), supported)
+    assert.deepEqual(open.items.map(item => item.disabled), [!supported, true, true, true])
+    assert.equal(open.channel?.provider, supported ? 'custom:huawei' : undefined)
+  }
+  assert.equal(businessLoginPolicy(site(huawei, { maintenanceEnabled: true }), true), undefined)
+  const remapped = businessLoginPolicy(site({ ...huawei, provider: 'custom:wechat' }), true)
+  assert.equal(remapped.channel, undefined)
+  assert.equal(remapped.items[0].disabled, true)
+  assert.equal(businessLoginPolicy([{ param_value: 'invalid' }], true), undefined)
+  assert.equal(businessLoginPolicy([], true), undefined)
 })
 
 test('business login checks the exchanged identity and omits provider credentials', () => {

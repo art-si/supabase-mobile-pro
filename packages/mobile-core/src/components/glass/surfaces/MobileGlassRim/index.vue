@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, inject, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { systemInsetsKey } from '../../../../composables/layout/system-insets'
+// #ifdef APP-ANDROID && VUE3-VAPOR
+import { useNativeGlassReturn } from '../../../../composables/glass/controls/native-glass-return'
+// #endif
 // #ifdef APP-HARMONY
 import { sheetVisibilityKey } from '../../../../composables/overlays/overlay-identity'
 // #endif
@@ -106,6 +109,9 @@ function redraw() {
   paint(0)
 }
 onMounted(redraw)
+// #ifdef APP-ANDROID && VUE3-VAPOR
+useNativeGlassReturn(() => { if (optical.value) redraw() })
+// #endif
 watch(() => props.gleam, () => {
   if (!draw) return
   try { painted.value = draw() } catch { painted.value = false; draw = undefined }

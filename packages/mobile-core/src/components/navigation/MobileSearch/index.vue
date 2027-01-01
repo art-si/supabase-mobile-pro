@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// #ifdef APP-HARMONY
+// #ifdef APP-ANDROID || APP-HARMONY
 import { useNativeSearchReveal } from '../../../composables/layout/native-search-reveal'
 // #endif
 // #ifdef APP && VUE3-VAPOR
+import MobileGlassInputLayer from '../../glass/surfaces/MobileGlassInputLayer/index.vue'
 import MobileGlassRim from '../../glass/surfaces/MobileGlassRim/index.vue'
 import MobileAction from "../../actions/MobileAction/index.vue"
 declare const __MOBILE_TMS_SC__: number[] | null
@@ -127,6 +128,12 @@ const nativeLayout = computed(() => {
   // #ifdef APP && VUE3-VAPOR
   const insets = systemInsets.value;
   let height = Number.parseFloat(insets["--mobile-window-height"] || "") || 720;
+  // #ifdef APP-ANDROID
+  // The web result limit uses the usable viewport, excluding system bars.
+  if (props.floatingSuggestions && !props.layered) {
+    height = Math.max(0, height - parseFloat(insets['--mobile-safe-top'] || '0') - parseFloat(insets['--mobile-safe-bottom'] || '0'))
+  }
+  // #endif
   // #ifdef APP-HARMONY
   if (props.compactSuggestions && !props.floatingSuggestions && !props.layered) {
     height = Math.max(0, height - parseFloat(insets['--mobile-safe-top'] || '0') - parseFloat(insets['--mobile-safe-bottom'] || '0'))
@@ -164,13 +171,15 @@ const nativeLayout = computed(() => {
       // minHeight alone enlarges the frame but leaves the hint at the top.
       height: control.minHeight,
       ...(tms && props.menuList ? { fontWeight: props.modelValue ? "500" : "400" } : {}),
+      // Native input glyphs do not reliably inherit the nested search token.
+      // Use the same resolved palette and scale as MobileField.
+      color: insets["--mobile-workspace-ink"] || "#172033",
+      fontSize: inputSize + "px",
       // #ifdef APP-ANDROID
       ...(textFamily ? { fontFamily: textFamily } : {}),
       // #endif
       // #ifdef APP-HARMONY
-      color: insets["--mobile-workspace-ink"] || "#172033",
       fontFamily: textFamily || "sans-serif",
-      fontSize: inputSize + "px",
       // The standalone editor shares the clear circle's centre, including
       // while empty. Keep the existing inset for menu and suggestion editors.
       paddingTop: props.separateClear ? "0px" : inputSize / 5 + "px",
@@ -254,7 +263,7 @@ clearIconSize = '16px'
 // identifies keyword matches that have no inline text completion.
 const bestGlyph = computed(() => props.layered && !props.clearable && expanded.value
   ? props.suggestions?.[0]?.glyph : undefined);
-// #ifdef APP-HARMONY
+// #ifdef APP-ANDROID || APP-HARMONY
 const floatingGlass = computed(() => props.liquid && props.floatingSuggestions && !props.layered)
 const inlineGlass = computed(() => props.liquid && props.compactSuggestions && !props.floatingSuggestions && !props.layered)
 const { clip, leaving, canSelect } = useNativeSearchReveal(
@@ -273,14 +282,14 @@ const { clip, leaving, canSelect } = useNativeSearchReveal(
 )
 // #endif
 const controlId = computed(() => {
-  // #ifdef APP-HARMONY
+  // #ifdef APP-ANDROID || APP-HARMONY
   if (inlineGlass.value || floatingGlass.value) return listId.value + '-control'
   // #endif
   return undefined
 })
 const suggestionSurface = computed(() => {
   const base = props.floatingSuggestions || props.compactSuggestions ? nativeLayout.value?.suggestions : undefined
-  // #ifdef APP-HARMONY
+  // #ifdef APP-ANDROID || APP-HARMONY
   if (floatingGlass.value) return {
     ...base, ...clip.value, borderTopLeftRadius:'0px', borderTopRightRadius:'0px',
     borderBottomLeftRadius:'24px', borderBottomRightRadius:'24px', boxShadow:'none'
@@ -297,15 +306,29 @@ const joinedResults = computed(() => !props.layered && (
   // #ifdef H5
   exitHeight.value > 0 ||
   // #endif
-  // #ifdef APP-HARMONY
+  // #ifdef APP-ANDROID || APP-HARMONY
   leaving.value ||
   // #endif
   expanded.value
 ));
 // #ifdef APP && VUE3-VAPOR
+const resultViewport = computed(() => {
+  // #ifdef APP-ANDROID
+  return { classes: 'mobile-search__results-scroll', style: { maxHeight: suggestionSurface.value?.maxHeight } }
+  // #endif
+  // #ifndef APP-ANDROID
+  return {
+    classes: {
+      'mobile-search__suggestions': true,
+      'mobile-search__suggestions--floating': props.floatingSuggestions,
+      'mobile-search__suggestions--joined': joinedResults.value
+    },
+    style: suggestionSurface.value
+  }
+  // #endif
+})
 const lensOwner = getCurrentInstance()!
 const panelMoving = inject(tabPanelMoving, null)
-const inlineActions = inject('mobile-inline-actions', false)
 const lensId = "search-lens-" + lensOwner.uid
 const insetPainted = ref(false)
 const insetSearch = computed(() => {
@@ -322,24 +345,18 @@ const insetSearch = computed(() => {
   const control = parseFloat(nativeLayout.value?.control.minHeight || "48") + (feed ? 2 : 0)
   return { page, paper, dark, feed, control, height: control + searchShadowRoom(control) }
 })
+// Standalone searches use the same moving lens and clear target as a text
+// field. Joined suggestion panels own their own surface and trailing actions.
+const searchLayer = computed(() => !props.menuList && !props.compactSuggestions && props.clearable
+  ? insetSearch.value : undefined)
 const detachedClear = computed(() => {
-  if (inlineActions && !props.separateClear) return
-  const field = insetSearch.value
-  // #ifndef APP-HARMONY
-  if (!field?.feed && !props.separateClear) return
-  // #endif
-  if (field && props.clearable && props.modelValue && !props.menuList && !props.compactSuggestions) {
+  const field = searchLayer.value
+  if (field && props.modelValue) {
     // Match web-glass's clear circle and quarter-height gap inside the 1px rim.
     const diameter = field.control - 2
     return { reserve: diameter * 1.25, size: diameter + "px", diameter }
   }
   return undefined
-})
-const paintClearLens = computed(() => {
-  // #ifdef APP-HARMONY
-  if (props.separateClear && detachedClear.value && !props.disabled && !insetSearch.value?.dark) return true
-  // #endif
-  return false
 })
 const iconFailed = ref(false)
 const floatingLens = computed(() => props.floatingSuggestions && !props.layered && props.liquid && controlGlass.value)
@@ -359,10 +376,9 @@ const magnifier = computed(() => {
 
 // This local canvas only ever contains the field's material. The native
 // editor, placeholder, caret, loading state and clear action stay above it.
-watch(() => [insetSearch.value?.page, insetSearch.value?.paper, insetSearch.value?.control, detachedClear.value?.reserve,
-  paintClearLens.value, systemInsets.value["--mobile-window-width"]].join("/"), (_, __, cleanup) => {
-  const material = insetSearch.value
-  const reserve = detachedClear.value?.reserve ?? 0
+watch(() => [insetSearch.value?.page, insetSearch.value?.paper, insetSearch.value?.control, Boolean(searchLayer.value),
+  systemInsets.value["--mobile-window-width"]].join("/"), (_, __, cleanup) => {
+  const material = searchLayer.value ? undefined : insetSearch.value
   insetPainted.value = false
   if (!material) return
   let stale = false
@@ -389,20 +405,12 @@ watch(() => [insetSearch.value?.page, insetSearch.value?.paper, insetSearch.valu
         target = spans
         // #endif
         const { width, height } = target.canvas
-        const { scale, lens } = insetSearchLens(width, height, material.control, material.paper, reserve)
+        const { scale, lens } = insetSearchLens(width, height, material.control, material.paper, 0)
         if (lens.hx <= 0) return
         target.clearRect(0, 0, width, height)
         const tokens = trackTokens(material.dark)
         const light = { x: 0, y: 0, span: 36, strength: 0, aim: -Math.PI / 2, mix: 0 }
         paintTrackLens(target, lens, scale, tokens, material.page, light, true)
-        // #ifdef APP-HARMONY
-        // Both centres are one logical pixel plus the radius from the edge.
-        // Match the web input's rim and shadow using the same lens as its body.
-        if (paintClearLens.value) {
-          const cap = { ...lens, x: width / scale - lens.y, hx: lens.hy }
-          paintTrackLens(target, cap, scale, tokens, material.page, light, 'overlay')
-        }
-        // #endif
         insetPainted.value = target !== ctx || ctx.getImageData(Math.floor(width / 2), Math.floor(height / 2), 1, 1).data[3] === 255
       } catch {
         insetPainted.value = false
@@ -602,7 +610,7 @@ watch(active, (index) => {
 onScopeDispose(cancelSearch);
 function select(id: string) {
   if (props.disabled) return;
-  // #ifdef APP-HARMONY
+  // #ifdef APP-ANDROID || APP-HARMONY
   if ((inlineGlass.value || floatingGlass.value) &&
       (!expanded.value || !canSelect(props.suggestions?.findIndex(item => item.id === id) ?? -1))) return
   // #endif
@@ -925,14 +933,16 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
     :class="{ 'mobile-search-group--floating': floatingSuggestions, 'mobile-search-group--compact-suggestions': compactSuggestions, 'mobile-search-group--joined': joinedResults, 'mobile-search-group--joined-inline': joinedResults && !floatingSuggestions, 'mobile-search-group--joined-compact': joinedResults && liquid && compactSuggestions && !floatingSuggestions, 'mobile-search-group--go': controlGlass }"
   >
     <!-- #ifdef APP && VUE3-VAPOR -->
+    <view v-if="searchLayer" class="mobile-search__input-layer" :style="{ height: searchLayer.control + 'px' }" aria-hidden="true">
+      <MobileGlassInputLayer :apart="!!detachedClear" :control="searchLayer.control" @paint="insetPainted = $event" />
+    </view>
     <!-- #ifdef APP-ANDROID -->
     <!-- A list relayout can discard the canvas after a successful draw. Keep
          the field visible underneath, inside the lens and clear of its shadow. -->
-    <view v-if="insetSearch" class="mobile-search__lens-base" aria-hidden="true"
-      :style="{ height: (insetSearch.control - 2) + 'px', backgroundColor: insetSearch.paper,
-        marginRight: (detachedClear?.reserve || 0) + 'px' }" />
+    <view v-if="insetSearch && !searchLayer" class="mobile-search__lens-base" aria-hidden="true"
+      :style="{ height: (insetSearch.control - 2) + 'px', backgroundColor: insetSearch.paper }" />
     <!-- #endif -->
-    <canvas v-if="insetSearch" :id="lensId" type="2d" aria-hidden="true" class="mobile-search__lens"
+    <canvas v-if="insetSearch && !searchLayer" :id="lensId" type="2d" aria-hidden="true" class="mobile-search__lens"
       :style="{ height: insetSearch.height + 'px', opacity: insetPainted ? 1 : 0 }" />
     <!-- #endif -->
     <view
@@ -1039,7 +1049,10 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
         </MobileAction>
 <!-- #endif -->
 <!-- #ifndef APP && VUE3-VAPOR -->
-<button
+        <!-- #ifdef H5 -->
+        <Transition name="glass-cross">
+        <!-- #endif -->
+        <button
           v-if="clearable && text"
           class="mobile-action mobile-action--icon mobile-search__clear"
           :style="nativeLayout?.control"
@@ -1050,6 +1063,9 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
           <MobileGlassIcon v-if="completion && suggestions?.[0]?.glyph" :glyph="suggestions[0].glyph" name="search" size="20px" />
           <MobileIcon v-else name="close" tone="muted" :size="clearIconSize" aria-hidden="true" />
         </button>
+        <!-- #ifdef H5 -->
+        </Transition>
+        <!-- #endif -->
 <!-- #endif -->
         <!-- #ifdef APP && VUE3-VAPOR -->
         <MobileAction v-if="completionGlyph" variant="icon" class="mobile-search__accept"
@@ -1104,9 +1120,9 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
     </view>
     <!-- #ifdef APP && VUE3-VAPOR -->
     <MobileAction v-if="detachedClear" :variant="insetSearch?.dark ? 'icon' : 'plain'" glass-material="clear"
-      class="mobile-search__detached-clear" :style="{ width: detachedClear.size, height: detachedClear.size }"
+      class="mobile-search__detached-clear" :style="{ width: detachedClear.size, height: detachedClear.size, opacity: insetPainted ? 0 : 1 }"
       :native-search-clear-diameter="detachedClear.diameter"
-      :native-search-clear-painted="insetPainted && paintClearLens"
+      :native-search-clear-painted="insetPainted"
       aria-label="清除搜索" :disabled="disabled" @click="clear">
       <MobileIcon name="close" tone="muted" :size="16" aria-hidden="true" />
     </MobileAction>
@@ -1115,12 +1131,18 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
       :class="{ 'mobile-search__filters--joined': joinedResults, 'mobile-search__filters--compact': joinedResults && liquid && compactSuggestions && !floatingSuggestions }"><slot name="filters" /></view>
     <slot v-else name="filters" />
     <!-- #ifdef APP && VUE3-VAPOR -->
+    <!-- #ifdef APP-ANDROID -->
+    <!-- Vapor can paint scroll-view children past the last rounded row.
+         Clip on an outer view, retaining the list's own scroll viewport. -->
+    <view v-if="expanded" class="mobile-search__suggestions"
+      :class="{ 'mobile-search__suggestions--floating': floatingSuggestions, 'mobile-search__suggestions--joined': joinedResults }"
+      :style="suggestionSurface">
+    <!-- #endif -->
     <scroll-view
       v-if="expanded"
       :id="listId"
-      class="mobile-search__suggestions"
-      :class="{ 'mobile-search__suggestions--floating': floatingSuggestions, 'mobile-search__suggestions--joined': joinedResults }"
-      :style="suggestionSurface"
+      :class="resultViewport.classes"
+      :style="resultViewport.style"
       :show-scrollbar="!floatingSuggestions"
       :scroll-into-view="active >= 0 ? `${listId}-${active}` : returnTarget"
       direction="vertical"
@@ -1224,8 +1246,11 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
     <!-- #endif -->
     <!-- #ifdef APP && VUE3-VAPOR -->
     </scroll-view>
+    <!-- #ifdef APP-ANDROID -->
+    </view>
     <!-- #endif -->
-    <!-- #ifdef APP-HARMONY -->
+    <!-- #endif -->
+    <!-- #ifdef APP-ANDROID || APP-HARMONY -->
     <view v-if="leaving && !expanded" class="mobile-search__suggestions mobile-search__suggestions--joined"
       :class="{ 'mobile-search__suggestions--floating': floatingSuggestions }"
       :style="suggestionSurface" aria-hidden="true" />
@@ -1627,6 +1652,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
   pointer-events: none;
 }
 /* #endif */
+.mobile-search__input-layer { position: absolute; top: 0; left: 0; right: 0; overflow: visible; pointer-events: none; }
 .mobile-search__lens { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none; }
 .mobile-search__detached-clear {
   position: absolute;
@@ -1717,6 +1743,13 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
   color: #fff;
   background: var(--mobile-search-accent);
 }
+/* #ifdef APP-ANDROID */
+.mobile-search__results-scroll {
+  width: 100%;
+  min-height: 0;
+  flex-shrink: 1;
+}
+/* #endif */
 .mobile-search__suggestions--floating {
   position: absolute;
   top: 100%;
@@ -1746,7 +1779,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
 .mobile-search__suggestion-label { color: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong))); }
 .mobile-search__suggestion-description { margin-top: 4px; }
 .mobile-search__line-clamp { text-overflow: ellipsis; }
-/* #ifdef APP-HARMONY */
+/* #ifdef APP-ANDROID || APP-HARMONY */
 /* Match the joined web list without inflating the frame with scroll padding. */
 .mobile-search__suggestion--floating-glass {
   padding-left: 18px;
@@ -1755,6 +1788,8 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
 }
 .mobile-search__suggestion--floating-first { padding-top: 10px; }
 .mobile-search__suggestion--floating-last { padding-bottom: 14px; }
+/* #endif */
+/* #ifdef APP-HARMONY */
 /* The map's floating scroll view can measure both text nodes at zero height. */
 .mobile-search__suggestion-label {
   font-size: var(--mobile-type-body, 14px);

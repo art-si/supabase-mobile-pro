@@ -160,6 +160,15 @@ export function stageAndroid(app, report, host, sdk) {
   return { ...identity, plugins: names, bytes, fonts, renderer: 'Vapor', service: sha(readFileSync(join(www, 'app-service.js'))) }
 }
 
+export function androidSigningCertificate(output) {
+  // Build Tools 37 labels the signer by signature scheme instead of number.
+  const digests = output.split(/\r?\n/).filter(line => line.includes('certificate SHA-256 digest:'))
+  const cert = digests[0]?.match(/^(?:Signer #1|V\d+(?:\.\d+)? Signer:) certificate SHA-256 digest:\s*([a-f\d]{64})\s*$/i)
+  if (!/^Number of signers: 1$/m.test(output) || digests.length !== 1 || !cert)
+    throw Error('Expected one verified APK signing certificate')
+  return cert[1]
+}
+
 function checkAndroidPackage(file, metadata) {
   const home = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT
   if (!home || !process.env.JAVA_HOME) throw Error('请设置 ANDROID_HOME 和 JAVA_HOME。')
@@ -180,10 +189,8 @@ function checkAndroidPackage(file, metadata) {
   if (!badging.includes(identity) || !badging.includes("launchable-activity: name='" + activity + "'") ||
       !badging.includes('application-debuggable')) throw Error('Android package, activity or version mismatch')
   const signature = invoke(join(process.env.JAVA_HOME, 'bin/java' + exe),
-    ['-jar', join(tools, 'lib/apksigner.jar'), 'verify', '--print-certs', file])
-  const cert = signature.match(/Signer #1 certificate SHA-256 digest:\s*([a-f\d]{64})/i)
-  if (!cert || signature.includes('Signer #2 certificate')) throw Error('Expected one verified APK signing certificate')
-  return { packageName: metadata.bundle, activity, signed: true, debug: true, certificateSha256: cert[1] }
+    ['-jar', join(tools, 'lib/apksigner.jar'), 'verify', '--verbose', '--print-certs', file])
+  return { packageName: metadata.bundle, activity, signed: true, debug: true, certificateSha256: androidSigningCertificate(signature) }
 }
 
 export function verifyApk(file, metadata) {

@@ -58,7 +58,7 @@ test('Harmony waits for the lazy panel, cancels stale frames and respects reduce
   t.after(() => scope.stop())
   const visible = ref(true), panel = ref(), glass = ref(true), reduced = ref(false)
   const events = []
-  const code = glassScript(section('// #ifdef APP-HARMONY && VUE3-VAPOR\nconst panelScale =', 'const noticeLayout ='), 'APP_HARMONY')
+  const code = glassScript(section('// #ifdef APP && VUE3-VAPOR\nconst panelScale =', 'const noticeLayout ='), 'APP_HARMONY')
   const setup = Function('ref', 'computed', 'watch', 'visible', 'panel', 'glass', 'reduced', 'fluid', 'animateConfirmScale',
     code + '\nreturn { panelScale, fadeDuration }')
   const state = scope.run(() => setup(ref, computed, watch, visible, panel, glass, reduced, true,
@@ -80,7 +80,7 @@ test('Harmony waits for the lazy panel, cancels stale frames and respects reduce
   assert.equal(events.at(-1), 'cancel')
 })
 
-test('only Harmony keeps a fading scrim over the dock until the mounted panel leaves', () => {
+test('both Vapor targets keep a fading scrim over the dock until the mounted panel leaves', () => {
   const visible = ref(true), presented = ref(true), panel = ref({})
   for (const platform of ['APP_HARMONY', 'APP_ANDROID']) {
     const source = glassScript(section('// #ifdef APP && VUE3-VAPOR\nconst showScrim =', 'function close(outcome:'), platform)
@@ -90,10 +90,10 @@ test('only Harmony keeps a fading scrim over the dock until the mounted panel le
     visible.value = presented.value = true
     const state = setup(computed, presented, panel, visible, ref(false), ref(70), ref(true), true, ref(false), visible, ref(150))
     assert.equal(state.showScrim.value, true)
-    assert.equal(state.scrimStyle.value.backgroundColor, platform === 'APP_HARMONY' ? 'rgba(0,0,0,.3)' : 'rgba(0,0,0,.24)')
+    assert.equal(state.scrimStyle.value.backgroundColor, 'rgba(0,0,0,.3)')
     visible.value = false
-    assert.equal(state.showScrim.value, platform === 'APP_HARMONY')
-    assert.equal(state.scrimStyle.value.opacity, platform === 'APP_HARMONY' ? 0 : undefined)
+    assert.equal(state.showScrim.value, true)
+    assert.equal(state.scrimStyle.value.opacity, 0)
     presented.value = false
     assert.equal(state.showScrim.value, false)
   }

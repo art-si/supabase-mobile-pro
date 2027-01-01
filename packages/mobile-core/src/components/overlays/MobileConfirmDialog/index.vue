@@ -11,7 +11,7 @@ import { systemInsetsKey, useSystemInsets } from '../../../composables/layout/sy
 import { useNativeOverlayPresentation } from '../../../composables/overlays/overlay-identity'
 import { onBackPress } from '@dcloudio/uni-app'
 // #endif
-// #ifdef APP-HARMONY && VUE3-VAPOR
+// #ifdef APP && VUE3-VAPOR
 import { bindGlass } from '../../../utils/glass/render/glass-binding'
 import { animateConfirmScale } from '../../../utils/platform/native/overlays/native-confirm-motion'
 // #endif
@@ -48,10 +48,10 @@ const props = withDefaults(defineProps<{
   rootPortal?: boolean
   /** Use a locally positioned native frame that already centers its content. */
   nativeInline?: boolean
-  /** Match the wide glass notice for a single, non-destructive acknowledgement. */
+  /** Opt in to the inset glass notice and the Android confirmation layout. */
   nativeNotice?: boolean
   busy?: boolean
-}>(), { cancelText: '取消', showCancel: true, confirmText: '确认', busyText: '处理中…', destructive: true })
+}>(), { cancelText: '取消', showCancel: true, confirmText: '确认', busyText: '处理中…', destructive: true, nativeNotice: true })
 const emit = defineEmits<{ cancel: []; confirm: []; 'after-enter': []; 'after-close': [] }>()
 const panel = ref<HTMLElement | { $el: HTMLElement }>()
 const display = useDisplaySettings()
@@ -64,10 +64,8 @@ const reduced = ref(false)
 watch(visible, (open, _, cleanup) => {
   if (!fluid) return
   if (!open) { expanded.value = false; return }
-  // #ifdef APP-HARMONY
   reduced.value = bindGlass('', '', false) === 0
   if (reduced.value) { expanded.value = true; return }
-  // #endif
   const timer = setTimeout(() => { expanded.value = true }, 32)
   cleanup(() => clearTimeout(timer))
 }, { immediate: true })
@@ -80,7 +78,7 @@ onBackPress(() => {
   return true
 })
 // #endif
-// #ifdef APP-HARMONY && VUE3-VAPOR
+// #ifdef APP && VUE3-VAPOR
 const panelScale = ref(.92)
 // Wot lazy-mounts the panel after opening. Start from the mounted view and
 // reverse from the current frame if dismissal interrupts the entrance.
@@ -91,19 +89,24 @@ watch([panel, visible, glass, reduced], ([element, open, enabled, quiet], _, cle
 }, { flush: 'post' })
 // #endif
 const fadeDuration = computed(() => {
-  // #ifdef APP-HARMONY && VUE3-VAPOR
+  // #ifdef APP && VUE3-VAPOR
   if (reduced.value) return 1
   // #endif
-  // #ifdef H5 || APP-HARMONY
+  // #ifdef H5 || APP && VUE3-VAPOR
   if (glass.value) return visible.value ? 200 : 150
   // #endif
   return 220
 })
 const noticeLayout = computed(() => {
-  // #ifdef APP-HARMONY && VUE3-VAPOR
+  // #ifdef APP && VUE3-VAPOR
+  // #ifdef APP-ANDROID
+  return !!props.nativeNotice && glass.value && !props.nativeInline
+  // #endif
+  // #ifndef APP-ANDROID
   return !!props.nativeNotice && glass.value && !props.showCancel && !props.destructive && !props.alert && !props.nativeInline
   // #endif
-  // #ifndef APP-HARMONY && VUE3-VAPOR
+  // #endif
+  // #ifndef APP && VUE3-VAPOR
   return false
   // #endif
 })
@@ -142,29 +145,36 @@ const panelSize = computed(() => {
     const horizontal = Math.max(16, Number.parseFloat(insets.value['--mobile-safe-left']) || 0, Number.parseFloat(insets.value['--mobile-safe-right']) || 0)
     const vertical = Math.max(16, Number.parseFloat(insets.value['--mobile-safe-top']) || 0, Number.parseFloat(insets.value['--mobile-safe-bottom']) || 0)
     const transition = !fluid ? {} :
-      // #ifdef APP-HARMONY
       reduced.value ? {} : glass.value ? { transform: 'scale(' + panelScale.value + ')' } :
-      // #endif
       {
         transitionProperty: 'transform', transitionDuration: expanded.value ? '220ms' : '160ms',
         transitionTimingFunction: 'ease-out', transform: expanded.value ? 'scale(1)' : 'scale(.95)'
       }
     if (localDialog.value) return { ...transition, width: '100%', maxWidth: '448px', alignSelf:'center' }
-    // #ifdef APP-HARMONY
     if (noticeLayout.value) {
       const top = Math.max(0, Number.parseFloat(insets.value['--mobile-safe-top']) || 0)
       const bottom = Math.max(0, Number.parseFloat(insets.value['--mobile-safe-bottom']) || 0)
+      const limit = props.alert || props.destructive ? 320 : 448
+      const dark = insets.value['--mobile-glass-track'] === '#34353b'
       // The fixed popup centers on the full screen. Include asymmetric system
       // bars in its outer box, keeping the panel centered in the usable area.
       return {
         ...transition,
-        width: Math.min(448, Math.max(0, width - 2 * horizontal)) + 'px', maxWidth: '448px',
+        width: Math.min(limit, Math.max(0, width - 2 * horizontal)) + 'px', maxWidth: limit + 'px',
         maxHeight: Math.max(0, height - top - bottom - 32) + 'px',
         marginTop: top + 'px', marginBottom: bottom + 'px',
+        // #ifdef APP-ANDROID
+        '--mobile-confirm-title-size': Math.max(17, Number.parseFloat(insets.value['--mobile-type-subtitle']) || 0) + 'px',
+        '--mobile-confirm-message-size': Math.max(15, Number.parseFloat(insets.value['--mobile-type-body']) || 0) + 'px',
+        '--mobile-confirm-soft-fill': dark ? 'rgba(255,255,255,.10)' : 'rgba(24,27,34,.10)',
+        backgroundColor: dark ? 'rgba(34,35,40,.94)' : 'rgba(255,255,255,.92)',
+        backdropFilter: 'blur(18px)',
+        // #endif
+        // #ifndef APP-ANDROID
         ...(insets.value['--mobile-glass-popup-fill'] === '#ffffff' ? { backgroundColor: '#f8f8f9' } : {})
+        // #endif
       }
     }
-    // #endif
     return { ...transition, width: Math.min(width * .84, props.alert ? 320 : 360, Math.max(0, width - 2 * horizontal)) + 'px', maxHeight: Math.max(0, height - 2 * vertical) + 'px' }
   }
   // #endif
@@ -223,24 +233,18 @@ useOverlayFocus(visible, {
 
 // #ifdef APP && VUE3-VAPOR
 const showScrim = computed(() => {
-  // #ifdef APP-HARMONY
   if (presented.value && panel.value) return true
-  // #endif
   return visible.value
 })
 const scrimStyle = computed<CSSProperties>(() => ({
   position: localDialog.value ? 'absolute' : 'fixed',
   zIndex: localDialog.value ? 0 : popupZIndex.value - 1,
   backgroundColor:
-    // #ifdef APP-HARMONY
     glass.value ? 'rgba(0,0,0,.3)' :
-    // #endif
     fluid || display ? 'rgba(0,0,0,.24)' : 'rgba(0,0,0,.55)',
-  // #ifdef APP-HARMONY
   opacity: !fluid || reduced.value ? 1 : expanded.value ? 1 : 0,
   transitionProperty: 'opacity',
   transitionDuration: fadeDuration.value + 'ms',
-  // #endif
 }))
 // #endif
 
@@ -307,7 +311,7 @@ function close(outcome: 'cancel' | 'confirm') {
 <MobileAction
           v-if="showCancel"
           class="mobile-action mobile-confirm__button mobile-confirm__cancel"
-          :class="{ 'mobile-confirm__button--disabled': busy }"
+          :class="{ 'mobile-confirm__button--disabled': busy, 'mobile-confirm__button--soft': noticeLayout }"
           role="button"
           :tabindex="busy ? -1 : 0"
           :disabled="busy || undefined"
@@ -315,7 +319,7 @@ function close(outcome: 'cancel' | 'confirm') {
           hover-class="mobile-action--pressed"
           @click="close('cancel')"
         >
-          <text class="mobile-confirm__cancel-label">{{ cancelText }}</text>
+          <text class="mobile-confirm__cancel-label" :class="{ 'mobile-confirm__cancel-label--notice': noticeLayout }" :style="noticeLabelStyle">{{ cancelText }}</text>
         </MobileAction>
 <!-- #endif -->
 <!-- #ifndef APP && VUE3-VAPOR -->
@@ -339,7 +343,7 @@ function close(outcome: 'cancel' | 'confirm') {
         <!-- #ifdef APP && VUE3-VAPOR -->
 <MobileAction
           class="mobile-action mobile-confirm__button mobile-confirm__submit"
-          :class="{ 'mobile-confirm__submit--danger': destructive, 'mobile-confirm__submit--normal': !destructive, 'mobile-confirm__button--disabled': busy || confirmDisabled, 'mobile-confirm__submit--notice': noticeLayout }"
+          :class="{ 'mobile-confirm__submit--danger': destructive, 'mobile-confirm__submit--normal': !destructive, 'mobile-confirm__button--disabled': busy || confirmDisabled, 'mobile-confirm__submit--notice': noticeLayout, 'mobile-confirm__button--soft': noticeLayout && destructive }"
           role="button"
           :tabindex="busy || confirmDisabled ? -1 : 0"
           :disabled="busy || confirmDisabled || undefined"
@@ -623,7 +627,6 @@ $button-border: 1px;
 /* #endif */
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-confirm.mobile-confirm--glass { background-color: var(--mobile-glass-popup-fill, var(--mobile-workspace-surface)); border-color: rgba(255,255,255,.32); border-width: 1px; box-shadow: 0 8px 24px rgba(0,0,0,.14); }
-/* #ifdef APP-HARMONY */
 .mobile-confirm.mobile-confirm--notice {
   border: 1px solid rgba(255,255,255,.52);
   border-color: var(--mobile-glass-panel-edge, rgba(255,255,255,.52));
@@ -644,6 +647,16 @@ $button-border: 1px;
   border-radius: 24px;
 }
 .mobile-confirm__submit-label--notice { line-height: 1.4; font-weight: 600; }
+/* #ifdef APP-ANDROID */
+.mobile-confirm__title--notice { font-size: var(--mobile-confirm-title-size, 17px); }
+.mobile-confirm__message--notice { font-size: var(--mobile-confirm-message-size, 15px); }
+.mobile-confirm__button--soft.mobile-action {
+  min-height: calc(48px - #{2 * ($button-padding + $button-border)});
+  border-radius: 24px;
+  border-color: transparent;
+  background-color: var(--mobile-confirm-soft-fill, rgba(24,27,34,.10));
+}
+.mobile-confirm__cancel-label--notice { line-height: 1.4; font-weight: 600; color: var(--mobile-workspace-ink, #181b22); }
 /* #endif */
 /* #endif */
 </style>

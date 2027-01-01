@@ -7,7 +7,7 @@ import { glassScript } from './glass-platform.mjs'
 const load = path => coreSource(path)
 const component = load('components/MobileWorkspace.vue')
 const start = component.indexOf("if (classes.includes('workspace-hub')) {")
-const source = component.slice(start, component.indexOf('// #endif', start))
+const source = component.slice(start, component.indexOf("const trackTitle =", start))
 const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022 } })
 const update = Function('styles', 'classes', 'props', 'display', 'dark', outputText)
 
@@ -35,14 +35,15 @@ test('workbench query tags use the active accent and its surface without changin
   }
 })
 
-test('the workbench title clears its safe area and switches back to the taller directory header', () => {
+test('workbench tabs keep the H5 header height and safe area when switching either way', () => {
   const styles = { '--mobile-safe-top': '39px' }
   const updateTab = active => update(styles, ['workspace-hub', active], { reserveBottomNav: true }, { settings: { scale: 100 } })
   const header = () => ['padding-top','content-height','padding-bottom'].reduce((sum, key) => sum + parseFloat(styles['--mobile-header-' + key]), 0)
   updateTab('mobile-workbench-directory')
   assert.equal(header() - 39, 72)
   updateTab('mobile-business-account')
-  assert.equal(header() - 39, 50.5)
+  assert.equal(header() - 39, 72)
+  assert.equal(styles['--mobile-header-title-size'], '20px')
   assert.equal(parseFloat(styles['--mobile-signout-height']) + 20, 44)
   assert.equal(styles['--mobile-account-detail-gap'], '4px')
   assert.equal(styles['--mobile-account-accessory-gap'], '12px')
@@ -50,6 +51,19 @@ test('the workbench title clears its safe area and switches back to the taller d
   assert.match(load('styles/workbench-controls.scss'), /\.mobile-row\.mobile-row--danger\s*\{ min-height: var\(--mobile-signout-height,/)
   updateTab('mobile-workbench-directory')
   assert.equal(header() - 39, 72)
+})
+
+test('shared workbench tabs keep the platform account section flush with its own logout margin', () => {
+  const styles = { '--mobile-window-width':'393px', '--mobile-safe-top':'49px' }
+  update(styles, ['mobile-business-account'], { reserveBottomNav:true }, { settings:{ scale:100 } })
+  assert.equal(styles['--mobile-group-section-gap'], '0px')
+  assert.equal(styles['--mobile-signout-height'], '24px')
+  assert.equal(styles['--mobile-header-padding-top'], '65px')
+  for (const extra of ['mobile-compact', '']) {
+    const ordinary = {}
+    update(ordinary, ['mobile-business-account', extra], { reserveBottomNav:true, workbenchPreset:extra ? undefined : 'blue' })
+    assert.equal(ordinary['--mobile-group-section-gap'], undefined)
+  }
 })
 
 test('a scroll host ID alone never activates tab layout metrics', () => {

@@ -26,6 +26,19 @@ export function updateGlassDock(_host: string, ..._frame: (number | string)[]): 
   return -1
 }
 
+export function updateGlassCheck(_host: string, ..._frame: number[]): number {
+  return -1
+}
+
+export function updateGlassBadge(_host: string, _label: string, _paint: number, _ink: number, _dot: number,
+  _tint: number, _phase: number, _still: boolean): number {
+  return -1
+}
+
+export function updateGlassInput(_host: string, _pull: number, _softness: number, _cross: number, _style: number, _dark: boolean): number {
+  return -1
+}
+
 export function updateGlassWash(_host: string, _width: number, _height: number, _base: number, _layers: string): number {
   return -1
 }

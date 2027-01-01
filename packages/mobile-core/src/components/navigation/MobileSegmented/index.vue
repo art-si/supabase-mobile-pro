@@ -428,7 +428,7 @@ watch([adaptive, () => props.options, () => insets?.value], updateNativeRow, { f
 }
 
 .mobile-segmented__label--beside-icon { margin-left:8px; }
-.mobile-segmented__label { font-size: var(--mobile-type-name, 14px); font-weight: 600; color: var(--mobile-workspace-muted, #566174); }
+.mobile-segmented__label { font-size: var(--mobile-type-name, 14px); line-height: 1.22; font-weight: 600; color: var(--mobile-workspace-muted, #566174); }
 .mobile-segmented__label--selected { font-weight: 700; color: var(--mobile-workspace-accent, #0f6b5b); }
 /* #endif */
 .mobile-segmented--single-row { flex-wrap: nowrap; }

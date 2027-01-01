@@ -132,11 +132,6 @@
     font-size: var(--mobile-type-action);
     --mobile-inline-pair-gap: var(--mobile-space-3);
   }
-  .mobile-auth-providers__icon {
-    width: var(--mobile-touch-min);
-    height: var(--mobile-touch-min);
-    border-radius: var(--mobile-control-radius);
-  }
 }
 
 // The sheet keeps its focus, keyboard and safe-area handling. Only short

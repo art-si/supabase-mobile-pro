@@ -239,7 +239,7 @@
   }
   .mobile-native-directory-label {
     color: var(--mobile-workspace-muted, #50645e);
-    font-size: var(--mobile-type-action, 15px); font-weight: 550;
+    font-size: var(--mobile-type-action, 15px); font-weight: 550; line-height: 1.5;
   }
   .mobile-native-directory-label--selected {
     color: var(--mobile-workspace-accent, #0a6151); font-weight: 700;

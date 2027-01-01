@@ -1,4 +1,4 @@
-import { ReadTabSlide, UpdateTabSlide, ReadSystemTop, BindGlass, UpdateGlassWave, UpdateGlassDock, UpdateGlassWash, UpdateGlassDockShadow } from '../interface.uts'
+import { ReadTabSlide, UpdateTabSlide, ReadSystemTop, BindGlass, UpdateGlassWave, UpdateGlassDock, UpdateGlassWash, UpdateGlassInput, UpdateGlassBadge, UpdateGlassCheck, UpdateGlassDockShadow } from '../interface.uts'
 
 export const readTabSlide: ReadTabSlide = ticket => GlassTabSlide.fraction(ticket.toInt()).toDouble()
 
@@ -35,6 +35,28 @@ export const updateGlassDockShadow: UpdateGlassDockShadow = (host, rail, enabled
   const bar = uni.getElementById(rail)?.getAndroidView()
   if (view == null || bar == null) return -1
   return GlassDockShadow.update(view, bar, enabled, dark).toDouble()
+}
+
+export const updateGlassCheck: UpdateGlassCheck = (host, progress, size, radius, bevel, refraction, opacity,
+  softness, offset, x, y, strength, brand, ink, well) => {
+  const view = uni.getElementById(host)?.getAndroidView()
+  if (view == null) return -1
+  return GlassCheckSurface.update(view, progress.toFloat(), size.toFloat(), radius.toFloat(), bevel.toFloat(),
+    refraction.toFloat(), opacity.toFloat(), softness.toFloat(), offset.toFloat(), x.toFloat(), y.toFloat(),
+    strength.toFloat(), brand.toInt(), ink.toInt(), well.toInt()).toDouble()
+}
+
+export const updateGlassBadge: UpdateGlassBadge = (host, label, paint, ink, dot, tint, phase, still) => {
+  const view = uni.getElementById(host)?.getAndroidView()
+  if (view == null) return 0
+  return GlassBadgeSurface.update(view, label, paint.toInt(), ink.toInt(), dot.toInt(),
+    tint.toFloat(), phase.toFloat(), still).toDouble()
+}
+
+export const updateGlassInput: UpdateGlassInput = (host, pull, softness, cross, style, dark) => {
+  const view = uni.getElementById(host)?.getAndroidView()
+  if (view == null) return -1
+  return GlassInputSurface.update(view, pull.toFloat(), softness.toFloat(), cross.toFloat(), style.toInt(), dark).toDouble()
 }
 
 export const updateGlassWash: UpdateGlassWash = (host, width, height, base, layers) => {

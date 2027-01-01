@@ -167,12 +167,10 @@ export function useLiquidDock(dock: Dock) {
       transform = 'none'
     // #endif
     return {
-      // #ifdef APP && VUE3-VAPOR
-      // Vapor positions absolute children inside the 1px rail border. The
-      // spring, canvas and H5 all use coordinates from the outer rail edge.
+      // Both renderers position the fill inside the 1px rail border. The
+      // spring, hit targets and glass renderer measure from the outer edge.
       top: (height.value - h) / 2 - 1 + 'px',
       left: rowInset - pillOver - 1 + 'px',
-      // #endif
       // #ifdef H5
       // Share the spring's centre in bar coordinates with the glass renderer.
       '--mobile-dock-center': String(rowInset - pillOver + x + w / 2),
@@ -192,9 +190,6 @@ export function useLiquidDock(dock: Dock) {
   // web host hides it at the same threshold as data-glass-moving.
   const restingStyle = computed(() => ({
     ...style.value,
-    // H5 positions the travel pill 4px inside the rail's 1px border.
-    // Keep the lifted lens and the touch coordinates on the optical centre.
-    top: pillOver ? '4px' : style.value.top,
     opacity: cover.value === 1 ? 0 : 1
   }))
   const raisedStyle = computed(() => ({ ...style.value, opacity: cover.value }))

@@ -3,7 +3,10 @@ import MobileAction from '../../actions/MobileAction/index.vue'
 import MobileIcon from '../../base/MobileIcon/index.vue'
 import { computed } from 'vue'
 import { huaweiAccountIcon, huaweiAccountPath } from '../../../assets/icons/huawei-account-icon'
+import { providerIcon } from '../../../utils/account/login/provider-icon'
 // #ifdef APP && VUE3-VAPOR
+import MobileGlassRim from '../../glass/surfaces/MobileGlassRim/index.vue'
+import authIconPaths from '../../../assets/icons/auth/auth-icon-paths.json'
 import { inject, ref } from 'vue'
 import { asciiBase64 } from '../../../utils/glass/native/native-glass-glyph'
 import { systemInsetsKey } from '../../../composables/layout/system-insets'
@@ -12,7 +15,7 @@ import { pressShadow } from '../../../utils/glass/motion/glass-button-motion'
 // #endif
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
-type Provider = { key: string; label: string; iconSrc: string; iconPath?: string; disabled?: boolean; pending?: boolean }
+type Provider = { key: string; label: string; icon?: string; iconSrc?: string; iconPath?: string; disabled?: boolean; pending?: boolean }
 const props = defineProps<{
   items: ReadonlyArray<Provider>
   disabled?: boolean
@@ -21,9 +24,19 @@ const props = defineProps<{
   workbench?: boolean
 }>()
 const emit = defineEmits<{ select: [key: string] }>()
-const choices = computed(() => props.items.map(item => item.key === 'huawei'
-  ? { ...item, iconSrc: huaweiAccountIcon, iconPath: huaweiAccountPath }
-  : item))
+// Resolve both renderers from the same channel. Consumers supply availability only.
+function providerAssets(item: Provider) {
+  if (item.key === 'huawei') return { ...item, iconSrc: huaweiAccountIcon, iconPath: huaweiAccountPath }
+  const icon = item.icon || ''
+  return {
+    ...item,
+    iconSrc: item.iconSrc || providerIcon(icon),
+    // #ifdef APP && VUE3-VAPOR
+    iconPath: item.iconPath || (authIconPaths as Record<string, string>)[icon],
+    // #endif
+  }
+}
+const choices = computed(() => props.items.map(providerAssets))
 const pendingNames = computed(() => props.items.filter(item => item.pending).map(item => item.label).join('、'))
 
 // #ifdef APP && VUE3-VAPOR
@@ -31,18 +44,18 @@ const pendingNames = computed(() => props.items.filter(item => item.pending).map
 const palette = inject(systemInsetsKey, null)
 const glass = useControlGlass()
 // #endif
-// A workbench icon is a 44px circle. A theme's general control radius
-// can override the scoped tile class on Vapor, so apply it on the icon.
+// Geometry lives on the tile itself. Only the glass shadow is renderer-specific.
 function providerStyle(item: Provider) {
   // #ifdef APP && VUE3-VAPOR
   if (!props.workbench) return
   const raised = glass.value && !props.disabled && !item.disabled && !props.busyKey
-  return { borderRadius: '22px', boxShadow: raised ? pressShadow(44, 0) : 'none' }
+  // The clear glass face already paints its contour at the 44px boundary.
+  return { boxShadow: raised ? pressShadow(44, 0) : 'none', borderWidth: glass.value ? '0px' : '1px' }
   // #endif
 }
 // #ifdef APP && VUE3-VAPOR
 const failed = ref<string[]>([])
-function providerGlyph(item: Provider) {
+function providerGlyph(item: ReturnType<typeof providerAssets>) {
   const muted = props.disabled || item.disabled || props.busyKey
   const ink = palette?.value[muted ? '--mobile-workspace-muted' : '--mobile-workspace-accent']
   const path = item.iconPath
@@ -77,6 +90,7 @@ function useFallback(src: string) {
           <!-- #endif -->
           <!-- #ifndef H5 -->
           <!-- #ifdef APP && VUE3-VAPOR -->
+          <MobileGlassRim v-if="glass && workbench" action field frost :radius="12" />
           <image v-if="item.iconSrc" class="provider-glyph" :src="providerGlyph(item)" mode="aspectFit" alt="" @error="useFallback(item.iconSrc)" />
           <!-- #endif -->
           <!-- #ifndef APP && VUE3-VAPOR -->
@@ -111,7 +125,7 @@ function useFallback(src: string) {
 .provider-icon {
   --mobile-auth-provider-ink: var(--mobile-workspace-accent);
   display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-sizing: border-box;
-  width: var(--mobile-icon-tile-size); height: var(--mobile-icon-tile-size); border-radius: var(--mobile-control-radius);
+  width: 44px; height: 44px; border-radius: 12px;
   border: var(--mobile-hairline) solid transparent; background-color: var(--mobile-workspace-accent-surface);
 }
 /* #ifdef H5 */
@@ -123,7 +137,7 @@ function useFallback(src: string) {
 }
 .provider-icon[data-glass-paint] { box-shadow: none !important; }
 /* #endif */
-.provider-glyph { display: block; width: var(--mobile-control-icon-size); height: var(--mobile-control-icon-size); }
+.provider-glyph { display: block; width: var(--mobile-control-icon-size, 24px); height: var(--mobile-control-icon-size, 24px); }
 .provider-label {
   margin-top: var(--mobile-space-1); font-size: var(--mobile-type-label); line-height: 1.4; color: var(--mobile-workspace-ink);
   /* #ifndef APP */
@@ -146,9 +160,6 @@ function useFallback(src: string) {
   background-color: var(--mobile-workspace-line, #d1d1d6);
 }
 .provider-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 22px;
   border-width: 1px;
   border-style: solid;
   border-color: var(--mobile-workspace-line, #d1d1d6);

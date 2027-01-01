@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// #ifdef APP-HARMONY
+// #ifdef APP && VUE3-VAPOR
 import MobileGlassRim from '../../glass/surfaces/MobileGlassRim/index.vue'
 // #endif
-// #ifdef H5
 import { nextTick } from 'vue'
+// #ifdef H5
 import { useEditingViewport } from '../../../composables/layout/visible-viewport'
 // #endif
 import MobileAction from '../../actions/MobileAction/index.vue'
@@ -12,6 +12,7 @@ import MobileIcon from '../../base/MobileIcon/index.vue'
 import { useControlGlass } from '../../../stores/appearance/display-settings'
 const glass = useControlGlass()
 // #ifdef APP && VUE3-VAPOR
+import MobileGlassInputLayer from '../../glass/surfaces/MobileGlassInputLayer/index.vue'
 import { bindGlass } from '../../../utils/glass/render/glass-binding'
 import { systemInsetsKey, useNativeLabelFont, useSystemInsets } from '../../../composables/layout/system-insets'
 declare const __MOBILE_TMS_SC__: number[] | null
@@ -56,6 +57,8 @@ const props = withDefaults(
     previewFromStart?: boolean;
     multilineMinHeight?: number;
     multilineRows?: number;
+    /** Restore the caret on the next focus after using an external text tool. */
+    multilineCursor?: number;
     /** Keep a compact, growing editor centred inside the full touch surface. */
     centeredMultiline?: boolean;
     plain?: boolean;
@@ -78,7 +81,7 @@ watch([() => props.password, () => props.disabled, () => props.allowPasswordReve
 watch(() => model.value === "", empty => {
   if (empty) passwordVisible.value = false;
 });
-const emit = defineEmits<{ confirm: []; clear: []; keyboard: [height: number]; linechange: [rows: number] }>();
+const emit = defineEmits<{ confirm: []; clear: []; keyboard: [height: number]; linechange: [rows: number]; editing: [active: boolean, cursor?: number] }>();
 function reportLines(event: { detail?: { lineCount?: number } }) {
   const count = event.detail?.lineCount;
   if (typeof count === 'number' && Number.isFinite(count) && count > 0) emit('linechange', count);
@@ -103,6 +106,12 @@ function clearField() {
   if (!canClear.value) return;
   model.value = '';
   emit('clear');
+  // #ifdef APP && VUE3-VAPOR
+  // Pressing a native action can blur the editor after click. A new focus
+  // request keeps the same keyboard and caret without remounting the input.
+  focus.value = false;
+  void nextTick(focusField);
+  // #endif
   // #ifdef H5
   // Reset Uni's queued edit before refocusing so blur cannot replay a stale value.
   inputVersion.value++;
@@ -139,7 +148,8 @@ const hasCount = computed(
   () => props.showCount && !props.readonly && props.maxlength >= 0,
 );
 const fieldFocused = ref(false);
-// #ifdef APP-HARMONY && VUE3-VAPOR
+const inputPainted = ref(false);
+// #ifdef APP && VUE3-VAPOR
 // A native label has no HTML "for" binding. Let either the form or the label
 // request focus, then release the request on blur so a second tap works.
 const focus = ref(props.focus);
@@ -149,8 +159,8 @@ watch(() => props.focus, value => { focus.value = value; });
 useEditingViewport(() => fieldFocused.value && !props.adjustPosition, height => emit('keyboard', height))
 // #endif
 const reportFocus = inject(mobileFieldFocusReporter, undefined);
-function setFieldFocused(focused: boolean, event?: { detail?: number | { value?: string } }) {
-  // #ifdef APP-HARMONY && VUE3-VAPOR
+function setFieldFocused(focused: boolean, event?: { detail?: number | { value?: string; cursor?: number } }) {
+  // #ifdef APP && VUE3-VAPOR
   if (!focused) focus.value = false;
   // #endif
   // #ifdef H5
@@ -172,21 +182,25 @@ function setFieldFocused(focused: boolean, event?: { detail?: number | { value?:
   // #ifndef H5
   if (!focused && !props.adjustPosition) emit('keyboard', 0)
   // #endif
+  if (props.multiline) {
+    const cursor = typeof event?.detail === 'object' ? event.detail.cursor : undefined;
+    emit('editing', focused, typeof cursor === 'number' && cursor >= 0 ? cursor : undefined);
+  }
   reportFocus?.(focused);
 }
 onScopeDispose(() => {
   if (fieldFocused.value) reportFocus?.(false);
 });
 const authGlass = computed(() => {
-  // #ifdef APP-HARMONY
+  // #ifdef APP && VUE3-VAPOR
   return props.authSupport && glass.value && !props.plain && !props.multiline
   // #endif
-  // #ifndef APP-HARMONY
+  // #ifndef APP && VUE3-VAPOR
   return false
   // #endif
 })
 const glassFrame = computed(() => glass.value && !props.plain && (!props.disabled || authGlass.value))
-// #ifdef APP-HARMONY
+// #ifdef APP && VUE3-VAPOR
 const splitClear = computed(() => props.nativeFormLayout && glassFrame.value && canClear.value &&
   !props.multiline && !props.authSupport && !props.glassClearPlate && !props.error && !slots.suffix)
 // #endif
@@ -222,11 +236,10 @@ const controlState = computed(() => ({
 }));
 const inputState = computed(() => ({
   ...controlState.value,
-  // #ifdef APP-HARMONY
-  'mobile-field__control--auth': authGlass.value && !slots.leading,
-  // #endif
   // #ifdef APP && VUE3-VAPOR
+  'mobile-field__control--auth': authGlass.value && !slots.leading,
   'mobile-field__control--leading': Boolean(slots.leading),
+  'mobile-field__control--drop': inputPainted.value && canClear.value,
   // #endif
   'mobile-field__control--numeric': ['numeric', 'decimal'].includes(props.inputmode),
   'mobile-field__control--dual': Boolean(slots.suffix && canClear.value),
@@ -298,6 +311,18 @@ const placeholderStyle = computed(() => {
   return undefined;
   // #endif
 });
+// #ifdef APP-ANDROID && VUE3-VAPOR
+// A compact glass editor with an explicit minimum can use the web frame by
+// taking Android's extra font padding out of the two inner insets first.
+const fittedTextarea = computed(() => {
+  if (props.plain || props.multilineMinHeight == null || props.multilineRows == null || !glass.value || props.surface) return;
+  const font = Math.max(16, Number.parseFloat(nativeInsets.value['--mobile-type-input'] || '16'));
+  const lines = Math.max(1, props.multilineRows);
+  const content = font * lines * 1.75;
+  const height = Math.max(props.multilineMinHeight, lines * font * 1.4 + 22, content + 2);
+  return { height, inset: Math.min(10, (height - content - 2) / 2) };
+});
+// #endif
 const textareaStyle = computed(() => {
   const explicit = props.multilineMinHeight !== undefined || props.multilineRows !== undefined;
   const minimum = props.multilineMinHeight ?? 100;
@@ -308,8 +333,18 @@ const textareaStyle = computed(() => {
   // #ifdef APP && VUE3-VAPOR
   if (!props.plain) {
     const inputSize = Number.parseFloat(nativeInsets.value['--mobile-type-input'] || '16');
-    const height = `${Math.round(Math.max(minimum, lines * 1.4 * inputSize + 22) * 100) / 100}px`;
-    style = { height: explicit ? height : `var(--mobile-field-grouped-textarea-height, ${height})`, minHeight: '0px' };
+    let leading = 1.4;
+    // #ifdef APP-ANDROID
+    // Android reserves font padding in each line of its native multiline editor.
+    // Include that leading when a form specifies how many rows must be visible.
+    if (fittedTextarea.value) return { height: fittedTextarea.value.height + 'px', minHeight: '0px' };
+    if (props.multilineRows != null) leading = 1.75;
+    // #endif
+    const height = `${Math.ceil(Math.max(minimum, lines * leading * inputSize + 22) * 100) / 100}px`;
+    // The H5 grouped glass frame defaults to four 1.4em lines and two 10px insets.
+    const fallback = !explicit && glass.value && !props.surface
+      ? `${Math.round((Math.max(16, inputSize) * 5.6 + 20) * 100) / 100}px` : height;
+    style = { height: explicit ? height : `var(--mobile-field-grouped-textarea-height, ${fallback})`, minHeight: '0px' };
   } else {
     const windowHeight = Number.parseFloat(nativeInsets.value['--mobile-window-height'] || '0');
     const inputSize = Number.parseFloat(nativeInsets.value['--mobile-type-input'] || '16');
@@ -352,6 +387,12 @@ const textareaControlStyle = computed(() => {
     };
   }
   // #endif
+  // #ifdef APP-ANDROID
+  if (fittedTextarea.value) {
+    const padding = fittedTextarea.value.inset + 'px';
+    return { fontFamily: inputTextStyle.value.fontFamily, paddingTop: padding, paddingBottom: padding };
+  }
+  // #endif
   // The frame measures height. Keep multiline leading and insets in CSS.
   return { fontFamily: inputTextStyle.value.fontFamily };
   // #endif
@@ -387,7 +428,7 @@ const control = useNativeFieldAttributes(() => ({
 }), computed(() => props.readonly || slots.default ? undefined : fieldRoot.value));
 
 function focusField() {
-  // #ifdef APP-HARMONY && VUE3-VAPOR
+  // #ifdef APP && VUE3-VAPOR
   if (!props.disabled && !props.readonly && !slots.default) focus.value = true;
   // #endif
   // #ifdef H5
@@ -417,7 +458,7 @@ const type = computed(() => {
   )
     return "text";
   // #endif
-  // #ifdef APP-HARMONY && VUE3-VAPOR
+  // #ifdef APP-HARMONY && VUE3-VAPOR || APP-ANDROID && VUE3-VAPOR
   // Native inputmode="tel" alone still opens a full text keyboard.
   if (props.inputmode === "tel" && props.autocomplete === "tel") return "number";
   // #endif
@@ -469,7 +510,7 @@ const type = computed(() => {
       <view v-else-if="multiline" class="mobile-field__input-wrap mobile-field__textarea-wrap"
         :class="textareaWrapState"
         :style="textareaWrapStyle" @click="focusEditorFrame">
-        <!-- #ifdef APP-HARMONY -->
+        <!-- #ifdef APP && VUE3-VAPOR -->
         <MobileGlassRim v-if="glassFrame && !solidSurface" field area />
         <!-- #endif -->
       <textarea
@@ -490,6 +531,7 @@ const type = computed(() => {
         :placeholder-class="placeholderClass"
         :placeholder-style="placeholderStyle"
         @linechange="reportLines"
+        :cursor="multilineCursor ?? -1"
         :maxlength="maxlength"
         :disabled="disabled"
         :focus="focus"
@@ -505,13 +547,13 @@ const type = computed(() => {
         <!-- #endif -->
         <MobileAction v-if="canClear" variant="icon" class="mobile-field__clear mobile-field__clear--multiline"
           :aria-label="'清除' + label" @click="clearField">
-          <!-- #ifdef APP-HARMONY -->
+          <!-- #ifdef APP && VUE3-VAPOR -->
           <view v-if="glassClearPlate && glass" class="mobile-field__clear-plate" aria-hidden="true">
             <MobileIcon name="close" size="16px" tone="muted" aria-hidden="true" />
           </view>
           <MobileIcon v-else name="close" size="16px" tone="muted" aria-hidden="true" />
           <!-- #endif -->
-          <!-- #ifndef APP-HARMONY -->
+          <!-- #ifndef APP && VUE3-VAPOR -->
           <MobileIcon name="close" size="16px" tone="muted" aria-hidden="true" />
           <!-- #endif -->
         </MobileAction>
@@ -519,16 +561,20 @@ const type = computed(() => {
       <view
         v-else
         class="mobile-field__input-wrap mobile-field__input-wrap--single"
-        :class="inputWrapState"
+        :class="[inputWrapState, { 'mobile-field__input-wrap--painted': inputPainted }]"
       >
-        <!-- #ifdef APP-HARMONY -->
-        <view v-if="splitClear" class="mobile-field__split" aria-hidden="true">
+        <!-- #ifdef APP && VUE3-VAPOR -->
+        <MobileGlassInputLayer v-if="glassFrame && !glassClearPlate && !slots.suffix && !error"
+          :apart="canClear" @paint="inputPainted = $event" />
+        <!-- #endif -->
+        <!-- #ifdef APP && VUE3-VAPOR -->
+        <view v-if="splitClear && !inputPainted" class="mobile-field__split" aria-hidden="true">
           <view class="mobile-field__split-body"><MobileGlassRim field /></view>
           <view class="mobile-field__split-drop"><MobileGlassRim field /></view>
         </view>
-        <MobileGlassRim v-else-if="glassFrame && !solidSurface" field />
+        <MobileGlassRim v-else-if="!inputPainted && glassFrame && !solidSurface" field />
         <!-- #endif -->
-        <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
+        <!-- #ifdef APP && VUE3-VAPOR -->
         <view v-if="glassFrame && error" class="mobile-field__error-outline" aria-hidden="true" />
         <!-- #endif -->
         <!-- #ifdef H5 || APP && VUE3-VAPOR -->
@@ -563,22 +609,28 @@ const type = computed(() => {
           @keyboardheightchange="reportKeyboard"
           @confirm="$emit('confirm')"
         />
+        <!-- #ifdef H5 -->
+        <Transition name="glass-cross">
+        <!-- #endif -->
         <MobileAction v-if="canClear" variant="icon"
-          class="mobile-field__suffix mobile-field__clear" :class="{ 'mobile-field__clear--dual': !!slots.suffix }"
+          class="mobile-field__suffix mobile-field__clear" :class="{ 'mobile-field__clear--dual': !!slots.suffix, 'mobile-field__clear--painted': inputPainted }"
           :aria-label="'清除' + label" @click="clearField">
-          <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
-          <MobileGlassRim v-if="!splitClear && nativeFormLayout && glassFrame && !glassClearPlate && !error" field />
+          <!-- #ifdef APP && VUE3-VAPOR -->
+          <MobileGlassRim v-if="!inputPainted && !splitClear && nativeFormLayout && glassFrame && !glassClearPlate && !error" field />
           <!-- #endif -->
-          <!-- #ifdef APP-HARMONY -->
+          <!-- #ifdef APP && VUE3-VAPOR -->
           <view v-if="glassClearPlate && glass" class="mobile-field__clear-plate" aria-hidden="true">
             <MobileIcon name="close" size="16px" tone="muted" aria-hidden="true" />
           </view>
           <MobileIcon v-else name="close" size="16px" tone="muted" aria-hidden="true" />
           <!-- #endif -->
-          <!-- #ifndef APP-HARMONY -->
+          <!-- #ifndef APP && VUE3-VAPOR -->
           <MobileIcon name="close" size="16px" tone="muted" aria-hidden="true" />
           <!-- #endif -->
         </MobileAction>
+        <!-- #ifdef H5 -->
+        </Transition>
+        <!-- #endif -->
         <view v-if="slots.suffix && !password" class="mobile-field__suffix"
           ><slot name="suffix"
         /></view>
@@ -860,6 +912,8 @@ const type = computed(() => {
 .mobile-field__control :deep(.uni-textarea-textarea) {
   scroll-margin-block-end: var(--mobile-field-scroll-clearance, 100px);
 }
+.mobile-field__control :deep(.uni-textarea-textarea) { scrollbar-width: none; }
+.mobile-field__control :deep(.uni-textarea-textarea::-webkit-scrollbar) { display: none; }
 .mobile-field__control :deep(.uni-input-input::placeholder),
 .mobile-field__control :deep(.uni-textarea-textarea::placeholder) {
   color: var(--mobile-workspace-muted, var(--tms-muted, var(--smis-muted, #66738a)));
@@ -871,9 +925,7 @@ const type = computed(() => {
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-field { display: flex; flex-direction: column; margin-bottom: 12px; overflow: visible; }
 .mobile-field--no-bottom-space { margin-bottom: var(--mobile-form-row-gap, 0px); }
-/* #ifdef APP-HARMONY */
-.mobile-field--auth-gap { margin-bottom: var(--mobile-auth-field-gap, 0px); }
-/* #endif */
+.mobile-field--auth-gap { margin-bottom: var(--mobile-auth-field-gap, 12px); }
 .mobile-field--plain { margin-bottom: 0; }
 .mobile-field__label { display: flex; flex-direction: row; align-items: center; margin-bottom: var(--mobile-auth-field-inner-gap, 7px); }
 .mobile-field__label--plain { margin-bottom: 6px; }
@@ -884,7 +936,7 @@ const type = computed(() => {
   height: var(--tms-control-height, 44px);
   min-height: var(--tms-control-height, 44px);
   padding: 8px 12px;
-  /* #ifdef APP-HARMONY */
+  /* #ifdef APP && VUE3-VAPOR */
   padding-left: var(--mobile-field-inset, 12px);
   padding-right: var(--mobile-field-inset, 12px);
   /* #endif */
@@ -933,7 +985,7 @@ const type = computed(() => {
 }
 .mobile-field__input-wrap--single.mobile-field__input-wrap--error,
 .mobile-field__textarea-wrap--framed.mobile-field__input-wrap--error { border-color: var(--mobile-field-error, #c52228); }
-/* #ifdef APP-HARMONY */
+/* #ifdef APP && VUE3-VAPOR */
 .mobile-field__input-wrap--frost.mobile-field__input-wrap--error { border-color: transparent; }
 .mobile-field__error-outline { @include form.native-glass-error-outline; }
 /* #endif */
@@ -977,9 +1029,9 @@ const type = computed(() => {
 .mobile-field__control.mobile-field__control--error { border-color: var(--mobile-field-error, #e5484d); }
 .mobile-field__placeholder, .mobile-field__hint, .mobile-field__count { color: var(--mobile-workspace-muted, #66738a); }
 .mobile-field__required { margin-left: 4px; color: var(--tms-red-strong, var(--smis-red-strong, #c52228)); font-size: var(--mobile-type-label, 14px); }
-/* #ifdef APP-HARMONY */
-.mobile-field__label-text, .mobile-field__required { font-size: var(--mobile-field-label-size, var(--mobile-type-label, 14px)); }
-.mobile-field__label-text {
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-field__label-text, .mobile-field__required {
+  font-size: var(--mobile-field-label-size, var(--mobile-type-label, 14px));
   line-height: var(--mobile-field-label-line-height, 1.4);
   font-weight: var(--mobile-field-label-weight, 650);
 }
@@ -1016,11 +1068,17 @@ const type = computed(() => {
   pointer-events: none;
 }
 .mobile-field__control--leading { padding-left: 45px; }
-/* #ifdef APP-HARMONY */
 .mobile-field__label-text--auth { font-size: var(--mobile-type-name, 14px); font-weight: 500; line-height: 1.43; }
 .mobile-field__control--auth { padding-left: 19px; }
-/* #endif */
 .mobile-field__control--affordance { padding-right: 48px; }
+.mobile-field__input-wrap--painted {
+  overflow: visible;
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.mobile-field__control--drop { padding-right: 68px; }
+.mobile-field__clear--painted { opacity: 0; }
 .mobile-field__suffix, .mobile-field__reveal {
   position: absolute;
   right: 4px;
@@ -1072,7 +1130,7 @@ const type = computed(() => {
   align-items: center;
   justify-content: center;
 }
-/* #ifdef APP-HARMONY */
+/* #ifdef APP && VUE3-VAPOR */
 /* The H5 input leaves 1.25 heights for the clear lens. Both reflections
    stay behind the editor and button so their hit rectangles never move. */
 .mobile-field__split {

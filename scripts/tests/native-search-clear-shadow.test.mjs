@@ -42,8 +42,8 @@ test('branded Harmony clear cap uses one shadow at the H5 inset field scale and 
   const source = script(search, harmony)
   const detach = source.match(/const detachedClear = computed\([\s\S]*?^}\)/m)[0]
   const field = ref({ control: 48 })
-  const cap = Function('computed', 'props', 'insetSearch', 'inlineActions', detach + '\nreturn detachedClear')(
-    computed, { modelValue: '0', clearable: true }, field, false)
+  const cap = Function('computed', 'props', 'searchLayer', detach + '\nreturn detachedClear')(
+    computed, { modelValue: '0', clearable: true }, field)
   for (const diameter of [46, 48, 61, 82]) {
     field.value.control = diameter + 2
     props.nativeSearchClearDiameter = cap.value.diameter
@@ -72,7 +72,10 @@ test('Harmony keeps the painted clear cap hit target and direct press feedback w
   assert.equal(style.value.boxShadow, 'none')
   press.value = undefined
   assert.match(template(action, harmony), /lens && \(!nativeSearchClearPainted \|\| pressStyle\)/)
-  assert.match(template(search, harmony), /:native-search-clear-painted="insetPainted && paintClearLens"/)
+  for (const flags of [harmony, android]) {
+    assert.match(template(search, flags), /:native-search-clear-painted="insetPainted"/)
+    assert.match(template(search, flags), /<MobileGlassInputLayer :apart="!!detachedClear"[^>]*@paint="insetPainted = \$event"/)
+  }
   props.nativeSearchClearPainted = false
   assert.equal(style.value.boxShadow, fallback)
 })

@@ -70,10 +70,8 @@ const sizeClass = computed(() => props.emphasis ? 'mobile-route__size--' + props
   flex-shrink: 1;
 }
 .mobile-route__arrow { margin: 0 8px; color: var(--mobile-route-accent, var(--mobile-workspace-accent, #0f766e)); font-size: var(--mobile-route-size, 16px); }
-/* #ifdef APP-HARMONY */
 .mobile-route__station, .mobile-route__arrow { line-height: 1.35; }
 .mobile-route__arrow { font-weight: 600; }
-/* #endif */
 .mobile-route__size--subtitle { font-size: var(--mobile-type-subtitle, 18px); }
 .mobile-route__size--value { font-size: var(--mobile-type-value, 22px); }
 .mobile-route__description { position: absolute; width: 1px; height: 1px; opacity: 0; }

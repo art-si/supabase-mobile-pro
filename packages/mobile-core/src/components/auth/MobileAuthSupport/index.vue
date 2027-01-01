@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import MobileAuthMark from '../MobileAuthMark/index.vue'
 import MobileAction from '../../actions/MobileAction/index.vue'
-// #ifdef APP-HARMONY
+// #ifdef APP && VUE3-VAPOR
 import MobileIcon from '../../base/MobileIcon/index.vue'
 // #endif
 import MobileWorkspace from '../../layouts/MobileWorkspace/index.vue'
@@ -28,7 +28,7 @@ const emit = defineEmits<{ back: [] }>()
       <image v-if="artSrc" class="mobile-auth-support__art" :src="artSrc" mode="scaleToFill" aria-hidden="true" alt="" />
       <view class="mobile-auth-support__content">
         <view v-if="showBack" class="mobile-auth-support__back">
-          <!-- #ifdef APP-HARMONY -->
+          <!-- #ifdef APP && VUE3-VAPOR -->
           <MobileAction variant="link" aria-label="返回登录" :disabled="busy" @click="emit('back')">
             <view class="mobile-auth-support__return">
               <MobileIcon name="back" size="var(--mobile-auth-back-icon-size, 18px)" tone="accent" />
@@ -36,7 +36,7 @@ const emit = defineEmits<{ back: [] }>()
             </view>
           </MobileAction>
           <!-- #endif -->
-          <!-- #ifndef APP-HARMONY -->
+          <!-- #ifndef APP && VUE3-VAPOR -->
           <MobileAction variant="link" leading-icon="back" icon-size="var(--mobile-auth-back-icon-size, 18px)" label="返回登录" :disabled="busy" @click="emit('back')" />
           <!-- #endif -->
         </view>
@@ -95,7 +95,7 @@ const emit = defineEmits<{ back: [] }>()
   display: flex;
   align-items: center;
   flex-direction: row;
-  /* #ifndef APP-HARMONY */
+  /* #ifndef APP */
   gap: var(--mobile-space-2);
   /* #endif */
   min-width: 0;
@@ -127,7 +127,7 @@ const emit = defineEmits<{ back: [] }>()
   font-weight: var(--mobile-font-bold);
   line-height: 1.25;
 }
-/* #ifdef APP-HARMONY */
+/* #ifdef APP && VUE3-VAPOR */
 // Paint the fallback behind MobileWorkspaceWash, never over its page lighting.
 .mobile-auth-support { background-color: var(--mobile-auth-canvas, #ededf5); }
 // Vapor does not distribute a flex gap across slotted form components.
@@ -154,7 +154,7 @@ const emit = defineEmits<{ back: [] }>()
   width: var(--mobile-auth-art-width, 204px);
   height: var(--mobile-auth-art-height, 136px);
 }
-.mobile-auth-support__title { font-size: 26px; line-height: 1.25; }
+.mobile-auth-support__title { font-size: var(--mobile-auth-title-size, 26px); line-height: 1.25; }
 /* #endif */
 /* #ifdef H5 */
 .mobile-auth-support__content {

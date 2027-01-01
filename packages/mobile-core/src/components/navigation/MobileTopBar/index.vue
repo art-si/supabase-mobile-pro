@@ -467,15 +467,13 @@ function menu() {
 }
 .top-bar__copy { flex: 1; min-width: 0; min-height: var(--mobile-header-content-height, 48px); justify-content: center; }
 .top-bar__title { flex-shrink: 1; min-width: 0; font-size: var(--mobile-header-title-size, var(--mobile-type-title, 20px)); font-weight: 700; color: var(--mobile-workspace-ink, #172033); }
-.top-bar__eyebrow, .top-bar__subtitle { font-size: var(--mobile-type-caption, 14px); color: var(--mobile-workspace-muted, #566174); }
-/* #ifdef APP-HARMONY */
+.top-bar__eyebrow, .top-bar__subtitle { line-height: 1.3; font-size: var(--mobile-type-caption, 14px); color: var(--mobile-workspace-muted, #566174); }
 .top-bar__title {
   letter-spacing: var(--mobile-header-title-spacing, 0px);
-  line-height: var(--mobile-header-title-height);
+  line-height: var(--mobile-header-title-height, 1.25);
 }
 // The query header has shorter native line boxes. Keep the two lines centred as a unit.
 .top-bar__eyebrow { margin-bottom: var(--mobile-header-eyebrow-gap, 0px); }
-/* #endif */
 .top-bar__icon {
   width: var(--mobile-header-accessory-size, 44px);
   height: var(--mobile-header-accessory-size, 44px);

@@ -1,12 +1,15 @@
 // GlassBadge at eb79ea7 (MIT). The only sampled pixels are this control's
 // own paint, never the contents of the card or the screen underneath it.
-import { getCurrentInstance, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { getCurrentInstance, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onHide, onShow } from '@dcloudio/uni-app'
 import { badgeInk, badgeMotion, type BadgeBackdrop } from '../../../utils/glass/models/glass-badge-model'
 import { trackRect } from '../../../utils/glass/render/glass-track-optics'
 import { beginTrack, openTrackCanvas } from '../../../utils/glass/native/native-glass-tracks'
 import { paintTrackLens } from '../../../utils/glass/render/glass-track-raster'
 import { glassTokens } from '../../../vendor/liquid-glass/controls/glass/tokens'
+// #ifdef APP-ANDROID
+import { updateGlassBadge } from '../../../utils/glass/render/glass-bridge'
+// #endif
 import { bindGlass } from '../../../utils/glass/render/glass-binding'
 import { createFrameScheduler } from '../../../utils/layout/frame-scheduler'
 import { systemInsetsKey } from '../../layout/system-insets'
@@ -26,6 +29,19 @@ const color = (css:string | undefined, palette:Palette, fallback:string) => {
   return value && !value.startsWith('var(') ? value : fallback
 }
 
+function pigments(props:Badge, palette:Palette) {
+  const paint = color(props.paint,palette,color(palette?.['--mobile-workspace-accent'],palette,'#3291ff'))
+  const ink = color(props.ink,palette,color(palette?.['--mobile-workspace-on-accent'],palette,'#fff'))
+  return {paint,ink,dot:color(props.dotColor,palette,ink)}
+}
+
+// #ifdef APP-ANDROID
+function rgb(value:string) {
+  if (/^#[0-9a-f]{3}$/i.test(value)) value = value.replace(/[0-9a-f]/gi,digit => digit + digit)
+  return /^#[0-9a-f]{6}$/i.test(value) ? Number.parseInt(value.slice(1),16) : -1
+}
+// #endif
+
 export function paintBadge(ctx:Context, props:Badge, width:number, palette:Palette, phase:number, still:boolean) {
   const w = width + pad * 2, h = height + top + bottom
   const d = beginTrack(ctx,w,h,1)
@@ -33,8 +49,7 @@ export function paintBadge(ctx:Context, props:Badge, width:number, palette:Palet
   const dark = palette?.['--mobile-glass-track'] === '#34353b'
   const colors = glassTokens[dark ? 'dark' : 'light']
   const surface = props.backdrop?.color ?? color(palette?.['--mobile-workspace-surface'],palette,dark ? '#262626' : '#fff')
-  const paint = color(props.paint,palette,color(palette?.['--mobile-workspace-accent'],palette,'#3291ff'))
-  const ink = color(props.ink,palette,color(palette?.['--mobile-workspace-on-accent'],palette,'#fff'))
+  const {paint,ink,dot} = pigments(props,palette)
   ctx.save()
   try {
     ctx.scale(d,d)
@@ -60,7 +75,7 @@ export function paintBadge(ctx:Context, props:Badge, width:number, palette:Palet
       ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif'
     } catch { /* system sans-serif */ }
     if (!(ctx.measureText(props.label).width > 0)) return false
-    badgeInk(ctx,props.label,ink,color(props.dotColor,palette,ink),width,height,phase,still)
+    badgeInk(ctx,props.label,ink,dot,width,height,phase,still)
   } finally {
     ctx.restore()
   }
@@ -81,6 +96,18 @@ export function useNativeBadge(props:Badge, enabled:()=>boolean, width:()=>numbe
   const motion = badgeMotion()
   const painted = ref(false)
   const frames = createFrameScheduler(draw)
+  const nativeStrip = ref(false)
+  // #ifdef APP-ANDROID
+  let attempts = 0
+  function drawStrip() {
+    const {paint,ink,dot} = pigments(props,palette?.value)
+    const base = rgb(paint), glyph = rgb(ink), mark = rgb(dot)
+    if (Math.min(base,glyph,mark) < 0) return -1
+    try {
+      return updateGlassBadge(id+'-strip',props.label,base,glyph,mark,props.tint ?? .82,motion.phase,reduced)
+    } catch { return -1 }
+  }
+  // #endif
   let ctx:Context | undefined
   let paused = false, disposed = false, reduced = false
   let last = 0, nextCheck = 0, generation = 0
@@ -104,7 +131,7 @@ export function useNativeBadge(props:Badge, enabled:()=>boolean, width:()=>numbe
       r.top + r.height > 0 && r.left + r.width > 0
   }
   function draw() {
-    if (disposed || paused || !enabled() || !ctx) return
+    if (disposed || paused || !enabled() || (!nativeStrip.value && !ctx)) return
     const now = Date.now()
     if (now >= nextCheck) {
       if (!visible()) {
@@ -118,6 +145,23 @@ export function useNativeBadge(props:Badge, enabled:()=>boolean, width:()=>numbe
     const dt = last ? Math.min(Math.max(0,now-last)/1000,1/30) : 1/60
     if (!reduced) motion.advance(dt,props.speed ?? .4,!!props.accelerated)
     last = now
+    // #ifdef APP-ANDROID
+    if (nativeStrip.value) {
+      const status = drawStrip()
+      if (status > 0) {
+        attempts = 0
+        painted.value = true
+        if (!reduced && props.speed !== 0) frames.schedule()
+      } else if (status === 0 && ++attempts < 8) {
+        frames.schedule()
+      } else {
+        painted.value = nativeStrip.value = false
+        openCanvas(++generation)
+      }
+      return
+    }
+    // #endif
+    if (!ctx) return
     try {
       painted.value = paintBadge(ctx,props,width(),palette?.value,motion.phase,reduced)
     } catch {
@@ -127,8 +171,8 @@ export function useNativeBadge(props:Badge, enabled:()=>boolean, width:()=>numbe
   }
   function refresh() {
     stop()
-    if (paused || !ctx || !enabled()) return
-    reduced = bindGlass(id,canvasId,false) === 0
+    if (paused || (!nativeStrip.value && !ctx) || !enabled()) return
+    reduced = bindGlass('','',false) === 0
     frames.schedule()
   }
   function mount() {
@@ -137,10 +181,24 @@ export function useNativeBadge(props:Badge, enabled:()=>boolean, width:()=>numbe
     ctx = undefined
     painted.value = false
     if (!enabled() || disposed) return
-    openTrackCanvas(canvasId,owner.proxy,context=>{
+    // #ifdef APP-ANDROID
+    nativeStrip.value = true
+    attempts = 0
+    refresh()
+    return
+    // #endif
+    // #ifndef APP-ANDROID
+    openCanvas(ticket)
+    // #endif
+  }
+  function openCanvas(ticket:number) {
+    nextTick(()=>{
       if (disposed || ticket !== generation) return
-      ctx = context
-      refresh()
+      openTrackCanvas(canvasId,owner.proxy,context=>{
+        if (disposed || ticket !== generation) return
+        ctx = context
+        refresh()
+      })
     })
   }
   onMounted(mount)
@@ -151,5 +209,5 @@ export function useNativeBadge(props:Badge, enabled:()=>boolean, width:()=>numbe
   onHide(()=>{ paused = true; stop() })
   onShow(()=>{ paused = false; refresh() })
   onBeforeUnmount(()=>{ disposed = true; stop(); ctx = undefined })
-  return {id,canvasId,painted}
+  return {id,canvasId,painted,nativeStrip}
 }

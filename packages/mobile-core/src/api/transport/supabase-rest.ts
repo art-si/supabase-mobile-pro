@@ -1,3 +1,4 @@
+import { preserveJsonNulls, type JsonRequestOptions } from './json-request.ts'
 import { runtimeFailure } from '../../utils/errors/runtime-failure.ts'
 import { ApiRequestError } from '../../utils/errors/supabase-errors.ts'
 import { refreshGrantPath } from '../../stores/session/session-snapshot.ts'
@@ -76,13 +77,21 @@ export function restPath(table: string, query = '') {
   return `/rest/v1/${table}${query}`
 }
 
+// Both PostgREST RPCs and JSON Edge Functions mark the last page with an
+// explicit null cursor. Keep missing fields distinct for the page validators.
+export function requestSupabaseData(path: string, options: Omit<JsonRequestOptions, 'timeout'> & { timeout?: number }) {
+  // #ifdef APP-ANDROID && VUE3-VAPOR
+  if (path.startsWith('/rest/v1/rpc/') || path.startsWith('/functions/v1/')) options = preserveJsonNulls(options)
+  // #endif
+  return uni.request({ ...options, method: options.method as UniApp.RequestOptions['method'] })
+}
+
 // Applications provide the project configuration and choose upload policy per call.
 export function createSupabaseRest<Session>(api: string, publicKey: string, defaultTimeoutMs?: number) {
   async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     if (!api || !publicKey) throw new ApiRequestError('', '请先配置 Supabase 环境变量')
     const timeout = options.timeoutMs ?? defaultTimeoutMs
     const method = options.method || 'GET'
-    const uniMethod = method as UniApp.RequestOptions['method']
     const base = trimSlash(api)
     if (!path.startsWith('/') && !path.startsWith(base + '/')) throw new ApiRequestError('', '请求地址无效')
     const url = path.startsWith('/') ? base + path : path
@@ -100,9 +109,9 @@ export function createSupabaseRest<Session>(api: string, publicKey: string, defa
     }
 
     return new Promise((resolve, reject) => {
-      uni.request({
+      requestSupabaseData(path, {
         url,
-        method: uniMethod,
+        method,
         ...(timeout === undefined ? {} : { timeout }),
         header: headers,
         data: options.body as UniApp.RequestOptions['data'],

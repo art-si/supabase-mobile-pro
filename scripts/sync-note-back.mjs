@@ -8,7 +8,7 @@ const root = resolve(import.meta.dirname, '..')
 const note = resolve(root, 'modules/supabase-mobile-note')
 const files = mobileCoreFiles()
 const shared = [
-  'record-id', 'location-error', 'runtime-failure', 'record-pages', 'supabase-rest',
+  'record-id', 'location-error', 'runtime-failure', 'record-pages', 'json-request', 'supabase-rest',
   'supabase-errors', 'user-facing-error', 'session-snapshot', 'root-back'
 ]
 

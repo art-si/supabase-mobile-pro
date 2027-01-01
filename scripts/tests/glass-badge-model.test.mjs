@@ -43,3 +43,64 @@ test('speed, hover acceleration and independent phases agree with upstream',()=>
   first.advance(.5,0,true)
   assert.ok(Math.abs(first.phase-.5)<1e-10)
 })
+
+function nativeBadge({reduced=false,converge=1}={}) {
+  const calls=[], pending=[], props={label:'New',paint:'#369',ink:'#fff',dotColor:'#ffd60a',tint:.35}
+  let mount,hide,show,unmount,canvasRequests=0
+  const imports={
+    vue:{getCurrentInstance:()=>({uid:3,proxy:{}}),inject:()=>null,ref:value=>({value}),watch(){},
+      onMounted:f=>{mount=f},onBeforeUnmount:f=>{unmount=f},nextTick:f=>f()},
+    'uni-app':{onHide:f=>{hide=f},onShow:f=>{show=f}},
+    'glass-badge-model':{badgeMotion,badgeInk},
+    'glass-bridge':{updateGlassBadge(...args){calls.push(args);return calls.length>=converge ? 1 : 0}},
+    'glass-binding':{bindGlass:()=>Number(!reduced)},
+    'frame-scheduler':{createFrameScheduler:draw=>({
+      schedule(){if(!pending.length)pending.push(draw)},
+      cancel(){pending.length=0},
+    })},
+    'native-glass-tracks':{openTrackCanvas(){canvasRequests++}},
+  }
+  const api={}
+  const {outputText}=ts.transpileModule(coreSource('native-glass-badge.ts'),{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},
+  })
+  Function('exports','require','uni',outputText)(api,name=>imports[name.split('/').pop()]||{}, {})
+  const state=api.useNativeBadge(props,()=>true,()=>64)
+  mount()
+  return {state,calls,pending,frame:()=>pending.shift()(),hide,show,unmount,
+    get canvases(){return canvasRequests}}
+}
+
+test('native badge preserves text until its strip attaches, advances the shared phase and suspends off screen',()=>{
+  const host=nativeBadge({converge:2})
+  host.frame()
+  assert.equal(host.state.painted.value,false)
+  host.frame()
+  assert.equal(host.state.painted.value,true)
+  assert.deepEqual(host.calls[1].slice(0,6),['glass-badge-3-strip','New',0x336699,0xffffff,0xffd60a,.35])
+  assert.ok(host.calls[0][6]>0 && host.calls[1][6]>=host.calls[0][6])
+  assert.equal(host.calls[1][7],false)
+  assert.equal(host.canvases,0)
+  assert.equal(host.pending.length,1)
+  host.hide()
+  assert.equal(host.pending.length,0)
+  host.show()
+  host.frame()
+  assert.equal(host.calls.length,3)
+  host.unmount()
+  assert.equal(host.pending.length,0)
+})
+
+test('native badge reduction centers one label and a missing strip returns to Canvas once',()=>{
+  const still=nativeBadge({reduced:true})
+  still.frame()
+  assert.equal(still.calls[0][6],0)
+  assert.equal(still.calls[0][7],true)
+  assert.equal(still.pending.length,0)
+  const unavailable=nativeBadge({converge:Infinity})
+  for(let n=0;n<8;n++)unavailable.frame()
+  assert.equal(unavailable.canvases,1)
+  assert.equal(unavailable.pending.length,0)
+  assert.equal(unavailable.state.nativeStrip.value,false)
+  assert.equal(unavailable.state.painted.value,false)
+})

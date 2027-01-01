@@ -4,7 +4,7 @@ import MobileAction from '../../actions/MobileAction/index.vue'
 import MobileField from '../../forms/MobileField/index.vue'
 import { nativeFieldOf, type ElementTarget } from '../../../composables/forms/form-focus'
 import type { RecoveryValues } from '../../../composables/forms/password-recovery-form'
-// #ifdef APP-HARMONY
+// #ifdef APP && VUE3-VAPOR
 import MobileGlassRim from '../../glass/surfaces/MobileGlassRim/index.vue'
 import { useControlGlass } from '../../../stores/appearance/display-settings'
 const glass = useControlGlass()
@@ -34,10 +34,10 @@ const passwordControl = ref<ElementTarget>()
 const confirmationControl = ref<ElementTarget>()
 const submitDisabled = computed(() => props.busy || props.rulesBusy || (props.mode === 'send' && !props.canSend))
 const disabledGlass = computed(() => {
-  // #ifdef APP-HARMONY
+  // #ifdef APP && VUE3-VAPOR
   return glass.value && submitDisabled.value && !props.busy && !props.rulesBusy
   // #endif
-  // #ifndef APP-HARMONY
+  // #ifndef APP && VUE3-VAPOR
   return false
   // #endif
 })
@@ -94,7 +94,7 @@ function submit() {
     <text v-if="error && !invalid" class="recover-error" role="alert">{{ error }}</text>
     <MobileAction class="recover-submit" tone="primary" block :loading="busy || rulesBusy" :aria-busy="busy || rulesBusy"
       :disabled="submitDisabled" :class="{ 'recover-submit--disabled': submitDisabled, 'recover-submit--frost': disabledGlass }" @click="submit">
-      <!-- #ifdef APP-HARMONY -->
+      <!-- #ifdef APP && VUE3-VAPOR -->
       <MobileGlassRim v-if="disabledGlass" action field frost />
       <!-- #endif -->
       {{ mode === 'reset' ? '保存新密码' : '发送重置链接' }}
@@ -108,7 +108,9 @@ function submit() {
   flex-direction: column;
   width: 100%;
   min-width: 0;
+  /* #ifndef APP */
   gap: var(--mobile-space-3);
+  /* #endif */
 }
 .recover-error, .recover-notice {
   font-size: var(--mobile-type-label);
@@ -123,7 +125,7 @@ function submit() {
   margin-top: var(--mobile-space-2);
   min-height: var(--mobile-auth-submit-height);
 }
-/* #ifndef APP-HARMONY */
+/* #ifndef APP && VUE3-VAPOR */
 .recover-submit.mobile-action--disabled {
   opacity: 1;
   color: var(--mobile-workspace-muted);
@@ -131,8 +133,10 @@ function submit() {
   border: var(--mobile-hairline) solid var(--mobile-workspace-line);
 }
 /* #endif */
-/* #ifdef APP-HARMONY */
-.recover-notice, .recover-error { margin-bottom: 12px; }
+/* #ifdef APP && VUE3-VAPOR */
+.recover-notice, .recover-error { margin-bottom: var(--mobile-auth-field-gap, 12px); }
+/* #endif */
+/* #ifdef APP && VUE3-VAPOR */
 .recover-submit { --mobile-inline-label-weight: 700; }
 .recover-submit--disabled {
   opacity: .6;

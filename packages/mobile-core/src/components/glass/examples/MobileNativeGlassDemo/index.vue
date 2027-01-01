@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { createGlassPreview } from '../../../../utils/glass/models/glass-preview'
+import { createGlassPreview, reactExampleContentKey } from '../../../../utils/glass/models/glass-preview'
 import { computed, getCurrentInstance, inject, onMounted, ref, watch } from 'vue'
 import { systemInsetsKey } from '../../../../composables/layout/system-insets'
 import { bindGlass } from '../../../../utils/glass/render/glass-binding'
@@ -37,6 +37,7 @@ import {
 
 const props = defineProps<{ example:string }>()
 const example = props.example
+const content = inject(reactExampleContentKey, undefined) ?? createGlassPreview()
 const {
   city, range, month, deploying, deployed, resetDeployment, deploy, slide, pillar, notice, board, draft, editing,
   played, playing, sending, sent, mailGroups, sendSample, playTransition, zoomLevel, layoutMode, toolMode, faq,
@@ -45,8 +46,8 @@ const {
   alarm, stopped, stopAlarm, viewOptions, setView, copied, removed, suppress, draftResult, removeSample, confirmRemoval, saveBoard,
   sequence, notify, sender, reply, details, retryLabel, toastKind, showType, receive, checks, sliders, switches,
   reminder, remind, find, opened, openResult, dateISO, timeISO, preset, delivery, email, message, subscribed, subscribe,
-} = useGlassExampleState(example)
-const { messages, counter, palette, dialog, tip, transition, validation } = createGlassPreview()
+} = useGlassExampleState(example, content.messages)
+const { messages, counter, palette, dialog, tip, transition, validation } = content
 const { tips, typeSamples } = messages
 const theme = inject(systemInsetsKey,null)
 const narrow = computed(() => (parseFloat(theme?.value['--mobile-window-width'] || '') || 375) < 360)
@@ -144,7 +145,7 @@ if (example === 'glass-input-basic') watch(message,(hint,_,cleanup)=>{
 const when = ref('')
 watch([dateISO,timeISO],([day,clock])=>{
   if (!day || !clock) { when.value = ''; return }
-  when.value = new Date(day+'T'+clock).toLocaleString('en-US',{
+  when.value = new Date(day+'T'+clock).toLocaleString(uni.getLocale() || undefined,{
     weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit'
   })
 })
@@ -189,19 +190,19 @@ function applyColor() {
     <view v-else-if="example==='switch'||example==='switch-colors'" class="column">
       <MobileGlassSwitch v-for="item in switches" :key="item.label" v-model="item.on" :label="item.label" label-side="right" :description="item.description" :color="item.color" />
     </view>
-    <view v-else-if="example==='checkbox'||example==='checkbox-colors'" class="column">
+    <view v-else-if="example==='checkbox'||example==='checkbox-colors'" class="checks" :class="{ 'checks--colors': example==='checkbox-colors' }">
       <MobileCheckbox v-for="item in checks" :key="item.label" v-model="item.on" :shape="item.circle?'circle':'square'"
         :aria-label="item.label" indicator-size="22px" :checked-color="item.color">
-        <text class="label">{{item.label}}</text>
+        <text class="label check-label">{{item.label}}</text>
       </MobileCheckbox>
     </view>
     <view v-else-if="example==='range-slider'||example==='range-slider-colors'" class="full">
-      <view v-for="item in sliders" :key="item.label" class="slider">
-        <view class="between"><text class="label">{{item.label}}</text><MobileGlassCounter :value="String(item.value)" follow /></view>
+      <view v-for="(item,i) in sliders" :key="item.label" :class="{ 'slider--next': i > 0 }">
+        <view class="between slider-heading"><text class="label slider-label">{{item.label}}</text><MobileGlassCounter :value="String(item.value)" follow /></view>
         <view class="row">
-          <MobileGlassIcon v-if="example==='range-slider'" name="time" glyph="Moon" size="16px" />
-          <view class="grow"><MobileGlassSlider :label="item.label" :color="item.color" v-model="item.value" /></view>
-          <MobileGlassIcon v-if="example==='range-slider'" name="stars" glyph="Sunrise" size="16px" />
+          <MobileGlassIcon v-if="example==='range-slider'" name="time" glyph="BrightnessLow" size="16px" color="#737373" :weight="2" />
+          <view class="grow" :class="{ 'grow--plain': example==='range-slider-colors' }"><MobileGlassSlider flush :label="item.label" :color="item.color" v-model="item.value" /></view>
+          <MobileGlassIcon v-if="example==='range-slider'" name="stars" glyph="BrightnessHigh" size="16px" color="#737373" :weight="2" />
         </view>
       </view>
     </view>
@@ -468,12 +469,23 @@ function applyColor() {
 .scene--city { justify-content:flex-start; padding-top:60px; }
 .full,.column,.kit-wave { width:100%; max-width:384px; }
 .column,.kit-wave { align-items:center; }
+.checks {
+  align-self:center;
+  width:166px;
+  --mobile-checkbox-min-height:38px;
+  --mobile-checkbox-gap:12px;
+}
+.checks--colors { width:80px; --mobile-checkbox-min-height:42px; }
 .between,.row,.wrap { flex-direction:row; align-items:center; justify-content:center; }
 .between { justify-content:space-between; }
 .wrap { flex-wrap:wrap; }
-.slider { margin:14px 0; }
-.grow { flex:1; min-width:0; margin:0 8px; }
-.label { font-size:14px; color:var(--mobile-workspace-ink); }
+/* Same 93px row pitch as the web example, with a 52px native touch target. */
+.slider--next { margin-top:21.5px; }
+.slider-heading { padding:0 4px; }
+.label.check-label,.label.slider-label { font-size:13px; font-weight:500; line-height:19.5px; }
+.grow { flex:1; min-width:0; margin:0 16px; }
+.grow.grow--plain { margin:0; }
+.label { font-size:14px; line-height:1.4; color:var(--mobile-workspace-ink); }
 .note { text-align:center; font-size:13px; line-height:20px; color:var(--mobile-workspace-muted); margin:8px 4px 16px; }
 .distance { width:100%; max-width:310px; --mobile-type-name:14px; --mobile-segmented-touch-height:40px; }
 .distance--small { max-width:240px; --mobile-type-name:12px; --mobile-segmented-touch-height:28px; }
@@ -488,16 +500,16 @@ function applyColor() {
 .preset2 { background-color:#9810fa; }
 .kit-reel { width:100%; max-width:576px; }
 .reel-presets { margin:16px -4px; }
-.reel-button.mobile-action { margin:4px; min-height:32px; padding:0 16px; border-radius:16px; justify-content:center; align-items:center; }
+.reel-button.mobile-action { margin:4px; min-height:32px; padding:0 14px; border-radius:16px; justify-content:center; align-items:center; }
 .reel-label { font-size:13px; font-weight:600; color:#fff; }
 .reel-label--clear { color:var(--mobile-workspace-ink); }
 .reel-result { min-height:20px; line-height:20px; font-size:14px; text-align:center; color:var(--mobile-workspace-muted); }
-.subscription { width:100%; max-width:448px; }
+.subscription { width:100%; max-width:448px; margin-top:-28px; }
 .subscription--wide { flex-direction:row; align-items:center; }
 .email { position:relative; min-width:0; overflow:visible; }
 .email--wide { flex:1; }
 .email--moving { transition-property:transform; transition-duration:40ms; }
-.email-label { position:absolute; left:16px; top:-28px; font-size:14px; line-height:20px; font-weight:500; color:var(--mobile-workspace-ink); }
+.email-label { margin-left:16px; margin-bottom:8px; font-size:14px; line-height:20px; font-weight:500; color:var(--mobile-workspace-ink); }
 .email-error { position:absolute; left:0; right:0; top:100%; margin-top:12px; align-items:center; pointer-events:none; }
 .email-error--moving { transition-property:transform,opacity; transition-duration:300ms; }
 .email-error--in { opacity:0; transform:translateY(20px) scale(.9); }
@@ -505,7 +517,7 @@ function applyColor() {
 .email-message { padding:6px 14px; border-radius:16px; line-height:20px; font-size:14px; background-color:rgba(206,44,60,.12); color:#a12d39; }
 .email-message--dark { background-color:rgba(255,92,108,.16); color:#ffa3ac; }
 .subscribe-wrap { align-self:center; margin-top:8px; }
-.subscribe-wrap--wide { margin-top:0; margin-left:8px; }
+.subscribe-wrap--wide { margin-top:28px; margin-left:8px; }
 .subscribe-wrap--moving { transition-property:transform; transition-duration:250ms; transition-timing-function:cubic-bezier(.2,.8,.2,1); }
 .subscribe.mobile-action { padding:0 24px; border-radius:24px; min-height:48px; }
 .subscribe-label { color:#fff; font-size:15px; font-weight:600; }
@@ -586,7 +598,7 @@ function applyColor() {
 .kit-mail { justify-content:center; flex-wrap:nowrap; }
 .kit-send { width:100%; max-width:256px; --mobile-workspace-accent:#3291ff; --mobile-workspace-on-accent:#fff; }
 .kit-title { font-size:16px; color:var(--mobile-workspace-ink); background-color:rgba(128,128,128,.12); margin-top:8px; border-radius:24px; padding:0 16px; height:48px; }
-.kit-step { text-align:center; font-size:46px; font-weight:600; color:var(--mobile-workspace-ink); margin-bottom:20px; }
+.kit-step { text-align:center; font-size:36px; line-height:40px; font-weight:600; color:var(--mobile-workspace-ink); margin-bottom:20px; }
 .kit-transition { --mobile-workspace-accent:#171717; }
 .played { --mobile-workspace-accent:#30d158; --mobile-workspace-on-accent:#141414; }
 .kit-carousel { width:100%; }

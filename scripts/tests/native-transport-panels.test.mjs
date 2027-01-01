@@ -168,6 +168,10 @@ test('Harmony uses a clipped drag surface while Android retains two-axis scrolli
   const file = 'packages/mobile-core/src/components/media/MobileImagePreview/modules/MobileNativeImageViewer.vue'
   const template = prepareNativeTemplate(read(file), file).split('<template>')[1].split('</template>')[0]
   const render = harmony => preprocess(template, { APP: true, APP_HARMONY: harmony, APP_ANDROID: !harmony, VUE3_VAPOR: true }, { type: 'html' })
+  for (const target of [render(false), render(true)]) {
+    assert.equal(target.match(/glass-material="tinted"/g)?.length, 4)
+    assert.match(target, /mobile-native-image-viewer__footer" :style="[^"]*\bfooterStyle\b/)
+  }
   assert.match(render(true), /<MobileNativeDragHandle :model-value="panTrack\.origin" :bounds="panTrack\.bounds"/)
   assert.doesNotMatch(render(true), /<scroll-view/)
   assert.match(render(false), /<scroll-view[^>]*direction="all"/)

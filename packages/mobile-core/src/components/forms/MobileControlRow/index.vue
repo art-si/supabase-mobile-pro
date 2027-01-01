@@ -97,6 +97,8 @@ const actionStyle = computed(() => ({ ...columnStyle(props.actionBasis, props.ac
   min-width: 0;
 }
 /* #ifdef APP && VUE3-VAPOR */
+/* The input's glass and the adjacent action both cast shadows into the gutter. */
+.mobile-control-row, .mobile-control-row__flow, .mobile-control-row__column { overflow: visible; }
 /* Keep internal negative gutters off the public root: otherwise inline
    margin:-gap/2 overwrites a consumer's vertical spacing class. */
 .mobile-control-row { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }

@@ -64,43 +64,40 @@ test('the H5 submit button rule stays out of the visible login template', () => 
   assert.match(login.slice(login.indexOf('<style')), submitRule)
 })
 
-test('workspace glass login keeps its clear button separate on both Vapor targets', () => {
-  assert.match(login, /const inlineActions = inject\('mobile-inline-actions', false\)/)
+test('all workbench logins split one droplet without an app-specific switch or remounting the input', () => {
+  assert.doesNotMatch(login, /separateClear|mobile-inline-actions/)
   const script = login.slice(login.indexOf('const separateAccountClear ='), login.indexOf('const password ='))
   const account = ref('')
   const workbench = ref(true)
   const glass = ref(true)
-  const split = (platform, inlineActions = false, props = {}) => Function('computed', 'account', 'isWorkbench', 'glass', 'inlineActions', 'props',
-    glassScript(script, platform) + '\nreturn separateAccountClear')(computed, account, workbench, glass, inlineActions, props)
-  const harmony = split('APP_HARMONY')
-  const directoryLogins = ['APP_ANDROID', 'APP_HARMONY'].map(platform => split(platform, true, { separateClear: true }))
-  const business = ['APP_ANDROID', 'APP_HARMONY'].map(platform => split(platform, true))
-  assert.equal(harmony.value, false)
-  for (const target of directoryLogins) assert.equal(target.value, false)
-  for (const value of ['1', 'a-long-remembered-identifier@example.test']) {
+  const split = platform => Function('computed', 'account', 'isWorkbench', 'glass',
+    glassScript(script, platform) + '\nreturn separateAccountClear')(computed, account, workbench, glass)
+  const web = split('H5')
+  const native = ['APP_ANDROID','APP_HARMONY'].map(split)
+  for (const state of native) assert.equal(state.value, false)
+  for (const value of ['0', 'a-long-remembered-identifier@example.test']) {
     account.value = value
-    assert.equal(harmony.value, true)
-    for (const target of directoryLogins) assert.equal(target.value, true)
-    for (const target of business) assert.equal(target.value, false)
-    for (const other of ['APP_ANDROID', 'H5']) assert.equal(split(other).value, false)
+    for (const state of native) assert.equal(state.value, true)
+    assert.equal(web.value, false)
   }
   for (const setting of [glass, workbench]) {
     setting.value = false
-    assert.equal(harmony.value, false)
-    for (const target of directoryLogins) assert.equal(target.value, false)
+    for (const state of native) assert.equal(state.value, false)
     setting.value = true
   }
   account.value = ''
-  assert.equal(harmony.value, false)
-
-  const fields = login.slice(login.indexOf('<view class="login-account-row"'), login.indexOf('<view class="login-form__options"'))
-  assert.equal(fields.match(/v-model="account"/g)?.length, 1)
-  assert.match(fields, /v-if="account && !separateAccountClear"/)
+  for (const state of native) assert.equal(state.value, false)
   for (const platform of ['APP_ANDROID', 'APP_HARMONY']) {
-    assert.match(templateFor(login, platform), /<\/view>\s*<MobileAction v-if="separateAccountClear"[^>]+:variant="lightLoginFields \? 'plain' : 'icon'" glass-material="clear"[^>]+:disabled="loading"[^>]+@click="clearAccount"/)
+    const form = templateFor(login, platform)
+    const fields = form.slice(form.indexOf('class="login-account-row"'), form.indexOf('class="login-form__options"'))
+    assert.equal(fields.match(/v-model="account"/g)?.length, 1)
+    assert.match(fields, /v-if="account && !separateAccountClear"/)
+    assert.match(fields, /<MobileGlassInputLayer[^>]+:apart="separateAccountClear"/)
+    assert.match(fields, /<MobileAction v-if="separateAccountClear"[^>]+:disabled="loading"[^>]+@click="clearAccount"/)
+    assert.match(fields, /v-model="password"[^>]+\/>\s*<MobileAction[^>]+@click="togglePassword"/)
+    assert.doesNotMatch(fields, /<input[^>]+:key=/)
   }
-  assert.doesNotMatch(templateFor(login, 'H5'), /class="login-account-clear"/)
-  assert.match(fields, /v-model="password"[^>]+\/>\s*<MobileAction[^>]+@click="togglePassword"/)
+  assert.doesNotMatch(templateFor(login, 'H5'), /class="login-account-clear"|<MobileGlassInputLayer/)
 })
 
 test('the native inline account clear retains a transparent 44px target and respects loading', () => {

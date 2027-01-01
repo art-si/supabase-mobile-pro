@@ -18,7 +18,7 @@ function load(platform) {
   return (props,glass=true)=>make(props, reader=>({value:reader()}),{value:glass},{value:false},{value:false},systemInsets)
 }
 
-test('Harmony tall glass forms measure the same 90% content stop as H5',()=>{
+test('Vapor tall glass forms measure the same 90% content stop as H5',()=>{
   const props = {tall:true,contentInsets:true}
   const viewport = load('APP_HARMONY')
   assert.equal(viewport(props),722)
@@ -26,7 +26,11 @@ test('Harmony tall glass forms measure the same 90% content stop as H5',()=>{
   for(const change of [{contentInsets:false},{picker:true},{keyboardHeight:258},
     {headerActions:true},{snapPoints:[.45,.85]}])assert.equal(viewport({...props,...change}),789)
   assert.equal(viewport(props,false),789)
-  for(const platform of ['H5','APP_ANDROID'])assert.equal(load(platform)(props),789)
+  assert.equal(load('H5')(props),789)
+  const android = load('APP_ANDROID')
+  assert.equal(android(props),722)
+  assert.equal(android({...props,keyboardHeight:270}),789)
+  assert.equal(android({...props,contentInsets:false}),789)
   assert.match(source,/height: Math.min\(available, stopHeight\(height\) \* \(stops.drag.value \|\| sheetSnap.value\)\)/)
 })
 
@@ -41,9 +45,13 @@ test('calendar and time pickers deduct system insets once for a single requested
     assert.equal(viewport({...fitted,contentInsets:false}),789)
     assert.equal(viewport({...fitted,keyboardHeight:240}),789)
     assert.equal(viewport(fitted,false),789)
-    assert.equal(load('APP_ANDROID')(fitted),789)
+    assert.equal(load('APP_ANDROID')(fitted),722)
   }
   assert.equal(viewport({...picker,keyboardHeight:290}),789)
+  assert.equal(load('APP_ANDROID')({...picker,initialSnap:.75}),722)
+  assert.equal(load('APP_ANDROID')({...picker,fitHeight:610}),789)
+  assert.equal(load('APP_ANDROID')({...picker,keyboardHeight:290}),789)
+  assert.match(coreSource('components/MobileMultiChoice.vue'), /picker content-insets :initial-snap="0.75"/)
   assert.equal(viewport(picker,false),789)
   const calendar = coreSource('components/MobileCalendarDate.vue')
   assert.match(calendar, /root-portal content-insets/)
@@ -80,7 +88,7 @@ test('inset search keeps its horizontal gutters while the keyboard animates',()=
   assert.match(css,/padding-right: var\(--sheet-right, 24px\)/)
 })
 
-test('Harmony short comment sheets use the 60% content stop only when opted in',()=>{
+test('Vapor short comment sheets use the 60% content stop only when opted in',()=>{
   const viewport=load('APP_HARMONY')
   const props={tall:false,contentInsets:true}
   assert.equal(viewport(props),722)
@@ -89,8 +97,12 @@ test('Harmony short comment sheets use the 60% content stop only when opted in',
     {headerActions:true},{snapPoints:[.6,.9]}])assert.equal(viewport({...props,...change}),789)
   assert.equal(viewport({tall:false}),789)
   assert.equal(viewport(props,false),789)
-  for(const platform of ['H5','APP_ANDROID'])assert.equal(load(platform)(props),789)
-  assert.match(source,/preferenceDrawer \|\| \(insetForm && \(hasHeading\(\) \|\| picker\)\)/)
+  assert.equal(load('H5')(props),789)
+  const android = load('APP_ANDROID')
+  assert.equal(android(props),722)
+  assert.equal(android({...props,keyboardHeight:270}),789)
+  assert.equal(android({...props,contentInsets:false}),789)
+  assert.match(source,/mobile-sheet__close--preference': preferenceDrawer \|\| insetForm/)
 })
 
 test('a form retains the shared drag handle and excludes the gesture inset from its footer',()=>{

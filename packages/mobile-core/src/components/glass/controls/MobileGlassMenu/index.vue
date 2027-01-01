@@ -18,6 +18,12 @@ const emit = defineEmits<{ select:[id:string] }>()
 const open = defineModel<boolean>({ default:false })
 const toolbar = inject('mobile-glass-toolbar',false)
 const grouped = computed(() => toolbar && props.compactRows && props.iconOnly && (props.mode==='menu' || props.mode==='dropdown'))
+const triggerMaterial = computed<'clear' | 'tinted' | undefined>(() => {
+  // #ifdef APP && VUE3-VAPOR
+  if (!grouped.value) return props.tinted ? 'tinted' : 'clear'
+  // #endif
+  return undefined
+})
 const labelledTrigger = computed(() => !toolbar && props.compactRows && !props.iconOnly &&
   (props.mode === 'dropdown' || (props.mode === 'menu' && props.customTrigger)))
 // #ifdef APP && VUE3-VAPOR
@@ -328,9 +334,10 @@ function navigate(event:KeyboardEvent, depth:number, list:HTMLElement, panel:boo
 <template>
   <view ref="triggerRoot" class="glass-menu" :id="groupAnchor" :role="grouped ? 'group' : undefined" :class="{'glass-menu--grouped':grouped}" :style="groupStyle">
     <!-- #ifdef APP && VUE3-VAPOR -->
-    <MobileGlassRim v-if="grouped && glass" action field />
+    <MobileGlassRim v-if="grouped && glass" action field frost />
     <!-- #endif -->
     <MobileAction v-if="mode !== 'sheet'" :id="triggerId" :data-glass-fill="tinted ? '' : undefined" class="glass-menu__trigger"
+      :glass-material="triggerMaterial"
       :class="{ 'glass-menu__trigger--round':iconOnly || (mode === 'menu' && !customTrigger),
         'glass-menu__trigger--compact':!grouped && compactRows && iconOnly && (mode === 'menu' || mode === 'dropdown'),
         'glass-menu__trigger--grouped':grouped, 'glass-menu__trigger--labelled':labelledTrigger,

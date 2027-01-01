@@ -93,7 +93,12 @@ test('Harmony centres the editor and its hint lower inside the original search t
     assert.equal((top - bottom) / 2, font / 10)
     assert.ok(height - top - bottom >= Math.max(24, font))
     assert.equal(suggestions.maxHeight, '304px')
-    assert.deepEqual(android.value.input, { ...control, height:control.minHeight })
+    assert.deepEqual(android.value.input, {
+      ...control, height:control.minHeight, fontSize:font + 'px', color:'#172033'
+    })
+    systemInsets.value['--mobile-workspace-ink'] = '#f2f3f7'
+    assert.equal(android.value.input.color, '#f2f3f7')
+    delete systemInsets.value['--mobile-workspace-ink']
     props.separateClear = true
     for (const value of ['', '1']) {
       props.modelValue = value
@@ -111,34 +116,50 @@ test('Harmony centres the editor and its hint lower inside the original search t
   assert.equal(harmony.value.surface.backgroundColor, '#F7F8FC')
 })
 
-test('native live search reserves a separate clear circle only for branded surfaces', () => {
+test('Android floating places clip the scrolling rows at the usable viewport and share the reveal spring', () => {
+  const flags = { ...androidFlags, APP_HARMONY:false }
+  const source = preprocess(descriptor.scriptSetup.content, flags, { type:'js' })
+  const body = source.slice(source.indexOf('const nativeLayout ='), source.indexOf('// Live search has no redundant'))
+  const props = reactive({ liquid:true, floatingSuggestions:true })
+  const systemInsets = ref({ '--mobile-window-height':'800px', '--mobile-safe-top':'48px', '--mobile-safe-bottom':'32px' })
+  const layout = Function('computed', 'props', 'systemInsets', 'controlGlass', body + '\nreturn nativeLayout')(
+    computed, props, systemInsets, ref(true))
+  assert.equal(layout.value.suggestions.maxHeight, '273.6px')
+  props.suggestionRoom = 168
+  assert.equal(layout.value.suggestions.maxHeight, '168px')
+  props.suggestionRoom = undefined
+  systemInsets.value['--mobile-window-height'] = '1100px'
+  assert.equal(layout.value.suggestions.maxHeight, '320px')
+  assert.match(source, /const \{ clip, leaving, canSelect \} = useNativeSearchReveal/)
+  assert.match(source, /!canSelect\(props\.suggestions/)
+  const template = preprocess(descriptor.template.content, flags, { type:'html' })
+  assert.match(template, /<view v-if="expanded" class="mobile-search__suggestions"[\s\S]*?:style="suggestionSurface">\s*<scroll-view/)
+  assert.equal(template.match(/role="listbox"/g)?.length, 1)
+  assert.match(template, /<\/scroll-view>\s*<\/view>/)
+  assert.match(template, /v-if="leaving && !expanded"/)
+})
+
+test('native live search uses a shared input lens and reserves a clear circle only for standalone fields', () => {
   const harmony = { APP:true, VUE3_VAPOR:true, APP_HARMONY:true }
   const source = descriptor.scriptSetup.content
-  assert.match(source, /const inlineActions = inject\('mobile-inline-actions', false\)/)
-  const script = ['nativeLayout', 'insetSearch', 'detachedClear', 'paintClearLens', 'controlSurface', 'lensRoom'].map(name => {
+  const script = ['nativeLayout', 'insetSearch', 'searchLayer', 'detachedClear', 'controlSurface', 'lensRoom'].map(name => {
     const start = source.indexOf('const ' + name + ' = computed(')
     assert.notEqual(start, -1, name)
-    return source.slice(start, source.indexOf('\n})', start) + 3)
+    return name === 'searchLayer' ? source.slice(start, source.indexOf('const detachedClear', start))
+      : source.slice(start, source.indexOf('\n})', start) + 3)
   }).join('\n')
   const props = reactive({ live:true, liquid:true, clearable:true, modelValue:'' })
   const systemInsets = ref({ '--mobile-type-input':'16px', '--mobile-workspace-canvas':'#f2f2f7' })
   const controlGlass = ref(true)
-  function setup(flags, inlineActions = false) {
+  function setup(flags) {
     const code = preprocess(script, flags, { type:'js' })
     return Function('computed', 'props', 'systemInsets', 'controlGlass', 'searchShadowRoom',
-      'joinedResults', 'insetPainted', 'inlineActions', code + '\nreturn { detachedClear, paintClearLens, controlSurface, lensRoom }')(
-      computed, props, systemInsets, controlGlass, searchShadowRoom, ref(false), ref(true), inlineActions)
+      'joinedResults', 'insetPainted', code + '\nreturn { searchLayer, detachedClear, controlSurface, lensRoom }')(
+      computed, props, systemInsets, controlGlass, searchShadowRoom, ref(false), ref(true))
   }
   const { detachedClear, controlSurface, lensRoom } = setup(harmony)
   const android = setup(androidFlags)
-  const business = [setup(harmony, true), setup(androidFlags, true)]
-  function checkInline(height) {
-    for (const { detachedClear, controlSurface } of business) {
-      assert.equal(detachedClear.value, undefined)
-      assert.equal(controlSurface.value.marginRight, undefined)
-      assert.equal(controlSurface.value.minHeight, height + 'px')
-    }
-  }
+  assert.equal(android.searchLayer.value.control, 48)
   assert.equal(detachedClear.value, undefined)
   assert.equal(controlSurface.value.marginRight, undefined)
   props.modelValue = '1'
@@ -149,23 +170,13 @@ test('native live search reserves a separate clear circle only for branded surfa
     assert.deepEqual(lensRoom.value, { paddingBottom: shadow + 'px', marginBottom: -shadow + 'px' })
     assert.equal(android.lensRoom.value, undefined)
     assert.equal(parseFloat(controlSurface.value.marginRight) - diameter, diameter / 4)
-    assert.equal(android.detachedClear.value, undefined)
-    assert.equal(android.controlSurface.value.marginRight, undefined)
-    checkInline(diameter + 2)
-    props.separateClear = true
-    assert.equal(business[0].paintClearLens.value, true)
-    assert.equal(business[1].paintClearLens.value, false)
-    for (const target of business) {
-      assert.equal(target.detachedClear.value.diameter, diameter)
-      assert.equal(target.controlSurface.value.marginRight, diameter * 1.25 + 'px')
-    }
-    props.separateClear = false
-    checkInline(diameter + 2)
+    assert.deepEqual(android.detachedClear.value, detachedClear.value)
+    assert.equal(android.controlSurface.value.marginRight, diameter * 1.25 + 'px')
+    assert.equal(android.controlSurface.value.minHeight, diameter + 2 + 'px')
   }
   systemInsets.value['--mobile-scene-feed'] = '1'
   for (const [font, diameter] of [[16,48], [24,63], [32,84]]) {
     systemInsets.value['--mobile-type-input'] = font + 'px'
-    checkInline(diameter + 2)
     for (const state of [android, { controlSurface, detachedClear }]) {
       assert.equal(state.controlSurface.value.minHeight, (diameter + 2) + 'px')
       assert.equal(state.detachedClear.value.size, diameter + 'px')
@@ -252,9 +263,9 @@ test('an inset lens applies only to a plain search, leaves the rim on failed wri
     asciiBase64: value => Buffer.from(value).toString('base64'),
     openTrackCanvas: (id, owner, ready) => callbacks.push(ready)
   }
-  const setup = Function(...Object.keys(dependencies), code + '\nreturn { insetSearch, insetPainted, magnifier }')
+  const setup = Function(...Object.keys(dependencies), code + '\nreturn { insetSearch, insetPainted, searchLayer, magnifier }')
   const state = scope.run(() => setup(...Object.values(dependencies)))
-  const backing = detachedClear => render({ insetSearch:state.insetSearch.value, insetPainted:state.insetPainted.value, detachedClear }, [])
+  const backing = () => render({ insetSearch:state.insetSearch.value, searchLayer:state.searchLayer.value }, [])
   async function flush() { await nextTick(); await nextTick() }
   assert.equal(state.insetSearch.value, undefined)
   assert.notEqual(backing().type, 'view')
@@ -290,8 +301,7 @@ test('an inset lens applies only to a plain search, leaves the rim on failed wri
   callbacks.shift()(ctx)
   assert.equal(state.insetPainted.value, false)
   assert.equal(backing().props['aria-hidden'], 'true')
-  assert.deepEqual(backing().props.style, { height:'46px', backgroundColor:'#ffffff', marginRight:'0px' })
-  assert.equal(backing({ reserve:60 }).props.style.marginRight, '60px')
+  assert.deepEqual(backing().props.style, { height:'46px', backgroundColor:'#ffffff' })
   const [retry] = timers
   moving.value = true
   retry()
@@ -303,39 +313,22 @@ test('an inset lens applies only to a plain search, leaves the rim on failed wri
   callbacks.shift()(ctx)
   assert.equal(state.insetPainted.value, true)
   // The bridge may report success even when no pixels survive a layout pass.
-  assert.deepEqual(backing().props.style, { height:'46px', backgroundColor:'#ffffff', marginRight:'0px' })
-  // Exercise the actual two-pass drawing path. A second full-canvas clear
-  // would leave the button intact and silently erase the search field.
-  Object.assign(props, { separateClear:true, clearable:true, modelValue:'1' })
+  assert.deepEqual(backing().props.style, { height:'46px', backgroundColor:'#ffffff' })
+  // Standalone editors now have a single animated surface for both shapes.
+  // Never paint the static search canvas or its backing under that layer.
+  Object.assign(props, { clearable:true, modelValue:'1' })
   await flush()
-  const pixels = new Map()
-  ctx.clearRect = () => pixels.clear()
-  ctx.fillRect = (x,y,w,h) => {
-    for (const col of [80, 296]) {
-      if (x <= col && x + w > col) pixels.set(col + ',' + y, ctx.fillStyle)
-    }
-  }
-  callbacks.shift()(ctx)
-  assert.equal(state.insetPainted.value, true)
-  for (const row of [24, 51]) {
-    const sample = col => pixels.get(col + ',' + row).slice(5, -1).split(',').map(Number)
-    const body = sample(80), cap = sample(296)
-    assert.ok(body[3] > 0)
-    // At the same height the centre and shadow should agree within one
-    // channel step, allowing for the circle's subpixel curvature.
-    assert.ok(body.every((value, i) => Math.abs(value - cap[i]) <= (i === 3 ? .004 : 1)))
-  }
-  for (const disabled of [true, false]) {
-    props.disabled = disabled
-    await flush()
-    callbacks.shift()(ctx)
-    assert.ok(pixels.has('80,24'))
-    assert.equal(pixels.has('296,24'), !disabled)
-  }
+  assert.equal(state.searchLayer.value.control, 48)
+  assert.equal(state.insetPainted.value, false)
+  assert.notEqual(backing().type, 'view')
+  assert.equal(callbacks.length, 0)
   props.modelValue = ''
   await flush()
+  assert.equal(state.searchLayer.value.control, 48)
+  assert.equal(callbacks.length, 0)
+  props.clearable = false
+  await flush()
   callbacks.shift()(ctx)
-  assert.ok(pixels.has('296,24') && pixels.has('80,24'))
   assert.equal(state.insetPainted.value, true)
   moving.value = true
   await flush()
@@ -345,7 +338,7 @@ test('an inset lens applies only to a plain search, leaves the rim on failed wri
   dependencies.systemInsets.value['--mobile-workspace-surface'] = '#27282a'
   dependencies.nativeLayout.value.control.minHeight = '63px'
   await flush()
-  assert.deepEqual(backing().props.style, { height:'61px', backgroundColor:'#27282a', marginRight:'0px' })
+  assert.deepEqual(backing().props.style, { height:'61px', backgroundColor:'#27282a' })
   props.harmonySurfaceColor = '#ffffff'
   await flush()
   assert.equal(state.insetPainted.value, false)
@@ -353,6 +346,35 @@ test('an inset lens applies only to a plain search, leaves the rim on failed wri
   assert.equal(state.magnifier.value, '')
   scope.stop()
   assert.equal(timers.size, 0)
+})
+
+test('a native search fallback paints the field and clear circle in one pass across sizes and themes', () => {
+  const { paintInputLens } = load('native-input-lens')
+  for (const control of [48, 63, 84]) for (const dark of [true, false]) for (const apart of [true, false]) {
+    const arcs = [], fills = [], lines = []
+    let clear = 0, depth = 0
+    const ctx = {
+      canvas:{ width:344, height:control + 32 },
+      clearRect(){ clear++ }, save(){ depth++ }, restore(){ depth-- },
+      arc(x,y,r){ arcs.push({ x, y, r }) }, beginPath(){}, closePath(){}, moveTo(){},
+      fill(){ fills.push(this.fillStyle) }, stroke(){}, translate(){}, scale(){},
+      lineTo(x,y){ lines.push([x,y]) }, createLinearGradient(){ return { addColorStop(){} } }
+    }
+    const frame = { pull: apart ? 1.25 : 0, softness:0, cross:Number(apart) }
+    assert.equal(paintInputLens(ctx, control, frame, false, dark), true)
+    const end = 320 - control / 2
+    assert.deepEqual(arcs.map(a => a.x), apart ? [control / 2, end - control * 1.25, end] : [control / 2, end])
+    assert.ok(arcs.every(a => a.r === control / 2))
+    assert.equal(clear, 1)
+    assert.equal(fills.length, 1)
+    assert.equal(depth, 0)
+    if (apart) {
+      assert.deepEqual(lines, [[5.2, 5.2], [-5.2, 5.2]])
+      assert.equal(ctx.lineCap, 'butt')
+      assert.equal(ctx.lineWidth, 1.4)
+    }
+    else assert.ok(lines.every(([x]) => x === end))
+  }
 })
 
 test('the inset search leaves a logical pixel for the border and keeps its shadow outside the input', () => {

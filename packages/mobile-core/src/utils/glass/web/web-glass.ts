@@ -36,6 +36,7 @@ import { bindGlassMotion, glassGrowth } from './render/web-glass-motion'
 import { badgeInk, badgeMotion } from '../models/glass-badge-model'
 import { createAdapting, readLevels } from '../../../vendor/liquid-glass/glass-adapt'
 import { faceOf, FROSTED, PANEL_DARK } from '../../../vendor/liquid-glass/glass-surface'
+import { inputShape } from '../motion/glass-input-motion'
 import { getGlassEngine, GLOW, lerp, SPRINGS, stepSpring, surfaceColorOf, type GlassEngine, type GlassView, type Rgb } from '../../../vendor/liquid-glass/engine'
 
 const segments = '.mobile-native-directory-tabs:not(.tabs--inline),.mobile-segmented--single-row.mobile-segmented--enabled,.mobile-appearance-mode__choices'
@@ -48,7 +49,7 @@ const badge = '.glass-badge--flow'
 const action = '.glass-action--on'
 const field = '.mobile-field--grouped .mobile-field__textarea-wrap--framed:not(.mobile-field__input-wrap--surface),.login-wb-field.login-wb-lens,.mobile-field--grouped .mobile-field__input-wrap--single:not(.mobile-field__input-wrap--surface),.mobile-field__input-wrap--single.mobile-field__input-wrap--clearable,.mobile-search.mobile-search--liquid'
 const popup = '[data-mobile-popup],.mobile-picker-trigger:not(.mobile-picker-trigger--compact,.mobile-picker-trigger--icon-only)'
-const clear = '.mobile-field__clear,.mobile-search__clear,.login-wb-affordance[aria-label="清除账号"]'
+const clear = ':is(.mobile-field__clear,.mobile-search__clear,.login-wb-affordance[aria-label="清除账号"]):not(.glass-cross-leave-active)'
 const group = '.glass-buttons--lit,.glass-carousel--lit .glass-carousel__dots,.glass-carousel--lit .glass-carousel__play'
 const accordion = '.glass-fold--lit [data-glass-accordion-item]'
 const overlayPanel = '.glass-toast--lit,.mobile-confirm--glass'
@@ -197,6 +198,7 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
   // or fuse with the neighbouring controls.
   let locked = staticButton && (staticOnly || host.matches(disabled))
   const joined = spring()
+  let closing = 1
   // GlassLayer pulse and droplet nod. Only action buttons opt in.
   let actionState = host.dataset.state
   let pulse = 0, nod = 0, nodDue = false, bend = 0, even = 0
@@ -290,7 +292,10 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
           (host.classList.contains('mobile-field__input-wrap--single') && width < 200)
         host.toggleAttribute('data-inline-clear',inline)
         separated = !scopes && !multiline && !inline && Boolean(host.querySelector(clear))
-        if (!animate && !host.hasAttribute('data-glass-paint')) joined.x = Number(separated)
+        if (!animate && !host.hasAttribute('data-glass-paint')) {
+          joined.x = Number(separated)
+          closing = 1 - joined.x
+        }
       }
       color = rgb(engine, css.getPropertyValue(merge ? '--mobile-workspace-accent' : '--mobile-workspace-surface').trim() || '#fff')
       if (input || clearButton || frosted) {
@@ -450,6 +455,11 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
       if (adapting) view.repaint = true
       const arriving = arrival?.step(dt, still)
       const budding = scopes?.step(dt,still || !view.visible)
+      if (input && (still || !view.visible || locked)) {
+        joined.x = Number(separated)
+        joined.v = 0
+        closing = 1 - joined.x
+      }
       if (tabs || !view.visible || still || locked || !width || (rail && !active)) return false
       if (!staticOnly && frosted && decor && host.dataset.backdrop === 'live') {
         view.repaint = true
@@ -462,8 +472,11 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
       }
       const pressed = pointer >= 0 || (interactive && view.held === true)
       const joinedNow = merge && (host.classList.contains('glass-action--merged') || pressed)
+      // An input spring follows the drop, an action spring follows the body.
+      if (input) closing = limit(closing + (separated ? -1 : 1) * dt * 12)
+      const returning = input ? !separated : joinedNow
       const merging = (merge || input) && stepSpring(joined, input ? Number(separated) : Number(joinedNow),
-        input ? SPRINGS.slide : joinedNow ? SPRINGS.dropletIn : SPRINGS.dropletOut, dt)
+        returning ? SPRINGS.dropletIn : SPRINGS.dropletOut, dt)
       if (nodDue && (!joinedNow || joined.x > .85)) {
         nodDue = false
         nod = .16
@@ -557,8 +570,9 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
           }
         }
       }
-      const split = input ? limit(joined.x) : merge ? 1 - limit(joined.x) : 0
-      const gap = (scopes?.pull ?? 0) + height * 1.25 * split
+      const split = input ? limit(joined.x, 1.06) : merge ? 1 - limit(joined.x) : 0
+      const drop = input ? inputShape(split, closing) : null
+      const gap = (scopes?.pull ?? 0) + height * (drop?.pull ?? 1.25 * split)
       const h = rail ? height - 8 : (scopes?.height ?? height)
       const cx = rail ? x.x : width / 2
       const cy = height / 2
@@ -586,7 +600,7 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
           cx: cx + side, cy: h / 2 + top, hx: hx - gap / 2, hy, radius: multiline || scopes ? 24 : 999, bodyX: -gap / 2,
           face: insetField ? undefined : faceOf('hybrid', width, h, darkSurface),
           droplets: scopes?.paint(width),
-          droplet: split > .001 ? { x: width / 2 - h / 2, r: hy, k: h * split * (.18 + .32 * (1 - split)) } : undefined,
+          droplet: drop && split > .001 ? { x: width / 2 - h / 2, r: hy, k: h * drop.softness } : undefined,
           unit, bevel: glassBevel, shadow: .12 * .55 * (insetField ? 1 : 1.74), shadowSoftness: softness,
           shadowOffset: offset, shadowFlush: !insetField, strength: 1,
           // Retain the compact shadow in a form, but reduce the inner shade so
@@ -843,7 +857,9 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
       engine.wake()
       return
     }
-    if (records.every(r => r.attributeName === 'class') &&
+    if (input && records.every(r => r.attributeName === 'class') &&
+        !records.some(r => r.target instanceof Element && r.target.matches('.glass-cross-leave-active,.glass-cross-enter-active'))) return
+    if (!input && records.every(r => r.attributeName === 'class') &&
         (!records.some(r => r.target === host) || locked === (staticOnly || host.matches(disabled)))) return
     if (!merge && host.matches(disabled)) {
       if (staticButton) {
@@ -902,7 +918,7 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
   if (businessSearch) host.addEventListener('glass-search-measure', () => measure(false), listen)
   if (flow && hoverTarget !== host) resize.observe(hoverTarget)
   visibility.observe(host)
-  changes.observe(host, { childList: true, characterData: flow, attributes: true, subtree: true, attributeFilter: ['aria-label','aria-pressed', 'aria-current', 'aria-disabled', 'aria-busy','disabled', ...(staticButton ? ['class'] : []),'data-state','data-speed','data-tint','data-dot','data-pull','data-apart','data-accordion-tone'] })
+  changes.observe(host, { childList: true, characterData: flow, attributes: true, subtree: true, attributeFilter: ['aria-label','aria-pressed', 'aria-current', 'aria-disabled', 'aria-busy','disabled', ...(staticButton || input ? ['class'] : []),'data-state','data-speed','data-tint','data-dot','data-pull','data-apart','data-accordion-tone'] })
   // The dock already owns selection, drag, action-only entries and velocity.
   // Track its real indicator instead of installing a second gesture handler.
   const follow = new MutationObserver(records => {

@@ -1,6 +1,2 @@
-import type { InjectionKey } from 'vue'
-import type { GlassPreview } from '../../models/glass-preview'
-
-// A gallery host may supply its own content. Other consumers use the local,
-// date-aware model from WebGlassReactDemo without importing a host's records.
-export const reactExampleContentKey: InjectionKey<GlassPreview | undefined> = Symbol('reactExampleContent')
+// Keep the H5 import stable. Vapor omits web-only files from its build.
+export { reactExampleContentKey } from '../../models/glass-preview'

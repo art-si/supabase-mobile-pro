@@ -230,7 +230,7 @@ const illustrationInk = computed(() => {
 .mobile-empty__description {
   text-align: center;
   max-width: var(--mobile-empty-description-width, 240px);
-  /* #ifdef APP-HARMONY && VUE3-VAPOR */
+  /* #ifdef APP && VUE3-VAPOR */
   letter-spacing: var(--mobile-empty-description-spacing, 0px);
   /* #endif */
   /* #ifdef APP */

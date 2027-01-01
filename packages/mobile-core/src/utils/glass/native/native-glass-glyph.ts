@@ -15,8 +15,8 @@ export function asciiBase64(text:string) {
   return result
 }
 
-export function nativeGlassGlyph(key:GlassGlyph, color:string) {
-  return strokeImage(glassGlyphs[key],color,1.5)
+export function nativeGlassGlyph(key:GlassGlyph, color:string, weight=1.5) {
+  return strokeImage(glassGlyphs[key],color,weight)
 }
 
 // GlassAccordion at eb79ea7 (MIT, vendor/liquid-glass/LICENSE). These paths

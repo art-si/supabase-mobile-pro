@@ -13,6 +13,8 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   /** Keep a resting white thumb visible against a light glass card. */
   thumbOutline?: boolean
+  /** The enclosing row already supplies the end insets. */
+  flush?: boolean
 }>(), { min: 0, max: 100, step: 1 })
 const value = defineModel<number>({ required: true })
 const emit = defineEmits<{ change: [value: number] }>()
@@ -312,7 +314,7 @@ function releaseRange(event:Contact) {
   <!-- #endif -->
   <!-- #ifndef H5 -->
   <!-- #ifdef APP && VUE3-VAPOR -->
-  <view class="glass-native-range" :id="railId"
+  <view class="glass-native-range" :class="{ 'glass-native-range--flush': flush }" :id="railId"
     @touchstart="pressRange" @touchmove="moveRange" @touchend="releaseRange" @touchcancel="releaseRange">
     <slider class="glass-native-range__input" :class="{ 'glass-native-range__input--covered': nativeReady }"
       :value="value" :disabled="disabled" :min="min" :max="max" :step="step" :aria-label="label"
@@ -340,6 +342,7 @@ function releaseRange(event:Contact) {
 <style scoped>
 /* #ifdef APP && VUE3-VAPOR */
 .glass-native-range { position:relative; height:52px; margin:0 12px; justify-content:center; flex-shrink:0; overflow:visible; }
+.glass-native-range--flush { margin:0; }
 .glass-native-range__input { width:100%; margin:0; }
 .glass-native-range__input--covered { opacity:0; }
 .glass-native-range__material { position:absolute; left:0; right:0; top:0; bottom:0; pointer-events:none; overflow:visible; }

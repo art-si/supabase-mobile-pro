@@ -7,7 +7,7 @@ import { strokeImage } from '../../../utils/glass/native/native-glass-glyph'
 import { systemInsetsKey } from '../../../composables/layout/system-insets'
 import { hybridActionShadow } from '../../../utils/glass/native/native-glass-surface'
 // #endif
-// #ifdef APP-HARMONY
+// #ifdef APP && VUE3-VAPOR
 import MobileGlassRim from '../../glass/surfaces/MobileGlassRim/index.vue'
 // #endif
 import { activateActionKey, preventActionKey } from '../../../utils/forms/action-keyboard'
@@ -79,8 +79,8 @@ function activate() {
     :aria-description="valueDescription" aria-haspopup="dialog" :aria-expanded="expanded" :aria-invalid="isInvalid"
     :aria-describedby="describedBy" :hover-class="disabled ? 'none' : 'mobile-action--pressed'" @click="activate"
     @keydown="preventActionKey" @keyup="activateActionKey($event, activate)">
-    <!-- #ifdef APP-HARMONY -->
-    <MobileGlassRim v-if="glass && !compact && !iconOnly && !disabled" field />
+    <!-- #ifdef APP && VUE3-VAPOR -->
+    <MobileGlassRim v-if="glass && !compact && !iconOnly && !disabled" field action frost />
     <!-- #endif -->
     <text v-if="inlineLabel" class="mobile-picker-trigger__label">{{ label }}</text>
     <text v-if="inlineLabel" class="mobile-picker-trigger__current">{{ value || placeholder }}</text>
@@ -244,7 +244,7 @@ function activate() {
   min-height: var(--mobile-touch-min, 44px);
   padding-right: var(--mobile-touch-min, 44px);
 }
-/* #ifdef APP-HARMONY */
+/* #ifdef APP && VUE3-VAPOR */
 /* Vapor adds the frame's two 1px borders to the trigger's minimum height. */
 .mobile-picker-trigger--compact {
   padding-left: var(--mobile-picker-compact-inset, 12px);

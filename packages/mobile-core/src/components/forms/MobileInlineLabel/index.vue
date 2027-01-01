@@ -18,9 +18,7 @@ const props = withDefaults(defineProps<{
 
 function effectiveIconSize() {
   // #ifdef APP && VUE3-VAPOR
-  // #ifdef APP-HARMONY
   if (props.caption && props.iconSize === '1em') return '13px'
-  // #endif
   if (props.iconSize === '1em') return '14px'
   // #endif
   return props.iconSize
@@ -47,13 +45,12 @@ function effectiveIconSize() {
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-inline-pair__label {
   margin-left: 6px;
+  line-height: var(--mobile-inline-pair-leading, 1.25);
   color: var(--mobile-inline-label-color, #172033);
 }
 .mobile-inline-pair__label--before-icon { margin-left: 0; margin-right: 6px; }
-/* #ifdef APP-HARMONY */
 /* Vapor text does not inherit the caption metrics from the row. */
 .mobile-inline-pair__label--caption { font-size: 13px; line-height: 1.55; }
-/* #endif */
 /* Resolve the color on the text itself when Vapor cannot inherit a nested variable. */
 .mobile-inline-pair__label--ink { color: var(--mobile-workspace-ink, #172033); }
 .mobile-inline-pair__label--muted { color: var(--mobile-workspace-muted, #566174); }

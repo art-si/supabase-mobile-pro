@@ -77,9 +77,20 @@ function mount(platform, props = {}, heading = false) {
     () => heading, ref(false), ref(true), nested, ref(props.surfaceVariant === 'preferences')) }
 }
 
+test('a slotted header reserves just its control height, including during a submit', () => {
+  for (const platform of ['APP_ANDROID', 'APP_HARMONY']) {
+    const { style, title, system } = mount(platform, { contentInsets: true, initialSnap: .75 }, true)
+    for (const height of [480, 712, 852]) {
+      system.value = { '--mobile-window-height': height + 'px' }
+      assert.equal(title.value, undefined)
+      assert.equal(style.value['--sheet-heading-bottom'], '0px')
+    }
+  }
+})
+
 const listProps = { menuBackdrop: true, glassControls: true, hideFooter: true }
-test('date, time and combined pickers share H5 heading and footer gutters without a menu tint', () => {
-  for (const stop of [{ fitHeight: 612 }, { fitHeight: 420 }, { initialSnap: .9 }]) {
+test('date, time and choice pickers share H5 insets with the renderer-specific material', () => {
+  for (const stop of [{ fitHeight: 612 }, { fitHeight: 420 }, { initialSnap: .9 }, { initialSnap: .75 }]) {
     const props = { picker: true, contentInsets: true, ...stop }
     const { system, title, style, tint } = mount('APP_HARMONY', props)
     system.value = { '--mobile-window-width': '361px', '--mobile-window-height': '803px',
@@ -97,7 +108,16 @@ test('date, time and combined pickers share H5 heading and footer gutters withou
     assert.equal(mount('APP_HARMONY', props, true).title.value, undefined)
     system.value['--mobile-window-height'] = '783px'
     assert.equal(style.value['--sheet-heading-bottom'], '6px')
-    assert.equal(mount('APP_ANDROID', props).title.value, undefined)
+    const android = mount('APP_ANDROID', props)
+    android.system.value = system.value
+    assert.deepEqual(android.title.value, title.value)
+    assert.equal(android.style.value['--sheet-left'], '24px')
+    assert.equal(android.style.value['--sheet-heading-bottom'], '6px')
+    assert.equal(android.tint.value, 'rgba(255,255,255,.74)')
+    android.nested.value = true
+    assert.equal(android.tint.value, '')
+    assert.equal(mount('APP_ANDROID', { ...props, compactTitle: true }).title.value, undefined)
+    assert.equal(mount('APP_ANDROID', props, true).title.value, undefined)
   }
 })
 
@@ -145,7 +165,7 @@ test('Harmony menu shade follows the moving edge and leaves the blur sample clea
   assert.match(sheet, /grip--form': insetForm && !nativeMenuTint/)
 })
 
-test('Harmony list sheets follow the GlassSheet rem title and compact heading breakpoint', () => {
+test('inset list sheets follow the GlassSheet rem title and compact heading breakpoint', () => {
   const { system, style, title, form } = mount('APP_HARMONY', listProps)
   assert.match(sheet, /class="mobile-sheet__title" :style="nativeInsetHeading"/)
   assert.match(sheet, /nativeInsetHeading.value \? '576px' : '560px'/)
@@ -168,7 +188,11 @@ test('Harmony list sheets follow the GlassSheet rem title and compact heading br
     assert.equal(normal.style.value['--sheet-heading-bottom'], '10px')
   }
   assert.equal(mount('APP_HARMONY', listProps, true).title.value, undefined)
-  assert.equal(mount('APP_ANDROID', listProps).title.value, undefined)
+  const android = mount('APP_ANDROID', { ...listProps, contentInsets: true })
+  android.system.value = { '--mobile-window-width': '375px' }
+  assert.equal(android.title.value.fontSize, '18.40px')
+  android.form.value = false
+  assert.equal(android.title.value, undefined)
 })
 
 test('a top-level preference sheet uses the GlassSheet lens after measurement and keeps fallback surfaces', () => {
@@ -253,9 +277,32 @@ test('Harmony inset sheets switch the GlassSheet footer and heading together at 
   assert.equal(style.value['--sheet-footer-top'], '12px')
 })
 
-test('Android retains the existing material without Harmony form insets', () => {
-  const { style, material } = mount('APP_ANDROID')
+test('Android gives an inset form the sheet title and an isolated preference drawer one lens', () => {
+  const info = mount('APP_ANDROID', { contentInsets:true })
+  info.system.value = { '--mobile-window-width': '394px', '--mobile-window-height': '759px', '--mobile-safe-top':'47px' }
+  assert.equal(info.title.value.fontSize, '19.33px')
+  assert.equal(info.style.value['--sheet-heading-bottom'], '6px')
+  const preferences = mount('APP_ANDROID', { surfaceVariant:'preferences' })
+  preferences.form.value = false
+  assert.equal(preferences.tint.value, 'rgba(255,255,255,.74)')
+  preferences.nested.value = true
+  assert.equal(preferences.tint.value, '')
+})
+
+test('Android keeps unframed and nested materials separate from a top-level glass editor', () => {
+  const { style, material, form } = mount('APP_ANDROID')
+  form.value = false
   assert.equal(style.value, undefined)
   material.value = { surface:'rgba(0,0,0,.25)' }
   assert.deepEqual(style.value, { backgroundColor: 'transparent' })
+  const editor = mount('APP_ANDROID', { contentInsets: true, tall: true }, true)
+  editor.system.value = { '--mobile-window-width': '393px', '--mobile-window-height': '852px' }
+  assert.equal(editor.tint.value, 'rgba(255,255,255,.74)')
+  assert.equal(editor.style.value.backgroundColor, 'transparent')
+  assert.equal(editor.style.value['--sheet-left'], '24px')
+  assert.equal(editor.style.value['--sheet-footer-bottom'], '18px')
+  editor.system.value['--mobile-glass-track'] = '#34353b'
+  assert.equal(editor.tint.value, 'rgba(22,24,33,.74)')
+  editor.nested.value = true
+  assert.equal(editor.tint.value, '')
 })

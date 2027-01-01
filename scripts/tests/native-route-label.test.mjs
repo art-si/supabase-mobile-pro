@@ -7,14 +7,15 @@ const label = coreSource('components/MobileInlineLabel.vue')
 const route = coreSource('components/MobileRoute.vue')
 const globalStyle = coreSource('styles/global.scss')
 
-test('the Harmony inline caption gives the implicit icon the same size as the driver caption', () => {
+test('the Vapor inline caption gives the implicit icon the same size as the driver caption', () => {
   const script = label.slice(label.indexOf('function effectiveIconSize'), label.indexOf('</script>'))
   const resolve = (target, props) => Function('props', glassScript(script, target) + '\nreturn effectiveIconSize()')(props)
   const caption = { caption: true, iconSize: '1em' }
-  assert.equal(resolve('APP_HARMONY', caption), '13px')
-  assert.equal(resolve('APP_HARMONY', { ...caption, iconSize: 18 }), 18)
-  assert.equal(resolve('APP_HARMONY', { iconSize: '1em' }), '14px')
-  assert.equal(resolve('APP_ANDROID', caption), '14px')
+  for (const target of ['APP_HARMONY', 'APP_ANDROID']) {
+    assert.equal(resolve(target, caption), '13px')
+    assert.equal(resolve(target, { ...caption, iconSize: 18 }), 18)
+    assert.equal(resolve(target, { iconSize: '1em' }), '14px')
+  }
   assert.equal(resolve('H5', caption), '1em')
   assert.match(label, /\.mobile-inline-pair__label--caption\s*\{\s*font-size: 13px; line-height: 1\.55;/)
 })

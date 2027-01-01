@@ -6,7 +6,7 @@ import type { GlassGlyph } from '../../../../utils/glass/render/glass-glyphs'
 import { flamePaths, glassGlyphs } from '../../../../utils/glass/render/glass-glyphs'
 // #endif
 
-const props = defineProps<{ name:MobileIconName; glyph?:GlassGlyph; size:string; color?:string }>()
+const props = defineProps<{ name:MobileIconName; glyph?:GlassGlyph; size:string; color?:string; weight?:number }>()
 // #ifdef APP && VUE3-VAPOR
 import { computed, inject, ref } from 'vue'
 import { systemInsetsKey } from '../../../../composables/layout/system-insets'
@@ -19,14 +19,14 @@ const source=computed(()=>{
   if (!glass.value || failed.value || !props.glyph) return ''
   const ink=palette?.value['--mobile-workspace-ink']
   const dark=palette?.value['--mobile-glass-track']==='#34353b'
-  return nativeGlassGlyph(props.glyph,props.color || ink || (dark?'#fff':'#171717'))
+  return nativeGlassGlyph(props.glyph,props.color || ink || (dark?'#fff':'#171717'),props.weight)
 })
 // #endif
 </script>
 <template>
   <!-- #ifdef H5 -->
   <svg v-if="glyph" class="glass-glyph" aria-hidden="true" :width="size" :height="size" viewBox="0 0 24 24"
-    stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    stroke="currentColor" :stroke-width="weight ?? 1.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
     <template v-if="glyph === 'Flame'">
       <path v-for="path in flamePaths" :key="path" :d="path" />
     </template>

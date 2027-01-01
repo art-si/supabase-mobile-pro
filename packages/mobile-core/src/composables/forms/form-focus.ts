@@ -5,7 +5,7 @@ import { getCapsuleClearance } from '../layout/system-insets'
 // #ifdef APP && VUE3-VAPOR
 import { getSafeTop } from '../layout/system-insets'
 type NativeScrollElement = {
-  getBoundingClientRect(): { top: number };
+  getBoundingClientRect(): { top: number; bottom: number };
   scrollBy(x: number, y: number): void;
 }
 // #endif
@@ -144,6 +144,7 @@ export function usePageFieldKeyboard(
 /** Keep a page-based editor reachable when its native field disables automatic panning. */
 export function usePageKeyboardAvoidance(id: string, options: {
   height?: Ref<number>;
+  visibleFrame?: () => { top: number; bottom: number };
   active?: () => boolean;
   nativeScope?: ComponentPublicInstance | null;
   scrollBodyId?: string;
@@ -160,6 +161,20 @@ export function usePageKeyboardAvoidance(id: string, options: {
     const currentReveal = () => current === revision && height.value > 0 && options.active?.() !== false
     const reveal = () => {
       if (!currentReveal()) return
+      if (options.visibleFrame && options.scrollBodyId) {
+        const native = uni as typeof uni & { getElementById?(id: string): NativeScrollElement | null }
+        const field = native.getElementById?.(id)?.getBoundingClientRect()
+        const body = native.getElementById?.(options.scrollBodyId)
+        if (!field || !body) return
+        const frame = options.visibleFrame()
+        // Keep a short form together without hiding the heading just above it.
+        // Leave a form taller than the visible area to native focus panning.
+        if (field.bottom - field.top > frame.bottom - frame.top - 24) return
+        const distance = field.bottom > frame.bottom - 12 ? field.bottom - frame.bottom + 12
+          : Math.min(0, field.top - frame.top - 12)
+        if (Math.abs(distance) > .5) body.scrollBy(0, distance)
+        return
+      }
       return revealControl(id, { focus: false, nativeScope: options.nativeScope, scrollBodyId: options.scrollBodyId, when: currentReveal })
     }
     if (height.value <= 0) return

@@ -280,7 +280,7 @@ function openingStop() {
   // #endif
   return initial
 }
-// Harmony reports a full-screen window. Preference drawer stops in H5
+// Vapor may report a full-screen window. Preference drawer stops in H5
 // describe the content area. Keep its grip and its frame on the same scale.
 const preferenceDrawer = computed(() => props.surfaceVariant === 'preferences' && bottomDrawer.value &&
   !props.keyboardHeight && !props.tall && !props.picker && !!props.snapPoints)
@@ -294,20 +294,18 @@ const fittedMenu = computed(() => {
   // #endif
 })
 const insetForm = computed(() => {
-  // #ifdef APP-HARMONY && VUE3-VAPOR
+  // #ifdef APP && VUE3-VAPOR
   if (!props.contentInsets || !glassDrawer.value || props.headerActions || props.snapPoints) return false
   if (!props.picker) return true
   // A picker opts into either a fraction of usable height or a measured
   // content height. Combining the two would count the safe area twice.
   return props.initialSnap != null ? !props.fitHeight : (props.fitHeight ?? 0) > 0
   // #endif
-  // #ifndef APP-HARMONY && VUE3-VAPOR
   return false
-  // #endif
 })
 const insetDrawer = computed(() => preferenceDrawer.value || fittedMenu.value || insetForm.value)
 function stopHeight(height: number) {
-  // #ifdef APP-HARMONY && VUE3-VAPOR
+  // #ifdef APP && VUE3-VAPOR
   // An open keyboard has its own viewport. Never deduct its insets twice.
   if (insetDrawer.value && !props.keyboardHeight) {
     const top = Number.parseFloat(systemInsets.value['--mobile-safe-top'] || '0')
@@ -624,12 +622,12 @@ const nativePreferenceMaterial = computed<PreferenceSheetMaterial | undefined>((
 })
 declare const __MOBILE_TMS_SC__: number[] | null
 const nativeInsetHeading = computed(() => {
-  // #ifdef APP-HARMONY
+  // #ifdef APP-HARMONY || APP-ANDROID
   const list = !props.picker && props.menuBackdrop && props.hideFooter && props.glassControls
-  // insetForm already validates both fitted and fractional picker stops.
-  const picker = props.picker && props.contentInsets
+  // insetForm already checks picker stops and excludes independent panels.
+  const standard = props.contentInsets && (props.picker || !props.menuBackdrop)
   const preference = preferenceDrawer.value && !!nativePreferenceMaterial.value?.surface
-  if (((insetForm.value && (list || picker)) || preference) && !props.compactTitle && !hasHeading()) {
+  if (((insetForm.value && (list || standard)) || preference) && !props.compactTitle && !hasHeading()) {
     // GlassSheet uses 1.15rem. Uni H5 scales its 16px root at 375px and
     // switches back to that base above the mobile rpx breakpoint.
     const width = parseFloat(systemInsets.value['--mobile-window-width'])
@@ -643,8 +641,15 @@ const nativeInsetHeading = computed(() => {
   return undefined
 })
 // Match the GlassSheet tint and radius on the outer moving frame only.
-// A nested sheet, editor or solid theme must retain its own opaque surface.
+// A nested sheet or solid theme keeps its own opaque surface.
 const nativeMenuTint = computed(() => {
+  // #ifdef APP-ANDROID
+  // The content frame is the only sampling layer. Fields and tools stay above it.
+  if (((insetForm.value && props.contentInsets) || preferenceDrawer.value) && glassDrawer.value && !parentSheet?.value && !nativeAnchor.value) {
+    return systemInsets.value['--mobile-glass-track'] === '#34353b'
+      ? 'rgba(22,24,33,.74)' : 'rgba(255,255,255,.74)'
+  }
+  // #endif
   // #ifdef APP-HARMONY
   const list = fittedMenu.value || (!props.picker && nativeInsetHeading.value)
   // The H5 preference drawer uses GlassSheet's 74% tint and 12px blur.
@@ -663,7 +668,7 @@ const nativeMenuTint = computed(() => {
 const nativePreferenceContentStyle = computed(() => {
   const surface = nativeAnchor.value || nativeMenuTint.value || nativePreferenceMaterial.value?.surface
     ? { backgroundColor: 'transparent' } : undefined
-  // #ifdef APP-HARMONY
+  // #ifdef APP-HARMONY || APP-ANDROID
   if (insetForm.value) {
     // Match glass-controls.scss at 340px. Children opt into these insets
     // without narrowing the scrollport or padding a nested form twice.
@@ -679,7 +684,8 @@ const nativePreferenceContentStyle = computed(() => {
       // Slotted bodies use native-layout.sheet-content-insets on Vapor.
       '--mobile-page-inset-left': left + 'px', '--mobile-page-inset-right': right + 'px',
       '--sheet-heading-right': (right - 4) + 'px',
-      '--sheet-heading-bottom': nativeInsetHeading.value
+      // Custom headings already reserve a full control row in GlassSheet.
+      '--sheet-heading-bottom': hasHeading() ? '0px' : nativeInsetHeading.value
         ? (height > 0 && height <= 720 ? '6px' : '14px')
         : (short ? '6px' : '10px'),
       '--sheet-footer-top': short ? '6px' : '12px',
@@ -717,7 +723,11 @@ const nativeListShade = computed(() => {
 })
 // #endif
 const popupStyle = computed(() => {
-  const insets = props.rootPortal ? Object.entries(systemInsets.value).map(([key, val]) => `${key}:${val};`).join('') : ''
+  // A root portal needs the page's tokens, not its painted canvas or box metrics.
+  // In Vapor a later backgroundColor in the style string overrides the drawer tint.
+  const insets = props.rootPortal ? Object.entries(systemInsets.value)
+    .filter(([key]) => key.startsWith('--') || key === 'color')
+    .map(([key, val]) => `${key}:${val};`).join('') : ''
   const fit = bounds.value
   const viewport = fit ? `bottom:${fit.bottom}px;--mobile-sheet-viewport-height:${fit.height}px;--mobile-sheet-safe-bottom:0px;` : ''
   // #ifdef APP && VUE3-VAPOR
@@ -881,7 +891,7 @@ function close() {
       :class="{ 'mobile-native-sheet__scrim--fluid': fluid, 'mobile-native-sheet__scrim--motion': animateSheet, 'mobile-native-sheet__scrim--clear': !!nativeListShade }" aria-hidden="true" @click="close" @touchmove.stop.prevent />
     <view v-if="nativeVisible" class="mobile-native-sheet__surface" :style="popupStyle"
       :class="{ 'mobile-native-sheet__surface--moving': animateSheet && !nativeAnchor, 'mobile-native-sheet__surface--drawer-in': animateSheet && bottomDrawer && nativeRaised, 'mobile-native-sheet__surface--drawer-out': animateSheet && bottomDrawer && !nativeRaised, 'mobile-native-sheet__surface--menu': !!nativeAnchor, 'mobile-native-sheet__surface--open': animateSheet && nativeRaised && !nativeAnchor, 'mobile-native-sheet__surface--glass': !nativeAnchor && controlGlass && (glassSurface || glassDrawer) }">
-    <!-- #ifdef APP-HARMONY -->
+    <!-- #ifdef APP-HARMONY || APP-ANDROID -->
     <view v-if="nativeListShade" class="mobile-native-sheet__list-shade" :style="nativeListShade"
       :class="{ 'mobile-native-sheet__scrim--motion': animateSheet }" aria-hidden="true" />
     <!-- Only the two outside corners need dimming. Keep the shade out of
@@ -901,14 +911,14 @@ function close() {
       </view>
       <text v-if="nativeAnchor && nativeAnchor.popover" class="mobile-native-sheet__popover-title" role="heading" aria-level="2">{{ title }}</text>
       <view v-if="!nativeAnchor" class="mobile-sheet__header" :style="nativePreferenceContentStyle" @touchstart="pull.start" @touchmove="pull.move"
-        @touchend="pull.end" @touchcancel="pull.cancel" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls && hasToolbar(), 'mobile-sheet__header--compact': compactTitle, 'mobile-sheet__header--preference': insetDrawer, 'mobile-sheet__header--form': insetForm }">
+        @touchend="pull.end" @touchcancel="pull.cancel" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls && hasToolbar(), 'mobile-sheet__header--compact': compactTitle, 'mobile-sheet__header--preference': insetDrawer, 'mobile-sheet__header--form': insetForm, 'mobile-sheet__header--without-grip': insetForm && (keyboardHeight || busy || sheetPoints.length < 2), 'mobile-sheet__header--pending': insetForm && hasHeading() && busy && !keyboardHeight && sheetPoints.length > 1 }">
         <view v-if="hasHeading()" class="mobile-sheet__heading"><slot name="heading" /></view>
         <text v-else class="mobile-sheet__title" :style="nativeInsetHeading" :class="{ 'mobile-sheet__title--compact': compactTitle }" role="heading" aria-level="2">{{ title }}</text>
         <MobileAction v-if="!headerActions"
           :variant="fullscreen && glassControls ? 'icon' : undefined"
           :glass-material="fullscreen && glassControls ? 'clear' : undefined"
           :native-round-icon="fullscreen && glassControls"
-          class="mobile-action mobile-action--icon mobile-sheet__close" :class="{ 'mobile-sheet__close--controls': glassControls || (controlGlass && (glassSurface || glassDrawer)), 'mobile-sheet__close--preference': preferenceDrawer || (insetForm && (hasHeading() || picker)) }"
+          class="mobile-action mobile-action--icon mobile-sheet__close" :class="{ 'mobile-sheet__close--controls': glassControls || (controlGlass && (glassSurface || glassDrawer)), 'mobile-sheet__close--preference': preferenceDrawer || insetForm }"
           :style="nativePreferenceCloseStyle"
           role="button" :tabindex="busy ? -1 : 0" :disabled="busy" :aria-label="closeLabel"
           hover-class="mobile-action--pressed"
@@ -926,7 +936,7 @@ function close() {
         :lower-threshold="64" @scrolltolower="emit('reach-bottom')"
         @refresherrefresh="refreshFromPull"><slot /></scroll-view>
       <view v-if="hasFooter()" class="mobile-sheet__footer" :style="nativePreferenceContentStyle" :class="{ 'mobile-sheet__footer--form': insetForm }">
-        <!-- #ifdef APP-HARMONY -->
+        <!-- #ifdef APP-HARMONY || APP-ANDROID -->
         <view v-if="insetForm" class="mobile-sheet__footer-rule" aria-hidden="true" />
         <!-- #endif -->
         <slot name="footer" />
@@ -1023,7 +1033,7 @@ function close() {
 .mobile-native-sheet__scrim--fluid { background-color: rgba(10,14,25,.28); }
 .mobile-native-sheet__scrim--clear { background-color: transparent; }
 .mobile-native-sheet__list-shade { position: absolute; bottom: 0; border-style: solid; border-bottom-width: 0; pointer-events: none; }
-/* #ifdef APP-HARMONY */
+/* #ifdef APP-HARMONY || APP-ANDROID */
 .mobile-native-sheet__corners {
   position: absolute; top: 0; left: 0; right: 0; height: 32px;
   overflow: hidden; pointer-events: none;
@@ -1246,7 +1256,7 @@ function close() {
   min-height: var(--mobile-sheet-close-size, 44px);
   background-color: var(--mobile-sheet-close-fill, var(--mobile-workspace-search-surface, var(--tms-surface-soft, #f2f3f6)));
 }
-/* #ifdef APP-HARMONY */
+/* #ifdef APP-HARMONY || APP-ANDROID */
 .mobile-sheet__close--controls.mobile-action {
   border-radius: 22px;
   background-color: rgba(125,128,142,.16);
@@ -1341,8 +1351,10 @@ function close() {
 /* #endif */
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-sheet__header--controls { padding-bottom: 0; border-bottom-width: 0; }
-/* #ifdef APP-HARMONY */
+/* #ifdef APP-HARMONY || APP-ANDROID */
 .mobile-sheet__header--form { padding-bottom: var(--sheet-heading-bottom, 10px); }
+.mobile-sheet__header--without-grip { padding-top: 12px; }
+.mobile-sheet__header--pending { padding-top: 28px; }
 /* #endif */
 .mobile-sheet__toolbar--controls { padding-top: var(--mobile-space-1, 4px); }
 .mobile-sheet__toolbar--form {

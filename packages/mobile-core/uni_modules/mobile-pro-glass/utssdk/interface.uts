@@ -6,6 +6,14 @@ export type UpdateTabSlide = (host: string, previous: string, next: string, dire
 
 export type BindGlass = (railId: string, lensId: string, enabled: boolean) => number
 
+export type UpdateGlassCheck = (host: string, progress: number, size: number, radius: number, bevel: number,
+  refraction: number, opacity: number, softness: number, offset: number, x: number, y: number,
+  strength: number, brand: number, ink: number, well: number) => number
+
+export type UpdateGlassBadge = (host: string, label: string, paint: number, ink: number, dot: number, tint: number,
+  phase: number, still: boolean) => number
+export type UpdateGlassInput = (host: string, pull: number, softness: number, cross: number, style: number, dark: boolean) => number
+
 export type UpdateGlassWash = (host: string, width: number, height: number, base: number, layers: string) => number
 export type UpdateGlassDockShadow = (host: string, rail: string, enabled: boolean, dark: boolean) => number
 

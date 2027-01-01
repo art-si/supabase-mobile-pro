@@ -109,6 +109,11 @@ export function drawCheck(bg:CanvasRenderingContext2D, unit:number, p:number, pr
   const values = { unit, radius, p, well:tokens.well, color:color || tokens.accent, ink }
   if (paint) paint(drawCheckBox, values)
   else drawCheckBox(bg, values)
+  return checkLens(press, square)
+}
+
+export function checkLens(press:number, square:boolean) {
+  const radius = square ? 30 : 50
   const o = sliderOptics, k = 1.18
   const lens = pressedLens(press,{ w:120, h:120 },{ w:141.6, h:141.6 },0,{
     ...o, refraction:o.refraction*k, restRefraction:o.refraction*k*.55, cornerRadius:radius*1.416,

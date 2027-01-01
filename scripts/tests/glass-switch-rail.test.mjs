@@ -5,7 +5,7 @@ import ts from 'typescript'
 
 function load(name,harmony) {
   const raw=coreSource(name+'.ts')
-  const code=raw.replace(/\/\/ #(ifdef|ifndef) APP-HARMONY([\s\S]*?)\/\/ #endif/g,
+  const code=raw.replace(/\/\/ #(ifdef|ifndef) APP-HARMONY(?: \|\| APP-ANDROID)?([\s\S]*?)\/\/ #endif/g,
     (_,kind,body)=>harmony===(kind==='ifdef')?body:'')
   const {outputText}=ts.transpileModule(code,{compilerOptions:{
     module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,

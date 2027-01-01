@@ -195,7 +195,6 @@ const layered = computed(() => moving.value && optical.value && fluid === 'trave
 // Transform the common host once. Re-submitting the blur and shadow with
 // every spring update invalidates both native backing layers independently.
 const materialFrame = computed(() => ({ width: railWidth.value + 'px', height: railHeight.value + 'px' }))
-const workbenchRail = computed(() => floating.value && nativeInsets.value['--mobile-workbench-nav-label'] === '1')
 const underlayStyle = computed(() => ({
   ...materialFrame.value,
   backdropFilter: display?.settings.glass === '极致' && nativeInsets.value['--mobile-workbench-rail'] !== '1'
@@ -349,28 +348,26 @@ onBeforeUnmount(() => { mounted = false; detach() })
 // A slot can supply a live brand mark. Keep its own rendering and sample
 // each line at its actual offset from the optical centre of the lens.
 function projectedInk(i: number, label: boolean) {
+  // Match the web label's -.25em offset in the resting row and the lens.
+  // Leave icon centres, fixed navigation and touch targets alone.
+  const font = parseFloat(nativeInsets.value['--mobile-type-nav'] || '12')
+  const shift = label && moving.value && fluid === 'travel' ? -font / 4 : 0
   // #ifdef APP-ANDROID
   // The Android CJK span truncates a fractional physical em. An integral
   // em needs no correction. Move only the ink, including the shader input.
-  if (label && moving.value && fluid === 'travel') {
-    const size = parseFloat(nativeInsets.value['--mobile-type-nav'] || '12')
+  if (shift) {
     const fraction = parseFloat(nativeInsets.value['--mobile-type-nav-advance'] || '1')
-    return { position: 'relative' as const, top: size / 12 * fraction + 'px' }
+    return { position: 'relative' as const, top: shift + font / 12 * fraction + 'px' }
   }
   // #endif
   // #ifdef APP-HARMONY
   const lens = dock.face.value
-  const font = parseFloat(nativeInsets.value['--mobile-type-nav'] || '12')
-  // Match the web travel bar's -.25em text offset in the resting row and
-  // the projected copy. The touch target and the icon keep their centres.
-  const shift = label && moving.value && fluid === 'travel' ? -font / 4 : 0
   const baseline = label ? { position: 'relative' as const, top: shift + 'px' } : {}
   if (!lens || !shader.value || spectral.value) return { ...baseline, transform: 'scale(1)' }
   const cell = (railWidth.value - 16) / props.items.length
   const x = 8 + (i + .5) * cell - (lens.x + 1)
-  // The web workbench pads the labelled column by 2px at the bottom.
-  // Its centre and the lens sample both move up by half that amount.
-  const y = props.items[i].iconOnly ? 0 : (label ? 15 + shift : -font * .56) - (workbenchRail.value ? 1 : 0)
+  // The labelled row and its refracted copy share the 2px bottom inset.
+  const y = props.items[i].iconOnly ? 0 : (label ? 15 + shift : -font * .56) - (floating.value ? 1 : 0)
   return { ...baseline, ...dockProjection(lens, x, y, Math.min(cell, lens.h) / 4) }
   // #endif
 }
@@ -502,7 +499,6 @@ function go(item: NavItem, gesture = false) {
         <view class="bottom-nav__content" :class="{
           'bottom-nav__content--preview': moving && preview === i,
           'bottom-nav__content--liquid': floating,
-          'bottom-nav__content--workbench': workbenchRail && !item.iconOnly,
           'bottom-nav__content--only': item.iconOnly
         }"
           :style="dock.inkStyle(i)"
@@ -786,8 +782,6 @@ function go(item: NavItem, gesture = false) {
 /* #endif */
 .bottom-nav__indicator {
   position: absolute;
-  top: 4px;
-  left: 4px;
   border-radius: 32px;
   background-color: var(--mobile-dock-selection, rgba(0,0,0,.075));
   pointer-events: none;
@@ -841,8 +835,7 @@ function go(item: NavItem, gesture = false) {
   /* #endif */
 }
 .bottom-nav__item--liquid { height: 100%; border-radius: spacing.$pill; }
-.bottom-nav__content--liquid { padding: 1px 0 0; justify-content: center; }
-.bottom-nav__content--workbench { padding-bottom: 2px; }
+.bottom-nav__content--liquid { padding: 1px 0 2px; justify-content: center; }
 .bottom-nav__label--liquid { margin-top: 1px; }
 .bottom-nav__item--liquid-active {
   box-shadow: 0 0 3px var(--mobile-directory-shadow, rgba(28,28,30,.13));
@@ -871,7 +864,11 @@ function go(item: NavItem, gesture = false) {
   box-sizing: border-box; height: spacing.$travel-rail-height;
   padding: 4px 7px !important; align-self: center;
 }
-.bottom-nav__bar--tab-travel .bottom-nav__content { justify-content:center; padding:1px 0 0; gap:1px; }
+.bottom-nav__bar--tab-travel .bottom-nav__content:not(.bottom-nav__content--only) {
+  justify-content: center;
+  padding: 1px 0 2px;
+  gap: 1px;
+}
 /* Keep all short labels inside the lens, including in its foreground snapshot. */
 .bottom-nav__bar--tab-travel .bottom-nav__label {
   position: relative;
@@ -883,8 +880,6 @@ function go(item: NavItem, gesture = false) {
   // GlassTabBar puts the resting fill behind the label, artwork and unread
   // count. Only the moving canvas should draw over the actual controls.
   z-index: -1;
-  top: 4px;
-  left: 4px;
   border-radius: 999px;
   // GlassTabBar has a neutral resting pill; only the active ink carries the brand.
   background: rgb(0 0 0 / 7.5%);

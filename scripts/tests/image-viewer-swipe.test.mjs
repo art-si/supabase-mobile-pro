@@ -7,6 +7,12 @@ import ts from 'typescript'
 // Exercise the viewer's actual touch logic, without launching a browser or
 // reimplementing its thresholds. Actual H5 swipes are replayed separately.
 const s=coreSource('components/MobileImageViewer.vue')
+test('viewer keeps overflow from the glass controls out of dialog sizing and still pans the zoomed image', () => {
+  assert.match(s, /\.mobile-image-viewer\s*\{[^}]*overflow: clip;/)
+  assert.match(s, /\.mobile-image-viewer\[open\]\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/)
+  assert.match(s, /\.mobile-image-viewer__stage--zoomed\s*\{[^}]*overflow: auto;/)
+})
+
 const handlers=s.slice(s.indexOf('function start(event: TouchEvent)'),s.indexOf('</script>'))
 const js=ts.transpileModule(handlers,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText
 function fixture(zoom=false){

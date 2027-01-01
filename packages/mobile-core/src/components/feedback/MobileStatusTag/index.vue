@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MobileStatusTone } from '../../../stores/appearance/theme'
 
-// #ifdef APP-HARMONY && VUE3-VAPOR
+// #ifdef APP && VUE3-VAPOR
 import { computed, inject } from 'vue'
 import { useControlGlass } from '../../../stores/appearance/display-settings'
 import { systemInsetsKey } from '../../../composables/layout/system-insets'
@@ -17,7 +17,7 @@ defineProps<{ label: string; tone: MobileStatusTone; hideDot?: boolean }>()
 
 <template>
   <view class="status-tag" :class="'status-tag--' + tone">
-    <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
+    <!-- #ifdef APP && VUE3-VAPOR -->
     <view v-if="lightRim" class="status-tag__rim" aria-hidden="true">
       <view class="status-tag__shine" />
       <view class="status-tag__shade" />
@@ -91,16 +91,11 @@ defineProps<{ label: string; tone: MobileStatusTone; hideDot?: boolean }>()
   min-width: 0;
   align-items: center;
   min-height: 24px;
-  padding: 4px 8px;
-  /* #ifdef APP-HARMONY */
+  // Vapor adds vertical padding outside the measured minimum.
+  padding: 0 8px;
   position: relative;
-  // Vapor adds block padding to the minimum used by the parent row.
-  padding-top: 0;
-  padding-bottom: 0;
-  /* #endif */
   border-radius: 14px;
 }
-/* #ifdef APP-HARMONY */
 // Match the two inset shadows of --lens-rim without adding a layout border.
 .status-tag__rim {
   position: absolute;
@@ -129,8 +124,7 @@ defineProps<{ label: string; tone: MobileStatusTone; hideDot?: boolean }>()
   background-image: linear-gradient(to bottom, rgba(40,46,66,0), rgba(40,46,66,.017), rgba(40,46,66,.05), rgba(40,46,66,.09), rgba(40,46,66,.13));
 }
 .status-tag__dot { opacity: .88; }
-/* #endif */
-.status-tag__label { font-size: 12px; font-weight: 700; }
+.status-tag__label { font-size: 12px; font-weight: 700; line-height: 1.25; }
 .status-tag__dot {
   width: 5px;
   height: 5px;

@@ -228,9 +228,13 @@ export function nativeOperationMetrics(styles: Readonly<Record<string, string>>,
     // A nested var() in a Vapor custom property can revert a Text node to 16px.
     // Mirror the section body role and the two glass-control minimums on H5.
     tokens['--mobile-type-heading'] = styles['--mobile-type-body'] || '14px'
-    tokens['--mobile-field-label-size'] = Math.max(14, parseFloat(styles['--mobile-type-label']) || 14) + 'px'
+    const fieldSize = Math.max(14, parseFloat(styles['--mobile-type-label']) || 14)
+    tokens['--mobile-field-label-size'] = fieldSize + 'px'
+    tokens['--mobile-field-label-line-height'] = Math.max(20, fieldSize * 1.4) + 'px'
+    tokens['--mobile-field-label-weight'] = '500'
+    tokens['--mobile-auth-field-inner-gap'] = '8px'
     tokens['--mobile-picker-value-size'] = Math.max(15, parseFloat(styles['--mobile-type-action']) || 15) + 'px'
-    // Harmony adds both 1px frame edges outside the trigger's content.
+    // Vapor adds both 1px frame edges outside the trigger's content.
     tokens['--mobile-picker-inner-height'] = (Math.max(48, parseFloat(styles['--tms-control-height']) || 48) - 2) + 'px'
   }
   if (styles['--mobile-workspace-accent-surface']) {

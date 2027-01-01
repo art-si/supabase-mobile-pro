@@ -1,7 +1,7 @@
 // Native Canvas2D bridge for Switch, RangeSlider, Checkbox and GlassTabs. Only the local track is read back.
 // Dimensions and press lighting follow the upstream runtime, with no DOM or WebGL.
-import { glassTokens } from '../../../vendor/liquid-glass/controls/glass/tokens'
-// #ifdef APP-HARMONY
+import { glassTokens, hexToRgb } from '../../../vendor/liquid-glass/controls/glass/tokens'
+// #ifdef APP-HARMONY || APP-ANDROID
 import { paintVectorLens } from './native-glass-vector'
 // #endif
 import { paintTrackLens, type TrackLight, type SwitchRail } from '../render/glass-track-raster'
@@ -16,6 +16,18 @@ type Context = CanvasRenderingContext2D
 export function trackTokens(dark: boolean) {
   return glassTokens[dark ? 'dark' : 'light']
 }
+// #ifdef APP-ANDROID
+// WebGL composites the translucent checkbox well over the lens surface.
+// Resolve the two palettes once for Android's opaque shader uniform.
+function checkWell(dark:boolean) {
+  const { well, surface } = trackTokens(dark)
+  const [red, green, blue, alpha] = well.slice(5, -1).split(',').map(Number)
+  const [r, g, b] = hexToRgb(surface)
+  const channel = (base:number, color:number) => Math.round(255 * base * (1 - alpha) + color * alpha)
+  return (channel(r, red) << 16) | (channel(g, green) << 8) | channel(b, blue)
+}
+export const checkWells = { light:checkWell(false), dark:checkWell(true) }
+// #endif
 type Surface = { getContext(type:'2d'): Context | null }
 type Options = { id:string; component:unknown; success:(surface:Surface)=>void; fail:()=>void }
 
@@ -137,7 +149,7 @@ function finish(ctx:Context, lens:LensState, unit:number, u:number, dark:boolean
     strength:light.strength*(dark ? .16 : .3), aim:-Math.PI/2, mix:0,
   }
   const tokens = trackTokens(dark)
-  // #ifdef APP-HARMONY
+  // #ifdef APP-HARMONY || APP-ANDROID
   if (typeof ctx.clip==='function') {
     return paintVectorLens(ctx,lens,u,dark,lighting,u/unit,undefined,rail && {...rail,track:tokens.track})
   }
@@ -155,7 +167,7 @@ export function paintSwitch(ctx:Context, unit:number, position:number, press:num
   const lens=switchLens(position,press,scale,refraction)
   const opacity=Math.min(1,Math.max(0,position))
   const x=60*u, y=50*u, width=trackWidth*u, height=trackHeight*u
-  // #ifdef APP-HARMONY
+  // #ifdef APP-HARMONY || APP-ANDROID
   if (typeof ctx.clip==='function') {
     return finish(ctx,lens,unit,u,dark,surface,light,{x,y,width,height,accent:color,opacity})
   }
@@ -194,7 +206,7 @@ export function paintRange(ctx:Context, width:number, fraction:number, press:num
 }
 
 export function paintCheck(ctx:Context, unit:number, progress:number, press:number, square:boolean,
-  color:string, palette:Palette, light:Light) {
+  color:string, palette:Palette, light:Light, workbench = false) {
   const u = beginTrack(ctx,180,260,unit)
   if (!u) return false
   const dark = palette?.['--mobile-glass-track']==='#34353b'
@@ -203,10 +215,10 @@ export function paintCheck(ctx:Context, unit:number, progress:number, press:numb
   const accent = trackAccent(color,palette) || tokens.accent
   const lens = drawCheck(ctx,u,p,press,square,tokens,accent,
     (!color && palette?.['--mobile-workspace-on-accent']) || '#fff')
-  // #ifdef APP-HARMONY
+  // #ifdef APP-HARMONY || APP-ANDROID
   // The vector lens cannot refract the 100-unit colour disc out to its rim.
   // Extend only the pigment, leaving the animated mark at its original size.
-  const authWell = !dark && palette?.['--mobile-auth-workspace-material'] === '1'
+  const authWell = !dark && (workbench || palette?.['--mobile-auth-workspace-material'] === '1')
   if (!square && (p > 0 || authWell) && typeof ctx.clip === 'function') {
     const outer = lens.radius * u
     const x = lens.x * u, y = lens.y * u
@@ -275,7 +287,7 @@ export function paintTabs(ctx:Context, w:number, h:number, top:number, bottom:nu
     glow:shape.glow ? {amount:shape.glow,radius:h*reach/unit} : undefined,
     strength:light.strength*(dark ? .16 : .3),aim:-Math.PI/2,mix:0,
   }
-  // #ifdef APP-HARMONY
+  // #ifdef APP-HARMONY || APP-ANDROID
   if (typeof ctx.clip==='function') {
     if (!labels.items.length) return false
     return paintVectorLens(ctx,lens,unit*d,dark,lighting,d,{items:labels.items,top,hybrid}) ? 'overlay' : false

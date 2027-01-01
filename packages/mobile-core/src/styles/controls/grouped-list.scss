@@ -1,3 +1,5 @@
+@use '../layout/native-layout' as native-layout;
+
 @mixin account() {
   --mobile-group-radius: 24px;
   --mobile-workspace-card-radius: 24px;
@@ -308,10 +310,13 @@
   // Service sections come from the account slot and inherit the consumer's stylesheet.
   .mobile-account-overview__section { margin-top: var(--mobile-business-account-stack, 16px); margin-bottom: 0; }
   .mobile-group { border-radius: var(--mobile-group-radius, 16px); background-color: var(--mobile-workspace-surface, #fff); }
-  .mobile-row { display: flex; flex-direction: row; align-items: center; min-height: var(--mobile-list-row-height, 48px); padding: 10px 16px; }
-  /* #ifdef APP-HARMONY */
-  .mobile-row--danger { min-height: var(--mobile-signout-height, var(--mobile-list-row-height, 48px)); }
-  /* #endif */
+  // The minimum belongs to the padded row on H5 and its content on Vapor.
+  .mobile-row {
+    display: flex; flex-direction: row; align-items: center;
+    min-height: var(--mobile-list-row-height, #{native-layout.inset-minimum(48px, 20px)});
+    padding: 10px 16px;
+  }
+  .mobile-row--danger { min-height: var(--mobile-signout-height, var(--mobile-list-row-height, 28px)); }
   .mobile-row--divided { border-top: 1px solid var(--mobile-workspace-line, #d1d1d6); }
   // Native actions reset their borders. Mirror the inset web separator without changing row height.
   .mobile-row__divider {

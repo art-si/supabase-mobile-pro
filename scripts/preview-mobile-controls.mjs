@@ -26,6 +26,12 @@ config.name = '控件预览'
 config['mp-weixin'].appid = 'touristappid'
 config.uniStatistics = { enable: false }
 writeFileSync(manifest, JSON.stringify(config, null, 2))
+if (nativeGlass) {
+  // Native link examples use the same device bridge as the Workspace gallery.
+  const profile = join(app, 'mobile-x.json')
+  const options = JSON.parse(readFileSync(profile, 'utf8'))
+  writeFileSync(profile, JSON.stringify({ ...options, nativeLinks: true }, null, 2))
+}
 const fixture = nativeGlass ? 'MobileNativeGlass.vue' : glass ? 'MobileGlass.vue'
   : target === 'h5' && process.argv.includes('--business') ? 'MobileBusinessGlass.vue' : 'MobileControls.vue'
 if (!process.argv.includes('--starter')) {
@@ -34,7 +40,7 @@ if (!process.argv.includes('--starter')) {
     : join(import.meta.dirname, 'fixtures', fixture)
   const home = join(app, 'src/pages/home')
   copyFileSync(page, join(home, 'index.vue'))
-  if (page === join(import.meta.dirname, 'fixtures/MobileGlass.vue')) {
+  if (nativeGlass || page === join(import.meta.dirname, 'fixtures/MobileGlass.vue')) {
     mkdirSync(join(home, 'glass'), { recursive: true })
     copyFileSync(join(import.meta.dirname, 'fixtures/glass/react-documentation.ts'), join(home, 'glass/react-documentation.ts'))
   }

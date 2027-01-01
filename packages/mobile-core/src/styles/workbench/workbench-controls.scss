@@ -1,3 +1,5 @@
+@use '../layout/native-layout' as native-layout;
+
 // Opt-in shared presentation; route, permissions and sign-out stay in the consumer.
 @mixin apply($root: '.workspace-hub', $shell: '.mobile-page') {
   #{$root}#{$shell} {
@@ -74,7 +76,7 @@
     --mobile-business-account-row: 32px;
     --mobile-account-inset: 8px;
     --mobile-identity-name-size: 16px;
-    --mobile-business-account-avatar-row: 56px;
+    --mobile-business-account-avatar-row: #{native-layout.inset-minimum(56px, 16px)};
     --mobile-workspace-line: rgba(60, 60, 67, .14);
     --mobile-workspace-surface: #fff;
     --mobile-workspace-canvas: #f2f2f7;
@@ -135,13 +137,13 @@
     padding-top: var(--mobile-space-2, 8px);
     padding-bottom: var(--mobile-space-2, 8px);
   }
-  /* #ifdef APP-HARMONY && VUE3-VAPOR */
+  /* #ifdef APP && VUE3-VAPOR */
   #{$root}__row.mobile-row {
     padding-left: var(--mobile-account-row-inset, 16px);
     padding-right: var(--mobile-account-row-inset, 16px);
   }
   /* #endif */
-  #{$root}__portrait.mobile-row { min-height: var(--mobile-business-account-avatar-row, 56px); }
+  #{$root}__portrait.mobile-row { min-height: var(--mobile-business-account-avatar-row, 40px); }
   .mobile-row.mobile-row--prose { flex-direction: column; align-items: stretch; gap: var(--mobile-space-1, 4px); }
   /* #endif */
   /* #ifdef H5 */

@@ -8,6 +8,8 @@ import MobileConfirmDialog from '../../overlays/MobileConfirmDialog/index.vue'
 import MobileIcon from '../../base/MobileIcon/index.vue'
 import { THEME_PRESETS } from '../../../stores/appearance/theme'
 // #ifdef APP && VUE3-VAPOR
+import MobileGlassRim from '../../glass/surfaces/MobileGlassRim/index.vue'
+import MobileGlassInputLayer from '../../glass/surfaces/MobileGlassInputLayer/index.vue'
 import { useAppearancePreference } from '../../../composables/appearance/appearance-preference'
 declare const __MOBILE_TMS_SC__: number[] | null
 // #endif
@@ -17,7 +19,6 @@ import { useEditingViewport } from '../../../composables/layout/visible-viewport
 import { nativeFieldOf, syncNativeField, useNativeFieldAttributes } from '../../../composables/forms/form-focus'
 // #ifdef APP-HARMONY && VUE3-VAPOR
 import { workspaceScrollBodyKey } from '../../../composables/forms/form-focus'
-import MobileGlassRim from '../../glass/surfaces/MobileGlassRim/index.vue'
 import { getSafeTop } from '../../../composables/layout/system-insets'
 // #endif
 import { systemInsetsKey, useSystemInsets } from '../../../composables/layout/system-insets'
@@ -42,7 +43,6 @@ const props = withDefaults(defineProps<{
   brand: LoginBrand
   accountLabel: string
   accountPlaceholder: string
-  separateClear?: boolean
   accountHint?: string
   rememberKey: string
   helpText?: string
@@ -85,18 +85,15 @@ const accountInputStyle = computed(() => {
 })
 const shortWorkbench = computed(() => isWorkbench.value && systemInsets.value['--mobile-auth-short-landscape'] === '1')
 // #ifdef APP && VUE3-VAPOR
-const inlineActions = inject('mobile-inline-actions', false)
 const workspaceMaterial = computed(() => isWorkbench.value && glass.value && systemInsets.value['--mobile-auth-workspace-material'] === '1')
 // #endif
 
+const accountPainted = ref(false)
+const passwordPainted = ref(false)
 const account = ref('')
 const separateAccountClear = computed(() => {
   // #ifdef APP && VUE3-VAPOR
-  let separate = !!props.separateClear
-  // #ifdef APP-HARMONY
-  if (!inlineActions) separate = true
-  // #endif
-  return separate && isWorkbench.value && glass.value && account.value.length > 0
+  return isWorkbench.value && glass.value && account.value.length > 0
   // #endif
   // #ifndef APP && VUE3-VAPOR
   return false
@@ -335,8 +332,14 @@ function blurInput(field: LoginField) {
 
 function clearAccount() {
   if (loading.value) return
-  focusInput('account')
   account.value = ''
+  // #ifdef APP && VUE3-VAPOR
+  focusField.value = ''
+  void nextTick(() => focusInput('account'))
+  // #endif
+  // #ifndef APP && VUE3-VAPOR
+  focusInput('account')
+  // #endif
 }
 
 function togglePassword() {
@@ -487,10 +490,13 @@ function forgotPassword() {
         <!-- #ifdef APP && VUE3-VAPOR -->
         <view class="login-account-row">
         <!-- #endif -->
-        <view class="login-form__field login-account-field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'account', 'login-form__field--error': accountError, 'login-wb-field': workbenchField, 'login-wb-lens': isWorkbench && glass, 'login-wb-field-focused': isWorkbench && focusField === 'account', 'login-wb-lens-resting': lightLoginFields && focusField !== 'account' && !accountError, 'login-wb-field-error': isWorkbench && accountError }">
-          <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
-          <!-- Remeasure only the canvas when the field changes width. Keep the input mounted. -->
-          <MobileGlassRim v-if="workspaceMaterial" field :key="separateAccountClear ? 'short' : 'full'" />
+        <view class="login-form__field login-account-field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'account', 'login-form__field--error': accountError, 'login-wb-field': workbenchField, 'login-wb-lens': isWorkbench && glass, 'login-wb-field-focused': isWorkbench && focusField === 'account', 'login-wb-lens-resting': lightLoginFields && focusField !== 'account' && !accountError, 'login-wb-field-error': isWorkbench && accountError, 'login-wb-lens-painted': accountPainted }">
+          <!-- #ifdef APP && VUE3-VAPOR -->
+          <MobileGlassInputLayer v-if="workspaceMaterial && !accountError" raised
+            :apart="separateAccountClear" @paint="accountPainted = $event" />
+          <!-- #endif -->
+          <!-- #ifdef APP && VUE3-VAPOR -->
+          <MobileGlassRim v-if="workspaceMaterial && accountError" field />
           <view v-if="isWorkbench && glass && accountError" class="login-form__error-outline" aria-hidden="true" />
           <!-- #endif -->
             <MobileIcon name="user" :size="fieldIconSize" :tone="fieldIconTone" />
@@ -498,7 +504,7 @@ function forgotPassword() {
             :id="fieldIds.account"
             ref="accountControl"
             class="login-form__input"
-            :class="{ 'login-form__input--plain': isPlain, 'login-wb-input': isWorkbench, 'login-account-input--split': separateAccountClear }"
+            :class="{ 'login-form__input--plain': isPlain, 'login-wb-input': isWorkbench, 'login-account-input--split': separateAccountClear, 'login-account-input--drop': separateAccountClear && accountPainted }"
             :style="accountInputStyle"
             v-model="account"
             name="username"
@@ -519,6 +525,9 @@ function forgotPassword() {
             @blur="blurInput('account')"
             @confirm="focusInput('password')"
           />
+          <!-- #ifdef H5 -->
+          <Transition name="glass-cross">
+          <!-- #endif -->
           <MobileAction
             v-if="account && !separateAccountClear"
             class="login-form__affordance" :class="{ 'login-wb-affordance': isWorkbench }"
@@ -540,12 +549,16 @@ function forgotPassword() {
             <wd-icon :name="glass ? 'close' : 'close-circle'" :size="fieldIconSize" aria-hidden="true" />
             <!-- #endif -->
           </MobileAction>
+          <!-- #ifdef H5 -->
+          </Transition>
+          <!-- #endif -->
         </view>
         <!-- #ifdef APP && VUE3-VAPOR -->
           <MobileAction v-if="separateAccountClear" class="login-account-clear"
-            :variant="lightLoginFields ? 'plain' : 'icon'" glass-material="clear"
+            :class="{ 'login-account-clear--painted': accountPainted }"
+            :variant="accountPainted || lightLoginFields ? 'plain' : 'icon'" :glass-material="accountPainted ? undefined : 'clear'"
             :disabled="loading" aria-label="清除账号" @click="clearAccount">
-            <wd-icon name="close" :size="fieldIconSize" :color="fieldIconColor" aria-hidden="true" />
+            <wd-icon v-if="!accountPainted" name="close" :size="fieldIconSize" :color="fieldIconColor" aria-hidden="true" />
           </MobileAction>
         </view>
         <!-- #endif -->
@@ -558,9 +571,12 @@ function forgotPassword() {
         <!-- #ifndef APP -->
         <label class="login-form__label" :class="{ 'login-form__label--plain': isPlain, 'login-wb-label': isWorkbench }" :for="labelTarget('password')" @click="focusInput('password')">登录密码</label>
         <!-- #endif -->
-        <view class="login-form__field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'password', 'login-form__field--error': passwordError, 'login-wb-field': workbenchField, 'login-wb-lens': isWorkbench && glass, 'login-wb-field-focused': isWorkbench && focusField === 'password', 'login-wb-lens-resting': lightLoginFields && focusField !== 'password' && !passwordError, 'login-wb-field-error': isWorkbench && passwordError }">
-          <!-- #ifdef APP-HARMONY && VUE3-VAPOR -->
-          <MobileGlassRim v-if="workspaceMaterial" field />
+        <view class="login-form__field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'password', 'login-form__field--error': passwordError, 'login-wb-field': workbenchField, 'login-wb-lens': isWorkbench && glass, 'login-wb-field-focused': isWorkbench && focusField === 'password', 'login-wb-lens-resting': lightLoginFields && focusField !== 'password' && !passwordError, 'login-wb-field-error': isWorkbench && passwordError, 'login-wb-lens-painted': passwordPainted }">
+          <!-- #ifdef APP && VUE3-VAPOR -->
+          <MobileGlassInputLayer v-if="workspaceMaterial && !passwordError" raised @paint="passwordPainted = $event" />
+          <!-- #endif -->
+          <!-- #ifdef APP && VUE3-VAPOR -->
+          <MobileGlassRim v-if="workspaceMaterial && passwordError" field />
           <view v-if="isWorkbench && glass && passwordError" class="login-form__error-outline" aria-hidden="true" />
           <!-- #endif -->
             <MobileIcon name="lock" :size="fieldIconSize" :tone="fieldIconTone" />
@@ -624,7 +640,8 @@ function forgotPassword() {
           <MobileCheckbox
             v-model="remember"
             shape="circle"
-            :indicator-size="isWorkbench ? '22px' : '20px'"
+            :workbench="isWorkbench"
+            indicator-size="20px"
             :checked-color="nativeTheme.color"
             unchecked-color="#66738a"
             :disabled="loading"
@@ -1442,7 +1459,7 @@ function forgotPassword() {
 @include auth.native-login();
 /* #endif */
 
-/* #ifdef APP-HARMONY && VUE3-VAPOR */
+/* #ifdef APP && VUE3-VAPOR */
 .login-wb-lens.login-wb-field-error { position: relative; overflow: visible; border-color: transparent; }
 .login-form__error-outline { @include form.native-glass-error-outline; }
 /* #endif */
@@ -1451,6 +1468,7 @@ function forgotPassword() {
 // and a gap of one quarter of its diameter. The field already has a 1px rim.
 $clear-size: auth.$submit-height - 2px;
 .login-account-row {
+  position: relative;
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -1458,6 +1476,14 @@ $clear-size: auth.$submit-height - 2px;
 }
 .login-account-field { flex: 1; min-width: 0; }
 .login-account-input--split { margin-right: 12px; }
+.login-account-input--drop { margin-right: 68px; }
+.login-wb-lens-painted {
+  position: relative;
+  overflow: visible;
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
 .login-account-clear {
   display: flex;
   flex-direction: row;
@@ -1470,6 +1496,18 @@ $clear-size: auth.$submit-height - 2px;
   margin-left: $clear-size * .25 - 1px;
   margin-right: 1px;
   background-color: var(--mobile-glass-field-fill, var(--mobile-workspace-surface, #fff));
+}
+.login-account-clear--painted {
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin-left: 0;
+  margin-right: 0;
+  width: 48px;
+  height: 48px;
+  border-width: 0;
+  background-color: transparent;
+  box-shadow: none;
 }
 /* #endif */
 

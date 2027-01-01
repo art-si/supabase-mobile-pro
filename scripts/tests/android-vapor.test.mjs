@@ -4,12 +4,24 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import test from 'node:test'
 import { androidIdentity, androidManifest } from '../android/manifest.mjs'
-import { stageAndroid } from '../android/vapor.mjs'
+import { androidSigningCertificate, stageAndroid } from '../android/vapor.mjs'
 import { android } from '../android.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
 const json = file => JSON.parse(readFileSync(file, 'utf8'))
 const manifest = { name: 'Example', version: { name: '1.2.3', code: 14 } }
+
+test('APK verification reads Build Tools 36 and 37 output and requires a single signer', () => {
+  const digest = 'ab'.repeat(32)
+  const single = 'Number of signers: 1\r\n'
+  for (const label of ['Signer #1', 'V2 Signer:']) {
+    const line = label + ' certificate SHA-256 digest: ' + digest
+    assert.equal(androidSigningCertificate(single + line + '\r\n' + label + ' public key SHA-256 digest: ' + digest), digest)
+    for (const invalid of [line, 'Number of signers: 2\n' + line, single + line.slice(0, -1),
+      single + line + '\n' + line, single + line.replace(label, 'Signer #2')])
+      assert.throws(() => androidSigningCertificate(invalid), /one verified APK signing certificate/)
+  }
+})
 
 test('Android creates separate local identities without accepting missing or malformed packages', () => {
   const profile = { bundle: 'dev.mobile.example.debug' }

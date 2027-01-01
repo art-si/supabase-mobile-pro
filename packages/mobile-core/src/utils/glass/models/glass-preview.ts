@@ -1,3 +1,5 @@
+import type { InjectionKey } from 'vue'
+
 // Use the local calendar viewed by the user. UTC boundaries keep the number
 // of calendar hours independent of time-zone and daylight-saving transitions.
 export function calendarHours(today = new Date()): Record<string, string> {
@@ -85,6 +87,7 @@ export function createGlassPreview(today = new Date()) {
 }
 
 export type GlassPreview = ReturnType<typeof createGlassPreview>
+export const reactExampleContentKey: InjectionKey<GlassPreview | undefined> = Symbol('reactExampleContent')
 
 export const calendarLegend = [
   { title: 'Blue', note: 'Primary colour', colour: '#0a84ff' },

@@ -537,7 +537,6 @@
       }
       .status-tag { box-shadow:var(--lens-rim); }
       @media (prefers-reduced-motion:no-preference) {
-        .mobile-field__clear { animation:mobile-glass-drop .23s var(--lens-curve); }
         .mobile-field__input-wrap:has(.mobile-field__control--error) { animation:mobile-field-shake .2s ease-in; }
         @keyframes mobile-field-shake { 20%,60% { transform:translateX(-2px); } 40%,80% { transform:translateX(2px); } }
       }
@@ -584,7 +583,11 @@
       }
       :is(.mobile-search__clear, .login-wb-affordance[aria-label="清除账号"]) {
         background: radial-gradient(circle closest-side, var(--lens-tint) 62%, transparent 68%);
-        @media (prefers-reduced-motion: no-preference) { animation: mobile-glass-drop 210ms var(--lens-curve); }
+      }
+      .glass-cross-leave-active { pointer-events: none; }
+      @media (prefers-reduced-motion: no-preference) {
+        .glass-cross-enter-active { animation: mobile-glass-drop 300ms cubic-bezier(.2,.8,.2,1) 150ms both; }
+        .glass-cross-leave-active { animation: mobile-glass-return 150ms cubic-bezier(.2,.8,.2,1) both; }
       }
       // GlassInput's closing cap separates from the body by a quarter of
       // its height. Keep the text, caret and reveal action in the DOM.
@@ -702,8 +705,12 @@
     }
   }
   @keyframes mobile-glass-drop {
-    from { opacity: .25; transform: translateX(5px) scale(.66); }
-    to { opacity: 1; transform: translateX(0) scale(1); }
+    from { opacity: 0; scale: .4; filter: blur(6px); }
+    to { opacity: 1; scale: 1; filter: blur(0); }
+  }
+  @keyframes mobile-glass-return {
+    from { opacity: 1; scale: 1; filter: blur(0); }
+    to { opacity: 0; scale: .4; filter: blur(6px); }
   }
   /* #endif */
 }

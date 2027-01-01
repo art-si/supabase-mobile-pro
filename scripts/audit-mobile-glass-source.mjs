@@ -76,6 +76,8 @@ assert.doesNotMatch(shared('web-glass-react-content.ts'), /react-documentation|\
 for (const entry of [comparisonPage, reactGallery]) {
   assert.match(entry, /WebGlassReactDemo.vue/, 'Gallery and fixtures must share a renderer')
   assert.match(entry, /web-glass-examples/, 'Gallery and fixtures must share the registry')
+  assert.match(entry, /web-glass-react-content/, 'Use the same documentation examples in the gallery and comparison')
+  assert.match(entry, /<ReactDemo\b[^>]*:content="[^"]*\breactExampleContent"/, 'Pass the documentation content to the renderer')
 }
 assert.deepEqual(ids.map(id => id + '.tsx').sort(), docs, 'Missing, duplicated or obsolete Pro preview')
 const content = read(resolve(examples, '../content.ts'))
@@ -84,8 +86,6 @@ assert.deepEqual(ids, order, 'Follow the first appearance of each example in the
 const stems = [...Object.keys(adapters).map(id => 'glass-' + id), 'checkbox', 'switch', 'range-slider', 'glass-sweep']
   .sort((a,b) => b.length - a.length)
 const covered = new Set()
-  assert.match(entry, /web-glass-react-content/, 'Use the same documentation examples in the gallery and comparison')
-  assert.match(entry, /<ReactDemo\b[^>]*:content="[^"]*\breactExampleContent"/, 'Pass the documentation content to the renderer')
 for (const file of docs) {
   const stem = stems.find(id => file === id + '.tsx' || file.startsWith(id + '-'))
   assert.ok(stem, 'Review unrecognized official demo ' + file)
@@ -102,8 +102,9 @@ assert.match(selector, /import \{ glassExamples \} from '\.\.\/web-glass-example
 assert.match(selector, /const options = glassExamples\.map\(/)
 assert.match(selector, /<ReactDemo :key="current" :example="current"/)
 const native = nativeFile('MobileNativeGlassDemo')
-assert.match(native, /useGlassExampleState\(example\)/)
-assert.match(preview, /useGlassExampleState\(example, content\.messages\)/)
+assert.match(read(resolve(import.meta.dirname, 'fixtures/MobileNativeGlass.vue')), /provide\(reactExampleContentKey, reactExampleContent\)/)
+assert.match(native, /inject\(reactExampleContentKey, undefined\) \?\? createGlassPreview\(\)/)
+for (const view of [preview, native]) assert.match(view, /useGlassExampleState\(example, content\.messages\)/)
 // Count the actual rendering branches. A name in the shared picker doesn't
 // prove the native view can render it. Buttons and artwork use child views.
 const views = [native, nativeFile('MobileNativeGlassButtons'), nativeFile('MobileNativeGlassArtwork')]
@@ -135,12 +136,21 @@ const pinned = [
   'glass-tab-bar-motion.ts','glass-adapt.ts','engine.ts','dom-snapshot.ts','glass-gather.ts','glass-sweep.ts','glass-wave-model.ts','glass-wave-renderer.ts',
   'controls/glass/draw.ts','controls/glass/physics.ts','controls/glass/runtime.ts','controls/glass/tokens.ts',
 ]
+// Reviewed adaptations documented in vendor/liquid-glass/README.md. Pin both
+// sides so a change to either the React sources or the mobile port fails.
+const adaptations = {
+  'engine.ts': '12622d47c51fddb21bfd1c74d6f0ae524550fb626437b5e2ddf586305db140ac', // async linking
+  'dom-snapshot.ts': 'e1798cf5f465f98443fe6aa89be12200fe8dff2a6de9ef591a4bf947035194ea', // wrapped CJK labels
+}
 // 4.0.4+ includes lazy shader variants and parallel linking upstream.
 for (const file of pinned) {
   const local = read(resolve(core,'vendor/liquid-glass',file))
   const reference = read(resolve(upstream,file))
   if (file === 'engine.ts') assert.match(local, /beside\.COMPLETION_STATUS_KHR/)
-  assert.equal(local === reference, true, file + ' diverged from the local checkout')
+  if (adaptations[file]) {
+    const digest = createHash('sha256').update([reference, local].join('\0')).digest('hex')
+    assert.equal(digest, adaptations[file], 'Review upstream and local adaptations to ' + file)
+  } else assert.equal(local === reference, true, file + ' diverged from the local checkout')
 }
 // Keep both the animation and the optics in sync. A change in demo geometry
 // can look like a material defect. Verify every grid against the actual checkout.
@@ -161,8 +171,16 @@ const lensSource = read(resolve(upstream,'glass-lens.tsx'))
 const lensPort = shared('vendor/liquid-glass/glass-lens.ts')
 assert.ok(surfaceKit.includes('bindGlassLens(host, engine)'))
 assert.ok(lensPort.includes('drawAround(around, root,') && !lensPort.includes('document.body'))
+// The options painter uses the browser's actual CJK line breaks. Compare all
+// paint code on both sides including that adaptation, then check each motion block.
+const painters = [
+  lensSource.slice(lensSource.indexOf('const OPTION_UNITS ='), lensSource.indexOf('export type GlassLensProps')),
+  lensPort.slice(lensPort.indexOf('const OPTION_UNITS ='), lensPort.indexOf('export function bindGlassLens')),
+]
+assert.match(painters[1], /wrappedTextLines\(n, n.textContent, range\)/)
+assert.equal(createHash('sha256').update(painters.join('\0')).digest('hex'),
+  '827dcc1aba9d0043b6f3dbc772117dd360951fa9ab76088b3d05742d5c028446', 'Review tab lens text painting')
 for (const [start,end] of [
-  ['const OPTION_UNITS =','export type GlassLensProps'],
   ['const luminance =','const options ='],
   ['const clampGoal =','const stop ='],
   ['let wasTraveling =','const view: GlassView'],

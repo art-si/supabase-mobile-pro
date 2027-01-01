@@ -2,6 +2,16 @@
 
 业务页优先使用 `packages/mobile-core/src` 中的标题栏、输入框、搜索、分段选择、登录、导航和弹层。尺寸和主题放在公共样式中。保留项目自己的颜色、文案和数据流。不要改应用构建时生成的 `_mobile-core`、`_wot` 或 `dist`。
 
+## 以 H5 为基准复用登录入口
+
+在同一份站点配置、逻辑宽度、主题和字号下先量 H5，再核对各端。按照 DCloud 的[蒸汽模式说明](https://doc.dcloud.net.cn/uni-app-x/app-vapor.html)和[样式隔离规则](https://doc.dcloud.net.cn/uni-app-x/css/common/style-isolation.html)，把尺寸、圆角和对齐写在公共组件自己的单类选择器上。避免依赖页面的后代选择器。只有绘制能力有差异时才在公共组件里分端实现，例如 H5 使用蒙版，Vapor 按同一图标路径上色，微信使用随包图片。
+
+1. 在应用的 `mobile-x.json` 中把 `auth-icons` 加入 `sharedIcons`。页面使用 [MobileAuthProviders](../packages/mobile-core/src/components/auth/MobileAuthProviders/index.vue)，独立业务应用通过 [MobileHuaweiLogin](../packages/mobile-core/src/components/auth/MobileHuaweiLogin/index.vue) 复用同一组件。保留各自的回调、工作台跳转和业务准入。
+2. 用 [loginProviderItems](../packages/mobile-core/src/utils/account/login/login-provider-items.ts) 将站点配置和可用性判断转换成展示列表。页面直接传递结果。可用性控制禁用状态，不能用它过滤展示列表。待开通项只用于展示，授权与账号绑定仍按服务端启用配置和应用实际支持范围执行。
+3. 用华为、钉钉待开通，普通微信关闭，企业微信、飞书开启的样例复测。四个方框依次为华为、钉钉、企业微信、飞书，外框 44 × 44、圆角 12、图标 24 × 24，单位为逻辑像素。在短屏确认能触摸滚到末项，禁用项不会发起授权，返回后仍能滚动。按[尺寸复测方法](../.agents/skills/uni-app-x-compatibility/references/targets.md#尺寸复测)分别记录浏览器、微信、Android 和 HarmonyOS 的结果。
+
+执行 `node --test scripts/tests/native-auth-visuals.test.mjs scripts/tests/huawei-login.test.mjs scripts/tests/mobile-x-assets.test.mjs` 检查渠道、图标、尺寸和禁用状态。实际设备截图和授权回跳单独验证。
+
 ## 五种预览输出与钓友集三端实测
 
 在 Pro 根目录安装项目依赖，并安装工作台子仓锁定的依赖。预览脚本借用工作台的编译工具，使用单独的起步模板和离线数据。浏览器默认使用本机 Chrome。设置 `PLAYWRIGHT_CHANNEL` 可以改用本地已安装的其他 Chromium 渠道。

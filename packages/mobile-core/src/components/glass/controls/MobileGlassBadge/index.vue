@@ -38,7 +38,7 @@ const compactShadow = computed(() => {
   return undefined
 })
 const widthPx = computed(() => Math.max(22,props.width ?? 64))
-const { id, canvasId, painted } = useNativeBadge(props, () => flowing.value, () => widthPx.value)
+const { id, canvasId, painted, nativeStrip } = useNativeBadge(props, () => flowing.value, () => widthPx.value)
 // #endif
 </script>
 <template>
@@ -47,7 +47,9 @@ const { id, canvasId, painted } = useNativeBadge(props, () => flowing.value, () 
     :style="flowing ? { width:widthPx+'px', backgroundColor:painted ? 'transparent' : paint } : compact ? { backgroundColor:compactFill, boxShadow:compactShadow } : undefined">
     <text class="glass-badge__label" :class="{ 'glass-badge__label--flow':flowing, 'glass-badge__label--compact':compact && !flowing, 'glass-badge__label--warm':warm && !flowing, 'glass-badge__label--counter':counter }"
       :style="{opacity:painted && flowing ? 0 : 1, color:flowing ? ink : compactInk}">{{ label }}</text>
-    <canvas v-if="flowing" :id="canvasId" type="2d" aria-hidden="true" class="glass-badge__canvas"
+    <view v-if="flowing && nativeStrip" :id="id+'-strip'" aria-hidden="true" class="glass-badge__canvas"
+      :style="{width:(widthPx+12)+'px'}" />
+    <canvas v-if="flowing && !nativeStrip" :id="canvasId" type="2d" aria-hidden="true" class="glass-badge__canvas"
       :style="{width:(widthPx+12)+'px',opacity:painted ? 1 : 0}" />
   </view>
   <!-- #endif -->

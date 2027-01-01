@@ -170,9 +170,9 @@ const cells = exampleGrid(example)?.opacity ?? []
         <view v-for="s in sliders" :key="s.label" class="slider-layout" :style="{'--glass-checked':s.color}">
           <view class="range-header"><text>{{ s.label }}</text><MobileGlassCounter :value="String(s.value)" follow /></view>
           <view class="range-line">
-            <text v-if="example==='range-slider'" class="kit-moon" aria-hidden="true" />
+            <MobileGlassIcon v-if="example==='range-slider'" name="time" glyph="BrightnessLow" size="16px" color="#737373" :weight="2" />
             <MobileGlassSlider :label="s.label" v-model="s.value" />
-            <text v-if="example==='range-slider'" class="kit-sun" aria-hidden="true" />
+            <MobileGlassIcon v-if="example==='range-slider'" name="stars" glyph="BrightnessHigh" size="16px" color="#737373" :weight="2" />
           </view>
         </view>
       </view>
@@ -565,10 +565,6 @@ const cells = exampleGrid(example)?.opacity ?? []
 .range-header,.range-line { display:flex;align-items:center;gap:16px;justify-content:space-between; }
 .range-header { line-height:19.5px;padding:0 4px;margin-bottom:8px; }
 .range-header :deep(.glass-counter__drums),.range-header :deep(.glass-counter__digit) { font-size:13px;font-weight:500;line-height:19.5px;color:#737373; }
-/* Icon.tsx, bilalgursen/liquid-glass. MIT, see mobile-core/src/vendor/liquid-glass/LICENSE. */
-.kit-moon,.kit-sun { width:16px;height:16px;flex:none;background-color:currentColor; }
-.kit-moon { mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M20.5%2014.2A8.5%208.5%200%200%201%209.8%203.5a8.5%208.5%200%201%200%2010.7%2010.7Z%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat; }
-.kit-sun { mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%224%22%2F%3E%3Cpath%20d%3D%22M12%202.5v2M12%2019.5v2M4.6%204.6l1.4%201.4M18%2018l1.4%201.4M2.5%2012h2M19.5%2012h2M4.6%2019.4%206%2018M18%206l1.4-1.4%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat; }
 .range-line { color:#737373;font-size:16px;line-height:16px; }
 .range-line :deep(.glass-range) { flex:1;margin:0;min-height:33.5px; }
 .colors { display:flex;flex-direction:column; }

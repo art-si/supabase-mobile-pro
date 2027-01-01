@@ -92,7 +92,6 @@ function avatarResult(url: string, loaded: boolean) {
 .mobile-account-identity__name { font-size: var(--mobile-identity-name-size, var(--mobile-type-title, 20px)); }
 .mobile-account-identity__avatar { margin-right: var(--mobile-space-3, 12px); }
 .mobile-account-identity__copy { --mobile-row-text-gap: 4px; }
-/* #ifdef APP-HARMONY */
 .mobile-account-identity {
   padding-left: var(--mobile-account-row-inset, 16px);
   padding-right: var(--mobile-account-row-inset, 16px);
@@ -101,7 +100,6 @@ function avatarResult(url: string, loaded: boolean) {
   margin-top: var(--mobile-account-detail-gap, 0px);
   font-size: var(--mobile-account-detail-size, var(--mobile-type-label, 13px));
 }
-/* #endif */
 .mobile-account-identity__initial { color: var(--mobile-workspace-accent, #127464); font-size: var(--mobile-account-initial-size, 20px); font-weight: 700; }
 /* #endif */
 </style>

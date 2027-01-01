@@ -16,7 +16,7 @@ import { useControlGlass } from '../../../stores/appearance/display-settings'
 import MobileConfirmDialog from '../../overlays/MobileConfirmDialog/index.vue'
 import MobileCheckMark from '../../forms/MobileCheckMark/index.vue'
 import MobileIcon from '../../base/MobileIcon/index.vue'
-// #ifdef APP-HARMONY
+// #ifdef APP && VUE3-VAPOR
 import MobileGlassRim from '../../glass/surfaces/MobileGlassRim/index.vue'
 // #endif
 
@@ -334,8 +334,8 @@ watch([mounted,enhanced,()=>props.trackId],([readyToBind,active],_,cleanup)=>{
         'slide-confirm__thumb--xl': size === 'xl', 'slide-confirm__thumb--glass': glass, 'slide-confirm__thumb--held': glass && dragging,
         'slide-confirm__thumb--filled': filledThumb
       }" :style="{ transform: 'translateX(' + offset + 'px)' }" aria-hidden="true">
-        <!-- #ifdef APP-HARMONY -->
-        <MobileGlassRim v-if="glass" field />
+        <!-- #ifdef APP && VUE3-VAPOR -->
+        <MobileGlassRim v-if="glass" field action frost />
         <!-- #endif -->
         <!-- Keep the original touch target mounted through the release event. -->
         <slot name="icon">
@@ -375,7 +375,7 @@ watch([mounted,enhanced,()=>props.trackId],([readyToBind,active],_,cleanup)=>{
 .slide-confirm__label { margin: 0 46px; color: var(--mobile-workspace-on-accent, #fff); font-size: var(--mobile-type-label, 14px); font-weight: 650; text-align: center; }
 .slide-confirm__thumb { position: absolute; left: 4px; top: 4px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 22px; background-color: #fff; }
 .slide-confirm__track--glass { box-shadow: 0 3px 9px rgba(0,0,0,.13); }
-/* #ifdef APP-HARMONY */
+/* #ifdef APP && VUE3-VAPOR */
 .slide-confirm__track--glass { background-color:rgba(126,126,136,.15); box-shadow:0 0 0 transparent; }
 .slide-confirm__thumb--glass { box-shadow:0 3px 8px rgba(20,26,40,.18); }
 .slide-confirm__thumb--held { background-color:rgba(255,255,255,.82); }
@@ -425,6 +425,9 @@ watch([mounted,enhanced,()=>props.trackId],([readyToBind,active],_,cleanup)=>{
   margin-left:96px;
   color:var(--mobile-workspace-ink,#171717);
 }
+/* #ifdef APP && VUE3-VAPOR */
+.slide-confirm__label.slide-confirm__label--xl { line-height:1.25; font-weight:500; color:var(--mobile-workspace-muted, #737373); }
+/* #endif */
 .slide-confirm__fill.slide-confirm__fill--xl {
   height:88px; top:4px; left:4px; border-radius:44px 0 0 44px; background-color:#3291ff;
 }

@@ -264,6 +264,7 @@ test('asynchronous glass keeps input responsive and releases each ready program 
 
 test('travel docks keep all labels inside the optical rim and leave standalone icons centred', () => {
   const component = coreSource('components/MobileBottomNav.vue')
+  assert.match(component, /bottom-nav__bar--tab-travel \.bottom-nav__content:not\(\.bottom-nav__content--only\)\s*\{[^}]*padding: 1px 0 2px;/)
   assert.match(component, /bottom-nav__bar--tab-travel \.bottom-nav__label\s*\{[^}]*position: relative;[^}]*top: -\.25em;/)
   assert.match(component, /\.bottom-nav__content--only\s*\{[^}]*justify-content: center;/)
 })

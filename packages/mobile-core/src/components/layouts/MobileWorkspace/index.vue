@@ -179,7 +179,7 @@ const themedStyles = computed<Record<string, string>>(() => {
     const scale = workspaceAppearance && !props.brandDisplay && display?.settings.scale
     return scale ? { ...layoutStyles.value, ...compactTypeTokens(scale, account) } : layoutStyles.value
   }
-  // #ifdef APP-HARMONY && VUE3-VAPOR
+  // #ifdef APP && VUE3-VAPOR
   const scale = Number(layoutStyles.value['--mobile-text-scale'])
   if (classes.includes('mobile-compact') && Number.isFinite(scale) && scale > 0) {
     const palette: Record<string, string> = display ? displayTokens(display.settings, preset, !!appearance?.isDark.value, account) : {}
@@ -189,15 +189,6 @@ const themedStyles = computed<Record<string, string>>(() => {
     type['--mobile-header-content-height'] = '0px'
     type['--mobile-header-placeholder'] = '0px'
     type['--mobile-header-padding-bottom'] = '4px'
-    if (classes.includes('mobile-workbench-auth')) {
-      type['--mobile-auth-title-size'] = type['--mobile-type-title']
-      type['--mobile-auth-workspace-material'] = controlGlass.value ? '1' : '0'
-      const height = parseFloat(layoutStyles.value['--mobile-window-height'] || '0')
-      const safe = parseFloat(layoutStyles.value['--mobile-safe-top'] || '0') + parseFloat(layoutStyles.value['--mobile-safe-bottom'] || '0')
-      type['--mobile-login-block-gap'] = Math.min(32, Math.max(20, (height - safe) * .035)) + 'px'
-      type['--mobile-auth-password-gap'] = '16px'
-      type['--mobile-auth-label-ink'] = palette['--mobile-workspace-ink'] || layoutStyles.value['--mobile-workspace-ink']
-    }
     return { ...layoutStyles.value, ...palette, ...type, '--mobile-action-text-size': type['--mobile-type-action'] }
   }
   // #endif
@@ -233,45 +224,36 @@ const providedStyles = computed<Record<string, string>>(() => {
   // Native descendants cannot select the H5 feed class through their host.
   // #ifdef APP-ANDROID || APP-HARMONY
   if (controlGlass.value && classes.includes('mobile-scene-feed')) styles['--mobile-scene-feed'] = '1'
-  // H5 workbench-material aligns labelled tabs even when the page handles
-  // bottom spacing itself or glass is off. Brand shells own their own spacing.
-  if (!props.brandDisplay && (workspaceAppearance || props.workbenchPreset)) {
-    styles['--mobile-workbench-nav-label'] = '1'
-  }
   if (controlGlass.value && props.reserveBottomNav && (props.workbenchPreset || classes.includes('workspace-hub'))) {
     styles['--mobile-workbench-rail'] = '1'
   }
   // #endif
   // The native text widgets cannot resolve nested CSS fallback variables.
   // Use the final palette here, after applying the user's display preferences.
-  if (classes.includes('mobile-workbench-auth--adaptive')) {
-    Object.assign(styles, nativeWorkspaceLoginMetrics(styles, controlGlass.value, true))
+  const supportPage = classes.includes('mobile-auth-support')
+  if (classes.includes('mobile-workbench-auth') || supportPage) {
+    // All sign-in screens use the same workbench geometry. Support pages
+    // retain their fixed-size artwork, including the recovery backdrop.
+    const adaptiveArt = !supportPage || classes.includes('mobile-workbench-auth--adaptive')
+    Object.assign(styles, nativeWorkspaceLoginMetrics(styles, controlGlass.value, adaptiveArt))
+    if (supportPage && !adaptiveArt && styles['--mobile-auth-short-landscape'] === '1') {
+      styles['--mobile-auth-art-width'] = '180px'
+      styles['--mobile-auth-art-height'] = '120px'
+    }
   }
-  // #ifdef APP-HARMONY
   const compact = classes.includes('mobile-compact')
   if (compact) {
+    // Match the compact transport header (12 + 44 + 4) and its 4rpx caption gap.
     styles['--mobile-header-accessory-gap'] = '8px'
+    styles['--mobile-header-padding-bottom'] = '4px'
+    styles['--mobile-header-eyebrow-gap'] = '2px'
     // The block button fill must follow the same curve as its glass rim.
     styles['--mobile-action-primary-radius'] = '24px'
     if (!classes.includes('mobile-business-account--detail')) {
       Object.assign(styles, nativeOperationMetrics(styles, classes.includes('mobile-business-account'), classes.includes('mobile-operation-form')))
     }
   }
-  // #endif
-  // Both Vapor renderers use the same usable viewport as the H5 workbench.
-  if (classes.includes('workspace-hub') && classes.includes('mobile-workbench-auth')) {
-    // The sign-in backdrop follows 46vw. Register and recovery use fixed artwork.
-    Object.assign(styles, nativeWorkspaceLoginMetrics(styles, controlGlass.value, classes.includes('workspace-login')))
-  }
   if (classes.includes('workspace-hub')) {
-    // The registration stage inherits inline tokens from this root. On
-    // Vapor an outer class cannot override their desktop artwork size.
-    if (classes.includes('workspace-auth-support') && !classes.includes('mobile-workbench-auth')) {
-      const metrics = nativeWorkspaceLoginMetrics(styles, controlGlass.value)
-      const landscape = metrics['--mobile-auth-short-landscape'] === '1'
-      styles['--mobile-auth-art-width'] = landscape ? '180px' : metrics['--mobile-auth-art-width']
-      styles['--mobile-auth-art-height'] = landscape ? '120px' : metrics['--mobile-auth-art-height']
-    }
     // Use the workbench danger palette for native illustration paints.
     styles['--mobile-empty-alert-ink'] = dark ? '#ff9daa' : '#b42338'
     // workbench-material caps the floating track at 288px on the web.
@@ -286,18 +268,20 @@ const providedStyles = computed<Record<string, string>>(() => {
         styles['--mobile-status-accent-background'] = styles['--mobile-workspace-accent-surface']
       }
     }
+  }
+  const tabbed = props.reserveBottomNav && !props.workbenchPreset && !classes.includes('mobile-compact')
+    && (classes.includes('mobile-workbench-directory') || classes.includes('mobile-business-account'))
+  if (classes.includes('workspace-hub') || tabbed) {
     const scale = (display?.settings.scale || 100) / 100
     const size = (base: number) => Math.max(12, Math.round(base * scale)) + 'px'
-    styles['--mobile-header-title-size'] = size(18)
-    const tabbed = props.reserveBottomNav && (classes.includes('mobile-workbench-directory') || classes.includes('mobile-business-account'))
+    const width = parseFloat(styles['--mobile-window-width'])
+    styles['--mobile-header-title-size'] = size(width > 0 && width <= 360 ? 18 : 20)
     if (tabbed) {
-      // The two main tabs reuse the header. Restore both insets when the
-      // 44px menu reappears, including after a swipe back from My Account.
-      const mine = classes.includes('mobile-business-account')
+      // Directory and account share the same 44px trailing action on H5.
       const safeTop = parseFloat(styles['--mobile-safe-top'] || '0')
-      styles['--mobile-header-padding-top'] = (safeTop + (mine ? 16 : 14)) + 'px'
-      styles['--mobile-header-padding-bottom'] = mine ? '12px' : '10px'
-      styles['--mobile-header-content-height'] = mine ? (parseFloat(size(18)) * 1.25) + 'px' : '48px'
+      styles['--mobile-header-padding-top'] = (safeTop + 16) + 'px'
+      styles['--mobile-header-padding-bottom'] = '12px'
+      styles['--mobile-header-content-height'] = '44px'
     }
     if (tabbed && classes.includes('mobile-business-account')) {
       Object.assign(styles, {
@@ -311,10 +295,7 @@ const providedStyles = computed<Record<string, string>>(() => {
       })
     }
   }
-  let trackTitle = classes.includes('workspace-hub')
-  // #ifdef APP-HARMONY
-  trackTitle ||= compact || !!props.brandDisplay
-  // #endif
+  const trackTitle = classes.includes('workspace-hub') || tabbed || compact || !!props.brandDisplay
   if (trackTitle) {
     // Resolve the web header's em tracking against the final, scaled title.
     const title = parseFloat(styles['--mobile-header-title-size'] || styles['--mobile-type-title'])

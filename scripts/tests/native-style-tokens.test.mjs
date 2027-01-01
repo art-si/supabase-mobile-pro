@@ -73,6 +73,8 @@ test('Harmony operation forms resolve the web heading, label and picker sizes at
     const result = nativeOperationMetrics(scale, false, true)
     assert.equal(result['--mobile-type-heading'], body + 'px')
     assert.equal(result['--mobile-field-label-size'], field + 'px')
+    assert.equal(result['--mobile-field-label-line-height'], Math.max(20, field * 1.4) + 'px')
+    assert.equal(result['--mobile-auth-field-inner-gap'], '8px')
     assert.equal(result['--mobile-picker-value-size'], picker + 'px')
     assert.equal(result['--mobile-picker-inner-height'], '46px')
     assert.equal(nativeOperationMetrics({ ...scale, '--tms-control-height': '56px' }, false, true)['--mobile-picker-inner-height'], '54px')
@@ -132,7 +134,10 @@ test('workspace login uses the H5 content viewport, responsive artwork and curre
 
 test('workspace sign-in uses its 46vw backdrop while the register and recovery artwork keeps its own size', () => {
   const source = coreSource('components/MobileWorkspace.vue')
-  assert.match(source, /nativeWorkspaceLoginMetrics\(styles, controlGlass\.value, classes\.includes\('workspace-login'\)\)/)
+  assert.match(source, /const supportPage = classes\.includes\('mobile-auth-support'\)/)
+  assert.match(source, /if \(classes\.includes\('mobile-workbench-auth'\) \|\| supportPage\)/)
+  assert.match(source, /const adaptiveArt = !supportPage \|\| classes\.includes\('mobile-workbench-auth--adaptive'\)/)
+  assert.match(source, /nativeWorkspaceLoginMetrics\(styles, controlGlass\.value, adaptiveArt\)/)
   const styles = { '--mobile-window-width': '361px', '--mobile-window-height': '803px', '--mobile-safe-top': '35px', '--mobile-safe-bottom': '28px' }
   const login = nativeWorkspaceLoginMetrics(styles, true, true)
   assert.equal(parseFloat(login['--mobile-auth-art-width']), 361 * .46)

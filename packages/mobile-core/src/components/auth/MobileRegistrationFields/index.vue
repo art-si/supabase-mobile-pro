@@ -79,8 +79,10 @@ const {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  /* #ifndef APP */
   gap: var(--mobile-space-3);
-  /* #ifdef APP-HARMONY */
+  /* #endif */
+  /* #ifdef APP && VUE3-VAPOR */
   overflow: visible;
   /* #endif */
 }

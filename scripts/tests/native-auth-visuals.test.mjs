@@ -1,35 +1,65 @@
 import { coreSource } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, globSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import ts from 'typescript'
 import { glassScript } from './glass-platform.mjs'
+import { getApplications } from '../modules.mjs'
 import { loginProviderItems } from '../../packages/mobile-core/src/utils/account/login/login-provider-items.ts'
 
 const core = new URL('../../packages/mobile-core/src/', import.meta.url)
 const workspace = new URL('../../modules/supabase-mobile-workspace/src/', import.meta.url)
 const read = (file, root = core) => root === core ? coreSource(file) : readFileSync(new URL(file, root), 'utf8')
+const require = createRequire(import.meta.url)
+const { preprocess } = require('@dcloudio/uni-cli-shared/lib/preprocess')
+const { initScopedPreContext } = require('@dcloudio/uni-cli-shared/dist/preprocess/context')
+const targets = ['h5', 'app-android', 'app-harmony', 'app-ios', 'mp-weixin']
 
-test('Workspace preserves channel order and omits unavailable callbacks on HarmonyOS', () => {
+function providerSource(source, target, type) {
+  const native = target.startsWith('app-')
+  const app = target === 'app-android' || target === 'app-ios'
+  const { preVueContext, preUVueContext } = initScopedPreContext(app ? 'app' : target, undefined, app ? target : undefined, native)
+  const flags = native ? { ...preUVueContext, VUE3_VAPOR:true } : preVueContext
+  return preprocess(source, flags, { type })
+}
+
+test('consumers bundle the login icons and keep the H5 provider group in each target template', () => {
+  const group = /<Mobile(?:HuaweiLogin|AuthProviders)\b/
+  for (const { present, alias, cwd } of getApplications().values()) {
+    if (!present || alias === 'note') continue
+    for (const page of globSync('src/pages/**/*.vue', { cwd })) {
+      const source = readFileSync(join(cwd, page), 'utf8')
+      if (!group.test(source)) continue
+      const config = JSON.parse(readFileSync(join(cwd, 'mobile-x.json'), 'utf8').replace(/^\uFEFF/, ''))
+      assert.ok(config.sharedIcons?.includes('auth-icons'), alias)
+      const template = source.slice(source.indexOf('<template>'), source.lastIndexOf('</template>'))
+      for (const target of targets) {
+        const markup = providerSource(template, target, 'html')
+        assert.match(markup, group, alias + ' ' + target)
+        assert.doesNotMatch(markup, /hide-unavailable/, alias + ' ' + target)
+      }
+    }
+  }
+})
+
+test('Workspace preserves H5 channel order even where the app cannot accept a callback', () => {
   const script = source => source.match(/<script[^>]*>([\s\S]*?)<\/script>/)[1]
   const login = script(read('pages/login/index.vue', workspace))
   const shell = script(read('components/MobileWorkspace.vue'))
-  const input = ['wechat', 'dingtalk', 'wecom', 'feishu'].map(key => ({ key, label:key, icon:key }))
+  const input = ['huawei', 'dingtalk', 'wecom', 'feishu'].map(key => ({ key, label:key, icon:key }))
   for (const target of ['H5', 'APP_ANDROID', 'APP_HARMONY']) {
     const source = glassScript(login, target)
-    const setup = source.slice(source.indexOf('const channels ='), source.indexOf('watch(() => options.value?.captchaSiteKey'))
+    const setup = source.slice(source.indexOf('const channels ='), source.indexOf('watch(options,'))
     const js = ts.transpileModule(setup, {compilerOptions: {target:ts.ScriptTarget.ES2022}}).outputText
-    const items = Function('options', 'computed', 'parseMobileOAuthChannels', 'canAuthorize', 'providerIcon', 'authIconPaths', 'loginProviderItems',
+    const items = Function('options', 'computed', 'parseMobileOAuthChannels', 'canAuthorize', 'loginProviderItems',
       js + '\nreturn providerItems.value')(
-      {value:{authChannels:input}}, getter => ({value:getter()}), list => list, item => item.key === 'wecom',
-      icon => icon, Object.fromEntries(input.map(({icon}) => [icon, 'path-' + icon])), loginProviderItems)
-    const harmony = target === 'APP_HARMONY'
-    const visible = harmony ? input.filter(item => item.key === 'wecom') : input
-    assert.deepEqual(items.map(item => item.key), visible.map(item => item.key), target)
-    assert.deepEqual(items.map(item => item.disabled), harmony ? [false] : [true, true, false, true], target)
+      {value:{authChannels:input}}, getter => ({value:getter()}), list => list, item => item.key === 'wecom', loginProviderItems)
+    assert.deepEqual(items.map(item => item.key), input.map(item => item.key), target)
+    assert.deepEqual(items.map(item => item.disabled), [true, true, false, true], target)
     if (target === 'H5') continue
-    assert.deepEqual(items.map(item => item.iconPath), visible.map(item => 'path-' + item.icon), target)
-    assert.match(glassScript(shell, target), /nativeWorkspaceLoginMetrics\(styles, controlGlass\.value, classes\.includes\('workspace-login'\)\)/, target)
+    assert.match(glassScript(shell, target), /nativeWorkspaceLoginMetrics\(styles, controlGlass\.value, adaptiveArt\)/, target)
   }
 })
 
@@ -56,7 +86,7 @@ test('A configured, closed DingTalk tile stays in order without becoming an OAut
 
 test('Harmony workspace account forms size the art on the root and tint only light glass fields', () => {
   const source = read('components/MobileWorkspace.vue')
-  const art = source.match(/if \(classes\.includes\('workspace-auth-support'\) && !classes\.includes\('mobile-workbench-auth'\)\) \{[\s\S]+?\n    \}/)?.[0]
+  const art = source.match(/const supportPage = classes\.includes\('mobile-auth-support'\)[\s\S]+?\n  \}/)?.[0]
   const fill = source.match(/styles\['--mobile-glass-auth-field-fill'\] = [\s\S]+?\n    \}/)?.[0]
   assert.ok(art && fill)
   const metrics = ts.transpileModule(read('native-style-tokens.ts'), { compilerOptions: {
@@ -69,7 +99,7 @@ test('Harmony workspace account forms size the art on the root and tint only lig
     '--mobile-window-width': width + 'px', '--mobile-window-height': height + 'px',
     '--mobile-glass-field-fill': 'original'
   }, classes, { value: glass }, dark, layout)
-  const form = ['workspace-auth-support']
+  const form = ['workspace-auth-support', 'mobile-auth-support']
   for (const [width, height, artWidth] of [[359, 789, 162], [360, 800, 162], [361, 800, 204], [790, 360, 180]]) {
     const result = get(width, height, form)
     assert.equal(result['--mobile-auth-art-width'], artWidth + 'px')
@@ -82,12 +112,19 @@ test('Harmony workspace account forms size the art on the root and tint only lig
   assert.equal(get(359, 789, ['workspace-hub'])['--mobile-glass-auth-field-fill'], 'rgba(255,255,255,0.24)')
   assert.equal(get(359, 789, [], true, true)['--mobile-glass-auth-field-fill'], 'original')
   assert.equal(get(359, 789, [], false)['--mobile-glass-auth-field-fill'], 'original')
-  assert.equal(get(359, 789, [...form, 'mobile-workbench-auth'])['--mobile-auth-art-width'], undefined)
+  assert.equal(get(359, 789, [...form, 'mobile-workbench-auth'])['--mobile-auth-art-width'], '162px')
+  for (const classes of [['mobile-compact', 'mobile-workbench-auth'], ['mobile-workbench-auth--adaptive', 'mobile-workbench-auth'], ['workspace-hub', 'mobile-workbench-auth']]) {
+    const login = get(375, 812, classes)
+    assert.equal(login['--mobile-auth-art-width'], '172.5px')
+    assert.equal(login['--mobile-auth-title-size'], '26px')
+    assert.equal(login['--mobile-auth-password-gap'], '16px')
+    assert.equal(login['--mobile-auth-workspace-material'], '1')
+  }
 })
 
-test('Harmony paints both parts of the return link and keeps its busy guard', () => {
+test('Both Vapor targets paint both parts of the return link and keeps its busy guard', () => {
   const support = read('components/MobileAuthSupport.vue')
-  const link = support.match(/<!-- #ifdef APP-HARMONY -->([\s\S]*?)<!-- #endif -->/)?.[1] ?? ''
+  const link = support.match(/<!-- #ifdef APP && VUE3-VAPOR -->([\s\S]*?)<!-- #endif -->/)?.[1] ?? ''
   assert.match(link, /<MobileAction variant="link" aria-label="返回登录" :disabled="busy" @click="emit\('back'\)"/)
   assert.match(link, /<MobileIcon name="back"[^>]+tone="accent"/)
   assert.match(link, /<text class="mobile-auth-support__return-label">返回登录<\/text>/)
@@ -95,7 +132,7 @@ test('Harmony paints both parts of the return link and keeps its busy guard', ()
   assert.match(style, /color:\s*var\(--mobile-workspace-accent/)
   assert.match(style, /font-size:\s*var\(--mobile-type-label/)
   assert.match(style, /font-weight:\s*700/)
-  const fallback = support.match(/<!-- #ifndef APP-HARMONY -->\s*<MobileAction\b([^>]+)\/>\s*<!-- #endif -->/)?.[1] ?? ''
+  const fallback = support.match(/<!-- #ifndef APP && VUE3-VAPOR -->\s*<MobileAction\b([^>]+)\/>\s*<!-- #endif -->/)?.[1] ?? ''
   assert.match(fallback, /\bvariant="link"/)
   assert.match(fallback, /\bleading-icon="back"/)
   assert.match(fallback, /\slabel="返回登录"/)
@@ -103,7 +140,30 @@ test('Harmony paints both parts of the return link and keeps its busy guard', ()
   assert.match(fallback, /@click="emit\('back'\)"/)
 })
 
-test('native workbench provider styles stay on the circular icon and respect disabled and glass states', () => {
+test('all renderers use the same H5 square and provider glyphs, including disabled tiles', () => {
+  const source = read('components/MobileAuthProviders.vue')
+  const script = source.slice(source.indexOf('function providerAssets'), source.indexOf('const choices ='))
+  const style = source.split('<style scoped>')[1]
+  const paths = JSON.parse(read('assets/icons/auth/auth-icon-paths.json'))
+  for (const target of targets) {
+    const css = providerSource(style, target, 'css')
+    const tiles = [...css.matchAll(/(?:^|\n)\.provider-icon\s*\{([^}]+)\}/g)].map(match => match[1]).join(' ')
+    assert.match(tiles, /width:\s*44px;\s*height:\s*44px;/, target)
+    assert.deepEqual([...tiles.matchAll(/border-radius:\s*([^;]+)/g)].map(match => match[1]), ['12px'], target)
+    const js = ts.transpileModule(providerSource(script, target, 'js'), { compilerOptions: {target:ts.ScriptTarget.ES2022} }).outputText
+    const assets = Function('providerIcon', 'authIconPaths', 'huaweiAccountIcon', 'huaweiAccountPath',
+      js + '\nreturn providerAssets')(name => name + '.png', paths, 'huawei.png', 'huawei-path')
+    assert.equal(assets({ key: 'huawei' }).iconSrc, 'huawei.png')
+    for (const icon of Object.keys(paths)) {
+      const item = assets({ key: 'channel', icon, disabled: true })
+      assert.equal(item.disabled, true)
+      assert.equal(item.iconSrc, icon + '.png')
+      assert.equal(item.iconPath, target.startsWith('app-') ? paths[icon] : undefined, target)
+    }
+  }
+})
+
+test('native provider shadows respect disabled and glass states without overriding the shared shape', () => {
   const source = read('components/MobileAuthProviders.vue')
   assert.match(source, /class="provider-icon mobile-auth-providers__icon" :style="providerStyle\(item\)"/)
   assert.doesNotMatch(source, /<MobileAction[^>]*providerStyle/)
@@ -112,13 +172,14 @@ test('native workbench provider styles stay on the circular icon and respect dis
   const props = { workbench: true }
   const glass = { value: true }
   const style = Function('props', 'glass', 'pressShadow', outputText + '\nreturn providerStyle')(props, glass, () => 'shadow')
-  assert.deepEqual(style({}), { borderRadius: '22px', boxShadow: 'shadow' })
-  assert.deepEqual(style({ disabled: true }), { borderRadius: '22px', boxShadow: 'none' })
+  assert.match(source, /<MobileGlassRim\b[^>]+action field frost :radius="12"/)
+  assert.deepEqual(style({}), { boxShadow: 'shadow', borderWidth: '0px' })
+  assert.deepEqual(style({ disabled: true }), { boxShadow: 'none', borderWidth: '0px' })
   props.busyKey = 'wecom'
   assert.equal(style({}).boxShadow, 'none')
   props.busyKey = ''
   glass.value = false
-  assert.equal(style({}).boxShadow, 'none')
+  assert.deepEqual(style({}), { boxShadow: 'none', borderWidth: '1px' })
   props.workbench = false
   assert.equal(style({}), undefined)
 })

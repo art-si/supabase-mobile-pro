@@ -153,9 +153,17 @@ function end(event: TouchEvent) {
   max-width: none;
   max-height: none;
   box-sizing: border-box;
+  // Focus and scrollIntoView must not scroll the dialog by the glass rim's
+  // overflow. Only the zoomed stage is a scroll container.
+  overflow: hidden;
+  overflow: clip;
   overscroll-behavior: contain;
 }
-.mobile-image-viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.mobile-image-viewer[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
 .mobile-image-viewer::backdrop { background: rgb(10 13 18 / 84%); }
 .mobile-image-viewer__bar {
   display: flex;
@@ -174,7 +182,8 @@ function end(event: TouchEvent) {
 .mobile-image-viewer__stage,
 .mobile-image-viewer__stage img { transition-property: none; }
 .mobile-image-viewer__stage img.mobile-image-viewer__loaded { visibility: visible; }
-.mobile-image-viewer__stage--zoomed { display: block; place-items: start; overflow: auto; touch-action: auto; }
+.mobile-image-viewer__stage--zoomed { display: block; place-items: start; overflow: auto; scrollbar-width: none; touch-action: auto; }
+.mobile-image-viewer__stage--zoomed::-webkit-scrollbar { display: none; }
 .mobile-image-viewer__stage--zoomed img { width: 200%; height: 200%; max-width: none; }
 .mobile-image-viewer__footer { justify-content: center; flex-wrap: wrap; padding-top: 10px; padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)); }
 .mobile-image-viewer__control.mobile-action {

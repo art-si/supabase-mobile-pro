@@ -34,7 +34,9 @@ function summaryClass(item: MetricItem, index: number) {
         hover-class="mobile-action--pressed" @click="emit('select', index)"
         @keydown="preventActionKey" @keyup="activateActionKey($event, () => emit('select', index))">
         <text class="metric-grid__number">{{ item.value }}</text>
-        <text class="metric-grid__caption">{{ item.label }}</text>
+        <view class="metric-grid__route">
+          <MobileInlineLabel icon="chevron" :label="item.label" :icon-size="11" icon-position="end" label-tone="muted" />
+        </view>
       </view>
       <!-- #endif -->
       <!-- #ifndef APP -->
@@ -232,19 +234,29 @@ function summaryClass(item: MetricItem, index: number) {
   border-left-style: solid;
   border-left-color: var(--mobile-workspace-line, #e4e5e9);
 }
-.metric-grid__label { margin-top: 4px; color: var(--mobile-workspace-muted, #566174); font-size: 12px; }
-.metric-grid__tap { align-items: center; justify-content: center; }
-.metric-grid__caption { margin-top: 5px; color: var(--mobile-workspace-muted, #566174); font-size: 13px; text-align: center; }
-.metric-grid__route { --mobile-inline-label-color: #566174; --mobile-inline-label-size: 12px; }
-.metric-grid__value, .metric-grid__number { color: var(--mobile-workspace-ink, #172033); font-size: 18px; font-weight: 700; }
+.metric-grid__label { line-height: 1.2; margin-top: 4px; color: var(--mobile-workspace-muted, #566174); font-size: 12px; }
+/* Vapor adds the insets outside the minimum. The web button includes them. */
+.metric-grid__tap {
+  min-height: 44px;
+  padding: 22rpx 14rpx;
+  align-items: center;
+  justify-content: center;
+}
+.metric-grid__route {
+  --mobile-inline-label-size: 12px;
+  margin-top: 6px;
+  min-height: 18px;
+  align-items: center;
+  justify-content: center;
+}
+.metric-grid__value, .metric-grid__number { line-height: 1.18; color: var(--mobile-workspace-ink, #172033); font-size: 18px; font-weight: 700; }
 .metric-grid__value { flex-direction: row; align-items: center; }
-.metric-grid__unit { margin-left: 4px; color: var(--mobile-workspace-muted, #566174); font-size: 12px; }
+.metric-grid__unit { line-height: 1.18; margin-left: 4px; color: var(--mobile-workspace-muted, #566174); font-size: 12px; }
 .metric-grid__number--danger { color: var(--tms-red-strong, #c52228); }
 .metric-grid__number--warning { color: var(--mobile-status-warning-color, #d97706); }
 .metric-grid--summary { flex-wrap: wrap; }
 .metric-grid__item--summary { flex-basis: 47%; align-items: flex-start; padding: 10px 16px; }
 .metric-grid__item--emphasis { flex-basis: 100%; }
-/* #ifdef APP-HARMONY */
 .metric-grid { border-color: var(--mobile-metric-edge, var(--mobile-workspace-line, #d1d1d6)); }
 .metric-grid__label {
   margin-top: var(--mobile-metric-label-offset, 4px);
@@ -257,6 +269,5 @@ function summaryClass(item: MetricItem, index: number) {
   color: var(--mobile-metric-unit-ink, var(--mobile-workspace-muted, #566174));
   font-weight: var(--mobile-metric-label-weight, 400);
 }
-/* #endif */
 /* #endif */
 </style>

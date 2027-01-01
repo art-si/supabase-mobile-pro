@@ -20,9 +20,10 @@ function render(platform, overrides = {}, enabled = true) {
   return { ...setup(computed, props, ref(enabled), insets, false, ref(false), ref(!!props.nativeInline)), insets }
 }
 
-test('wide glass notice requires Harmony and explicit non-destructive, single-button opt-in', () => {
-  for (const platform of ['H5', 'APP_ANDROID']) {
-    const view = render(platform)
+test('both Vapor renderers support the H5 non-destructive single-button notice', () => {
+  assert.equal(render('APP_ANDROID').noticeLayout.value, true)
+  {
+    const view = render('H5')
     assert.equal(view.noticeLayout.value, false)
     assert.equal(view.panelSize.value.marginTop, undefined)
   }
@@ -33,6 +34,27 @@ test('wide glass notice requires Harmony and explicit non-destructive, single-bu
     assert.equal(view.panelSize.value.marginTop, undefined)
   }
   assert.equal(render('APP_HARMONY', {}, false).noticeLayout.value, false)
+})
+
+test('Android glass confirmations center in the safe area and size destructive actions as alerts', () => {
+  const view = render('APP_ANDROID', { showCancel: true, destructive: true })
+  view.insets.value['--mobile-window-width'] = '394px'
+  assert.equal(view.noticeLayout.value, true)
+  assert.equal(view.panelSize.value.width, '320px')
+  assert.equal(view.panelSize.value.marginTop, '39px')
+  assert.equal(view.panelSize.value.marginBottom, '28px')
+  assert.equal(view.panelSize.value['--mobile-confirm-title-size'], '17px')
+  assert.equal(view.panelSize.value['--mobile-confirm-message-size'], '15px')
+  assert.equal(view.label.value.fontSize, '15px')
+  view.insets.value['--mobile-window-width'] = '320px'
+  view.insets.value['--mobile-type-body'] = '22px'
+  view.insets.value['--mobile-glass-track'] = '#34353b'
+  assert.equal(view.panelSize.value.width, '288px')
+  assert.equal(view.panelSize.value['--mobile-confirm-message-size'], '22px')
+  assert.equal(view.panelSize.value['--mobile-confirm-soft-fill'], 'rgba(255,255,255,.10)')
+  assert.equal(render('APP_ANDROID', { showCancel: true }).panelSize.value.width, '327px')
+  assert.equal(render('APP_ANDROID', { nativeInline: true }).noticeLayout.value, false)
+  assert.equal(render('APP_ANDROID', { showCancel: true }, false).noticeLayout.value, false)
 })
 
 test('Harmony notice centers in the safe area and allows larger text, narrow windows and wider layouts', () => {
@@ -64,5 +86,6 @@ test('the notice keeps web text insets and the native 48px action including padd
   assert.match(css, /__actions--notice \{ margin-top: 26px;/)
   assert.match(css, /min-height: calc\(48px - #\{2 \* \(\$button-padding \+ \$button-border\)\}\);/)
   assert.match(css, /__submit-label--notice \{ line-height: 1\.4; font-weight: 600;/)
-  assert.equal(component.match(/:style="noticeLabelStyle"/g)?.length, 1)
+  assert.equal(component.match(/:style="noticeLabelStyle"/g)?.length, 2)
+  assert.match(component, /'mobile-confirm__button--soft': noticeLayout && destructive/)
 })

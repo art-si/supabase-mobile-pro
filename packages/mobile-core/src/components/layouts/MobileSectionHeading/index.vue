@@ -131,7 +131,6 @@ defineEmits<{ action: [] }>()
 }
 .mobile-section-heading__link { font-weight: 700; }
 .mobile-section-heading__arrow { margin-left: 6px; }
-/* #ifdef APP-HARMONY */
 .mobile-section-heading { margin-left: var(--mobile-heading-inset, 0px); }
 .mobile-section-heading__description {
   font-weight: var(--mobile-section-description-weight, 400);
@@ -141,6 +140,5 @@ defineEmits<{ action: [] }>()
   color: var(--mobile-heading-ink, var(--mobile-workspace-ink, #172033));
   font-weight: var(--mobile-heading-weight, 700);
 }
-/* #endif */
 /* #endif */
 </style>

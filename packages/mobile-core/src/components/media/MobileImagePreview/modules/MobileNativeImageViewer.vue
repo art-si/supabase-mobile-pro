@@ -3,6 +3,7 @@ import { computed, inject, nextTick, ref, watch } from 'vue'
 import { onBackPress } from '@dcloudio/uni-app'
 import { useNativeOverlayPresentation } from '../../../../composables/overlays/overlay-identity'
 import { systemInsetsKey, useSystemInsets } from '../../../../composables/layout/system-insets'
+import { useControlGlass } from '../../../../stores/appearance/display-settings'
 import { imageZoomFrame } from '../../../../utils/media/images/image-viewer-zoom'
 // #ifdef APP-HARMONY
 import { imagePanTrack } from '../../../../utils/media/images/image-viewer-zoom'
@@ -17,6 +18,11 @@ const index = defineModel<number>({ required: true })
 const shown = computed(() => index.value >= 0 && index.value < props.images.length)
 const { host, presented, zIndex, isTop } = useNativeOverlayPresentation(() => shown.value, () => 500)
 const insets = inject(systemInsetsKey, useSystemInsets, true)
+const glass = useControlGlass()
+const controlStyle = computed(() => glass.value ? { borderRadius: '22px' } : undefined)
+const footerStyle = computed(() => ({
+  paddingBottom: Math.max(10, parseFloat(insets.value['--mobile-safe-bottom'] || '0') || 0) + 'px'
+}))
 const stage = ref<{ getBoundingClientRect?: () => { width: number; height: number } }>()
 const loaded = ref<Record<number, { width: number; height: number }>>({})
 const failed = ref<Record<number, boolean>>({})
@@ -101,7 +107,8 @@ function zoomFailed() {
           <text class="mobile-native-image-viewer__title" role="heading">{{ label }}</text>
           <text class="mobile-native-image-viewer__count" role="status">{{ index + 1 }} / {{ images.length }}</text>
         </view>
-        <MobileAction variant="icon" class="mobile-native-image-viewer__icon" aria-label="关闭预览" @click="close">
+        <MobileAction variant="icon" glass-material="tinted" :style="controlStyle"
+          class="mobile-native-image-viewer__icon" aria-label="关闭预览" @click="close">
           <MobileIcon name="close" size="20px" :color="iconColor" />
         </MobileAction>
       </view>
@@ -141,17 +148,17 @@ function zoomFailed() {
           </swiper-item>
         </swiper>
       </view>
-      <view class="mobile-native-image-viewer__bar mobile-native-image-viewer__footer"
-        :style="{ paddingBottom: `max(10px, ${insets['--mobile-safe-bottom'] || '0px'})` }">
-        <MobileAction v-if="images.length > 1" variant="icon"
+      <view class="mobile-native-image-viewer__bar mobile-native-image-viewer__footer" :style="footerStyle">
+        <MobileAction v-if="images.length > 1" variant="icon" glass-material="tinted" :style="controlStyle"
           class="mobile-native-image-viewer__icon mobile-native-image-viewer__step-back"
           aria-label="上一张" @click="step(-1)">
           <view class="mobile-native-image-viewer__previous"><MobileIcon name="chevron" size="20px" :color="iconColor" /></view>
         </MobileAction>
-        <MobileAction class="mobile-native-image-viewer__action" :disabled="!loaded[index] || failed[index]" @click="zoom">
+        <MobileAction glass-material="tinted" :style="controlStyle" class="mobile-native-image-viewer__action"
+          :disabled="!loaded[index] || failed[index]" @click="zoom">
           <text class="mobile-native-image-viewer__action-label">{{ zoomFrame ? '恢复原始大小' : '放大图片' }}</text>
         </MobileAction>
-        <MobileAction v-if="images.length > 1" variant="icon"
+        <MobileAction v-if="images.length > 1" variant="icon" glass-material="tinted" :style="controlStyle"
           class="mobile-native-image-viewer__icon mobile-native-image-viewer__step-forward"
           aria-label="下一张" @click="step(1)">
           <MobileIcon name="chevron" size="20px" :color="iconColor" />
@@ -201,7 +208,7 @@ function zoomFailed() {
   border-width: 0;
 }
 .mobile-native-image-viewer__icon.mobile-action { width: viewer.$control-size; height: viewer.$control-size; }
-.mobile-native-image-viewer__action.mobile-action { padding: 8px 14px; }
+.mobile-native-image-viewer__action.mobile-action { padding: 0 14px; }
 .mobile-native-image-viewer__action-label { color: viewer.$ink; font-size: var(--mobile-type-action, 14px); }
 .mobile-native-image-viewer__feedback {
   position: absolute;

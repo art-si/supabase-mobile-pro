@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { UserFacingError } from '../../../utils/errors/user-facing-error'
 import type { BusinessSession } from '../../../stores/session/business-auth'
-import { huaweiGrant, huaweiPolicy, huaweiProvider } from '../../../utils/account/login/huawei-login'
+import { businessLoginPolicy, huaweiGrant, huaweiProvider } from '../../../utils/account/login/huawei-login'
 import { createSupabaseRest, getUserFacingErrorMessage } from '../../../api/transport/supabase-rest'
 import { createNativeOAuthFlow } from '../../../utils/account/login/native-oauth-flow'
 import { sessionToken } from '../../../stores/session/session-snapshot'
@@ -27,7 +27,6 @@ const props = defineProps<{
   publicKey: string
   callback: string
   redirect?: string
-  hideUnavailable?: boolean
   accept: (grant: BusinessSession) => Promise<void>
 }>()
 const emit = defineEmits<{ success: [] }>()
@@ -35,7 +34,7 @@ const origin = (props.api || '').trim().replace(/\/$/, '')
 const client = createSupabaseRest<BusinessSession>(origin, props.publicKey, 12000)
 const flow = createNativeOAuthFlow(origin, props.callback, ['huawei'])
 const identity = { key: 'huawei', provider: huaweiProvider }
-const policy = ref<ReturnType<typeof huaweiPolicy>>()
+const policy = ref<ReturnType<typeof businessLoginPolicy>>()
 const busy = ref(false)
 const error = ref('')
 let active = true
@@ -52,19 +51,15 @@ supported = web.supportsMobileOAuth()
 // #ifdef APP-ANDROID || APP-HARMONY
 supported = flow.available(identity)
 // #endif
-const choices = computed(() => policy.value && (!props.hideUnavailable || (supported && !policy.value.pending)) ? [{
-  key: identity.key, label: '华为', iconSrc: '', pending: policy.value.pending,
-  disabled: policy.value.pending || !supported,
-}] : [])
 
 async function refreshPolicy() {
   const data = await client.request<unknown>('/rest/v1/sys_param?select=param_value&param_key=eq.website.config&enabled=eq.true&limit=1')
-  if (active) policy.value = huaweiPolicy(data)
+  if (active) policy.value = businessLoginPolicy(data, supported)
 }
 
 async function resolveChannel() {
   await refreshPolicy()
-  if (!active || !policy.value || policy.value.pending || !supported) {
+  if (!active || !policy.value?.channel) {
     throw new UserFacingError('华为登录暂未开放，请使用账号密码登录')
   }
   return policy.value.channel
@@ -104,8 +99,8 @@ async function perform(task: () => Promise<void>) {
   } finally { busy.value = false }
 }
 
-function login() {
-  if (!supported || !policy.value || policy.value.pending) return
+function login(key: string) {
+  if (!policy.value?.channel || policy.value.channel.key !== key) return
   void perform(async () => {
     const channel = await resolveChannel()
     // #ifdef H5
@@ -151,9 +146,10 @@ onBeforeUnmount(() => { active = false; flow.cancel() })
 </script>
 
 <template>
-  <view v-if="choices.length || error" class="mobile-workbench-auth__options">
-    <MobileAuthProviders v-if="choices.length" workbench :items="choices" :busy-key="busy ? 'huawei' : ''"
-      :hint="supported ? undefined : '当前环境无法使用华为登录，请使用账号密码登录'" @select="login" />
+  <view v-if="policy?.items.length || error" class="mobile-workbench-auth__options">
+    <MobileAuthProviders v-if="policy?.items.length" workbench :items="policy.items"
+      :disabled="!policy.channel" :busy-key="busy ? identity.key : ''"
+      :hint="policy.channel ? undefined : '当前无法使用其他登录方式，请用账号密码登录'" @select="login" />
     <text v-if="error" class="mobile-workbench-auth__error" role="alert">{{ error }}</text>
   </view>
 </template>

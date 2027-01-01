@@ -24,7 +24,7 @@ const components = [
 const tag = n => 'lg-' + n.replace(/^Glass/, 'Glass-').replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()
 const publicNames = new Map(components.map(n => ['components/Mobile' + n + '.vue', tag(n)]))
 const imports = /(\bfrom\s+|\bimport\s*\(\s*|\bimport\s+|@(?:use|forward|import)\s+)(['"])([^'"\r\n]+)\2/g
-const external = /^(?:vue|@dcloudio\/uni-app|@wot-ui\/ui\/components\/wd-root-portal\/wd-root-portal.vue|@thegw\/liquidglass-vue(?:\/style.css)?|sass:list)$/
+const external = /^(?:vue|@dcloudio\/uni-app|@wot-ui\/ui\/components\/wd-root-portal\/wd-root-portal.vue|@thegw\/liquidglass-vue(?:\/style.css)?|sass:(?:list|math))$/
 function original(file) {
   const source = coreSource(file)
   if (file === 'vendor/liquid-glass/glass-tab-bar-motion.ts') return prepareTabBarMotion(source)
@@ -38,7 +38,7 @@ function original(file) {
       .replace(/^if \(display && workspaceAppearance\) receiveWorkspaceDisplay\(display\).*$/m, '')
       // The standalone host opts into scaled header metrics using the
       // same page class as its exported glass controls stylesheet.
-      .replace(/let trackTitle = classes\.includes\('workspace-hub'\)\s*\/\/ #ifdef APP-HARMONY\s*trackTitle \|\|= [^\r\n]+\s*\/\/ #endif/,
+      .replace("const trackTitle = classes.includes('workspace-hub') || tabbed || compact || !!props.brandDisplay",
         "const trackTitle = classes.includes('lg-page')")
   }
   if (file === 'styles/workspace.scss') return source.replace(/^@forward '\.\/transport'.*$/m, '')

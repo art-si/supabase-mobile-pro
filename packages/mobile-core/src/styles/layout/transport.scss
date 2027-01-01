@@ -50,10 +50,6 @@
     --mobile-nav-height: calc(max(72px, 2.5rem + 32px) + var(--mobile-safe-bottom, 0px));
     --tms-tabbar-space: calc(var(--mobile-nav-height) + 16px);
   }
-  .#{$client}-page .login-page--workbench {
-    --mobile-auth-title-size: var(--mobile-type-title, 18px);
-    --mobile-login-block-gap: 20px;
-  }
   .#{$client}-content {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;

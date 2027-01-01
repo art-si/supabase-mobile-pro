@@ -117,7 +117,7 @@ function confirm() {
       @click="opened = true"
     />
   </MobileField>
-  <MobileBottomSheet picker
+  <MobileBottomSheet picker content-insets :initial-snap="0.75"
     v-model="opened"
     :title="`选择${label}`"
     :trigger-id="field"
@@ -275,6 +275,11 @@ function confirm() {
   overflow-wrap: anywhere;
 }
 /* #ifdef APP && VUE3-VAPOR */
+.mobile-multi-choice__list {
+  padding-left: var(--sheet-left, 12px);
+  padding-right: var(--sheet-right, 12px);
+  padding-bottom: 8px;
+}
 .mobile-multi-choice__option {
   flex-direction: row;
   /* Native content-box: 32 + 20 padding = the shared 52px row. */

@@ -130,7 +130,7 @@ export function prepareTabBarMotion(source) {
 export function prepareDockShader(engine) {
   const begin = engine.indexOf('float tabProfile(')
   const end = engine.indexOf('\n#endif', begin)
-  const source = engine.slice(begin, end)
+  const source = engine.slice(begin, end).trimEnd()
   if (begin < 0 || end < 0 || !source.includes('vec4 tabFace(') ||
       !source.includes('textureLod(uFront,') || !source.includes('vec3 tabLens(')) {
     throw Error('GlassTabBar shader changed. Check the native optical inputs.')
@@ -587,7 +587,7 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     if (!java.includes(marker)) throw Error('Missing Android dock shader entry point')
     writeFileSync(lens, java.replace(marker, () => JSON.stringify(prepareDockShader(engine))))
     writeFileSync(outputFor(join(sharedRoot, 'glass-bridge.ts')),
-      "export { readSystemTop, bindGlass, updateGlassWave, updateGlassDock, updateGlassWash, updateGlassDockShadow, readTabSlide, updateTabSlide } from '@/uni_modules/mobile-pro-glass'\n")
+      "export { readSystemTop, bindGlass, updateGlassWave, updateGlassDock, updateGlassWash, updateGlassCheck, updateGlassBadge, updateGlassInput, updateGlassDockShadow, readTabSlide, updateTabSlide } from '@/uni_modules/mobile-pro-glass'\n")
   }
   if (amapPlugin) cpSync(amapPlugin, join(project, 'uni_modules/uni-map-amap'), {
     recursive: true, force: false, errorOnExist: true

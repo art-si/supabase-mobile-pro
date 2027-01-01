@@ -42,7 +42,7 @@ test('Harmony lookup rows use the light web disclosure ink and preserve dark mut
   assert.doesNotMatch(render({ H5: true }), /--mobile-disclosure-color/)
 })
 
-test('Harmony offsets only the eyebrow of the workspace lookup header', () => {
+test('Vapor offsets only the eyebrow of the workspace lookup header', () => {
   const bar = component('MobileTopBar')
   const lookup = component('MobileLookupHome')
   assert.match(lookup, /'lookup-page'/)
@@ -53,11 +53,13 @@ test('Harmony offsets only the eyebrow of the workspace lookup header', () => {
   const css = flags => preprocess(style, {
     APP: false, VUE3_VAPOR: false, H5: false, MP_WEIXIN: false, APP_HARMONY: false, ...flags
   }, { type: 'css' })
-  const harmony = css({ APP: true, VUE3_VAPOR: true, APP_HARMONY: true })
-  assert.match(harmony, /\.top-bar__eyebrow\s*\{\s*margin-bottom: var\(--mobile-header-eyebrow-gap, 0px\);\s*\}/)
-  assert.match(harmony, /\.top-bar__title\s*\{\s*letter-spacing: var\(--mobile-header-title-spacing, 0px\);\s*line-height: var\(--mobile-header-title-height\);/)
-  assert.equal(harmony.match(/--mobile-header-eyebrow-gap/g)?.length, 1)
-  for (const target of [{ H5: true }, { MP_WEIXIN: true }, { APP: true, VUE3_VAPOR: true, APP_ANDROID: true }]) {
+  for (const target of ['APP_HARMONY', 'APP_ANDROID', 'APP_IOS']) {
+    const native = css({ APP: true, VUE3_VAPOR: true, [target]: true })
+    assert.match(native, /\.top-bar__eyebrow\s*\{\s*margin-bottom: var\(--mobile-header-eyebrow-gap, 0px\);\s*\}/)
+    assert.match(native, /\.top-bar__title\s*\{\s*letter-spacing: var\(--mobile-header-title-spacing, 0px\);\s*line-height: var\(--mobile-header-title-height, 1\.25\);/)
+    assert.equal(native.match(/--mobile-header-eyebrow-gap/g)?.length, 1)
+  }
+  for (const target of [{ H5: true }, { MP_WEIXIN: true }]) {
     assert.doesNotMatch(css(target), /--mobile-header-eyebrow-gap|--mobile-header-title-height/)
   }
 })

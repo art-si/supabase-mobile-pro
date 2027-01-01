@@ -7,6 +7,7 @@ import android.graphics.RuntimeShader;
 import android.os.Build;
 import android.os.Handler;
 import android.util.Log;
+import android.view.TextureView;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import java.lang.ref.WeakReference;
@@ -19,6 +20,14 @@ public final class GlassEffect {
 
     public static int motionMode() {
         return Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled() ? 0 : 1;
+    }
+
+    // Vapor can position a host with valid bounds without setting Android's
+    // isLaidOut flag. Only a missing attachment or size needs another frame.
+    static int foregroundStatus(View host) {
+        if (Build.VERSION.SDK_INT < 33 || host instanceof TextureView) return -1;
+        if (!host.isAttachedToWindow() || host.getWidth() <= 0 || host.getHeight() <= 0) return 0;
+        return host.isHardwareAccelerated() ? 1 : -1;
     }
 
     public static int bind(View bar, View indicator, boolean enabled) {

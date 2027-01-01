@@ -131,7 +131,7 @@ test('Android excludes the whole dock from blur capture, suspends for stacked sh
     const ast = ts.createSourceFile('dock.ts', script, ts.ScriptTarget.ES2022)
     const code = ast.statements.filter(node => ts.isFunctionDeclaration(node) && node.name?.text === 'projectedInk' ||
       ts.isVariableStatement(node) &&
-      ['underlayStyle', 'barStyle', 'inkFrame', 'castShadow', 'plateStyle', 'glassAlpha', 'railKey', 'workbenchRail'].includes(node.declarationList.declarations[0].name.getText(ast)))
+      ['underlayStyle', 'barStyle', 'inkFrame', 'castShadow', 'plateStyle', 'glassAlpha', 'railKey'].includes(node.declarationList.declarations[0].name.getText(ast)))
       .map(node => 'export ' + node.getText(ast)).join('\n')
     return { css, ...moduleOf(code, {}, {
       ...props, materialFrame: vue.ref({}), shader: vue.ref(true), spectral: vue.ref(false),
@@ -163,17 +163,20 @@ test('Android excludes the whole dock from blur capture, suspends for stacked sh
   // Android rounds the native em to a whole pixel. An integral em at 2x
   // must not receive the extra two physical pixels used by the fallback.
   assert.equal(android.projectedInk(0, false), undefined)
-  assert.equal(android.projectedInk(0, true).top, '1px')
+  assert.equal(android.projectedInk(0, true).top, '-2px')
   assert.equal(harmony.projectedInk(0, false).top, undefined)
   assert.equal(harmony.projectedInk(0, true).top, '-3px')
   props.nativeInsets.value['--mobile-type-nav'] = '15px'
-  assert.equal(android.projectedInk(1, true).top, '1.25px')
+  assert.equal(android.projectedInk(1, true).top, '-2.5px')
   props.nativeInsets.value['--mobile-type-nav'] = '11px'
   assert.equal(harmony.projectedInk(1, true).top, '-2.75px')
   props.nativeInsets.value['--mobile-type-nav-advance'] = '0'
-  assert.equal(android.projectedInk(0, true).top, '0px')
+  assert.equal(android.projectedInk(0, true).top, harmony.projectedInk(0, true).top)
+  // 11px at 3.25x on the Android handset has a .75px fractional advance.
+  props.nativeInsets.value['--mobile-type-nav-advance'] = '0.75'
+  assert.equal(android.projectedInk(0, true).top, '-2.0625px')
   props.nativeInsets.value['--mobile-type-nav-advance'] = '0.875'
-  assert.equal(android.projectedInk(0, true).top, 11 / 12 * .875 + 'px')
+  assert.equal(android.projectedInk(0, true).top, -11 / 4 + 11 / 12 * .875 + 'px')
   delete props.nativeInsets.value['--mobile-type-nav-advance']
   props.moving.value = false
   assert.equal(android.projectedInk(1, true), undefined)
@@ -183,30 +186,22 @@ test('Android excludes the whole dock from blur capture, suspends for stacked sh
   // The centre action is icon-only. Both labelled columns must stay at the
   // same height on activation, while the Harmony lens samples the shifted ink.
   dock.face.value = { x: 8, h: 54 }
-  const ordinaryY = harmony.projectedInk(0, false).sampleY
-  assert.equal(harmony.workbenchRail.value, false)
-  props.nativeInsets.value['--mobile-workbench-rail'] = '1'
-  assert.equal(harmony.workbenchRail.value, false, 'the glass material alone cannot opt in a branded rail')
-  delete props.nativeInsets.value['--mobile-workbench-rail']
-  const workspace = coreSource('components/MobileWorkspace.vue')
-  assert.match(workspace, /if \(!props\.brandDisplay && \(workspaceAppearance \|\| props\.workbenchPreset\)\) \{\s*styles\['--mobile-workbench-nav-label'\] = '1'/)
-  props.nativeInsets.value['--mobile-workbench-nav-label'] = '1'
   for (const os of ['APP-ANDROID', 'APP-HARMONY']) {
-    assert.match(branch(os), /'bottom-nav__content--workbench': workbenchRail && !item\.iconOnly/)
-    assert.match(branch(os), /\.bottom-nav__content--workbench\s*\{\s*padding-bottom: 2px;/)
+    assert.match(branch(os), /\.bottom-nav__content--liquid\s*\{\s*padding: 1px 0 2px;/)
+    assert.match(branch(os), /\.bottom-nav__content--only\s*\{\s*padding: 0;/)
   }
-  assert.equal(android.workbenchRail.value, true)
-  assert.equal(harmony.workbenchRail.value, true)
-  assert.equal(harmony.projectedInk(0, false).sampleY, ordinaryY - 1)
-  assert.equal(harmony.projectedInk(0, true).sampleY, 11)
-  assert.equal(harmony.projectedInk(2, true).sampleY, 11)
-  assert.equal(harmony.projectedInk(1, false).sampleY, 0)
+  for (const material of [{}, { '--mobile-workbench-rail': '1' }]) {
+    props.nativeInsets.value = material
+    assert.equal(harmony.projectedInk(0, false).sampleY, -12 * .56 - 1)
+    assert.equal(harmony.projectedInk(0, true).sampleY, 11)
+    assert.equal(harmony.projectedInk(2, true).sampleY, 11)
+    assert.equal(harmony.projectedInk(1, false).sampleY, 0)
+  }
+  props.nativeInsets.value = {}
   props.floating.value = false
-  assert.equal(harmony.workbenchRail.value, false)
-  assert.equal(android.workbenchRail.value, false)
+  assert.equal(harmony.projectedInk(0, false).sampleY, -12 * .56)
   props.floating.value = true
   dock.face.value = null
-  delete props.nativeInsets.value['--mobile-workbench-nav-label']
   assert.equal(android.castShadow.value, true)
   assert.equal(android.plateStyle.value.boxShadow, 'none')
   props.shadowFallback.value = true
@@ -587,18 +582,17 @@ test('a delayed release draw does not lower the glass for the entire interval be
   }
 })
 
-test('Android and Harmony match the H5 resting inset without moving the optical track', () => {
-  for (const renderer of ['Vapor', 'Android']) {
+test('H5 and Vapor keep the resting fill centred on the optical track including the rail border', () => {
+  for (const renderer of ['H5', 'Vapor', 'Android']) {
     const { dock } = harness(-1, undefined, undefined, renderer)
-    const { top, left, height, width } = dock.style.value
-    const border = 1
-    assert.equal(border + parseFloat(top) + parseFloat(height) / 2, 62 / 2)
-    assert.equal(border + parseFloat(left) + parseFloat(width) / 2, 8 + 80 / 2)
-    assert.equal(dock.restingStyle.value.top, '4px')
-    assert.equal(dock.restingStyle.value.height, '54px')
+    for (const style of renderer === 'H5' ? [dock.style] : [dock.style, dock.restingStyle, dock.raisedStyle]) {
+      const { top, left, height, width } = style.value
+      const border = 1
+      assert.equal(border + parseFloat(top), 4)
+      assert.equal(border + parseFloat(top) + parseFloat(height) / 2, 62 / 2)
+      assert.equal(border + parseFloat(left) + parseFloat(width) / 2, 8 + 80 / 2)
+    }
   }
-  const web = harness(-1, undefined, undefined, 'H5')
-  assert.equal(web.dock.style.value.top, undefined)
 })
 
 test('a dock follows and magnifies the moving tab, then lands under the finger with a single navigation', async () => {

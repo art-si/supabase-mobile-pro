@@ -1,6 +1,6 @@
 import { coreSource, coreSourcePath, coreStylePaths } from '../mobile-core-source.mjs'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { test } from 'node:test'
@@ -10,6 +10,43 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { glassScript } from './glass-platform.mjs'
 
 const { preprocess } = createRequire(import.meta.url)('@dcloudio/uni-cli-shared/lib/preprocess')
+
+test('phone-only fields request the numeric native keyboard without restricting account identifiers or web OTP', () => {
+  const source = coreSource('components/MobileField.vue')
+  const typeSource = source.slice(source.indexOf('const type = computed('), source.indexOf('</script>'))
+  for (const platform of ['APP_HARMONY', 'APP_ANDROID', 'H5']) {
+    const get = Function('props', 'computed', glassScript(typeSource, platform) + '\nreturn type.value')
+    const kind = (inputmode, autocomplete) => get({ inputmode, autocomplete }, computed)
+    assert.equal(kind('tel', 'tel'), platform === 'H5' ? 'text' : 'number')
+    assert.equal(kind('tel', 'username'), 'text')
+    assert.equal(kind('text', 'username'), 'text')
+    assert.equal(kind('numeric', 'one-time-code'), platform === 'H5' ? 'text' : 'number')
+  }
+})
+
+test('Android glass layers repaint once on return without a duplicate first paint', () => {
+  const source = coreSource('native-glass-return.ts')
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  })
+  const api = {}
+  let show, hide, draws = 0
+  Function('exports', 'require', outputText)(api, () => ({
+    onPageShow: fn => { show = fn }, onPageHide: fn => { hide = fn }
+  }))
+  api.useNativeGlassReturn(() => { draws++ })
+  show()
+  assert.equal(draws, 0)
+  for (const count of [1, 2]) {
+    hide(); hide(); show(); show()
+    assert.equal(draws, count)
+  }
+  for (const name of ['MobileGlassInputLayer','MobileGlassRim']) {
+    const script = coreSource('components/' + name + '.vue').split('</script>')[0]
+    assert.match(glassScript(script, 'APP_ANDROID'), /useNativeGlassReturn\(/)
+    assert.doesNotMatch(glassScript(script, 'APP_HARMONY'), /useNativeGlassReturn\(/)
+  }
+})
 
 test('native grouped field errors match the glass alert while preserving plain and slotted fields', async () => {
   const field = coreSource('components/MobileField.vue')
@@ -238,7 +275,7 @@ test('Vapor multiline editors and prompts follow the field font without taking o
       ? preprocess(source, { APP:false, APP_HARMONY:false, VUE3_VAPOR:false, MP_WEIXIN:true }, { type:'js' })
       : glassScript(source, target)
     const { outputText } = ts.transpileModule(script, { compilerOptions:{ target:ts.ScriptTarget.ES2022 } })
-    const setup = Function('props', 'computed', 'nativeInsets', '__MOBILE_TMS_SC__',
+    const setup = Function('props', 'computed', 'nativeInsets', '__MOBILE_TMS_SC__', 'glass',
       outputText + '\nreturn { inputTextStyle, placeholderStyle, textareaControlStyle, textareaWrapStyle, textareaPlaceholder }')
     const props = reactive({ multiline:true, multilineRows:3, placeholder:'第一行\n第二行' })
     if (target === 'H5' || target === 'MP_WEIXIN') {
@@ -252,7 +289,27 @@ test('Vapor multiline editors and prompts follow the field font without taking o
     }
     for (const weights of [null, [400, 500, 700]]) {
       const palette = ref({ '--mobile-type-input':'20px', '--mobile-workspace-muted':'#556677' })
-      const view = setup(props, computed, palette, weights)
+      const glass = ref(true)
+      const view = setup(props, computed, palette, weights, glass)
+      props.plain = false
+      props.multilineRows = undefined
+      assert.equal(view.textareaWrapStyle.value.height, 'var(--mobile-field-grouped-textarea-height, 132px)')
+      palette.value['--mobile-type-input'] = '15px'
+      assert.equal(view.textareaWrapStyle.value.height, 'var(--mobile-field-grouped-textarea-height, 109.6px)')
+      props.multilineRows = 2
+      props.multilineMinHeight = 68
+      assert.equal(view.textareaWrapStyle.value.height, '68px')
+      if (target === 'APP_ANDROID') {
+        assert.equal(view.textareaControlStyle.value.paddingTop, '5px')
+        assert.equal(view.textareaControlStyle.value.paddingBottom, '5px')
+      }
+      props.multilineRows = undefined
+      props.multilineMinHeight = undefined
+      glass.value = false
+      assert.equal(view.textareaWrapStyle.value.height, 'var(--mobile-field-grouped-textarea-height, 100px)')
+      palette.value['--mobile-type-input'] = '20px'
+      props.multilineRows = 3
+      glass.value = true
       const fallback = weights ? 'TmsSC400' : 'sans-serif'
       for (const plain of [false, true]) {
         props.plain = plain
@@ -263,7 +320,7 @@ test('Vapor multiline editors and prompts follow the field font without taking o
           assert.equal(view.inputTextStyle.value.fontFamily, fontFamily)
           assert.equal(view.placeholderStyle.value, 'color:#556677;font-size:20px;font-family:' + fontFamily + ';')
           assert.equal(view.textareaPlaceholder.value, target === 'APP_HARMONY' ? '' : props.placeholder)
-          assert.equal(view.textareaWrapStyle.value.height, '106px')
+          assert.equal(view.textareaWrapStyle.value.height, target === 'APP_ANDROID' && !plain ? '127px' : '106px')
           assert.equal(view.textareaWrapStyle.value.overflow, plain ? 'hidden' : undefined)
         }
       }
@@ -422,54 +479,61 @@ test('native glass login, input and textarea retain their material without paint
   assert.match(login, /\.login-wb-lens \{[^}]*border-color: var\(--mobile-glass-field-edge, var\(--mobile-glass-panel-edge, var\(--mobile-workspace-line,[^}]*height: 48px;/)
 })
 
-test('Harmony paints the 2px validation outline outside only the single-line glass frame', () => {
-  const harmony = { APP: true, APP_HARMONY: true, VUE3_VAPOR: true }
+test('Android and Harmony render the 2px validation outline outside only the single-line glass frame', () => {
   for (const name of ['MobileField', 'MobileLogin']) {
     const source = coreSource('components/' + name + '.vue')
     const template = source.slice(source.indexOf('<template>'), source.lastIndexOf('</template>'))
     const css = componentCss(name)
-    for (const flags of [{ H5: true }, { APP: true, APP_ANDROID: true, VUE3_VAPOR: true }, { MP_WEIXIN: true }]) {
+    for (const flags of [{ H5: true }, { APP: true, APP_ANDROID: true, VUE3_VAPOR: false }, { MP_WEIXIN: true }]) {
       assert.doesNotMatch(preprocess(template, flags, { type: 'html' }), /__error-outline/)
       assert.doesNotMatch(preprocess(css, flags, { type: 'css' }), /__error-outline/)
     }
-    const html = preprocess(template, harmony, { type: 'html' })
-    const native = preprocess(css, harmony, { type: 'css' })
-    const ring = native.match(/__error-outline\s*\{([^}]+)\}/)?.[1] ?? ''
-    assert.match(ring, /position: absolute/)
-    assert.match(ring, /pointer-events: none/)
-    assert.match(ring, /border: 2px solid var\(--mobile-field-error,/)
-    assert.match(ring, /border-radius: 26px/)
-    for (const side of ['top', 'right', 'bottom', 'left']) assert.ok(ring.includes(side + ': -3px'))
-    const conditions = [...html.matchAll(/<view v-if="([^"]+)" class="[^"]+__error-outline" aria-hidden="true"/g)].map(match => match[1])
-    if (name === 'MobileField') {
-      assert.deepEqual(conditions, ['glassFrame && error'])
-      assert.ok(html.indexOf('__error-outline') > html.indexOf('mobile-field__input-wrap--single'))
-      assert.match(native, /\.mobile-field__input-wrap--frost\.mobile-field__input-wrap--error\s*\{\s*border-color: transparent;/)
-    } else {
-      assert.deepEqual(conditions, ['isWorkbench && glass && accountError', 'isWorkbench && glass && passwordError'])
-      assert.ok(html.indexOf('__error-outline') < html.indexOf('login-account-clear'))
-      assert.match(native, /\.login-wb-lens\.login-wb-field-error\s*\{[^}]*border-color: transparent;/)
+    for (const target of ['APP_ANDROID', 'APP_HARMONY']) {
+      const flags = { APP: true, [target]: true, VUE3_VAPOR: true }
+      const html = preprocess(template, flags, { type: 'html' })
+      const native = preprocess(css, flags, { type: 'css' })
+      const ring = native.match(/__error-outline\s*\{([^}]+)\}/)?.[1] ?? ''
+      assert.match(ring, /position: absolute/)
+      assert.match(ring, /pointer-events: none/)
+      assert.match(ring, /border: 2px solid var\(--mobile-field-error,/)
+      assert.match(ring, /border-radius: 26px/)
+      for (const side of ['top', 'right', 'bottom', 'left']) assert.ok(ring.includes(side + ': -3px'))
+      const conditions = [...html.matchAll(/<view v-if="([^"]+)" class="[^"]+__error-outline" aria-hidden="true"/g)].map(match => match[1])
+      if (name === 'MobileField') {
+        assert.deepEqual(conditions, ['glassFrame && error'])
+        assert.ok(html.indexOf('__error-outline') > html.indexOf('mobile-field__input-wrap--single'))
+        assert.match(native, /\.mobile-field__input-wrap--frost\.mobile-field__input-wrap--error\s*\{\s*border-color: transparent;/)
+      } else {
+        assert.deepEqual(conditions, ['isWorkbench && glass && accountError', 'isWorkbench && glass && passwordError'])
+        assert.ok(html.indexOf('__error-outline') < html.indexOf('login-account-clear'))
+        assert.match(native, /\.login-wb-lens\.login-wb-field-error\s*\{[^}]*border-color: transparent;/)
+      }
     }
   }
 })
 
-test('Harmony auth checkboxes can paint past their shared left edge without moving the tap target', () => {
+test('Vapor paired fields keep the glass shadow visible across both columns', () => {
+  const row = componentCss('MobileControlRow')
+  for (const harmony of [true, false]) {
+    const css = preprocess(row, { APP:true, VUE3_VAPOR:true, APP_HARMONY:harmony, APP_ANDROID:!harmony }, { type:'css' })
+    assert.match(css, /\.mobile-control-row,\s*\.mobile-control-row__flow,\s*\.mobile-control-row__column\s*\{\s*overflow:\s*visible;/)
+  }
+})
+
+test('Vapor auth checkboxes can paint past their shared left edge without moving the tap target', () => {
   const native = (css, harmony = true) => preprocess(css, {
     APP: true, VUE3_VAPOR: true, APP_HARMONY: harmony, APP_ANDROID: !harmony,
   }, { type: 'css' })
   const checkbox = componentCss('MobileCheckbox')
   const row = /\.mobile-checkbox\s*\{\s*overflow:\s*visible;\s*\}/
   assert.match(native(checkbox), row)
-  assert.doesNotMatch(native(checkbox, false), row)
+  assert.match(native(checkbox, false), row)
   assert.match(native(checkbox), /\.mobile-checkbox__native-host\s*\{[^}]*overflow:\s*visible/)
   assert.match(native(checkbox), /\.mobile-checkbox__canvas\s*\{[^}]*pointer-events:\s*none/)
   const login = native(componentCss('MobileLogin'))
   assert.match(login, /\.login-wb-form,\s*\.login-wb-options,\s*\.login-wb-remember\s*\{\s*overflow:\s*visible;\s*\}/)
-  const register = new URL('../../modules/supabase-mobile-workspace/src/pages/register/index.vue', import.meta.url)
-  if (existsSync(register)) {
-    const css = readFileSync(register, 'utf8').split('<style scoped>')[1].split('</style>')[0]
-    assert.match(native(css), /\.registration,\s*\.registration__form,\s*\.registration__consent\s*\{\s*overflow:\s*visible;\s*\}/)
-  }
+  const register = componentCss('MobileRegistrationForm')
+  assert.match(native(register), /\.registration,\s*\.registration__form,\s*\.registration__consent\s*\{\s*overflow:\s*visible;\s*\}/)
 })
 
 test('Vapor glass uses the dark-aware shell material without overriding the primary ink', () => {
