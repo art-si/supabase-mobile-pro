@@ -21,7 +21,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
  */
 // H5 adapter for bilalgursen/liquid-glass. See vendor/liquid-glass/LICENSE.
-// Only the control's own labels, icons and colors enter the two textures.
+// Business controls only sample their own labels, icons and opted-in decoration.
 import { glassField, glassSearch, glassBrand, glassBevel, paintCardLight } from '../render/glass-surface'
 import { TAB_BAR } from '../../../vendor/liquid-glass/glass-tab-bar-motion'
 import { bindGlassLens } from '../../../vendor/liquid-glass/glass-lens'
@@ -35,9 +35,9 @@ import { createMorph, popupCSS } from '../../../vendor/liquid-glass/glass-popup'
 import { bindGlassMotion, glassGrowth } from './render/web-glass-motion'
 import { badgeInk, badgeMotion } from '../models/glass-badge-model'
 import { createAdapting, readLevels } from '../../../vendor/liquid-glass/glass-adapt'
-import { faceOf, FROSTED, PANEL_DARK } from '../../../vendor/liquid-glass/glass-surface'
 import { inputShape } from '../motion/glass-input-motion'
-import { getGlassEngine, GLOW, lerp, SPRINGS, stepSpring, surfaceColorOf, type GlassEngine, type GlassView, type Rgb } from '../../../vendor/liquid-glass/engine'
+import { faceOf, frameOf, FROSTED, PANEL_DARK } from '../../../vendor/liquid-glass/glass-surface'
+import { cohesionSoftness, getGlassEngine, GLOW, lerp, PULL, SPRINGS, stepSpring, surfaceColorOf, type GlassEngine, type GlassView, type Rgb } from '../../../vendor/liquid-glass/engine'
 
 const segments = '.mobile-native-directory-tabs:not(.tabs--inline),.mobile-segmented--single-row.mobile-segmented--enabled,.mobile-appearance-mode__choices'
 const dock = '.bottom-nav__bar--spring'
@@ -57,6 +57,50 @@ const overlayPanel = '.glass-toast--lit,.mobile-confirm--glass'
 // sample a form, its labels, business data or other page siblings.
 function decoration(host:HTMLElement) {
   return host.closest('[data-glass-scene]')?.querySelector<HTMLElement>(':scope > [data-glass-decor][aria-hidden="true"]')
+}
+// The React documentation reflects adjacent printed examples in clear rims.
+// Keep the source list local to that example. Never include selected values,
+// open notices, the colour inputs or the surrounding workspace.
+function exampleMirrors(host:HTMLElement) {
+  const scene = host.closest('.paired[data-glass-scene]')
+  if (!scene) return []
+  if (scene.matches('.glass-select-basic,.glass-select-search')) {
+    const label = host.closest('.speed')?.querySelector<HTMLElement>(':scope > .mobile-field__label')
+    return label ? [label] : []
+  }
+  if (scene.matches('.glass-sweep-options') && host.matches(segments)) {
+    const colours = scene.querySelector<HTMLElement>('.kit-wave-colors')
+    return colours ? [colours] : []
+  }
+  if (host.matches('.glass-toast--lit')) {
+    // The static demo trigger is behind the stack. Never sample an earlier
+    // notification, the custom reply, or a surrounding application screen.
+    if (scene.matches('.glass-toast-basic')) return Array.from(scene.querySelectorAll<HTMLElement>(':scope > .kit-open'))
+    if (scene.matches('.glass-toast-types')) return Array.from(scene.querySelectorAll<HTMLElement>(':scope > .kit-types > .sample-btn'))
+    return []
+  }
+  if (scene.matches('.glass-toast-types') && host.matches('.kit-types > .sample-btn')) {
+    return Array.from(scene.querySelectorAll<HTMLElement>('.kit-types > .sample-btn')).filter(peer => peer !== host)
+  }
+  return []
+}
+
+type MirrorBox = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>
+function facePadding(face: ReturnType<typeof faceOf>) {
+  return Math.ceil(2.5 * Math.max(FROSTED.frost, face.frost ?? 0, face.shadow.sigma)) + 2
+}
+function mirrorExamples(ctx:CanvasRenderingContext2D, sources:HTMLElement[], box:MirrorBox, reach:number, joined?:Element[]) {
+  for (const peer of sources) {
+    if (joined?.includes(peer)) continue
+    // Only the five static Toast examples mirror each other's glass. Let
+    // drawDom settle the neighbouring lens before copying its current frame.
+    const lens = peer.matches('.kit-types > .sample-btn[data-material="clear"]')
+      ? peer.querySelector(':scope > canvas[data-glass-lens]') : null
+    drawAround(ctx,peer,box,reach,{
+      skip: el => el.matches('[data-glass-skip],input,textarea,video,img,[contenteditable]') ||
+        (el instanceof HTMLCanvasElement && el !== lens),
+    })
+  }
 }
 // The widget demo has several frosted panels on one decorative background.
 // Their silhouettes change the light along adjacent edges. Only use the
@@ -83,11 +127,11 @@ function paintCardSilhouettes(ctx:CanvasRenderingContext2D, host:HTMLElement, bo
 // Read only box geometry and a solid CSS colour. No DOM snapshot, canvas,
 // user text, icons, images or contents of adjacent controls enter this pass.
 const pigment = ':is(.mobile-action:is([data-material="tinted"],.primary,.mobile-action--primary):not([data-glass-skip]),.glass-buttons--lit:not([data-material="clear"]),.glass-menu[data-glass-fill])'
-function mirrorPigment(ctx:CanvasRenderingContext2D, peers:HTMLElement[], box:DOMRect, pad:number, reach:number) {
+function mirrorPigment(ctx:CanvasRenderingContext2D, peers:HTMLElement[], box:MirrorBox, reach:number) {
   for (const peer of peers) {
     const r = peer.getBoundingClientRect()
-    if (!r.width || !r.height || r.left > box.right + reach || r.right < box.left - reach ||
-        r.top > box.bottom + reach || r.bottom < box.top - reach) continue
+    if (!r.width || !r.height || r.left > box.left + box.width + reach || r.right < box.left - reach ||
+        r.top > box.top + box.height + reach || r.bottom < box.top - reach) continue
     const style = getComputedStyle(peer)
     if (style.visibility !== 'visible') continue
     const radius = Math.min(parseFloat(style.borderTopLeftRadius) || 0,r.width/2,r.height/2)
@@ -96,9 +140,9 @@ function mirrorPigment(ctx:CanvasRenderingContext2D, peers:HTMLElement[], box:DO
     // Painted group hosts have a transparent background once the lens is ready.
     ctx.fillStyle = peer.matches('.glass-buttons--lit,.glass-menu')
       ? style.getPropertyValue('--glass-group-fill').trim() || '#fff'
-      : style.backgroundColor
+      : style.getPropertyValue('--glass-button-fill').trim() || style.backgroundColor
     ctx.beginPath()
-    ctx.roundRect(r.left-box.left+pad,r.top-box.top+16,r.width,r.height,radius)
+    ctx.roundRect(r.left-box.left,r.top-box.top,r.width,r.height,radius)
     ctx.fill()
     ctx.restore()
   }
@@ -167,24 +211,30 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
   const flow = host.matches(badge)
   const merge = host.matches(action)
   const input = host.matches(field)
+  const fieldExample = input && host.closest('.paired[data-glass-scene]:is(.glass-input-basic,.glass-search-basic)')
   const businessSearch = input && host.hasAttribute('data-mobile-search-results')
   const scopes = input && (businessSearch || host.closest('.glass-search')) ? searchDroplets(host, businessSearch) : undefined
   const multiline = input && host.classList.contains('mobile-field__textarea-wrap')
   let insetField = false
   let separated = input && Boolean(host.querySelector(clear))
-  // GlassToast and GlassDialog use the same stationary radial optics as
-  // the accordion. Keep the real page blur underneath their perimeter.
+  // GlassToast and GlassDialog share the accordion's radial bend, but use
+  // frameOf for their rim. The accordion alone has a tinted hairline.
   const overlay = host.matches(overlayPanel)
+  const demoToast = overlay && host.matches('.glass-toast--lit') &&
+    !!host.closest('.paired[data-glass-scene]:is(.glass-toast-basic,.glass-toast-types)')
   const fold = overlay || host.matches(accordion)
   const frosted = fold || host.matches(card)
   const tile = fold && host.classList.contains('glass-fold__tile')
   let corners: [number,number,number,number] | undefined
-  const decor = !overlay && (tabs || frosted || input || flow || host.dataset.material === 'clear') ? decoration(host) : null
+  const decor = (!overlay || demoToast) && (tabs || frosted || input || flow || host.dataset.material === 'clear') ? decoration(host) : null
   const shared = host.matches(group)
   const carousel = shared ? host.closest('.glass-carousel--lit') : null
   const floatingBar = shared && host.classList.contains('tab-bar')
   const clearButton = tabs || !!carousel || isClearAction(host)
+  const mirrors = clearButton || demoToast ? exampleMirrors(host) : []
   const staticButton = !tabs && !carousel && (host.matches(button) || clearButton)
+  const sampleButton = staticButton && host.matches('.paired :is(.sample-btn,.subscribe)')
+  let stretchRoom = 0
   // A sustained touch on a brand button otherwise combines both white
   // pointer light and the full GLOW flash behind small, light labels.
   const brandAction = staticButton && !clearButton && !host.closest('.paired')
@@ -232,6 +282,7 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
   let width = 0, height = 0, cell = 0, selected = -1
   let pointer = -1, hovering = false, active = false
   let color: Rgb = [1, 1, 1], surface: Rgb = [1, 1, 1]
+  let sampleBorder: Rgb | undefined
   let options: HTMLElement[] = []
   const railInk = rail ? document.createElement('canvas') : null
   let railInkDirty = true
@@ -369,13 +420,21 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
       // Portal styles clear the backing fill once the lens is painted.
       // A resize must retain the original tint of its primary action.
       const primary = host.matches('.mobile-calendar__action--confirm,.mobile-time__button.mobile-action--primary')
-      const fill = css.backgroundColor
+      const fill = css.getPropertyValue('--glass-button-fill').trim() || css.backgroundColor
       const transparent = fill === 'transparent' || fill === 'rgba(0, 0, 0, 0)'
       // Resizing a painted sheet (keyboard, snap or reopen) can clear the CSS
       // fill. The transparent colour's RGB components are black, not its tint.
       const themeAction = transparent && host.matches('.mobile-action--primary,.primary,[class*="-primary-action"]')
       const tint = (primary || themeAction) && css.getPropertyValue('--mobile-workspace-accent').trim()
       if (tint || !transparent) color = rgb(engine, tint || fill)
+      if (sampleButton) {
+        const border = css.getPropertyValue('--glass-button-border').trim()
+        sampleBorder = undefined
+        if (border) {
+          const [r,g,b,a] = engine.resolveColor(border)
+          sampleBorder = [lerp(color[0],r,a),lerp(color[1],g,a),lerp(color[2],b,a)]
+        }
+      }
     }
     view.dirty = true
     engine.wake()
@@ -590,15 +649,22 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
         const softness = 34 * .6 * (insetField ? 1 : 4.17)
         const offset = 22 * .5 * (insetField ? 1 : 1.82)
         const spread = Math.ceil(unit * softness * 1.5) + 8
-        // An oversized absolute canvas contributes to scrollWidth in WebViews.
-        const side = Math.max(0, Math.floor(Math.min(spread, bounds.left, document.documentElement.clientWidth - bounds.right)))
-        const top = Math.ceil(spread / 3)
-        const bottom = Math.round(unit * (offset * 1.6 + softness * 1.5) + h * .08) + 12
+        // The examples already clip the whole stage. Outside it the canvas
+        // must stay within the viewport so it cannot extend the scroll area.
+        const side = fieldExample ? spread
+          : Math.max(0, Math.floor(Math.min(spread, bounds.left, document.documentElement.clientWidth - bounds.right)))
+        // GlassInput and GlassSearch use the same hybrid face. In dark
+        // mode GlassLayer uses the field's own tint to set its rim light.
+        const face = insetField ? undefined : faceOf('hybrid', width, h, darkSurface)
+        if (face?.kitLight !== undefined) face.kitLight = .74
+        const room = face ? facePadding(face) : 0
+        const top = Math.max(room, Math.ceil(spread / 3))
+        const bottom = face ? room + face.shadow.y : Math.round(unit * (offset * 1.6 + softness * 1.5) + h * .08) + 12
         const scene = host.parentElement
         return {
           left: -side, top: -top, width: width + 2 * side, height: h + top + bottom,
           cx: cx + side, cy: h / 2 + top, hx: hx - gap / 2, hy, radius: multiline || scopes ? 24 : 999, bodyX: -gap / 2,
-          face: insetField ? undefined : faceOf('hybrid', width, h, darkSurface),
+          face,
           droplets: scopes?.paint(width),
           droplet: drop && split > .001 ? { x: width / 2 - h / 2, r: hy, k: h * drop.softness } : undefined,
           unit, bevel: glassBevel, shadow: .12 * .55 * (insetField ? 1 : 1.74), shadowSoftness: softness,
@@ -611,6 +677,18 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
           outline: insetField ? undefined : { color: [0, 0, 0], alpha: .13, width: .85 },
           color, surface, edgeClear: .2,
           pointerLight: true, cursorLight: true, screenX: bounds.left + cx, screenY: bounds.top + h / 2,
+          reflection: peers.length ? {
+            height: h,
+            paint(around, reach) {
+              const box = {
+                left: bounds.left + (bounds.width - width) / 2 - side,
+                top: bounds.top + (bounds.height - h) / 2 - top,
+                width: width + 2 * side, height: h + top + bottom,
+              }
+              if (decor) drawAround(around, decor, box, reach, {})
+              mirrorPigment(around, peers, box, reach)
+            },
+          } : undefined,
           refraction: {
             paint(back) {
               // Never sample form values or adjacent content into the texture.
@@ -635,21 +713,34 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
       }
       // Match GlassLayer's sampling origin and shadow extent, including the
       // fractional drop on cards whose shorter side is between 64 and 160px.
-      const cardRoom = frostedCard && face
-        ? Math.ceil(2.5 * Math.max(FROSTED.frost, face.frost ?? 0, face.shadow.sigma)) + 2 : 0
-      const bottom = cardRoom && face ? cardRoom + face.shadow.y : floatingBar ? 80 : 48
-      const side = floatingBar ? 64 : cardRoom || (frosted && !fold && !decor ? 0 : rail || (frosted && !fold) ? 20
+      const faceRoom = (frostedCard || sampleButton || carousel || mirrors.length) && face ? facePadding(face) : 0
+      // Like GlassLayer, keep the maximum stretch once a pull starts. The
+      // canvas must not resize on every frame while the pointer is moving.
+      if (sampleButton && !stretchRoom && view.pulled && (view.pulled.sx !== 1 || view.pulled.sy !== 1)) {
+        stretchRoom = Math.max(width,h) <= PULL.smallUntil ? PULL.smallStretchMax : PULL.stretchMax
+        view.dirty = true
+      }
+      const bridge = sampleButton ? Math.ceil(cohesionSoftness(h) / 4) + 3 : 0
+      // GlassCarouselIndicators does not swell. The reflection mip levels
+      // depend on the texture extent, even when the visible pill is unchanged.
+      const pager = carousel && host.classList.contains('glass-carousel__dots')
+      const bottom = faceRoom && face ? faceRoom + face.shadow.y : floatingBar ? 80
+        : pager || sampleButton ? Math.round((verticalPager ? width : height) * .8 + 4) : 48
+      const side = sampleButton ? Math.max(8,faceRoom,bridge,Math.ceil(hx * (1 + stretchRoom) - width / 2 + 2))
+        : pager ? 8 : floatingBar ? 64 : faceRoom || (frosted && !fold && !decor ? 0 : rail || (frosted && !fold) ? 20
         : Math.max(0, Math.floor(Math.min(20, bounds.left, document.documentElement.clientWidth - bounds.right))))
       const unit = (verticalPager ? width : h) / (rail ? 80 : 120)
       const shaped = (interactive || tabs) && corner !== 999
       const radius = shaped ? corner * (2 * hy / h) : corner
       const bevel = lerp(50.4, 62, p)
       const bud = arrival?.geometry(width, height)
-      const left = side + (bud?.left ?? 0), top = (floatingBar ? 64 : cardRoom || 16) + (bud?.top ?? 0)
+      const above = sampleButton ? Math.max(10,faceRoom,bridge,Math.ceil(hy * (1 + stretchRoom) - height / 2 + 2))
+        : pager ? 10 : floatingBar ? 64 : faceRoom || 16
+      const left = side + (bud?.left ?? 0), top = above + (bud?.top ?? 0)
       const rise = bud?.rise ?? 0, aside = bud?.aside ?? 0
       // The renderer measures whole layout pixels. Centre both reads on the
-      // actual on-screen card, even when text produces a fractional height.
-      const cardBox = frostedCard && decor ? {
+      // actual on-screen surface, even when text produces a fractional height.
+      const sampleBox = demoToast || (frostedCard && decor) || (clearButton && (decor || peers.length || mirrors.length)) ? {
         left: bounds.left + (bounds.width - width) / 2 - left,
         top: bounds.top + (bounds.height - height) / 2 - top,
         width: width + left + side, height: height + top + bottom,
@@ -659,6 +750,7 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
         top: -top - (borderBox ? host.clientTop : 0),
         width: width + left + side, height: height + top + bottom,
         face,
+        frame: overlay ? frameOf(darkCard) : undefined,
         cx: cx + left, cy: cy + top - rise/2, hx: hx + (aside - gap)/2, hy: hy + rise/2,
         radius, corners, bodyX: -(gap + aside)/2, droplets: bud?.droplets,
         droplet: split > .01 ? { x: width/2 - h/2, r: h/2, k: h * split * (.18 + .32*(1-split)) } : undefined,
@@ -673,8 +765,9 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
         } : undefined,
         tune: frosted ? { frostEdge:fold ? 1.15 : 1, saturation:1.5, bendDepth:.7, bendCurve:12 }
           : brandAction ? glassBrand : undefined,
-        border: frosted && darkCard ? [1,1,1] : fold ? [0,0,0] : undefined,
-        borderAlpha:fold ? (darkCard ? .79 : .08) : darkCard ? cardEdge : 0, borderWidth:fold ? .3 : .95,
+        border: overlay ? undefined : frosted && darkCard ? [1,1,1] : fold ? [0,0,0] : sampleBorder,
+        borderAlpha:sampleBorder ? 1 : fold ? (darkCard ? .79 : .08) : darkCard ? cardEdge : 0,
+        borderWidth:sampleBorder ? 1 : fold ? .3 : .95,
         outline: frosted && !fold && darkCard ? { color:[0,0,0], width:.1, alpha:.17 } : undefined,
         // Use the screen centre after growth and ancestor transforms, as GlassLayer does.
         screenX: bounds.left + (interactive ? bounds.width / 2 : cx),
@@ -686,23 +779,24 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
           paint(around,reach) {
             const face=carousel.querySelector('.glass-carousel__face--current')
             if (face && !face.querySelector('input,textarea,video,[contenteditable]')) {
-              drawAround(around,face,{left:bounds.left-left,top:bounds.top-top,width:width+left+side,height:height+top+48},reach,{})
+              drawAround(around,face,{left:bounds.left-left,top:bounds.top-top,width:width+left+side,height:height+top+bottom},reach,{})
             }
           }
-        } : cardBox && decor ? {
+        } : frostedCard && sampleBox && decor ? {
           // The frosted rim reflects nearby colour separately from the blurred
           // backdrop. Both reads use the same decoration and panel outlines.
           height: h,
           live: !staticOnly && host.dataset.backdrop === 'live',
           paint(around,reach) {
-            drawAround(around,decor,cardBox,reach,{})
-            paintCardSilhouettes(around,host,cardBox,darkSurface)
+            drawAround(around,decor,sampleBox,reach,{})
+            paintCardSilhouettes(around,host,sampleBox,darkSurface)
           },
-        } : clearButton && (decor || peers.length) ? {
+        } : clearButton && sampleBox ? {
           height:h,
           paint(around,reach) {
-            if (decor) drawAround(around,decor,{left:bounds.left-left,top:bounds.top-top,width:width+left+side,height:height+top+bottom},reach,{})
-            mirrorPigment(around,peers,bounds,side,reach)
+            if (decor) drawAround(around,decor,sampleBox,reach,{})
+            mirrorExamples(around,mirrors,sampleBox,reach)
+            mirrorPigment(around,peers,sampleBox,reach)
           }
         } : undefined,
         refraction: frosted ? {
@@ -712,8 +806,9 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
             if (decor || fold || !host.hasAttribute('data-backdrop')) {
               back.fillStyle = 'rgb(' + surface.map(v => Math.round(v * 255)).join(',') + ')'
               back.fillRect(0,0,width+side*2,height+top+bottom)
-              if (decor) drawDom(back, decor, {origin:cardBox ?? {left:bounds.left-left,top:bounds.top-top}})
-              if (cardBox) paintCardSilhouettes(back,host,cardBox,darkSurface)
+              if (decor) drawDom(back, decor, {origin:sampleBox ?? {left:bounds.left-left,top:bounds.top-top}})
+              if (demoToast && sampleBox) mirrorExamples(back,mirrors,sampleBox,0)
+              if (frostedCard && sampleBox) paintCardSilhouettes(back,host,sampleBox,darkSurface)
               if (adaptive && performance.now() >= nextReading) {
                 // Sample only the opted-in decoration already painted above.
                 nextReading = performance.now() + 120
@@ -742,8 +837,9 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
         } : clearButton ? {
           paint(back) {
             back.fillStyle = 'rgb(' + surface.map(v => Math.round(v * 255)).join(',') + ')'
-            back.fillRect(0, 0, width + left + side, height + top + (floatingBar ? 80 : 48))
-            if (decor) drawDom(back,decor,{origin:{left:bounds.left-left,top:bounds.top-top}})
+            back.fillRect(0, 0, width + left + side, height + top + bottom)
+            if (decor) drawDom(back,decor,{origin:(mirrors.length || sampleButton) && sampleBox ? sampleBox : {left:bounds.left-left,top:bounds.top-top}})
+            if (sampleBox && mirrors.length) mirrorExamples(back,mirrors,sampleBox,0,view.near)
           },
           refract:lerp(44,37,p), magnify:0, dispersion:.12, blurCenter:.35, blurEdge:2.2,
           frost:face ? 0 : limit(Number(host.dataset.tint ?? .6)), blur:face ? FROSTED.frost : 0,
@@ -819,10 +915,13 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
   const resize = new ResizeObserver(() => measure(false))
   // A flex row can reflow or change colour without resizing the clear
   // button. Rebuild its small list only on sibling changes, never per frame.
-  const row = clearButton && staticButton ? host.parentElement : null
+  // The email example can mirror the Subscribe button's solid colour, never
+  // the field, its contents, the validation message or a business form.
+  const row = fieldExample ? fieldExample.querySelector<HTMLElement>(':scope > .subscription')
+    : clearButton && staticButton ? host.parentElement : null
   const refreshPeers = () => {
     if (!row) return
-    peers = Array.from(row.querySelectorAll<HTMLElement>(':scope > ' + pigment))
+    peers = Array.from(row.querySelectorAll<HTMLElement>(input ? ':scope > .subscribe.mobile-action--primary' : ':scope > ' + pigment))
       .filter(peer => peer !== host && !peer.matches(clearAction))
     view.dirty = true
     engine.wake()
@@ -837,6 +936,10 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
   if (row && neighbors) {
     refreshPeers()
     resize.observe(row)
+    if (input) {
+      row.addEventListener('transitionend', refreshPeers, listen)
+      row.addEventListener('transitioncancel', refreshPeers, listen)
+    }
     neighbors.observe(row,{childList:true, subtree:true, attributes:true,
       attributeFilter:['style','class','hidden','data-material','data-glass-skip','data-glass-fill']})
   }
@@ -914,6 +1017,19 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
     }, listen)
   }
   resize.observe(host)
+  // Palette selection changes the light under the tab bar without changing
+  // its size. Never observe another lens's canvas writes.
+  const refreshMirrors = () => {
+    view.repaint = true
+    view.dirty = true
+    engine.wake()
+  }
+  const palette = tabs && mirrors.length ? new MutationObserver(refreshMirrors) : undefined
+  for (const peer of mirrors) {
+    resize.observe(peer)
+    palette?.observe(peer,{subtree:true,attributes:true,attributeFilter:['aria-pressed']})
+    peer.addEventListener('transitionend',refreshMirrors,listen)
+  }
   if (scopes) resize.observe(scopes.panel)
   if (businessSearch) host.addEventListener('glass-search-measure', () => measure(false), listen)
   if (flow && hoverTarget !== host) resize.observe(hoverTarget)
@@ -954,6 +1070,7 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
       scopes?.dispose()
       arrival?.dispose()
       neighbors?.disconnect()
+      palette?.disconnect()
       follow.disconnect()
       visibility.disconnect()
       engine.remove(view)
@@ -1019,8 +1136,13 @@ export function attachWebGlass(root: HTMLElement, staticOnly = false, stillSurfa
         const mode = el.dataset.mobilePopup
         const opening = mode === 'grow' || mode === 'morph' ? mode : 'stretch'
         const decor = decoration(el)
+        const mirrors = exampleMirrors(el)
         const morph = createMorph(mode === 'select', opening, opening === 'morph' && !el.hasAttribute('data-dropdown') ? 'bottom' : 'top',
-          decor ? (back,left,top) => drawDom(back, decor, {origin:{left,top}}) : undefined)
+          decor ? (back,left,top) => drawDom(back, decor, {origin:{left,top}}) : undefined,
+          mirrors.length ? (around,box,reach) => {
+            if (decor) drawAround(around,decor,box,reach,{})
+            mirrorExamples(around,mirrors,box,reach)
+          } : undefined)
         controls.set(el, bindPopupTrigger(el, morph, popupCSS))
         return
       }

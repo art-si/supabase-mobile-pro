@@ -76,7 +76,7 @@ try {
     await advance(540)
     await all(header('Clear'))
     await advance(600)
-    for (const rows of stacks) await rows.first().waitFor({state:'hidden',timeout:3000})
+    for (const rows of stacks) await rows.first().waitFor({state:'hidden'})
     // The UI SDK pauses a queue whose window loses focus. Keep each
     // iframe active through its whole timeout before tapping the other.
     for (const [index,trigger] of triggers.entries()) {
@@ -95,13 +95,25 @@ try {
     await wait(900)
     // Moving focus to the second iframe dismisses the first menu.
     for (const [i,side] of sides.entries()) {
-      await tap(side.locator('[aria-label="More"]').last())
+      const frame = page.locator(i?'#right':'#left')
+      const rows = side.locator(i?'.glass-menu__option:visible':'[role^="menuitem"]:visible')
+      await tap(side.locator(i?'.paired.glass-menu-basic .glass-menu__trigger':'#root button[aria-label="More"]'))
+      await side.locator('[role="menu"]:visible').first().waitFor()
       await wait(700)
-      await tap(side.getByText('Move to',{exact:false}).filter({visible:true}).first())
-      await side.getByText('Archive',{exact:true}).first().waitFor({timeout:3000})
+      const move = rows.filter({hasText:'Move to'})
+      const archive = rows.filter({hasText:'Archive'})
+      await tap(move)
+      try {
+        await archive.waitFor()
+      } catch(error) {
+        data.missingBranch = { side:i?'pro':'official', expanded:await move.first().getAttribute('aria-expanded',{timeout:2000}).catch(()=>null),
+          menuCount:await side.locator('[role="menu"]:visible').count(), rows:await rows.count() }
+        await frame.screenshot({path:join(out,theme+'-layers-missing-branch.png')})
+        throw error
+      }
       await wait(650)
-      await page.locator(i?'#right':'#left').screenshot({path:join(out,theme+'-layers-menu-'+(i?'pro':'official')+'.png')})
-      if (!i) await tap(side.getByText('Archive',{exact:true}).first())
+      await frame.screenshot({path:join(out,theme+'-layers-menu-'+(i?'pro':'official')+'.png')})
+      if (!i) await tap(archive)
     }
     const panels = sides[1].locator('.mobile-sheet-frame__surface:visible')
     const menu = data.menu = await panels.evaluateAll(els => els.map(el => {
@@ -115,13 +127,13 @@ try {
     assert.ok(menu[0][2] <= menu[1][0] || menu[1][2] <= menu[0][0])
     const branch = sides[1].locator('[data-glass-branch]')
     await page.keyboard.press('ArrowLeft')
-    await panels.nth(1).waitFor({state:'hidden',timeout:2500})
+    await panels.nth(1).waitFor({state:'hidden'})
     assert.ok(await branch.evaluate(el=>el===document.activeElement))
     await page.keyboard.press('ArrowRight')
-    await panels.nth(1).waitFor({timeout:3000})
+    await panels.nth(1).waitFor()
     await wait(500)
     await tap(sides[1].getByText('Archive',{exact:true}))
-    await panels.first().waitFor({state:'hidden',timeout:3000})
+    await panels.first().waitFor({state:'hidden'})
     await page.close()
     console.log('PASS',theme)
   }

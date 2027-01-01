@@ -11,7 +11,7 @@ import { revealGlassPage } from '../../../composables/glass/glass-sweep'
 // #ifdef APP && VUE3-VAPOR || MP-WEIXIN
 import { watch } from 'vue'
 // #ifdef APP && VUE3-VAPOR
-import { nativeDisplayFonts, nativeOperationMetrics, nativeWorkbenchMetrics, nativeWorkspaceLoginMetrics } from '../../../utils/platform/native/native-style-tokens'
+import { nativeDisplayFonts, nativeOperationMetrics, nativeWorkbenchMetrics, nativeWorkbenchRailHeight, nativeWorkspaceLoginMetrics } from '../../../utils/platform/native/native-style-tokens'
 // #ifdef APP-ANDROID
 import { androidTextAdvances } from '../../../utils/platform/native/native-style-tokens'
 declare const __MOBILE_PRO_CJK_ADVANCE__: boolean
@@ -224,6 +224,18 @@ const providedStyles = computed<Record<string, string>>(() => {
   // Native descendants cannot select the H5 feed class through their host.
   // #ifdef APP-ANDROID || APP-HARMONY
   if (controlGlass.value && classes.includes('mobile-scene-feed')) styles['--mobile-scene-feed'] = '1'
+  // H5 workbench-material aligns labelled tabs even when the page handles
+  // bottom spacing itself or glass is off. Brand shells own their own spacing.
+  if (!props.brandDisplay && (workspaceAppearance || props.workbenchPreset)) {
+    styles['--mobile-workbench-nav-label'] = '1'
+    if (props.reserveBottomNav) {
+      const height = nativeWorkbenchRailHeight(styles, display?.settings.dock === '固定')
+      styles['--mobile-workbench-nav-space'] = (height + 12) + 'px'
+    }
+    // The fixed workbench uses the same glass plate even when a consumer
+    // handles its bottom inset itself. It has no travelling lens.
+    if (controlGlass.value && display?.settings.dock === '固定') styles['--mobile-workbench-rail'] = '1'
+  }
   if (controlGlass.value && props.reserveBottomNav && (props.workbenchPreset || classes.includes('workspace-hub'))) {
     styles['--mobile-workbench-rail'] = '1'
   }
@@ -432,6 +444,8 @@ const pageGlass = computed(() => {
 // #endif
 // Branded shells own their control surfaces. Business tools share their parent panel.
 provide('mobile-inline-actions', !props.brandDisplay)
+// The branded reading layout includes padding in its H5 control sizes.
+provide('mobile-reading-border-box', !!props.brandDisplay)
 // #ifdef APP-HARMONY && VUE3-VAPOR
 provide(workspaceScrollBodyKey, () => props.scrollBodyId)
 // #endif
@@ -648,11 +662,11 @@ onBeforeUnmount(() => { overlayReady.value = false })
 /* Reserve the same space exactly once. Floating glass can show the list
    behind the bar until the user scrolls the final row fully into view. */
 .mobile-workspace__scroll-body--above-nav {
-  margin-bottom: calc(76px + var(--mobile-safe-bottom, 0px));
+  margin-bottom: calc(var(--mobile-workbench-nav-space, 76px) + var(--mobile-safe-bottom, 0px));
 }
 /* #ifdef APP-HARMONY */
 .mobile-workspace__nav-space {
-  height: calc(76px + var(--mobile-safe-bottom, 0px));
+  height: calc(var(--mobile-workbench-nav-space, 76px) + var(--mobile-safe-bottom, 0px));
   flex-shrink: 0;
   pointer-events: none;
 }

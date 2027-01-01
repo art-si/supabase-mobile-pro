@@ -259,7 +259,7 @@ function turn() {
       <text class="glass-examples__heading">对话框与通知</text>
       <MobileAction tone="primary" class="glass-examples__button" block @click="dialog = true"><text class="glass-examples__primary">预览对话框</text></MobileAction>
       <MobileAction variant="link" block @click="announce('通知预览')">显示通知</MobileAction>
-      <MobileConfirmDialog v-model="dialog" title="查看通知效果？" message="仅在当前页面显示通知。"
+      <MobileConfirmDialog v-model="dialog" native-glass-pair title="查看通知效果？" message="仅在当前页面显示通知。"
         :destructive="false" confirm-text="查看通知" @confirm="announce('通知预览')" />
     </view>
     <view v-if="page === 'motion'" class="glass-examples__section">

@@ -98,7 +98,30 @@ test('Vapor links with a leading icon keep the link colour and bold label withou
   assert.match(native, /'mobile-action__icon-label-text--primary': tone === 'primary' && variant !== 'link'/)
   const binding = native.match(/<MobileIcon :name="leadingIcon"[^>]*:color="([^"]+)"/)?.[1]
   assert.ok(binding)
-  const color = Function('variant', 'iconTone', 'return ' + binding)
+  const color = Function('variant', 'iconTone', 'linkInk', 'return ' + binding)
+  const style = native.match(/<text class="mobile-action__icon-label-text" :style="([^"]+)"/)?.[1]
+  assert.ok(style)
+  const labelStyle = Function('linkInk', 'return ' + style)
+  const script = descriptor.scriptSetup.content
+  const ink = Function('computed', 'props', 'palette',
+    script.slice(script.indexOf('const linkInk ='), script.indexOf('const neutralClear =')) + '\nreturn linkInk')
+  const palette = { value: { '--mobile-workspace-accent': '#126f64' } }
+  const props = { variant: 'link' }
+  const resolved = ink(getter => getter, props, palette)
+  for (const accent of ['#126f64', '#5145bf', '#87d9cf']) {
+    palette.value['--mobile-workspace-accent'] = accent
+    assert.deepEqual(labelStyle(resolved()), { color: accent })
+    assert.equal(color('link', undefined, resolved()), accent)
+    assert.equal(color('link', 'muted', resolved()), undefined)
+  }
+  palette.value['--mobile-action-link-color'] = '#9135db'
+  assert.equal(resolved(), '#9135db')
+  props.tone = 'danger'
+  assert.equal(labelStyle(resolved()), undefined)
+  props.variant = 'plain'
+  props.tone = 'primary'
+  assert.equal(labelStyle(resolved()), undefined)
+  assert.doesNotMatch(web, /linkInk/)
   assert.equal(color('link'), 'var(--mobile-action-link-color, var(--mobile-workspace-accent, #126f64))')
   assert.equal(color('link', 'muted'), undefined)
   assert.equal(color('plain'), undefined)

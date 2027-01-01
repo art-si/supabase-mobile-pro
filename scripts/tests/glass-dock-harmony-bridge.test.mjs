@@ -385,6 +385,7 @@ test('the native dock binds after mount, stays transparent initially and invalid
     const api = {
       computed, watch, ref, props, nativeInsets, canLift, shader,
       dockPageVisible: ref(true), dockDark: ref(false), index: ref(0),
+      moving: ref(true), workbenchRail: ref(false),
       railWidth: ref(336), railHeight: ref(62), layered: ref(true), palette: ref(palette),
       dock: { face, inkId: 'dock', cover: ref(0) }, refracting: ref(false), inkFrame: ref({}),
       uni: { getWindowInfo: () => ({ pixelRatio: 3.5 }) },
@@ -395,7 +396,8 @@ test('the native dock binds after mount, stays transparent initially and invalid
       onPageShow: fn => { showPage = fn },
       setTimeout(fn) { timers.set(++counter, fn); return counter },
       clearTimeout: key => timers.delete(key),
-      openTrackCanvas(id, owner, fn) { assert.equal(id, 'dock-lens'); fn({}) },
+      openTrackCanvas(id, owner, fn) { assert.ok(['dock-lens','dock'].includes(id)); fn({}) },
+      paintDockFace() { events.push('vector'); return true },
       harmonyDock(id, show) {
         if (!enabled) return undefined
         assert.equal(id, 'dock-art')
@@ -421,7 +423,8 @@ test('the native dock binds after mount, stays transparent initially and invalid
       () => { props.active = 'two' },
       () => { props.items[0].label = 'Updated' },
       () => { nativeInsets.value['--mobile-type-nav'] = '15px' },
-      () => { api.palette.value = { page: 0, track: 0x34353b } }
+      () => { api.palette.value = { page: 0, track: 0x34353b } },
+      () => { api.workbenchRail.value = true }
     ]) {
       const before = counter
       change()
@@ -431,21 +434,30 @@ test('the native dock binds after mount, stays transparent initially and invalid
       for (const [id, timer] of timers) { timers.delete(id); timer() }
       await nextTick()
     }
-    assert.deepEqual(events, enabled ? Array(4).fill(['sample', 'idle']).flat() : [])
+    assert.deepEqual(events, enabled ? Array(5).fill(['sample', 'idle']).flat() : [])
     assert.equal(shader.value, false)
     if (enabled) {
-      // Keep the real lens over a rapid reversal. Only capture the final
-      // selection when the old projected artwork is off the live row.
+      // During a partial fade the live slot and a bitmap of the same
+      // glyph must never be visible together.
       events.length = 0
       api.refracting.value = true
-      api.dock.cover.value = 1
+      api.dock.cover.value = .5
       face.value = lens(48)
       await nextTick()
+      assert.equal(host.surfaceStyle.value.opacity, 0)
+      assert.equal(host.canvasStyle.value.opacity, .5)
+      api.dock.cover.value = 1
+      await nextTick()
+      assert.equal(host.surfaceStyle.value.opacity, 1)
+      assert.equal(host.canvasStyle.value.opacity, 0)
+      // A reversal must discard the old colours while preserving the
+      // moving lens. Capture the new resting selection exactly once.
       for (const active of ['one', 'two']) {
         props.active = active
         api.palette.value = { ...api.palette.value }
         await nextTick()
-        assert.equal(host.surfaceStyle.value.opacity, 1)
+        assert.equal(host.surfaceStyle.value.opacity, 0)
+        assert.equal(host.canvasStyle.value.opacity, 1)
         assert.equal(timers.size, 0)
       }
       face.value = undefined
@@ -455,12 +467,19 @@ test('the native dock binds after mount, stays transparent initially and invalid
       assert.equal(timers.size, 1)
       for (const [id, timer] of timers) { timers.delete(id); timer() }
       await nextTick()
-      assert.deepEqual(events, ['paint', 'sample', 'idle'])
+      assert.deepEqual(events, ['vector', 'paint', 'vector', 'vector', 'sample', 'idle'])
     }
     canLift.value = false
     await nextTick()
     assert.equal(timers.size, 0)
     canLift.value = true
+    await nextTick()
+    assert.equal(timers.size, Number(enabled))
+    // A fixed workbench can still have a glass plate, but no travelling lens.
+    api.moving.value = false
+    await nextTick()
+    assert.equal(timers.size, 0)
+    api.moving.value = true
     await nextTick()
     assert.equal(timers.size, Number(enabled))
     hide()

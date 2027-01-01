@@ -67,6 +67,7 @@ test('light clear actions and round icons share the H5 face and shadow during ta
         const hybrid = !dark && !props.tone && props.glassTint == null && props.variant !== 'link'
         assert.equal(face({action:true, frost:lightFrost.value, roundIcon:roundIcon.value}, ref(dark), computed), hybrid)
         assert.equal(lensStyle.value.boxShadow, hybrid ? '0 7px 4.4px rgba(0,0,0,.012)' : press.value.boxShadow)
+        if (roundIcon.value) assert.equal(lensStyle.value.borderRadius, '999px')
         assert.equal(lensStyle.value.transform, press.value.transform)
       }
     }
@@ -218,6 +219,11 @@ test('only the opted-in clear header icons replace the default border and hover 
     enabled, palette, press, computed, motion.pressShadow)
   const headerIcon = make()
   const rest = headerIcon.actionStyle.value
+  const calendar = component('MobileCalendarDate')
+  const steps = calendar.match(/<MobileAction\s+class="mobile-calendar__step"[^>]*native-round-icon[^>]*>/g) ?? []
+  assert.equal(steps.length, 2)
+  assert.equal(rest.borderRadius, '999px')
+  assert.equal(make({nativeGlassRadius:22}).actionStyle.value.borderRadius, '22px')
   assert.equal(rest.backgroundColor, '#eaedf1')
   assert.equal(rest.borderWidth, '0px')
   assert.equal(rest.boxShadow, motion.pressShadow(44, 0))

@@ -98,6 +98,16 @@ const anchoredSearch = computed(() => {
 })
 const anchorMenu = computed(() => (props.anchored ?? (glass.value && !props.compact && !props.iconOnly))
   && (!searchEnabled.value || anchoredSearch.value) && availableOptions.value.length > 0);
+// A searchable picker uses the full GlassSheet header even when its trigger
+// requests an anchor. Filtering and the keyboard must not change its layout.
+const searchDrawer = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  return glass.value && searchEnabled.value && !anchorMenu.value && !glassSearch.value;
+  // #endif
+  // #ifndef APP && VUE3-VAPOR
+  return false;
+  // #endif
+});
 // #ifdef APP-HARMONY || APP-ANDROID
 let keyboardClose: ReturnType<typeof setTimeout> | undefined
 function cancelKeyboardClose() { clearTimeout(keyboardClose) }
@@ -506,7 +516,10 @@ function clearSelection() {
       :title="label"
       close-label="关闭选择"
       root-portal
-      compact-title
+      :compact-title="!searchDrawer"
+      :glass-controls="searchDrawer"
+      :content-insets="searchDrawer"
+      :initial-snap="searchDrawer ? 0.75 : undefined"
       material="glass"
       :z-index="180"
       :trigger-id="sheetTrigger"
@@ -529,6 +542,7 @@ function clearSelection() {
           :data-glass-item="glassSearch ? '' : undefined"
           :liquid="!glassSearch"
           :clearable="!glassSearch"
+          :separate-clear="searchDrawer"
           :menu-list="glassSearch ? optionListId : undefined"
           :menu-active="activeOption ? optionId(activeOption) : undefined"
           v-model="query"
@@ -543,6 +557,7 @@ function clearSelection() {
           ref="searchRoot"
           @submit="confirmSearch"
           fit-keyboard
+          :clear-focus-active="visible && !disabled && !glassSearch"
           @keyboard="fitSearchKeyboard"
         />
         <view v-if="glassSearch" class="mobile-select__rule" aria-hidden="true" />

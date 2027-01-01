@@ -388,7 +388,7 @@ async function captureThemes(browser) {
             waitForReel(page,frame.locator('[role=spinbutton]'))))
           assert.deepEqual(a,b)
         }
-        if (component==='card' && !process.env.GLASS_FALLBACK) {
+        if ((component==='card' || demo==='glass-input-basic' || demo==='glass-search-basic') && !process.env.GLASS_FALLBACK) {
           // An attached canvas has nonzero intrinsic dimensions even before
           // the first frame. Check the composited size and actual lens ink.
           // The second card appears when the 20px stage insets leave 452px.

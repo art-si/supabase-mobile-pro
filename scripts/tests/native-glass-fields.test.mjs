@@ -333,6 +333,54 @@ test('Vapor multiline editors and prompts follow the field font without taking o
   }
 })
 
+test('the assistant fades only its resting glass face and preserves the active and stop buttons', () => {
+  const composer = coreSource('components/MobileAssistantComposer.vue')
+  const script = composer.slice(composer.indexOf('const sendDisabled ='), composer.indexOf('const rows ='))
+  const styles = composer.match(/<style scoped>([\s\S]+?)<\/style>/)[1]
+  assert.match(composer, /:disabled="sendDisabled"/)
+  assert.match(composer, /v-if="glass && sendDisabled" class="send-rest" aria-hidden="true"/)
+  assert.match(composer, /:glass-material="sendMaterial"/)
+  for (const platform of ['APP_ANDROID', 'APP_HARMONY', 'H5']) {
+    const app = platform !== 'H5'
+    const { outputText } = ts.transpileModule(glassScript(script, platform),
+      { compilerOptions: { target: ts.ScriptTarget.ES2022 } })
+    const mount = Function('question', 'props', 'glass', 'computed', 'inject', 'systemInsetsKey', outputText +
+      '\nreturn { sendDisabled, sendMaterial, composerStyle }')
+    const question = ref('  '), props = reactive({ busy: false }), glass = ref(true)
+    const palette = ref({ '--mobile-workspace-accent': '#5146ce', '--mobile-workspace-surface': '#ffffff' })
+    const view = mount(question, props, glass, computed, () => palette, Symbol())
+    assert.equal(view.sendDisabled.value, true)
+    assert.equal(view.sendMaterial.value, app ? undefined : 'tinted')
+    const css = preprocess(styles, { APP: app, [platform]: true, VUE3_VAPOR: true }, { type: 'css' })
+    assert.match(css, /\.send\.mobile-action\s*\{[^}]*width: 44px; height: 44px;/)
+    if (app) {
+      assert.match(css, /\.send-rest\s*\{[^}]*top: 0; left: 0; right: 0; bottom: 0;[^}]*opacity: \.4; pointer-events: none;/)
+      assert.match(css, /\.send-face--glass\s*\{\s*background-color: transparent;/)
+      assert.match(view.composerStyle.value.backgroundImage, /rgba\(81,70,206,0\.06\)/)
+      palette.value = { '--mobile-workspace-accent': '#4bc6b0', '--mobile-workspace-surface': '#222222' }
+      assert.equal(view.composerStyle.value.backgroundColor, '#222222')
+      assert.match(view.composerStyle.value.backgroundImage, /rgba\(75,198,176,0\.06\)/)
+    } else {
+      assert.equal(view.composerStyle.value, undefined)
+      assert.doesNotMatch(css, /\.send-rest\s*\{/)
+    }
+    for (const draft of ['一', '一\n二\n三']) {
+      question.value = draft
+      assert.equal(view.sendDisabled.value, false)
+      assert.equal(view.sendMaterial.value, 'tinted')
+    }
+    question.value = ''
+    props.busy = true
+    assert.equal(view.sendDisabled.value, false)
+    assert.equal(view.sendMaterial.value, 'tinted')
+    props.busy = false
+    glass.value = false
+    assert.equal(view.sendDisabled.value, true)
+    assert.equal(view.sendMaterial.value, 'tinted')
+    assert.equal(view.composerStyle.value, undefined)
+  }
+})
+
 test('Harmony uses the same first line for the assistant caret, draft and empty prompt', () => {
   const component = name => coreSource('components/' + name + '.vue')
   const field = component('MobileField')
@@ -344,6 +392,7 @@ test('Harmony uses the same first line for the assistant caret, draft and empty 
     assert.equal(Number(inset?.[1] ?? 0), target==='APP_HARMONY' ? 0 : 11)
   }
   assert.match(field, /'mobile-field__control--centered': props\.multiline && props\.plain && props\.centeredMultiline/)
+  assert.match(field, /\.mobile-field__control--centered\s*\{\s*caret-color: var\(--mobile-workspace-ink, #172033\)/)
   assert.match(field, /\.mobile-field__control--textarea\.mobile-field__control--centered\s*\{\s*padding-top: 0;\s*padding-bottom: 0;/)
   assert.match(field, /:style="textareaWrapStyle" @click="focusEditorFrame"/)
   assert.match(field, /\.mobile-field__textarea-wrap--centered\s*\{[^}]*justify-content: center/)

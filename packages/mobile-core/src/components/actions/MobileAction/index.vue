@@ -50,7 +50,7 @@ const props = withDefaults(defineProps<{
   // #ifdef APP && VUE3-VAPOR
   /** A parent that paints the complete press response can own the hover class. */
   nativeHoverClass?: string
-  /** A circular header action has its own edge, unlike grouped map buttons. */
+  /** Opt in to a circular glass icon, including its backing and shadow. */
   nativeRoundIcon?: boolean
   /** The detached clear cap shares the inset search lens's optical height. */
   nativeSearchClearDiameter?: number
@@ -72,9 +72,16 @@ const lens = computed(() => glassButton.value && !props.disabled && !props.ariaD
 const tinted = computed(() => props.tone === 'primary' || props.glassMaterial === 'tinted')
 const { pressStyle, gleam, startPress, movePress, endPress, cancelPress } = useNativeGlassPress(
   () => lens.value, () => props.glassPull !== false, () => tinted.value, undefined, props.nativeGlassFrame)
+const palette = inject(systemInsetsKey, null)
+// Vapor paints icon and text separately. Give both the resolved page colour
+// so nested CSS variable fallbacks cannot turn a themed link black.
+const linkInk = computed(() => {
+  if (props.variant !== 'link' || props.tone === 'danger') return undefined
+  const colors = palette?.value
+  return colors?.['--mobile-action-link-color'] || colors?.['--mobile-workspace-accent']
+})
 // The default clear GlassButton has a frosted body beneath its moving
 // reflection. An explicit tint, variant or tone owns its own material.
-const palette = inject(systemInsetsKey, null)
 const neutralClear = computed(() => props.glassMaterial === 'clear' &&
   props.glassTint == null && !props.tone && (!props.variant || props.variant === 'plain'))
 // Full-width sheet actions sit on a solid surface. Inline controls
@@ -113,6 +120,9 @@ const actionStyle = computed(() => clearBlock.value || lightFrost.value ? {
   ...pressStyle.value
 } : roundIcon.value ? {
   borderWidth: '0px', borderColor: 'transparent',
+  // The calendar's standard 12px corner must not peek out behind its
+  // circular lens. Keep the backing and its shadow on the same curve.
+  borderRadius: (props.nativeGlassRadius ?? 999) + 'px',
   backgroundColor: palette?.value['--mobile-workspace-canvas'] || '#f2f3f6',
   boxShadow: pressShadow(Number.parseFloat(palette?.value['--mobile-header-accessory-size'] || '44') || 44, 0),
   ...pressStyle.value
@@ -191,8 +201,8 @@ const buttonKeyup = computed(() => delegateButtonKeys.value ? undefined :
     <view v-if="leadingIcon && label" class="mobile-action__icon-label">
       <MobileIcon :name="leadingIcon" :size="iconSize"
         :tone="iconTone || (tone === 'primary' && variant !== 'link' ? 'on-accent' : undefined)"
-        :color="variant === 'link' && !iconTone ? 'var(--mobile-action-link-color, var(--mobile-workspace-accent, #126f64))' : undefined" />
-      <text class="mobile-action__icon-label-text" :class="{
+        :color="variant === 'link' && !iconTone ? linkInk || 'var(--mobile-action-link-color, var(--mobile-workspace-accent, #126f64))' : undefined" />
+      <text class="mobile-action__icon-label-text" :style="linkInk ? { color: linkInk } : undefined" :class="{
         'mobile-action__icon-label-text--compact': compactLabel,
         'mobile-action__icon-label-text--primary': tone === 'primary' && variant !== 'link',
         'mobile-action__icon-label-text--link': variant === 'link'

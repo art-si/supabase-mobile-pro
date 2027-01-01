@@ -3,7 +3,8 @@ import { coreSource } from '../mobile-core-source.mjs'
 import { prepareNativeTemplate } from '../mobile-x-project.mjs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
-import { computed, ref } from 'vue'
+import ts from 'typescript'
+import { computed, effectScope, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { glassScript } from './glass-platform.mjs'
 
 const login = coreSource('components/MobileLogin.vue')
@@ -98,6 +99,91 @@ test('all workbench logins split one droplet without an app-specific switch or r
     assert.doesNotMatch(fields, /<input[^>]+:key=/)
   }
   assert.doesNotMatch(templateFor(login, 'H5'), /class="login-account-clear"|<MobileGlassInputLayer/)
+})
+
+function accountEditor(t, target = 'APP_HARMONY', separate = true) {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const source = login.slice(login.indexOf('function focusInput('), login.indexOf('function togglePassword('))
+  const code = ts.transpile(glassScript(source, target), { target: ts.ScriptTarget.ES2022 })
+  const account = ref('remembered@example.test')
+  const hooks = {}
+  const domFocus = []
+  const state = {
+    account, focusField: ref(''), loading: ref(false), recoveryVisible: ref(false),
+    glass: ref(true), isWorkbench: ref(true),
+    separateAccountClear: computed(() => separate && !!account.value),
+    accountControl: ref(), passwordControl: ref(), password: ref(''),
+    nativeFieldOf: () => ({ focus: () => domFocus.push(account.value) }), syncNativeField() {},
+    watch, nextTick, onScopeDispose, onHide: fn => { hooks.hide = fn }, onShow: fn => { hooks.show = fn },
+  }
+  const api = scope.run(() => Function(...Object.keys(state),
+    code + '\nreturn { clearAccount, focusInput, fieldFocused, blurInput, trackAccountInput }')(...Object.values(state)))
+  return { ...state, ...api, domFocus, hooks, dispose: () => scope.stop() }
+}
+
+test('Harmony clears a remembered account and re-arms focus for consecutive taps on the same editor', async t => {
+  const field = accountEditor(t)
+  const form = templateFor(login, 'APP_HARMONY')
+  assert.match(form, /v-model="account"[^>]*:focus="focusField === 'account'"[^>]*@input="trackAccountInput"/)
+  for (const timing of ['remembered', 'before-blur', 'after-blur']) {
+    if (timing !== 'remembered') {
+      field.fieldFocused('account')
+      field.account.value = '1'
+      if (timing === 'after-blur') field.blurInput('account')
+    }
+    field.clearAccount()
+    assert.equal(field.account.value, '')
+    assert.equal(field.focusField.value, '', timing)
+    if (timing === 'before-blur') field.blurInput('account')
+    await nextTick()
+    assert.equal(field.focusField.value, 'account', timing)
+  }
+  field.blurInput('account')
+  await nextTick()
+  assert.equal(field.focusField.value, '')
+})
+
+test('Harmony account clear stops requesting focus after a newer edit, password focus, IME, dismissal or loading', async t => {
+  for (const interrupt of [
+    f => { f.account.value = 'new' },
+    f => f.focusInput('password'),
+    f => { f.fieldFocused('password'); f.blurInput('password') },
+    f => f.trackAccountInput({ detail: { composing: true } }),
+    f => { f.loading.value = true; f.loading.value = false },
+    f => { f.recoveryVisible.value = true; f.recoveryVisible.value = false },
+    f => { f.hooks.hide(); f.hooks.show() },
+    f => f.dispose(),
+  ]) {
+    const field = accountEditor(t)
+    field.clearAccount()
+    interrupt(field)
+    const expected = field.focusField.value
+    await nextTick()
+    assert.equal(field.focusField.value, expected, String(interrupt))
+  }
+  const field = accountEditor(t)
+  field.loading.value = true
+  field.clearAccount()
+  assert.equal(field.account.value, 'remembered@example.test')
+  field.loading.value = false
+  field.trackAccountInput({ detail: { composing: true } })
+  field.clearAccount()
+  await nextTick()
+  assert.equal(field.focusField.value, '')
+})
+
+test('H5 focuses the real input before clearing, Android and inline Harmony clear synchronously', async t => {
+  for (const target of ['H5', 'APP_ANDROID', 'APP_HARMONY']) {
+    const field = accountEditor(t, target, target === 'APP_ANDROID')
+    field.clearAccount()
+    assert.deepEqual(field.domFocus, target === 'H5' ? ['remembered@example.test'] : [])
+    assert.equal(field.account.value, '')
+    assert.equal(field.focusField.value, 'account')
+    field.focusInput('password')
+    await nextTick()
+    assert.equal(field.focusField.value, 'password')
+  }
 })
 
 test('the native inline account clear retains a transparent 44px target and respects loading', () => {

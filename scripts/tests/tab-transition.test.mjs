@@ -203,7 +203,7 @@ function harness(weixin = false, uni, bridge) {
     const exports = {}
     // DCloud supplies false for inactive targets. Missing identifiers cause
     // the standalone preprocessor to discard the entire composite condition.
-    const target = { MP_WEIXIN: weixin, APP: !weixin, APP_ANDROID: !!bridge, VUE3_VAPOR: !weixin }
+    const target = { MP_WEIXIN: weixin, APP: !weixin, APP_ANDROID: !!bridge, APP_HARMONY: !weixin && !bridge, VUE3_VAPOR: !weixin }
     runInNewContext(compile(preprocess(source, target, { type: 'js' })), {
       exports, uni, require: id => modules[id], setTimeout: schedule, clearTimeout: fn => tasks.delete(fn),
       Date: { now: () => now },
@@ -545,6 +545,45 @@ test('Android skips a never-painted middle page and keeps the actual outgoing he
   h.callbacks.hide()
 })
 
+test('Harmony restores a prepared panel to page flow during activation, reversal and settling', () => {
+  for (const motion of ['滑动', '淡入']) {
+    const h = harness()
+    h.settings.motion = motion
+    const tab = ref('feed')
+    const panels = h.useTabPanels(() => tab.value, ['feed', 'spots'], {
+      header: true, panelHost: 'tabs', prepare: () => true, scroll: key => key === 'feed' ? 84 : 0
+    })
+    h.callbacks.mount()
+    const check = active => {
+      const other = active === 'feed' ? 'spots' : 'feed'
+      const { style } = panels.value[active]
+      assert.equal(style.position, 'relative')
+      assert.equal(style.left, '0px')
+      assert.equal(style.top, '0px')
+      assert.equal(style.pointerEvents, 'auto')
+      assert.equal(panels.value[other].style.position, 'absolute')
+      assert.equal(panels.value[other].style.pointerEvents, 'none')
+    }
+    h.frame(120)
+    check('feed')
+    const select = (next, direction) => {
+      h.rememberNativeTab(next, direction, false, tab.value)
+      tab.value = next
+      check(next)
+    }
+    select('spots', 1)
+    h.frame(80)
+    select('feed', -1)
+    h.frame(310)
+    check('feed')
+    select('spots', 1)
+    h.frame(310)
+    check('spots')
+    assert.equal(panels.value.spots.style.minHeight, undefined)
+    h.callbacks.unmount()
+  }
+})
+
 test('a transient tab is prepared again only after its departing form is unmounted', () => {
   const h = harness()
   const tab = ref('feed')
@@ -598,6 +637,7 @@ test('Android prepares only opted-in idle panels and retires A on a rapid A to B
   h.rememberNativeTab('spots', 1, false, 'feed')
   tab.value = 'spots'
   assert.equal(panels.value.spots.style.opacity, undefined)
+  assert.equal(panels.value.spots.style.position, undefined)
   assert.equal(h.tasks.size, 1)
   h.rememberNativeTab('mine', 1, false, 'spots')
   tab.value = 'mine'

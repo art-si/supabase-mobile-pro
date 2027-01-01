@@ -1,6 +1,7 @@
 // Use the library's precompiled render functions. uni-app's template compiler would
 // otherwise turn its native buttons, inputs and SVG into uni-* elements.
 import { defineComponent, ref, type Ref } from 'vue'
+import MobileAction from '../../../../components/actions/MobileAction/index.vue'
 import {
   h, GlassButton, GlassActionButton, GlassButtonGroup, GlassTabBar, GlassTabs,
   GlassSlideToConfirm, GlassSwipeList, GlassDropdownMenu, GlassMenu, GlassMenuTrigger,
@@ -83,7 +84,9 @@ export default defineComponent({
           if (action.id === 'remove') messages.value = messages.value.filter(entry => entry.id !== item.id)
           notify(action.label)
         } }),
-      messages.value.length < notices.length && button('恢复列表', () => { messages.value = notices.slice() }),
+      messages.value.length < notices.length && h(MobileAction, {
+        variant: 'link', onClick: () => { messages.value = notices.slice() },
+      }, () => '恢复列表'),
     ]
     const feedback = () => [
       button('打开底部抽屉', () => { sheet.value = true }),

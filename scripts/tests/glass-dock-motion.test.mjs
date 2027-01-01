@@ -111,31 +111,41 @@ test('Android excludes the whole dock from blur capture, suspends for stacked sh
       if (!directive) return active.at(-1)
       const [, op, name] = directive
       if (op === 'endif') active.pop()
-      else active.push(active.at(-1) && (name === 'APP && VUE3-VAPOR' || name === platform) === (op === 'ifdef'))
+      else {
+        const enabled = name.split(/\s*&&\s*/).every(flag => ['APP', 'VUE3-VAPOR', platform].includes(flag))
+        active.push(active.at(-1) && enabled === (op === 'ifdef'))
+      }
       return false
     }).join('\n')
   }
   const covers = vue.ref(0)
   const display = vue.reactive({ settings: { glass: '标准' } })
-  const dock = { railTransform: vue.ref('scaleX(1)'), face: vue.ref(null) }
+  const dock = { railTransform: vue.ref('scaleX(1)'), face: vue.ref(null), reduced: vue.ref(false) }
+  const index = vue.ref(0)
   const props = {
+    nativeWorkbenchRailHeight: moduleOf(src('native-style-tokens')).nativeWorkbenchRailHeight,
     computed: vue.computed, covers, display, dock, layered: vue.ref(true), railHeight: vue.ref(62),
     railWidth: vue.ref(387), palette: vue.ref({ muted: '#333', fill: '#ffffff' }), moving: vue.ref(true), fluid: 'travel',
     nativeInsets: vue.ref({}), shadowFallback: vue.ref(false),
     floating: vue.ref(true), glassStyle: vue.ref({})
   }
-  function styles(platform) {
+  function styles(platform, measure = false) {
     const s = branch(platform)
     const css = s.match(/\.bottom-nav__bar--layered\s*\{([^}]+)\}/)[1]
     const script = parse(s).descriptor.scriptSetup.content
     const ast = ts.createSourceFile('dock.ts', script, ts.ScriptTarget.ES2022)
+    const names = ['underlayStyle', 'barStyle', 'inkFrame', 'castShadow', 'plateStyle', 'glassAlpha', 'railKey',
+      'workbenchRail', 'fixedWorkbench', 'fixedSelection']
+    if (measure) names.push('workbenchPadding','navPadding','railOffset','railWidth','railHeight','layered','floating','moving')
     const code = ast.statements.filter(node => ts.isFunctionDeclaration(node) && node.name?.text === 'projectedInk' ||
-      ts.isVariableStatement(node) &&
-      ['underlayStyle', 'barStyle', 'inkFrame', 'castShadow', 'plateStyle', 'glassAlpha', 'railKey'].includes(node.declarationList.declarations[0].name.getText(ast)))
+      ts.isVariableStatement(node) && names.includes(node.declarationList.declarations[0].name.getText(ast)))
       .map(node => 'export ' + node.getText(ast)).join('\n')
-    return { css, ...moduleOf(code, {}, {
-      ...props, materialFrame: vue.ref({}), shader: vue.ref(true), spectral: vue.ref(false),
-      props: { items: [{}, { iconOnly: true }, {}] },
+    const environment = Object.fromEntries(Object.entries(props).filter(([key]) => !names.includes(key)))
+    const options = vue.reactive({ liquid: true, items: [{}, { iconOnly: true }, {}] })
+    const viewportWidth = vue.ref(361), optical = vue.ref(true), dockDark = vue.ref(false)
+    return { css, options, viewportWidth, optical, dockDark, ...moduleOf(code, {}, {
+      ...environment, index, materialFrame: vue.ref({}), shader: vue.ref(true), spectral: vue.ref(false),
+      props: options, viewportWidth, optical, dockDark,
       dockProjection: (_lens, _x, y) => ({ sampleY: y })
     }) }
   }
@@ -146,6 +156,8 @@ test('Android excludes the whole dock from blur capture, suspends for stacked sh
   props.layered.value = false
   assert.notEqual(harmony.railKey.value, floatingKey)
   assert.equal(harmony.barStyle.value.width, '100%')
+  assert.equal(harmony.fixedWorkbench.value, false)
+  assert.equal(android.fixedWorkbench.value, false)
   props.railWidth.value = 356
   props.floating.value = true
   props.layered.value = true
@@ -187,20 +199,161 @@ test('Android excludes the whole dock from blur capture, suspends for stacked sh
   // same height on activation, while the Harmony lens samples the shifted ink.
   dock.face.value = { x: 8, h: 54 }
   for (const os of ['APP-ANDROID', 'APP-HARMONY']) {
+    assert.match(branch(os), /'bottom-nav--workbench': workbenchRail,/)
+    assert.match(branch(os), /\.bottom-nav--workbench\s*\{\s*padding-bottom: calc\(8px \+ var\(--mobile-safe-bottom, 0px\)\);/)
+    assert.match(branch(os), /'bottom-nav__content--workbench-action': workbenchRail && moving && fluid === 'travel' && item\.iconOnly/)
+    assert.match(branch(os), /\.bottom-nav__content--workbench-action\s*\{\s*padding-top: 1px;/)
     assert.match(branch(os), /\.bottom-nav__content--liquid\s*\{\s*padding: 1px 0 2px;/)
     assert.match(branch(os), /\.bottom-nav__content--only\s*\{\s*padding: 0;/)
   }
   for (const material of [{}, { '--mobile-workbench-rail': '1' }]) {
     props.nativeInsets.value = material
+    assert.equal(harmony.workbenchRail.value, false)
+    assert.equal(android.workbenchRail.value, false)
     assert.equal(harmony.projectedInk(0, false).sampleY, -12 * .56 - 1)
     assert.equal(harmony.projectedInk(0, true).sampleY, 11)
     assert.equal(harmony.projectedInk(2, true).sampleY, 11)
     assert.equal(harmony.projectedInk(1, false).sampleY, 0)
   }
-  props.nativeInsets.value = {}
+  const workspace = coreSource('components/MobileWorkspace.vue')
+  assert.match(workspace, /if \(!props\.brandDisplay && \(workspaceAppearance \|\| props\.workbenchPreset\)\) \{\s*styles\['--mobile-workbench-nav-label'\] = '1'/)
+  props.nativeInsets.value = { '--mobile-workbench-nav-label': '1' }
+  assert.equal(android.workbenchRail.value, true)
+  assert.equal(harmony.workbenchRail.value, true)
+  assert.equal(harmony.projectedInk(0, false).sampleY, -12 * .56 - 1)
+  assert.equal(harmony.projectedInk(0, true).sampleY, 11)
+  assert.equal(harmony.projectedInk(2, true).sampleY, 11)
+  assert.equal(harmony.projectedInk(1, false).sampleY, .5)
   props.floating.value = false
   assert.equal(harmony.projectedInk(0, false).sampleY, -12 * .56)
+  assert.equal(harmony.projectedInk(1, false).sampleY, 0)
+  assert.equal(harmony.workbenchRail.value, false)
+  assert.equal(android.workbenchRail.value, false)
+  // Fixed H5 workbench: 288x60 border box, 1px border and 4px inset per side.
+  // The static row uses no lens, travel offset or extra 3px label margin.
+  display.settings.dock = '固定'
+  for (const os of ['APP-ANDROID', 'APP-HARMONY']) {
+    const native = branch(os)
+    assert.match(native, /'bottom-nav__content--workbench-fixed': fixedWorkbench && !item\.iconOnly/)
+    assert.match(native, /\.bottom-nav__content--workbench-fixed\s*\{\s*justify-content: center; padding: 0 0 2px;/)
+    assert.match(native, /\.bottom-nav__label--fixed\s*\{\s*margin-top: 0;/)
+    assert.match(native, /\.bottom-nav__bar--workbench-fixed\s*\{[^}]*padding: spacing\.\$control-inset;/)
+  }
+  for (const os of ['APP-ANDROID', 'APP-HARMONY']) {
+    const platform = styles(os, true)
+    assert.equal(platform.fixedWorkbench.value, true)
+    assert.equal(platform.moving.value, false)
+    assert.equal(platform.layered.value, true)
+    assert.equal(platform.barStyle.value.height, '60px')
+    assert.equal(platform.barStyle.value.width, '288px')
+    const chip = () => platform.fixedSelection.value
+    assert.equal(parseFloat(chip().width), 278 / 3)
+    assert.equal(chip().height, '50px')
+    assert.equal(chip().boxSizing, 'border-box')
+    assert.equal(chip().borderStyle, 'solid')
+    assert.equal(parseFloat(chip().height) - 2 * parseFloat(chip().borderWidth), 48)
+    assert.equal(chip().borderColor, 'rgba(255,255,255,.96)')
+    platform.dockDark.value = true
+    assert.equal(chip().borderColor, 'rgba(255,255,255,.30)')
+    platform.dockDark.value = false
+    assert.equal(chip().transform, 'translateX(0px)')
+    assert.equal(chip().transitionDuration, '220ms')
+    index.value = 2
+    assert.equal(chip().transform, 'translateX(' + 2 * (278 / 3) + 'px)')
+    dock.reduced.value = true
+    assert.equal(chip().transitionDuration, '0ms')
+    dock.reduced.value = false
+    index.value = -1
+    assert.equal(chip(), undefined)
+    index.value = 0
+    for (const count of [2, 5]) {
+      platform.options.items = Array.from({ length: count }, () => ({}))
+      assert.equal(parseFloat(chip().width), 278 / count)
+    }
+    platform.viewportWidth.value = 300
+    props.nativeInsets.value['--mobile-safe-right'] = '24px'
+    props.nativeInsets.value['--mobile-type-nav'] = '22px'
+    assert.deepEqual(platform.workbenchPadding.value, { paddingLeft: '8px', paddingRight: '24px' })
+    assert.match(branch(os), /<view class="bottom-nav"[^>]*:style="navPadding"/)
+    props.nativeInsets.value['--mobile-safe-bottom'] = '24px'
+    const sides = platform.workbenchPadding.value
+    assert.deepEqual(platform.navPadding.value, os === 'APP-ANDROID' ? { ...sides, paddingBottom: '32px' } : sides)
+    assert.equal(platform.barStyle.value.width, '268px')
+    assert.equal(chip().height, '52px')
+    display.settings.dock = '悬浮'
+    assert.equal(platform.railOffset.value, -8)
+    assert.deepEqual(platform.navPadding.value, os === 'APP-ANDROID' ? { ...sides, paddingBottom: '32px' } : sides)
+    assert.equal(platform.barStyle.value.width, '268px')
+    props.nativeInsets.value['--mobile-safe-left'] = '24px'
+    delete props.nativeInsets.value['--mobile-safe-right']
+    assert.equal(platform.railOffset.value, 8)
+    assert.equal(platform.barStyle.value.width, '268px')
+    delete props.nativeInsets.value['--mobile-safe-left']
+    assert.equal(platform.railOffset.value, 0)
+    display.settings.dock = '固定'
+    delete props.nativeInsets.value['--mobile-type-nav']
+    platform.viewportWidth.value = 394
+    platform.optical.value = false
+    assert.equal(chip(), undefined)
+    assert.equal(platform.barStyle.value.width, '288px')
+    assert.equal(platform.barStyle.value.backgroundColor, '#ffffff')
+    platform.options.liquid = false
+    assert.equal(platform.fixedWorkbench.value, false)
+    assert.equal(platform.workbenchPadding.value, undefined)
+    assert.deepEqual(platform.navPadding.value, os === 'APP-ANDROID' ? { paddingBottom: '28px' } : undefined)
+    platform.options.liquid = true
+    display.settings.dock = '悬浮'
+    assert.equal(platform.fixedWorkbench.value, false)
+    assert.equal(platform.moving.value, true)
+    assert.equal(platform.railHeight.value, 62)
+    delete props.nativeInsets.value['--mobile-workbench-nav-label']
+    assert.deepEqual(platform.navPadding.value, os === 'APP-ANDROID' ? { paddingBottom: '30px' } : undefined)
+    props.nativeInsets.value['--mobile-safe-bottom'] = '0px'
+    assert.deepEqual(platform.navPadding.value, os === 'APP-ANDROID' ? { paddingBottom: '6px' } : undefined)
+    delete props.nativeInsets.value['--mobile-safe-bottom']
+    props.nativeInsets.value['--mobile-workbench-nav-label'] = '1'
+    display.settings.dock = '固定'
+  }
+  display.settings.dock = '悬浮'
+  // The driver's floating rail uses transport.scss geometry with workbench labels.
+  for (const os of ['APP-ANDROID', 'APP-HARMONY']) {
+    const platform = styles(os, true)
+    const previous = props.nativeInsets.value
+    props.nativeInsets.value = { ...previous, '--mobile-rail-max-width': '480px', '--mobile-rail-inset': '12px' }
+    const vars = props.nativeInsets.value
+    assert.equal(platform.barStyle.value.width, '288px')
+    platform.options.wideRail = true
+    assert.equal(platform.barStyle.value.width, '337px')
+    assert.equal(platform.barStyle.value.height, '62px')
+    assert.equal(platform.railOffset.value, 0)
+    vars['--mobile-type-input'] = '20px'
+    assert.equal(platform.barStyle.value.height, '70px')
+    platform.viewportWidth.value = 320
+    vars['--mobile-safe-left'] = '24px'
+    assert.equal(platform.barStyle.value.width, '284px')
+    assert.equal(platform.railOffset.value, 6)
+    delete vars['--mobile-safe-left']
+    vars['--mobile-safe-right'] = '24px'
+    assert.equal(platform.barStyle.value.width, '284px')
+    assert.equal(platform.railOffset.value, -6)
+    delete vars['--mobile-safe-right']
+    platform.viewportWidth.value = 852
+    assert.equal(platform.barStyle.value.width, '480px')
+    vars['--mobile-rail-max-width'] = '418px'
+    assert.equal(platform.barStyle.value.width, '418px')
+    platform.viewportWidth.value = 361
+    vars['--mobile-rail-inset'] = '16px'
+    assert.equal(platform.barStyle.value.width, '329px')
+    display.settings.dock = '固定'
+    assert.equal(platform.barStyle.value.width, '288px')
+    assert.deepEqual(platform.workbenchPadding.value, { paddingLeft: '8px', paddingRight: '8px' })
+    assert.equal(platform.moving.value, false)
+    display.settings.dock = '悬浮'
+    props.nativeInsets.value = previous
+  }
   props.floating.value = true
+  assert.equal(harmony.fixedSelection.value, undefined)
+  assert.equal(android.fixedSelection.value, undefined)
   dock.face.value = null
   assert.equal(android.castShadow.value, true)
   assert.equal(android.plateStyle.value.boxShadow, 'none')
@@ -358,7 +511,7 @@ test('Harmony paints the lens at the shared optical centre, handling dark, large
   for (const dark of [false, true]) for (const ratio of [1, 2.625, 3.5]) for (const h of [62, 88]) {
     const face = { x:42, w:71, h:h + 8, up:1, size:1, zoom:1.16 }
     const colors = dark ? {page:0x0d0d0d, track:0x151515} : {page:0xeff1f5, track:0xfafbfc}
-    const stops = [], calls = [], rim = [], contours = []
+    const stops = [], calls = [], rim = [], contours = [], fills = []
     let arcs = 0
     const numbers = (...values) => assert.ok(values.every(Number.isFinite))
     const gradient = (...args) => {
@@ -378,12 +531,18 @@ test('Harmony paints the lens at the shared optical centre, handling dark, large
     const ctx = {
       canvas: { width:320*ratio, height:Math.round((h+32)*ratio) },
       save(){calls.push('save')}, restore(){calls.push('restore')}, scale:numbers,
-      translate(x,y){calls.push([x,y])}, clearRect:numbers, arc(...args){numbers(...args); arcs++}, fillRect:numbers,
-      createLinearGradient:gradient, createRadialGradient:gradient, beginPath(){arcs = 0}, closePath(){}, fill(){}, stroke(){contours.push(arcs)}
+      translate(x,y){calls.push([x,y])}, clearRect:numbers, arc(...args){numbers(...args); arcs++},
+      createLinearGradient:gradient, createRadialGradient(...args){
+        assert.equal(args[2], 0)
+        assert.ok(args[5] > 0)
+        return gradient(...args)
+      },
+      beginPath(){arcs = 0}, closePath(){}, fill(){fills.push(arcs)}, stroke(){contours.push(arcs)}
     }
     assert.equal(paintDockFace(ctx,296,h,face,colors,dark),true)
     assert.deepEqual(calls, ['save', [55,h/2+16], 'restore'])
     assert.deepEqual(contours, [2, 2])
+    assert.deepEqual(fills, [2, 1, 1], 'a continuous base must cover the capsule before either cap')
     assert.equal(rim[0], rim.at(-1))
     assert.ok(rim[0] < rim[4])
     assert.ok(new Set(stops).size > 1)
@@ -591,6 +750,10 @@ test('H5 and Vapor keep the resting fill centred on the optical track including 
       assert.equal(border + parseFloat(top), 4)
       assert.equal(border + parseFloat(top) + parseFloat(height) / 2, 62 / 2)
       assert.equal(border + parseFloat(left) + parseFloat(width) / 2, 8 + 80 / 2)
+    }
+    if (renderer !== 'H5') {
+      assert.equal(dock.restingStyle.value.height, '54px')
+      assert.equal(dock.restingStyle.value.left, dock.raisedStyle.value.left)
     }
   }
 })

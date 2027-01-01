@@ -3,6 +3,11 @@ import { computed, ref, watch } from 'vue'
 import MobileAction from '../../../actions/MobileAction/index.vue'
 import MobileField from '../../../forms/MobileField/index.vue'
 import { useControlGlass } from '../../../../stores/appearance/display-settings'
+// #ifdef APP && VUE3-VAPOR
+import { inject } from 'vue'
+import MobileGlassRim from '../../../glass/surfaces/MobileGlassRim/index.vue'
+import { systemInsetsKey } from '../../../../composables/layout/system-insets'
+// #endif
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
 const question = defineModel<string>({ required: true })
@@ -18,6 +23,31 @@ const props = defineProps<{
 const emit = defineEmits<{ send: []; keyboard: [height: number] }>()
 const lines = ref(1)
 const glass = useControlGlass()
+const sendDisabled = computed(() => !question.value.trim() && !props.busy)
+// #ifdef APP && VUE3-VAPOR
+const palette = inject(systemInsetsKey, null)
+// #endif
+const composerStyle = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  const accent = palette?.value['--mobile-workspace-accent']
+  const surface = palette?.value['--mobile-workspace-surface']
+  if (glass.value && surface && accent && /^#[0-9a-f]{6}$/i.test(accent)) {
+    // The same six-percent wash as H5, without relying on CSS color-mix.
+    const rgb = [1, 3, 5].map(i => parseInt(accent.slice(i, i + 2), 16)).join(',')
+    return { backgroundColor: surface, backgroundImage:
+      'linear-gradient(to bottom right, rgba(' + rgb + ',0), rgba(' + rgb + ',0.06))' }
+  }
+  // #endif
+  return undefined
+})
+const sendMaterial = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  // Vapor fades the ink again over an already faded background. Fade only
+  // the resting face and keep the disabled semantics on the action itself.
+  if (glass.value && sendDisabled.value) return undefined
+  // #endif
+  return 'tinted' as const
+})
 const rows = computed(() => question.value ? Math.min(3, lines.value) : 1)
 watch(question, value => { if (!value) lines.value = 1 })
 function onKey(event: KeyboardEvent) {
@@ -28,16 +58,22 @@ function onKey(event: KeyboardEvent) {
 </script>
 
 <template>
-  <view class="composer" :class="{ 'composer--glass': glass }">
+  <view class="composer" :class="{ 'composer--glass': glass }" :style="composerStyle">
     <view class="input" @keydown="onKey">
       <MobileField v-model="question" :field="field" label="想咨询的问题" :show-label="false" :placeholder="placeholder"
         plain multiline centered-multiline no-bottom-space :multiline-min-height="44" :multiline-rows="rows" :focus="focus && !busy"
         :maxlength="limit" :disabled="busy" :adjust-position="false" @keyboard="emit('keyboard', $event)"
         @linechange="lines = $event" @confirm="enterToSend && emit('send')" />
     </view>
-    <MobileAction variant="icon" glass-material="tinted" class="send" :aria-label="sendLabel || (busy ? '停止匹配' : '发送问题')"
-      :disabled="!question.trim() && !busy" @click="emit('send')">
-      <view class="send-face">
+    <MobileAction variant="icon" :glass-material="sendMaterial" class="send"
+      :class="{ 'send--tinted': glass && !sendDisabled }" :aria-label="sendLabel || (busy ? '停止匹配' : '发送问题')"
+      :disabled="sendDisabled" @click="emit('send')">
+      <!-- #ifdef APP && VUE3-VAPOR -->
+      <view v-if="glass && sendDisabled" class="send-rest" aria-hidden="true">
+        <MobileGlassRim action tinted />
+      </view>
+      <!-- #endif -->
+      <view class="send-face" :class="{ 'send-face--glass': glass }">
         <view v-if="busy" class="stop" />
         <view v-else class="send-arrow" aria-hidden="true">
           <view class="send-arrow-stem" />
@@ -79,7 +115,14 @@ function onKey(event: KeyboardEvent) {
 .send-arrow-right { right: 0; transform: rotate(45deg); }
 .stop { width: 14px; height: 14px; border-radius: 3px; background-color: var(--mobile-workspace-on-accent); }
 /* #ifdef APP && VUE3-VAPOR */
-.composer--glass { box-shadow: 0 3px 9px rgba(17,42,50,.09); }
+.composer--glass { box-shadow: 0 3px 12px rgba(17,42,50,.06); }
+.send.mobile-action.send--tinted { background-color: var(--mobile-workspace-accent); }
+.send-rest {
+  position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  border-radius: 22px; background-color: var(--mobile-workspace-accent);
+  opacity: .4; pointer-events: none;
+}
+.send-face--glass { background-color: transparent; }
 /* #endif */
 /* #ifdef H5 */
 .composer--glass {

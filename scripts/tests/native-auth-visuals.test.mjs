@@ -51,7 +51,10 @@ test('Workspace preserves H5 channel order even where the app cannot accept a ca
   const input = ['huawei', 'dingtalk', 'wecom', 'feishu'].map(key => ({ key, label:key, icon:key }))
   for (const target of ['H5', 'APP_ANDROID', 'APP_HARMONY']) {
     const source = glassScript(login, target)
-    const setup = source.slice(source.indexOf('const channels ='), source.indexOf('watch(options,'))
+    const tree = ts.createSourceFile('login.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+    const setup = tree.statements.filter(statement => ts.isVariableStatement(statement) &&
+      statement.declarationList.declarations.some(({ name }) => ts.isIdentifier(name) && ['channels', 'providerItems'].includes(name.text)))
+      .map(statement => statement.getText(tree)).join('\n')
     const js = ts.transpileModule(setup, {compilerOptions: {target:ts.ScriptTarget.ES2022}}).outputText
     const items = Function('options', 'computed', 'parseMobileOAuthChannels', 'canAuthorize', 'loginProviderItems',
       js + '\nreturn providerItems.value')(
@@ -163,7 +166,7 @@ test('all renderers use the same H5 square and provider glyphs, including disabl
   }
 })
 
-test('native provider shadows respect disabled and glass states without overriding the shared shape', () => {
+test('native workbench provider tiles keep the shared radius across glass and availability states', () => {
   const source = read('components/MobileAuthProviders.vue')
   assert.match(source, /class="provider-icon mobile-auth-providers__icon" :style="providerStyle\(item\)"/)
   assert.doesNotMatch(source, /<MobileAction[^>]*providerStyle/)
@@ -172,14 +175,17 @@ test('native provider shadows respect disabled and glass states without overridi
   const props = { workbench: true }
   const glass = { value: true }
   const style = Function('props', 'glass', 'pressShadow', outputText + '\nreturn providerStyle')(props, glass, () => 'shadow')
+  const metrics = read('styles/workbench.scss').match(/@mixin control-metrics\(\)\s*\{([\s\S]+?)\n\}/)[1]
+  const borderRadius = metrics.match(/--mobile-control-radius:\s*([\d.]+px);/)[1]
+  assert.equal(borderRadius, '12px')
   assert.match(source, /<MobileGlassRim\b[^>]+action field frost :radius="12"/)
-  assert.deepEqual(style({}), { boxShadow: 'shadow', borderWidth: '0px' })
-  assert.deepEqual(style({ disabled: true }), { boxShadow: 'none', borderWidth: '0px' })
+  assert.deepEqual(style({}), { borderRadius, boxShadow: 'shadow', borderWidth: '0px' })
+  assert.deepEqual(style({ disabled: true }), { borderRadius, boxShadow: 'none', borderWidth: '0px' })
   props.busyKey = 'wecom'
-  assert.equal(style({}).boxShadow, 'none')
+  assert.deepEqual(style({}), { borderRadius, boxShadow: 'none', borderWidth: '0px' })
   props.busyKey = ''
   glass.value = false
-  assert.deepEqual(style({}), { boxShadow: 'none', borderWidth: '1px' })
+  assert.deepEqual(style({}), { borderRadius, boxShadow: 'none', borderWidth: '1px' })
   props.workbench = false
   assert.equal(style({}), undefined)
 })

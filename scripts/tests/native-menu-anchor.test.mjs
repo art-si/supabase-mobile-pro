@@ -34,7 +34,7 @@ for (const platform of ['APP_ANDROID','APP_HARMONY']) {
       'require','defineProps','defineEmits','defineModel',
     ])
   const city = compile(script('MobileSelect'), platform,
-    'open,anchoredSearch,anchorMenu,optionHeight,filterQuery,keyboardHeight,choices,sheetTrigger,fitSearchKeyboard', [
+    'open,anchoredSearch,anchorMenu,searchDrawer,optionHeight,filterQuery,keyboardHeight,choices,sheetTrigger,fitSearchKeyboard', [
       'require','defineProps','defineEmits','defineModel','defineOptions','withDefaults',
     ])
   function panel({ rect = {}, props = {}, menu, tokens = {}, screen = {}, glass = true, motion = true } = {}) {
@@ -156,6 +156,7 @@ for (const platform of ['APP_ANDROID','APP_HARMONY']) {
     }))
     select.open()
     assert.equal(select.anchoredSearch.value,true)
+    assert.equal(select.searchDrawer.value,false)
     assert.equal(select.optionHeight.value,294)
     const anchor = select.sheetTrigger.value
     assert.equal(anchor,'mobile-select-anchor-24')
@@ -180,15 +181,30 @@ for (const platform of ['APP_ANDROID','APP_HARMONY']) {
     assert.equal(select.optionHeight.value,74)
     settings.compactRows = false
     assert.equal(select.anchorMenu.value,false)
+    assert.equal(select.searchDrawer.value,true)
     select.fitSearchKeyboard(280)
+    assert.equal(select.searchDrawer.value,true)
+    select.filterQuery.value = ''
+    assert.equal(select.searchDrawer.value,true)
     select.fitSearchKeyboard(0)
     assert.equal(select.keyboardHeight.value,0)
+    // Expense items have no explicit search placeholder. The ninth option
+    // switches an anchored trigger to a searchable drawer.
+    settings.searchPlaceholder = undefined
+    settings.options = settings.options.slice(0,9)
+    assert.equal(select.searchDrawer.value,true)
+    settings.options = settings.options.slice(0,8)
+    assert.equal(select.searchDrawer.value,false)
+    assert.equal(select.anchorMenu.value,true)
+    settings.searchPlaceholder = 'Search cities'
     settings.compactRows = true
     settings.anchored = undefined
     assert.equal(select.anchorMenu.value,false)
+    assert.equal(select.searchDrawer.value,true)
     settings.anchored = true
     glass.value = false
     assert.equal(select.anchorMenu.value,false)
+    assert.equal(select.searchDrawer.value,false)
   })
 
   test(platform + ' menu direction, end alignment, centered dropdown and popover follow the trigger', () => {
