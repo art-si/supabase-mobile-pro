@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -39,6 +39,7 @@ before(() => {
   git('init', '-q')
   mkdirSync(join(root, 'scripts'))
   copyFileSync(resolve(import.meta.dirname, '../modules.mjs'), join(root, 'scripts', 'modules.mjs'))
+  copyFileSync(resolve(import.meta.dirname, '../consumer.mjs'), join(root, 'scripts', 'consumer.mjs'))
   copyFileSync(resolve(import.meta.dirname, '../dev-h5-workspace-local.mjs'), join(root, 'scripts', 'dev-h5-workspace-local.mjs'))
   const shared = { 'dev:h5': 'starter h5', typecheck: 'checker', 'build:h5': 'builder', 'build:mp-weixin': 'mobile-pro uni build -p mp-weixin' }
   fixture('driver', { scripts: { ...shared, 'dev:h5': 'mobile-pro uni -p h5 --host 0.0.0.0' } })
@@ -127,6 +128,43 @@ test('runs each child in its own directory; only Note uses its standalone runtim
   assert.equal(defaultNote.status, 0, defaultNote.stderr)
   const observed = JSON.parse(defaultNote.stdout.trim().split(/\r?\n/).at(-1))
   assert.equal(observed.out, undefined)
+})
+
+test('installed Pro checks use each consumer package even under modules and never pass the flag to pnpm', () => {
+  const runner = join(root, 'read-runtime.mjs')
+  writeFileSync(runner, `
+    import { resolveMobileProRoot } from './scripts/consumer.mjs'
+    console.log(JSON.stringify({ pro: resolveMobileProRoot(process.cwd()), argv: process.argv.slice(2) }))
+  `)
+  writeFileSync(join(root, 'scripts/mobile-runtime.mjs'), '')
+  const env = { ...process.env, npm_execpath: runner, npm_config_user_agent: 'pnpm/test', MOBILE_PRO_ROOT: root }
+  delete env.UNI_OUTPUT_DIR
+  const apps = ['fishing', 'workspace']
+  const installs = apps.map(name => join(root, 'modules/supabase-mobile-' + name, 'node_modules/supabase-mobile-pro'))
+  for (const pro of installs) {
+    mkdirSync(join(pro, 'scripts'), { recursive: true })
+    writeFileSync(join(pro, 'scripts/mobile-runtime.mjs'), '')
+  }
+  for (const command of ['typecheck', 'build:h5']) {
+    const args = ['scripts/modules.mjs', command, ...apps, '--installed-pro']
+    const result = invoke(process.execPath, args, root, env)
+    assert.equal(result.status, 0, result.stderr)
+    const rows = result.stdout.split(/\r?\n/).filter(line => line.startsWith('{')).map(line => JSON.parse(line))
+    assert.deepEqual(rows, installs.map(pro => ({ pro: realpathSync(pro), argv: ['run', command] })))
+  }
+  const absent = invoke(process.execPath, ['scripts/modules.mjs', 'typecheck', 'fishing', 'driver', '--installed-pro'], root, env)
+  assert.equal(absent.status, 1)
+  assert.match(absent.stderr, /modules:install driver/)
+  assert.equal(absent.stdout, '')
+  const modules = join(root, 'modules/supabase-mobile-tms-driver/node_modules')
+  mkdirSync(modules, { recursive: true })
+  symlinkSync(root, join(modules, 'supabase-mobile-pro'), 'junction')
+  const linked = invoke(process.execPath, ['scripts/modules.mjs', 'typecheck', 'driver', '--installed-pro'], root, env)
+  assert.equal(linked.status, 1)
+  assert.match(linked.stderr, /modules:install driver/)
+  const plan = execute('typecheck', '--installed-pro', '--dry-run')
+  assert.doesNotMatch(plan, /supabase-mobile-note|--installed-pro/)
+  assert.match(plan, /子仓已安装的 Pro/)
 })
 
 test('a standalone pnpm executable receives the subcommand directly', () => {

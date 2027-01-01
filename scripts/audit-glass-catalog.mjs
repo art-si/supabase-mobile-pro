@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 
-const out = join(import.meta.dirname, '../artifacts/glass-controls/catalog')
+const out = process.env.GLASS_AUDIT_DIR || join(import.meta.dirname, '../artifacts/glass-controls/catalog')
 mkdirSync(out, { recursive: true })
 
 export async function auditCatalog(page, name) {
@@ -24,7 +24,7 @@ export async function auditCatalog(page, name) {
   }
   const tap = async target => {
     await center(target)
-    await target.tap({ timeout: 6500 })
+    await target.tap()
     await wait(480)
   }
   const grip = page.locator('.glass-sheet-handle')
@@ -72,6 +72,23 @@ export async function auditCatalog(page, name) {
         assert.equal(await box.getAttribute('aria-checked'),'true')
         await stage.screenshot({ path: join(out,name+'-checked.png') })
       }
+      if (id === 'GlassRadioGroup') {
+        const radio = stage.getByRole('radiogroup', {name:'循环播放'})
+        const items = radio.getByRole('radio')
+        const checked = () => items.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-checked')))
+        assert.equal(await radio.getAttribute('aria-orientation'), 'horizontal')
+        assert.deepEqual(await checked(), ['false','true'])
+        await tap(items.first())
+        assert.deepEqual(await checked(), ['true','false'])
+        await stage.screenshot({ path:join(out,name+'-radio-off.png') })
+        await items.first().press('ArrowRight')
+        await wait(380)
+        assert.deepEqual(await checked(), ['false','true'])
+        await items.last().press('Home')
+        assert.deepEqual(await checked(), ['true','false'])
+        await items.first().press('End')
+        assert.deepEqual(await checked(), ['false','true'])
+      }
       if (id === 'GlassSheet') {
         await stage.getByText('打开抽屉', {exact:true}).tap()
         await grip.waitFor({ timeout:30000 })
@@ -86,6 +103,23 @@ export async function auditCatalog(page, name) {
       if (id === 'GlassButton') {
         await stage.getByText('点亮灵感').tap()
         await stage.getByRole('button',{name:'已点亮'}).waitFor()
+      }
+      if (id === 'GlassActionButton') {
+        const submit=stage.getByRole('button',{name:'提交更改',exact:true})
+        await tap(submit)
+        const reset=stage.locator('.mobile-action--link').filter({hasText:'还原演示'})
+        await reset.waitFor()
+        assert.ok(await reset.evaluate(node=>{
+          const style=getComputedStyle(node)
+          const {width,height}=node.getBoundingClientRect()
+          return width>=44 && height>=44 && style.backgroundColor==='rgba(0, 0, 0, 0)' &&
+            style.backgroundImage==='none' && style.boxShadow==='none' && !node.querySelector('canvas')
+        }))
+        await wait(620)
+        await stage.screenshot({path:join(out,name+'-action-reset.png')})
+        await tap(reset)
+        await reset.waitFor({state:'detached'})
+        await submit.waitFor()
       }
       if (id === 'GlassInput') {
         const input=stage.getByPlaceholder('name@example.com')
@@ -110,7 +144,8 @@ export async function auditCatalog(page, name) {
       }
     }
   }
-  assert.equal(visited.size,26)
+  assert.equal(visited.size,27)
+  assert.ok(visited.has('GlassRadioGroup'))
   console.log('PASS', name, visited.size)
 }
 
@@ -121,7 +156,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const page = await browser.newPage({ viewport: { width, height: width === 320 ? 640 : 852 }, colorScheme, isMobile: true, hasTouch: true })
       const errors = []
       page.on('pageerror', error => errors.push(error.message))
-      page.setDefaultTimeout(35000)
+      page.setDefaultTimeout(Number(process.env.GLASS_TIMEOUT) || 35000)
       try {
         await page.goto(process.env.GLASS_PREVIEW || 'http://127.0.0.1:18774/', { waitUntil: 'domcontentloaded', timeout: 120000 })
         await page.locator('.glass-examples').first().waitFor({ timeout: 90000 })

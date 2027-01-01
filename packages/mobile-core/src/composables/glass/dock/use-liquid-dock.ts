@@ -36,6 +36,7 @@ interface Dock {
   // #ifdef APP && VUE3-VAPOR
   hasLabel?: (index: number) => boolean
   viewport?: () => number
+  railOffset?: () => number
   // #endif
   width: () => number
   height: () => number
@@ -195,6 +196,7 @@ export function useLiquidDock(dock: Dock) {
     // H5 positions the travel pill 4px inside the rail's 1px border.
     // Keep the lifted lens and the touch coordinates on the optical centre.
     top: pillOver ? '4px' : style.value.top,
+    left: pillOver ? '4px' : style.value.left,
     opacity: cover.value === 1 ? 0 : 1
   }))
   const raisedStyle = computed(() => ({ ...style.value, opacity: cover.value }))
@@ -212,7 +214,7 @@ export function useLiquidDock(dock: Dock) {
   const frame = createFrameScheduler(render)
   let dispose = () => {}
   // #ifdef APP && VUE3-VAPOR
-  const railLeft = computed(() => ((dock.viewport?.() || uni.getWindowInfo().windowWidth) - width.value) / 2)
+  const railLeft = computed(() => ((dock.viewport?.() || uni.getWindowInfo().windowWidth) - width.value) / 2 + (dock.railOffset?.() ?? 0))
   // #endif
   // #ifdef APP || H5
   // Browser and native compositors may deliver several touches between frames.
@@ -318,7 +320,7 @@ export function useLiquidDock(dock: Dock) {
   }
   function at(p: Point) {
     // #ifdef APP && VUE3-VAPOR
-    if (dock.fluid === 'travel') return (p.clientX - railLeft.value - rowInset) / cell.value - .5
+    if (dock.fluid === 'travel' || !measured.value.width) return (p.clientX - railLeft.value - rowInset) / cell.value - .5
     // #endif
     const left = measured.value.width ? measured.value.left : (uni.getWindowInfo().windowWidth - width.value) / 2
     return (p.clientX - left - rowInset) / cell.value - .5

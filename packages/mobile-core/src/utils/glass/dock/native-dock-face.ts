@@ -129,21 +129,30 @@ export function paintDockFace(ctx: CanvasRenderingContext2D, railWidth: number, 
     ctx.stroke()
     const stops = [0, px * .5, px, 1.3, 3, 6, 9, 13, 18].filter(v => v < r)
     stops.push(r)
-    function fill(gradient: CanvasGradient, nx: number, ny: number) {
-      for (const depth of stops) gradient.addColorStop(depth / r, color(depth, nx, ny))
-      ctx.fillStyle = gradient
+    // Paint the whole capsule before shading its ends. A failed cap fill
+    // otherwise exposes the resting selection on either side of a rectangle.
+    const wide = hx >= hy
+    const body = wide ? ctx.createLinearGradient(0, -r, 0, r) : ctx.createLinearGradient(-r, 0, r, 0)
+    for (const depth of stops) {
+      body.addColorStop(depth / (2 * r), color(depth, wide ? 0 : -1, wide ? -1 : 0))
     }
+    for (let i = stops.length - 2; i >= 0; i--) {
+      const depth = stops[i]
+      body.addColorStop(1 - depth / (2 * r), color(depth, wide ? 0 : 1, wide ? 1 : 0))
+    }
+    ctx.fillStyle = body
+    outline(r, 0)
+    ctx.fill()
     for (const side of [-1, 1]) {
-      if (hx > r) {
-        fill(ctx.createLinearGradient(0, side * r, 0, 0), 0, side)
-        ctx.fillRect(r - hx, side < 0 ? -r : 0, 2 * (hx - r), r)
-      } else if (hy > r) {
-        fill(ctx.createLinearGradient(side * r, 0, 0, 0), side, 0)
-        ctx.fillRect(side < 0 ? -r : 0, r - hy, r, 2 * (hy - r))
-      }
       const x = side * (hx - r), y = side * (hy - r)
-      const start = (hx >= hy ? side < 0 ? .5 : -.5 : side < 0 ? 1 : 0) * Math.PI
-      fill(ctx.createRadialGradient(x, y, r, x, y, 0), hx >= hy ? side : 0, hx >= hy ? 0 : side)
+      const start = (wide ? side < 0 ? .5 : -.5 : side < 0 ? 1 : 0) * Math.PI
+      // Use an increasing radius on ArkUI, keeping the same optical depth.
+      const cap = ctx.createRadialGradient(x, y, 0, x, y, r)
+      for (let i = stops.length - 1; i >= 0; i--) {
+        const depth = stops[i]
+        cap.addColorStop(1 - depth / r, color(depth, wide ? side : 0, wide ? 0 : side))
+      }
+      ctx.fillStyle = cap
       ctx.beginPath()
       ctx.arc(x, y, r, start, start + Math.PI)
       ctx.closePath()

@@ -31,13 +31,14 @@ const pendingNames = computed(() => props.items.filter(item => item.pending).map
 const palette = inject(systemInsetsKey, null)
 const glass = useControlGlass()
 // #endif
-// A workbench icon is a 44px circle. A theme's general control radius
-// can override the scoped tile class on Vapor, so apply it on the icon.
+// H5 workbench.control-metrics gives the 44px provider tile a 12px radius.
+// Bind it to the native tile because the parent selector cannot cross Vapor's
+// component boundary. The surrounding button still owns the full hit area.
 function providerStyle(item: Provider) {
   // #ifdef APP && VUE3-VAPOR
   if (!props.workbench) return
   const raised = glass.value && !props.disabled && !item.disabled && !props.busyKey
-  return { borderRadius: '22px', boxShadow: raised ? pressShadow(44, 0) : 'none' }
+  return { borderRadius: '12px', boxShadow: raised ? pressShadow(44, 0) : 'none' }
   // #endif
 }
 // #ifdef APP && VUE3-VAPOR

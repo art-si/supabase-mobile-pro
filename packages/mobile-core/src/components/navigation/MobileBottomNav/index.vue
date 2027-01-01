@@ -27,7 +27,7 @@ import { rememberNativeTab, tabNavigationFailed } from '../../../composables/lay
 // #endif
 // #ifdef APP && VUE3-VAPOR
 import { systemInsetsKey, useSystemInsets } from '../../../composables/layout/system-insets'
-import { nativeDockPalette } from '../../../utils/platform/native/native-style-tokens'
+import { nativeDockPalette, nativeWorkbenchRailHeight } from '../../../utils/platform/native/native-style-tokens'
 const nativeInsets = inject(systemInsetsKey, useSystemInsets, true)
 const viewportWidth = computed(() => parseFloat(nativeInsets.value['--mobile-window-width'] || '0') || uni.getWindowInfo().windowWidth)
 const dockDark = computed(() => nativeInsets.value['--mobile-glass-track'] === '#34353b')
@@ -63,8 +63,13 @@ import { useHarmonyDockRim } from '../../../composables/glass/dock/native-harmon
 const barStyle = computed(() => {
   // #ifdef APP && VUE3-VAPOR
   const baseHeight = railHeight.value + 4
+  if (fixedWorkbench.value && !layered.value) return {
+    width: railWidth.value + 'px', height: railHeight.value + 'px',
+    backgroundColor: nativeInsets.value['--mobile-workspace-surface'] || '#ffffff',
+    borderColor: nativeInsets.value['--mobile-workspace-line'] || '#d5d9e0'
+  }
   // #ifdef APP-HARMONY
-  if (!floating.value) return { width: '100%', height: (baseHeight - 9) + 'px' }
+  if (!floating.value && !fixedWorkbench.value) return { width: '100%', height: (baseHeight - 9) + 'px' }
   // #endif
   if (layered.value) return {
     height: railHeight.value + 'px', width: railWidth.value + 'px',
@@ -103,9 +108,56 @@ interface NavItem {
   accessibilityLabel?: string
 }
 
-const props = defineProps<{ active: string; items: readonly NavItem[]; inPlace?: boolean; liquid?: boolean; assistantColor?: string }>()
+const props = defineProps<{ active: string; items: readonly NavItem[]; inPlace?: boolean; liquid?: boolean; wideRail?: boolean; assistantColor?: string }>()
 const display = useDisplaySettings()
 const floating = computed(() => props.liquid && display?.settings.dock !== '固定')
+// Workbench H5 leaves 8px above the safe area in both dock modes. Branded
+// navigation has its own edge distance and independent icon alignment.
+const workbenchRail = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  return floating.value && nativeInsets.value['--mobile-workbench-nav-label'] === '1'
+  // #endif
+  // #ifndef APP && VUE3-VAPOR
+  return false
+  // #endif
+})
+// On H5 a fixed workbench still has a centred rail. Only the travelling
+// lens is disabled. Keep branded and plain system bars on their own layout.
+const fixedWorkbench = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  return !!props.liquid && display?.settings.dock === '固定' && nativeInsets.value['--mobile-workbench-nav-label'] === '1'
+  // #endif
+  // #ifndef APP && VUE3-VAPOR
+  return false
+  // #endif
+})
+const workbenchPadding = computed(() => {
+  // #ifdef APP && VUE3-VAPOR
+  if (fixedWorkbench.value || workbenchRail.value) {
+    const vars = nativeInsets.value
+    const inset = props.wideRail && workbenchRail.value ? parseFloat(vars['--mobile-rail-inset'] || '12') : 8
+    return {
+      paddingLeft: Math.max(inset, parseFloat(vars['--mobile-safe-left'] || '0')) + 'px',
+      paddingRight: Math.max(inset, parseFloat(vars['--mobile-safe-right'] || '0')) + 'px'
+    }
+  }
+  // #endif
+  return undefined
+})
+const navPadding = computed(() => {
+  const sides = workbenchPadding.value
+  // #ifdef APP-ANDROID && VUE3-VAPOR
+  // Android's fixed overlay can lose the inherited inset in calc(). Bind
+  // the final padding, not an additional offset. A page already clipped
+  // above the gesture strip reports a zero bottom inset.
+  const safe = parseFloat(nativeInsets.value['--mobile-safe-bottom'] || '0')
+  const gap = sides ? 8 : floating.value ? 6 : 4
+  return { ...sides, paddingBottom: (gap + safe) + 'px' }
+  // #endif
+  // #ifndef APP-ANDROID && VUE3-VAPOR
+  return sides
+  // #endif
+})
 function itemIconSize(item: NavItem) {
   return Math.min(item.iconSize ?? 20, floating.value ? 28 : 20)
 }
@@ -119,8 +171,10 @@ const fluid = inject<boolean | 'travel'>('mobile-fluid-motion', false)
 const moving = computed(() => fluid && floating.value && index.value >= 0)
 const railHeight = computed(() => {
   // #ifdef APP && VUE3-VAPOR
+  if (fixedWorkbench.value || (moving.value && fluid === 'travel')) {
+    return nativeWorkbenchRailHeight(nativeInsets.value, fixedWorkbench.value)
+  }
   const input = Number.parseFloat(nativeInsets.value['--mobile-type-input'] || '16')
-  if (moving.value && fluid === 'travel') return Math.max(62, 2 * input + 30)
   return Math.max(64, 2.5 * input + 24) - 4
   // #endif
   // #ifndef APP && VUE3-VAPOR
@@ -130,12 +184,26 @@ const railHeight = computed(() => {
 const railWidth = computed(() => {
   // #ifdef APP && VUE3-VAPOR
   const vars = nativeInsets.value
-  return Math.min(viewportWidth.value - 2 * parseFloat(vars['--mobile-rail-inset'] || '12'), parseFloat(vars['--mobile-rail-max-width'] || '480'))
+  const maxWidth = parseFloat(vars['--mobile-rail-max-width'] || '480')
+  if (workbenchPadding.value) {
+    const { paddingLeft, paddingRight } = workbenchPadding.value
+    const limit = props.wideRail && workbenchRail.value ? maxWidth : 288
+    return Math.min(limit, viewportWidth.value - parseFloat(paddingLeft) - parseFloat(paddingRight))
+  }
+  return Math.min(viewportWidth.value - 2 * parseFloat(vars['--mobile-rail-inset'] || '12'), maxWidth)
   // #endif
   // #ifndef APP && VUE3-VAPOR
   return 360
   // #endif
 })
+// #ifdef APP && VUE3-VAPOR
+// The rail is centred in the usable width. Its hit map and backdrop must
+// move by the same amount when a cutout is on only one side.
+const railOffset = computed(() => {
+  const padding = workbenchPadding.value
+  return padding ? (parseFloat(padding.paddingLeft) - parseFloat(padding.paddingRight)) / 2 : 0
+})
+// #endif
 const dock = useLiquidDock({
   fluid,
   isAction: i => !!props.items[i]?.action,
@@ -152,6 +220,7 @@ const dock = useLiquidDock({
   enabled: () => moving.value, glass: () => display?.settings.glass !== '无',
   // #ifdef APP && VUE3-VAPOR
   dark: () => dockDark.value, palette: () => palette.value, viewport: () => viewportWidth.value,
+  railOffset: () => railOffset.value,
   hasLabel: i => !props.items[i]?.iconOnly,
   // #endif
   width: () => railWidth.value, height: () => railHeight.value,
@@ -191,11 +260,26 @@ const restingStyle = computed(() => {
 })
 // Keep the padded optical layer out of the clipped material. Android rounds
 // the bar's own backdrop and explicitly allows the lifted ink to overflow.
-const layered = computed(() => moving.value && optical.value && fluid === 'travel')
+const layered = computed(() => optical.value && (fixedWorkbench.value || (moving.value && fluid === 'travel')))
+// H5 workbench-material.slider runs inside the 1px border and 4px padding.
+// Move only the highlight. Reusing the drag lens would move the ink as well.
+const fixedSelection = computed(() => {
+  const count = props.items.length
+  if (!fixedWorkbench.value || !layered.value || index.value < 0 || count < 2 || count > 5) return
+  const width = (railWidth.value - 10) / count
+  return {
+    width: width + 'px', height: railHeight.value - 10 + 'px',
+    // Match the inset highlight of the H5 slider without enlarging the tab.
+    boxSizing: 'border-box' as const, borderStyle: 'solid' as const, borderWidth: '1px',
+    borderColor: dockDark.value ? 'rgba(255,255,255,.30)' : 'rgba(255,255,255,.96)',
+    transform: 'translateX(' + index.value * width + 'px)',
+    transitionProperty: 'transform', transitionDuration: dock.reduced.value ? '0ms' : '220ms',
+    transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)'
+  }
+})
 // Transform the common host once. Re-submitting the blur and shadow with
 // every spring update invalidates both native backing layers independently.
 const materialFrame = computed(() => ({ width: railWidth.value + 'px', height: railHeight.value + 'px' }))
-const workbenchRail = computed(() => floating.value && nativeInsets.value['--mobile-workbench-nav-label'] === '1')
 const underlayStyle = computed(() => ({
   ...materialFrame.value,
   backdropFilter: display?.settings.glass === '极致' && nativeInsets.value['--mobile-workbench-rail'] !== '1'
@@ -237,7 +321,7 @@ watch(dockPageVisible, visible => {
   if (visible) dock.reduced.value = bindGlass('', '', false) === 0
 }, { immediate: true })
 const owner = getCurrentInstance()!
-const canvasEnabled = layered
+const canvasEnabled = computed(() => layered.value && moving.value)
 const spectral = ref(false)
 const artId = dock.inkId + '-art', surfaceId = dock.inkId + '-lens'
 const optics = harmonyDock(artId, visible => {
@@ -298,7 +382,10 @@ function paintFace() {
     shader.value = false
     return
   }
-  optics?.paint(lens, palette.value, dockDark.value)
+  // During the fade, project the live icon and label on the material.
+  // A translucent copy of captured ink would double both contours.
+  if (dock.cover.value === 1 && !needsInk) optics?.paint(lens, palette.value, dockDark.value)
+  else optics?.rest()
   if (spectral.value) return
   if (context) {
     try {
@@ -322,7 +409,7 @@ function paintFace() {
 }
 // A parent can recreate an equivalent palette on a tab render.
 const inkPalette = computed(() => JSON.stringify(palette.value))
-watch([canLift, canvasEnabled, railWidth, railHeight, inkPalette,
+watch([canLift, canvasEnabled, railWidth, railHeight, inkPalette, workbenchRail,
   () => nativeInsets.value['--mobile-type-nav'], () => nativeInsets.value['--mobile-workspace-accent'],
   () => props.assistantColor, () => JSON.stringify(props.items)], () => {
   detach()
@@ -330,17 +417,21 @@ watch([canLift, canvasEnabled, railWidth, railHeight, inkPalette,
   attempts = 0
   prepareInk()
 }, { immediate: true, flush: 'pre' })
-// A tab selection changes the ink while the release spring is still moving.
-// Keep the prepared texture for that gesture. Sampling the live row during
-// refraction would bake the projected icons into the next gesture's input.
+// Selection can change the slot artwork before the spring settles. Discard
+// the old ink and any in-flight result, keep the live projected row moving
+// and capture the new colours only after the row returns to its resting pose.
 watch(() => props.active, () => {
+  version++
   clearTimeout(prepareTimer)
   prepareTimer = undefined
+  pending = false
+  optics?.clear()
   needsInk = canLift.value && canvasEnabled.value
   attempts = 0
-  prepareInk()
+  if (dock.face.value) paintFace()
+  else prepareInk()
 }, { flush: 'pre' })
-watch([dock.face, inkPalette, refracting], paintFace, { flush: 'pre' })
+watch([dock.face, dock.cover, inkPalette, refracting], paintFace, { flush: 'pre' })
 onMounted(() => { mounted = true; prepareInk() })
 onPageHide(() => { dockPageVisible.value = false; detach() })
 onPageShow(() => { dockPageVisible.value = true })
@@ -370,7 +461,9 @@ function projectedInk(i: number, label: boolean) {
   const x = 8 + (i + .5) * cell - (lens.x + 1)
   // The web workbench pads the labelled column by 2px at the bottom.
   // Its centre and the lens sample both move up by half that amount.
-  const y = props.items[i].iconOnly ? 0 : (label ? 15 + shift : -font * .56) - (workbenchRail.value ? 1 : 0)
+  const y = props.items[i].iconOnly
+    ? (workbenchRail.value && moving.value && fluid === 'travel' ? .5 : 0)
+    : (label ? 15 + shift : -font * .56) - (workbenchRail.value ? 1 : 0)
   return { ...baseline, ...dockProjection(lens, x, y, Math.min(cell, lens.h) / 4) }
   // #endif
 }
@@ -378,7 +471,7 @@ function projectedInk(i: number, label: boolean) {
 // a separate sibling in that case. Travel filters only its dedicated ink row.
 const frostStyle = computed(() => ({
   ...underlayStyle.value, transform: dock.railTransform.value,
-  left: (viewportWidth.value - railWidth.value) / 2 + 'px'
+  left: ((viewportWidth.value - railWidth.value) / 2 + railOffset.value) + 'px'
 }))
 // #endif
 // #endif
@@ -439,7 +532,7 @@ function go(item: NavItem, gesture = false) {
 </script>
 
 <template>
-  <view class="bottom-nav" :class="{ 'bottom-nav--liquid': floating, 'bottom-nav--fixed': !!display && !floating }">
+  <view class="bottom-nav" :class="{ 'bottom-nav--liquid': floating, 'bottom-nav--fixed': !!display && !floating, 'bottom-nav--workbench': workbenchRail, 'bottom-nav--workbench-fixed': fixedWorkbench }" :style="navPadding">
     <!-- #ifdef APP && VUE3-VAPOR -->
     <view v-if="moving && optical && !layered" v-show="!covers" class="bottom-nav__frost" :style="frostStyle" aria-hidden="true" />
     <!-- #endif -->
@@ -456,7 +549,7 @@ function go(item: NavItem, gesture = false) {
     <!-- #endif -->
     <!-- #endif -->
       <!-- #ifdef APP && VUE3-VAPOR -->
-    <view :key="railKey" :id="dock.barId" class="bottom-nav__bar" :class="{ 'bottom-nav__bar--liquid': floating && !layered, 'bottom-nav__bar--layered': layered, 'bottom-nav__bar--tab-travel': moving && fluid === 'travel' }"
+    <view :key="railKey" :id="dock.barId" class="bottom-nav__bar" :class="{ 'bottom-nav__bar--liquid': floating && !layered, 'bottom-nav__bar--layered': layered, 'bottom-nav__bar--tab-travel': moving && fluid === 'travel', 'bottom-nav__bar--workbench-fixed': fixedWorkbench }"
       @touchstart="dock.touchStart" @touchmove.stop.prevent="dock.touchMove" @touchend="dock.touchEnd" @touchcancel="dock.cancel" role="navigation" aria-label="主导航" :style="barStyle">
       <!-- #ifdef APP-HARMONY -->
       <view v-if="layered" v-show="!covers" class="bottom-nav__underlay" :style="underlayStyle" aria-hidden="true" />
@@ -472,6 +565,7 @@ function go(item: NavItem, gesture = false) {
       <!-- On H5 only the moving lens covers the foreground. The resting
            selection belongs above the plate and below all icon and label ink. -->
       <view v-if="moving" :id="dock.id" class="bottom-nav__indicator" :style="restingStyle" aria-hidden="true" />
+      <view v-if="fixedSelection" class="bottom-nav__indicator bottom-nav__indicator--fixed" :style="fixedSelection" aria-hidden="true" />
       <view v-if="traveling && !shader && face" class="bottom-nav__indicator bottom-nav__indicator--travel" :style="fallbackStyle" aria-hidden="true" />
       <!-- #ifdef APP-ANDROID -->
       <view :id="dock.inkId" class="bottom-nav__ink" :style="inkRow">
@@ -487,7 +581,8 @@ function go(item: NavItem, gesture = false) {
         class="mobile-action bottom-nav__item"
         :class="{
           'bottom-nav__item--active': item.key === props.active,
-          'bottom-nav__item--liquid': floating,
+          'bottom-nav__item--liquid': floating || fixedWorkbench,
+          'bottom-nav__item--fixed-active': fixedWorkbench && !fixedSelection && item.key === props.active,
           'bottom-nav__item--liquid-active': !moving && floating && item.key === props.active,
           'bottom-nav__item--action': item.action,
           'bottom-nav__item--prominent': item.prominent
@@ -503,6 +598,8 @@ function go(item: NavItem, gesture = false) {
           'bottom-nav__content--preview': moving && preview === i,
           'bottom-nav__content--liquid': floating,
           'bottom-nav__content--workbench': workbenchRail && !item.iconOnly,
+          'bottom-nav__content--workbench-fixed': fixedWorkbench && !item.iconOnly,
+          'bottom-nav__content--workbench-action': workbenchRail && moving && fluid === 'travel' && item.iconOnly,
           'bottom-nav__content--only': item.iconOnly
         }"
           :style="dock.inkStyle(i)"
@@ -521,7 +618,7 @@ function go(item: NavItem, gesture = false) {
               <MobileGlassBadge :label="item.badge" counter />
             </view>
           </view>
-          <text v-if="!item.iconOnly" class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active, 'bottom-nav__label--liquid': floating }"
+          <text v-if="!item.iconOnly" class="bottom-nav__label" :class="{ 'bottom-nav__label--active': item.key === props.active, 'bottom-nav__label--liquid': floating, 'bottom-nav__label--fixed': fixedWorkbench }"
             :style="projectedInk(i, true)">{{ item.label }}</text>
         </view>
       </MobileAction>
@@ -844,6 +941,27 @@ function go(item: NavItem, gesture = false) {
 .bottom-nav__content--liquid { padding: 1px 0 0; justify-content: center; }
 .bottom-nav__content--workbench { padding-bottom: 2px; }
 .bottom-nav__label--liquid { margin-top: 1px; }
+.bottom-nav--workbench { padding-bottom: calc(8px + var(--mobile-safe-bottom, 0px)); }
+.bottom-nav--workbench-fixed {
+  align-items: center;
+  background-color: transparent;
+  border-top: 0;
+  overflow: visible;
+  padding-bottom: calc(8px + var(--mobile-safe-bottom, 0px));
+}
+.bottom-nav__bar--workbench-fixed {
+  box-sizing: border-box;
+  padding: spacing.$control-inset;
+  border: 1px solid transparent;
+  border-radius: spacing.$pill;
+}
+.bottom-nav__content--workbench-fixed { justify-content: center; padding: 0 0 2px; }
+.bottom-nav__label--fixed { margin-top: 0; }
+.bottom-nav__item--fixed-active { background-color: var(--mobile-workspace-accent-surface, #eef5f2); }
+.bottom-nav__indicator--fixed {
+  background-color: var(--mobile-directory-active-fill, var(--mobile-workspace-accent-surface, #eef5f2));
+  box-shadow: 0 0 3px var(--mobile-directory-shadow, rgba(28,28,30,.13));
+}
 .bottom-nav__item--liquid-active {
   box-shadow: 0 0 3px var(--mobile-directory-shadow, rgba(28,28,30,.13));
   background-color: var(--mobile-directory-active-fill, var(--mobile-workspace-accent-surface, #eef5f2));
@@ -851,6 +969,10 @@ function go(item: NavItem, gesture = false) {
 /* #endif */
 /* The baseline adjustment for labelled items would shift a standalone icon. */
 .bottom-nav__content--only { padding: 0; justify-content: center; }
+/* #ifdef APP && VUE3-VAPOR */
+/* H5 travel still applies its 1px top inset to the standalone centre icon. */
+.bottom-nav__content--workbench-action { padding-top: 1px; }
+/* #endif */
 .bottom-nav__icon-box--only { width: 44px; height: 44px; border-radius: 22px; }
 /* #ifdef H5 */
 .bottom-nav__bar.bottom-nav__bar--spring {

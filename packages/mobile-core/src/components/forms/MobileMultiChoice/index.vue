@@ -137,6 +137,7 @@ function confirm() {
         live
         :debounce="0"
         fit-keyboard
+        :clear-focus-active="opened && !disabled"
         @search="filterQuery = $event"
         @keyboard="keyboardHeight = $event"
     /></template>

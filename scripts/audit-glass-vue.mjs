@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 
-const out = join(import.meta.dirname, '../artifacts/glass-controls/vue')
+const out = process.env.GLASS_AUDIT_DIR || join(import.meta.dirname, '../artifacts/glass-controls/vue')
 mkdirSync(out, { recursive: true })
 
 export async function reviewVueKit(page, name) {
@@ -25,7 +25,7 @@ export async function reviewVueKit(page, name) {
   }
   const tap = async target => {
     await center(target)
-    await target.tap({ timeout: 6500 })
+    await target.tap({ timeout: Number(process.env.GLASS_TIMEOUT) || 6500 })
     await wait(480)
   }
   const category = async label => {
@@ -102,8 +102,18 @@ export async function reviewVueKit(page, name) {
   await drag(row, -128, 0)
   await shot('swipe')
   await tap(kit.locator('.glass-swipe-actions').first().getByText('移除'))
-  await text('恢复列表').waitFor()
-  await tap(text('恢复列表'))
+  const restore = kit.locator('.mobile-action--link').filter({hasText:'恢复列表'})
+  await restore.waitFor()
+  await center(restore)
+  assert.ok(await restore.evaluate(node=>{
+    const style = getComputedStyle(node)
+    const box = node.getBoundingClientRect()
+    return box.height >= 44 && box.width >= 44 && style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+      style.backgroundImage === 'none' && style.boxShadow === 'none' && !node.querySelector('canvas')
+  }))
+  await shot('restore')
+  await tap(restore)
+  await restore.waitFor({state:'detached'})
   await category('反馈')
   await shot('feedback')
   await tap(text('打开底部抽屉'))
@@ -161,15 +171,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const page = await browser.newPage({ viewport: { width, height: width === 320 ? 640 : 852 }, colorScheme, isMobile: true, hasTouch: true })
       const errors = []
       page.on('pageerror', error => errors.push(error.message))
-      page.setDefaultTimeout(12000)
+      page.setDefaultTimeout(Number(process.env.GLASS_TIMEOUT) || 12000)
       try {
         await page.goto(process.env.GLASS_PREVIEW || 'http://127.0.0.1:18774/', { waitUntil: 'domcontentloaded', timeout: 120000 })
         await page.locator('.glass-examples').first().waitFor({ timeout: 90000 })
         await reviewVueKit(page, colorScheme + '-' + width)
         assert.deepEqual(errors, [])
       } catch (error) {
-        await page.screenshot({ path: join(out, colorScheme + '-error.png') })
         console.error(error, errors)
+        await page.screenshot({ path: join(out, colorScheme + '-error.png') }).catch(() => {})
         process.exitCode = 1
       } finally { await page.close() }
     }

@@ -93,6 +93,10 @@ function headerInsets() {
   if (props.sticky) return { ...styles, backgroundColor: 'var(--mobile-workspace-canvas, var(--mobile-workspace-surface))' }
   // #endif
   // #ifdef APP && VUE3-VAPOR
+  if (props.sticky) {
+    const backgroundColor = styles['--mobile-workspace-canvas'] || styles['--mobile-workspace-surface'] || '#f2f3f6'
+    return { ...styles, backgroundColor }
+  }
   // The workspace also provides its opaque root fill. It must not cover
   // the page gradient when the header requests a transparent surface.
   if (styles['--mobile-header-background'] === 'transparent') {

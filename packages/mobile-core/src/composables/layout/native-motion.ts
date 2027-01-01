@@ -357,6 +357,16 @@ export function useTabPanels<K extends string>(scene: () => K, keys: readonly K[
       panels[key] = { visible, leaving, style }
       // #ifdef APP && VUE3-VAPOR
       if (options.panelHost && options.header) {
+        // #ifdef APP-HARMONY
+        // A prepared panel reuses its native view. Reverse the hidden or
+        // departing panel's absolute positioning when it owns page height.
+        if (options.prepare && key === current) {
+          style.position = 'relative'
+          style.top = '0px'
+          style.left = '0px'
+          style.pointerEvents = 'auto'
+        }
+        // #endif
         // #ifdef APP-ANDROID
         panels[key].id = options.panelHost + '-' + key
         // #endif

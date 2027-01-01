@@ -143,9 +143,10 @@ const tools = [
   {value:'text', label:'Type', icon:'journal-text', glyph:'Text', hint:'Add heading or caption text'},
   {value:'layers', label:'Layers', icon:'files', glyph:'Layers01', hint:'Group, mask and reorder'},
 ] as const
-// H5 preview only. UniInput maps a color picker to a plain text field.
+// Uni converts input tag selectors to uni-input, even inside :deep().
+// Keep the actual colour input and its swatch styles on a shared class.
 const WavePicker = ({index}:{index:number}) => h('input',{
-  style:{position:'absolute',inset:0,width:'100%',height:'100%',padding:0,margin:0,opacity:0,cursor:'pointer'}, type:'color', value:waveColors.value[index], 'aria-label':'Colour '+(index+1),
+  class:'kit-wave-picker', type:'color', value:waveColors.value[index], 'aria-label':'Colour '+(index+1),
   onInput:(event:Event)=>setWaveColor(index,(event.target as HTMLInputElement).value)
 })
 const when = ref('')
@@ -454,7 +455,7 @@ const cells = exampleGrid(example)?.opacity ?? []
             <MobileSegmented surface="hybrid" keyboard-activation="radio" label="Where the wave comes from" fit single-row v-model="direction" :options="waveOptions" />
             <view class="kit-wave-colors" role="group" aria-label="Colours"><MobileAction v-for="(name,i) in ['Kit','Green','Ocean','Sunset','Candy','Mono']" :key="name"
               :aria-pressed="chosenPalette===i" @click="selectPalette(i)">{{name}}</MobileAction></view>
-            <view class="kit-wave-picks"><view v-for="(color,i) in waveColors" :key="i" class="kit-swatch" :style="{background:color}"><WavePicker :index="i"/></view></view>
+            <view class="kit-wave-picks"><WavePicker v-for="(_,i) in waveColors" :key="i" :index="i"/></view>
           </view>
           <MobileAction id="custom-wave" class="sample-btn" glass-material="clear" @click="playWave">{{turned?'Play it back':'Play'}}</MobileAction>
           <view class="kit-wave-result">
@@ -525,7 +526,7 @@ const cells = exampleGrid(example)?.opacity ?? []
         </view>
         <MobileField v-else-if="example==='glass-select-search'" class="speed" field="glass-cities" label="City">
           <MobileSelect compact-rows field="glass-cities" label="City" anchored pill :options="glassCities" v-model="city"
-            placeholder="Choose a city" search-placeholder="Search cities" empty-label="No city found" :clearable="false" />
+            placeholder="Choose a city" search-placeholder="Search cities" no-matches-label="No city found" :clearable="false" />
         </MobileField>
         <MobileField v-else-if="example==='glass-select-basic'" class="speed" field="glass-city" label="Delivery">
           <MobileSelect compact-rows field="glass-city" label="Delivery" anchored pill :options="speeds" v-model="delivery"
@@ -572,6 +573,7 @@ const cells = exampleGrid(example)?.opacity ?? []
 .range-line { color:#737373;font-size:16px;line-height:16px; }
 .range-line :deep(.glass-range) { flex:1;margin:0;min-height:33.5px; }
 .colors { display:flex;flex-direction:column; }
+.colors :deep(.glass-setting__copy) { position:relative;z-index:3; }
 .colors, .paired :deep(.glass-menu__trigger) { --mobile-workspace-ink:var(--plate); }
 /* Dropdown uses the reference text-sm line box even at the demo's 15px size. */
 .paired :deep(.glass-menu__trigger[data-dropdown] .glass-menu__title) { line-height:calc(1.25 / .875); }
@@ -612,7 +614,7 @@ const cells = exampleGrid(example)?.opacity ?? []
 .glass-dialog-basic :deep(.mobile-confirm__copy) { padding:0 4px 4px; }
 .kit-transition { --mobile-workspace-accent:#171717; font-weight:400; }
 .kit-transition.played { --mobile-workspace-accent:#30d158;--mobile-workspace-on-accent:#141414; }
-.paired { --plate:#171717;--inverse:white;--paper:white;--note:#525252;--mobile-action-focus-color:#2788f5; }
+.paired { --plate:#171717;--inverse:white;--paper:white;--note:#525252;--mobile-action-focus-color:#3291ff; }
 .mobile-appearance-dark .paired { --plate:white;--inverse:#171717;--paper:#262626;--note:#a1a1a1; }
 .kit-reset,.kit-apps,.kit-dock,.kit-tier,.kit-plan,.kit-swatch { display:flex;align-items:center;justify-content:center; }
 .kit-reset { flex-wrap:wrap;gap:20px 32px;--mobile-workspace-on-accent:white;--mobile-type-body:15px; }
@@ -659,6 +661,7 @@ const cells = exampleGrid(example)?.opacity ?? []
 .glass-carousel-vertical :deep(.glass-carousel) { margin:0; width:100%; max-width:392px; }
 .glass-carousel-vertical .kit-fruit { aspect-ratio:auto; height:calc(100% - 44px); }
 .kit-tools,.kit-layout { display:flex; align-items:center; gap:32px; max-width:100%; --mobile-type-name:14px; --mobile-workspace-muted:#737373; }
+.paired.glass-tabs-icons { padding-inline:16px; }
 .kit-layout { flex-direction:column; width:min(288px,100%); }
 .kit-layout-preview { width:min(288px,100%); height:120px; display:grid; gap:8px; }
 .kit-layout-preview.layout-grid { position:static; grid-template-columns:repeat(3,1fr); background:none; opacity:1; mask:none; }
@@ -676,11 +679,14 @@ const cells = exampleGrid(example)?.opacity ?? []
 @media(max-width:311px){ .kit-tools{gap:12px} .kit-hint{width:150px} }
 .glass-accordion-basic .grid { grid-template-columns:repeat(15,40px);top:calc(50% + 12px); }
 .glass-accordion-tiles { --mobile-type-action:16px;--mobile-type-body:16px;--mobile-workspace-ink:var(--plate); }
+.glass-accordion-tiles :deep(.glass-fold--tiles) { max-width:448px; }
 .glass-accordion-tiles .grid,.glass-menu-sides .grid,.glass-dropdown-menu-stretch .grid { top:50%; }
 /* Reference demo uses a 34rem host. The control keeps its position while
    the list changes height. App containers choose their own available height. */
 /* The reference adds 16px inside the 20px stage on both sides. */
-.glass-accordion-basic { padding:24px clamp(8px,50% - 112px,36px) 0; height:560px; font-weight:400; }
+/* Percentage padding is resolved against the parent, before the embedded
+   gallery extends the scene over both page gutters. */
+.glass-accordion-basic { padding:24px clamp(8px,50% + var(--scene-outset,0px) - 112px,36px) 0; height:560px; font-weight:400; }
 /* The stage already supplies the 16px padding inside the 576px accordion. */
 .glass-accordion-basic :deep(.glass-fold) { height:544px;max-width:544px; }
 .glass-accordion-basic :deep(.glass-fold__head.mobile-action) { max-width:calc(100cqw - 52px); }
@@ -761,6 +767,7 @@ const cells = exampleGrid(example)?.opacity ?? []
 .kit-sides>*:last-child { grid-area:3/2; }
 .glass-menu-options :deep(.glass-menu__trigger.mobile-action) { font-weight:500;font-size:15px; }
 .kit-types,.kit-wave-colors,.kit-wave-picks { display:flex;flex-wrap:wrap;gap:12px;justify-content:center; }
+.kit-types { max-width:384px; }
 .kit-initial { flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;font-size:12px;font-weight:600;color:white; }
 .kit-wave-options,.kit-wave-result { display:flex;flex-direction:column;align-items:center;gap:12px; }
 .kit-wave-options { justify-content:flex-end;padding-bottom:24px;min-width:max-content; }
@@ -768,6 +775,7 @@ const cells = exampleGrid(example)?.opacity ?? []
 .kit-wave-result { min-width:0;box-sizing:border-box;max-width:100%;padding:24px 16px 0;text-align:center; }
 .kit-wave-colors { width:208px;gap:4px; }
 .kit-wave-colors .mobile-action {
+  position: static;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -794,8 +802,11 @@ const cells = exampleGrid(example)?.opacity ?? []
 }
 .kit-wave :deep(.mobile-segmented__label) { white-space:nowrap; }
 .kit-wave-picks { gap:8px; }
-.kit-wave-picks .kit-swatch:focus-within { outline:2px solid var(--mobile-workspace-ink); outline-offset:2px; }
-.kit-wave-picks .kit-swatch { position:relative;width:36px;height:36px;overflow:hidden;border-radius:50%;padding:0;border:0; }
+.kit-wave-picks :deep(.kit-wave-picker) { appearance:none;box-sizing:border-box;width:36px;height:36px;border-radius:50%;padding:0;margin:0;border:0;background:transparent;cursor:pointer; }
+.kit-wave-picks :deep(.kit-wave-picker:focus-visible) { outline:2px solid var(--plate);outline-offset:2px; }
+.kit-wave-picks :deep(.kit-wave-picker::-webkit-color-swatch-wrapper) { padding:0; }
+.kit-wave-picks :deep(.kit-wave-picker::-webkit-color-swatch) { border:0;border-radius:50%; }
+.kit-wave-picks :deep(.kit-wave-picker::-moz-color-swatch) { border:0;border-radius:50%; }
 /* The play button stays centered when changing the direction or wrapping code. */
 .kit-wave {
   display:grid;grid-template-rows:1fr auto 1fr;justify-items:center;
@@ -808,17 +819,28 @@ const cells = exampleGrid(example)?.opacity ?? []
 .glass-dialog-inline,.glass-dialog-stack,.glass-dialog-alert,.glass-dialog-basic { --mobile-workspace-ink:#171717; --mobile-workspace-muted:rgb(23 23 23 / 70%); --mobile-workspace-accent:#0088ff; --mobile-dialog-danger:#ff383c; --mobile-workspace-on-accent:white; --mobile-type-body:15px; --mobile-type-subtitle:17px; font-weight:400; }
 .mobile-appearance-dark :is(.glass-dialog-inline,.glass-dialog-stack,.glass-dialog-alert,.glass-dialog-basic) { --mobile-workspace-ink:white; --mobile-workspace-muted:rgb(255 255 255 / 70%); --mobile-workspace-accent:#0091ff; --mobile-dialog-danger:#ff4245; }
 .kit-step { font-size:36px;line-height:40px;font-weight:600;letter-spacing:-.025em;font-variant-numeric:tabular-nums; }
-.kit-copy,.kit-transition .restart { height:40px;line-height:20px; }
+.kit-copy { height:40px;line-height:20px; }
 .kit-transition.deploy { --mobile-workspace-accent:#171717; }
 .kit-transition.deploy.played { --mobile-workspace-accent:#30d158; }
-/* Preserve the React text line box. Extend just its transparent hit area to 44px. */
-.deploy .restart.mobile-action--link { position:relative; overflow:visible; gap:6px; padding-inline:0; min-height:20px !important; }
-.deploy .restart.mobile-action--link::before { content:"" !important; position:absolute; inset:-12px -8px; border:0; }
+/* The visible line occupies 20px. Borrow 12px on either side for taps. */
+.deploy .restart.mobile-action--link {
+  gap:6px; padding:0; height:44px; line-height:20px; margin:-12px 0;
+}
 .deploy :deep(.glass-action) { width:max-content;max-width:100%; }
 .paired :deep(.glass-action__word) { flex:none; white-space:pre; }
-.kit-transition.played .restart { text-decoration:underline; text-underline-offset:4px; padding:0; align-items:flex-start; }
-.kit-transition.played .restart:hover { color:var(--plate); }
+/* The sweep caption reserves two lines, with its link on the first. */
+.kit-transition.played .restart.mobile-action--link { text-decoration:underline; text-underline-offset:4px; margin-bottom:8px; }
+.deploy .restart.mobile-action--link:hover { color:var(--plate); }
 .kit-open.mobile-action { padding-inline:25px; }
+/* The two fixed toast scenes render their own grid and trigger once under
+   each pane. Stacked cards must not blur and re-tint the previous card. */
+.paired:is(.glass-toast-basic,.glass-toast-types) :deep(.glass-toast--lit[data-glass-host="panel"][data-glass-paint]) {
+  background:transparent;
+  backdrop-filter:none;
+}
+.paired:is(.glass-toast-basic,.glass-toast-types) :deep(.glass-toast--lit[data-glass-host="panel"][data-glass-paint] > [data-glass-lens]) {
+  mask-image:none;
+}
 .glass-carousel-basic :deep(.glass-carousel__step.mobile-action) { height:48px; }
 .glass-carousel-basic :deep(.glass-carousel__controls) { gap:8px;margin-top:16px; }
 .glass-carousel-basic :deep(.glass-carousel) { width:100%;margin:0; container-type:inline-size; }
@@ -844,18 +866,18 @@ const cells = exampleGrid(example)?.opacity ?? []
 .kit-reel { font-weight:400; }
 .kit-reel__result { height:20px;line-height:20px;color:#737373;font-variant-numeric:tabular-nums; }
 .mobile-appearance-dark .kit-reel__result { color:#a3a3a3; }
-.kit-reel .sample-btn.preset0 { background:#ff6900; }
+.kit-reel .sample-btn.preset0 { --glass-button-fill:#ff6900; }
 
-.kit-reel .sample-btn.preset2 { background:#9810fa; }
+.kit-reel .sample-btn.preset2 { --glass-button-fill:#9810fa; }
 .tinted-row { display:flex;justify-content:center;flex-wrap:wrap;align-items:center;gap:12px; }
 .sample-btn.mobile-action { border-radius:999px;min-height:48px;padding:0 24px;line-height:1.5;font-size:15px;font-weight:600;color:white; }
 .sample-btn.mobile-action { display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:none;text-decoration:none;box-sizing:border-box;white-space:nowrap; }
 .sample-btn[data-material="clear"] { border:1px solid transparent;color:var(--plate);background:transparent; }
 .sample-btn[data-material="clear"]:not([data-glass-paint]) { background:var(--paper); }
 .sample-btn.s3 { gap:10px; }
-.sample-btn.violet { background:#7f22fe; }
+.sample-btn.violet { --glass-button-fill:#7f22fe; }
 .sample-btn.square { width:48px;padding:0; }
-.sample-btn.amber { color:#0a0a0a;background:#fe9a00; }
+.sample-btn.amber { color:#0a0a0a;--glass-button-fill:#fe9a00; }
 .kit-link { text-align:center; }
 .kit-link>uni-view:first-child { font-size:30px;line-height:36px;font-weight:600;letter-spacing:-.025em; }
 .kit-link>uni-view+uni-view { font-size:16px;font-weight:400;margin:8px 0 24px;color:var(--note); }
@@ -866,10 +888,13 @@ const cells = exampleGrid(example)?.opacity ?? []
 .kit-tint { position:relative; }
 .kit-tint .sample-btn { padding:0;width:80px; }
 .kit-tint>uni-view { position:absolute;top:-8px;left:8px;width:64px;height:64px;border-radius:50%;background:#ff6b35; }
-.kit-round { display:flex;flex-wrap:wrap;align-items:center;justify-content:center;position:relative;width:100%;height:288px;gap:16px; }
+.kit-round { display:flex;flex-wrap:wrap;align-items:center;justify-content:center;position:relative;isolation:isolate;width:100%;max-width:576px;height:288px;gap:16px; }
 .kit-round .grid { top:50%; }
+.glass-button-corners .kit-round { max-width:672px; overflow:hidden; border-radius:24px; }
+.glass-button-pull .kit-round { overflow:hidden; }
 .glass-button-corners .sample-btn { border-radius:16px; }
-.kit-stripes,.kit-ticks { position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;z-index:-1; }
+.kit-stripes,.kit-ticks { position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;z-index:-1;color:#000; }
+.mobile-appearance-dark :is(.kit-stripes,.kit-ticks) { color:white; }
 .kit-stripes>* { height:1px;background:currentColor;opacity:.1; }
 .kit-ticks { left:50%;width:481px;transform:translateX(-50%);flex-direction:row;align-items:center; }
 .kit-ticks>* { width:1px;background:color-mix(in srgb,currentColor 15%,transparent); }
@@ -885,15 +910,19 @@ const cells = exampleGrid(example)?.opacity ?? []
 .kit-lights>*:nth-child(3) { background:#ec4899;right:-80px;bottom:-112px;width:384px;height:384px; }
 .kit-lights>*:nth-child(4) { background:#1d4ed8;bottom:-160px;left:96px;width:320px;height:320px; }
 .kit-lights>*:last-child { inset:0;border-radius:0;background:#00000059; }
-.sample-btn.Continue { background-color:#155dfc; }
-.sample-btn.Publish { background-color:#171717; }
-.sample-btn.Delete { background-color:#ec003f; }
-.sample-btn.Cancel { background-color:white;color:#171717;border:1px solid rgb(0 0 0 / 15%); }
-.sample-btn.emerald { background-color:#009966; }
+.sample-btn.Continue { --glass-button-fill:#155dfc; }
+.sample-btn.Publish { --glass-button-fill:var(--plate); }
+.sample-btn.Delete { --glass-button-fill:#ec003f; }
+.sample-btn.Cancel { --glass-button-fill:white;--glass-button-border:rgb(0 0 0 / 15%);color:#171717;border:1px solid var(--glass-button-border); }
+.sample-btn.emerald { --glass-button-fill:#009966; }
+/* The canvas paints the edge once. Keep the CSS colour for first paint
+   and for browsers without a glass renderer. */
+.sample-btn.mobile-action:not([data-material="clear"]),.subscribe.mobile-action { background-color:var(--glass-button-fill); }
+.sample-btn.mobile-action[data-glass-paint],.subscribe.mobile-action[data-glass-paint] { background-color:transparent;border-color:transparent; }
 .sample-btn.s0 { min-height:32px;font-size:13px;padding:0 16px; }
 .sample-btn.s1 { min-height:40px;font-size:14px;line-height:20px;padding:0 20px; }
 .sample-btn.s3 { min-height:64px;font-size:18px;line-height:28px;padding:0 32px; }
-.mobile-appearance-dark .sample-btn.Publish {background-color:white;color:#171717}
+.mobile-appearance-dark .sample-btn.Publish { color:var(--inverse); }
 .deploy { gap:24px;--mobile-workspace-accent:#0a6cff;--mobile-workspace-on-accent:white;--mobile-type-body:15px; }
 .kit-copy,.restart.mobile-action { color:var(--note);font-size:14px;font-weight:400; }
 .distance { width:min(100%,310px); }
@@ -965,10 +994,10 @@ const cells = exampleGrid(example)?.opacity ?? []
   --mobile-workspace-ink:var(--plate);
   --mobile-workspace-muted:color-mix(in srgb,var(--plate) 50%,transparent);
 }
-.glass-search-basic .glass-search { width:100%;position:absolute;top:calc(50% - 24px);max-width:calc(100% - 40px); }
+.glass-search-basic .glass-search { width:100%;position:absolute;top:calc(50% - 24px);max-width:min(448px,calc(100% - 40px)); }
 .glass-input-basic .grid { top:var(--input-grid-center,calc(50% - 28px)); }
 .subscription :deep(.mobile-field__label) { position:absolute;bottom:calc(100% + 8px);left:16px; }
-.subscribe { background:#007aff;color:white;--mobile-workspace-accent:#007aff;border-radius:24px;align-self:center;min-height:48px;padding:0 24px;font-weight:600;font-size:15px; }
+.subscribe { --glass-button-fill:var(--mobile-workspace-accent);color:white;--mobile-workspace-accent:#007aff;border-radius:24px;align-self:center;min-height:48px;padding:0 24px;font-weight:600;font-size:15px; }
 .marquee { position:absolute;inset:0 20px;display:flex;flex-direction:column;justify-content:center;gap:12px;overflow:hidden;mask-image:linear-gradient(to right,transparent,black 10%,black 90%,transparent);pointer-events:none;z-index:-1; }
 .strip { display:flex;width:max-content;animation:roll 40s linear infinite; }
 .strip+.strip { animation-direction:reverse;animation-duration:48s; }
@@ -984,6 +1013,8 @@ const cells = exampleGrid(example)?.opacity ?? []
 .agenda-line { width:4px;border-radius:2px; }
 @container (min-width:452px) { .agenda { display:flex; } }
 @media (min-width:640px) {
+  /* The city menu is teleported outside the example scene. */
+  :global(#glass-cities-options .mobile-search__field--menu) { font-size:15px; }
   .glass-accordion-basic :deep(.glass-fold) { gap:24px; }
   .kit-props { display:grid;grid-template-columns:80px minmax(0,1fr);align-items:center;gap:40px 24px; }
   .kit-props>uni-view:nth-child(odd),.kit-props>uni-view:nth-child(even):not(:last-child) { margin-bottom:0; }
@@ -1007,7 +1038,7 @@ const cells = exampleGrid(example)?.opacity ?? []
 .sky { width:16px;height:16px;margin-bottom:4px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M17.4776 10.0001C17.485 10 17.4925 10 17.5 10C19.9853 10 22 12.0147 22 14.5C22 16.9853 19.9853 19 17.5 19H7C4.23858 19 2 16.7614 2 14C2 11.4003 3.98398 9.26407 6.52042 9.0227M17.4776 10.0001C17.4924 9.83536 17.5 9.66856 17.5 9.5C17.5 6.46243 15.0376 4 12 4C9.12324 4 6.76233 6.20862 6.52042 9.0227M17.4776 10.0001C17.3753 11.1345 16.9286 12.1696 16.2428 13M6.52042 9.0227C6.67826 9.00768 6.83823 9 7 9C8.12582 9 9.16474 9.37209 10.0005 10' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; }
 .temp { margin-top:2px;font-size:44px;line-height:1;letter-spacing:-.04em;font-weight:300; }
 .forecast { font-size:12px;line-height:1.375; }
-.mobile-appearance-dark .paired {background:#121315;color:white;--mobile-action-focus-color:#3291ff}
+.mobile-appearance-dark .paired {background:#121315;color:white}
 .mobile-appearance-dark .cell-x,.mobile-appearance-dark .cell-y { background-color:rgb(255 255 255 / 10%); }
 .mobile-appearance-dark .subscribe {--mobile-workspace-accent:#0a84ff;background:#0a84ff}
 @media(prefers-reduced-motion:reduce){.strip{animation:none}}

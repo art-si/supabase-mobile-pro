@@ -59,6 +59,8 @@ export function nativeReadingMetrics(insets: Readonly<Record<string, string>>, t
     '--mobile-type-title': px(16), '--mobile-type-subtitle': px(15),
     '--mobile-type-heading': px(15), '--mobile-type-body': px(14),
     '--mobile-type-action': px(14), '--mobile-type-nav': px(11),
+    // reading.web-page keeps the browser's rem base even on narrow screens.
+    '--mobile-glass-sheet-title-size': px(1.15 * 16),
     '--mobile-header-title-size': px(tabbed ? 18 : 16),
     '--mobile-auth-title-size': px(18),
     '--mobile-empty-description-width': px(210),
@@ -150,6 +152,15 @@ export function nativeReadingStyle(
     '--mobile-select-options-top': '8px', '--mobile-select-option-border-width': '0px',
     '--mobile-sheet-close-size': '48px'
   }
+}
+
+// H5 spacing.$travel-rail-height and the fixed workbench button row.
+// The page reserves the same rail height plus its 4px and 8px outer insets.
+export function nativeWorkbenchRailHeight(vars: Readonly<Record<string, string>>, fixed: boolean) {
+  const label = parseFloat(vars['--mobile-type-nav'] || '12') || 12
+  if (fixed) return Math.max(60, label + 40)
+  const input = parseFloat(vars['--mobile-type-input'] || '16') || 16
+  return Math.max(62, 2 * input + 30)
 }
 
 // Resolve workspace.scss's feed-rail color-mix() in sRGB before binding

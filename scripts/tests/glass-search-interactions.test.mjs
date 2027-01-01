@@ -76,15 +76,18 @@ class Key {
   preventDefault() { this.prevented = true }
   stopPropagation() {}
 }
-function setup(t, name, props, expose, { emit, query, input, uni, platform = 'APP_ANDROID' }) {
+function setup(t, name, props, expose, { emit, query, input, uni, platform = 'APP_ANDROID', hooks = {} }) {
   const scope = vue.effectScope()
+  hooks.dispose = () => scope.stop()
   t.after(() => scope.stop())
   const source = read('components/' + name + '.vue').split('<script setup lang="ts">')[1].split('</script>')[0]
   const code = glassScript(source, uni ? platform : 'H5')
   return scope.run(() => load(code + '\nexport { ' + expose + ' }', {
-    vue:uni ? { ...vue, getCurrentInstance:() => ({ uid:1, proxy:{} }), inject:key => key === 'insets' ? vue.ref({}) : null } : vue,
+    vue:uni ? { ...vue, getCurrentInstance:() => ({ uid:1, proxy:{} }),
+      inject:key => key === 'insets' ? vue.ref({}) : key === 'moving' ? hooks.moving : null } : vue,
+    '@dcloudio/uni-app': { onHide:fn => { hooks.hide = fn }, onShow:fn => { hooks.show = fn } },
     '../system-insets': { systemInsetsKey:'insets' },
-    '../native-motion': {},
+    '../native-motion': { tabPanelMoving:'moving' },
     '../native-search-reveal': { useNativeSearchReveal:() => ({ clip:vue.ref({}), leaving:vue.ref(false) }) },
     '../display-settings': { useControlGlass:() => vue.ref(true) },
     '../form-focus': { elementOf:() => undefined, useNativeFieldAttributes:(_, __, editable) => { editable.value = input } },
@@ -138,6 +141,77 @@ test('H5 clears stale Uni text from the empty state without replacing a field cl
   assert.equal(inputVersion.value, 2)
   assert.equal(input.focusCount, 1)
   assert.deepEqual(requests, ['', '', ''])
+})
+
+function harmonyClear(t, settings) {
+  const props = vue.reactive({ modelValue:'1', ...settings })
+  const events = []
+  const hooks = { moving:vue.ref(false) }
+  const emit = (name, value) => {
+    events.push([name,value])
+    if (name === 'update:modelValue') props.modelValue = value
+  }
+  const api = setup(t, 'MobileSearch', props, 'clear, clearFocus, blurClearInput, trackNativeInput, managesClearFocus',
+    { emit, hooks, uni:{}, platform:'APP_HARMONY' })
+  return { ...api, props, events, hooks }
+}
+
+test('Harmony clear restores the choice sheet or directory editor after touch-down blur', async t => {
+  for (const options of [{fitKeyboard:true, clearFocusActive:true}, {separateClear:true}]) {
+    const field = harmonyClear(t, options)
+    for (const query of ['1','鱼']) {
+      field.props.modelValue = query
+      await vue.nextTick()
+      field.blurClearInput()
+      field.events.length = 0
+      const pending = field.clear()
+      assert.equal(field.clearFocus.value, false)
+      await pending
+      assert.equal(field.clearFocus.value, true)
+      assert.equal(field.props.modelValue, '')
+      assert.deepEqual(field.events.map(event => event[0]), ['update:modelValue','clear','search'])
+      field.blurClearInput()
+      assert.equal(field.clearFocus.value, false)
+      if (options.fitKeyboard) assert.deepEqual(field.events.at(-1), ['keyboard',0])
+    }
+  }
+})
+
+test('Harmony never returns clear focus after dismissal, navigation, composition or a newer edit', async t => {
+  for (const interrupt of [
+    ({ props }) => { props.clearFocusActive = false; props.clearFocusActive = true },
+    ({ props }) => { props.disabled = true; props.disabled = false },
+    ({ hooks }) => { hooks.hide(); hooks.show() },
+    ({ hooks }) => { hooks.moving.value = true; hooks.moving.value = false },
+    ({ hooks }) => hooks.dispose(),
+    ({ props }) => { props.modelValue = '新' },
+    field => field.trackNativeInput({ detail:{ composing:true, cursor:1 } })
+  ]) {
+    const field = harmonyClear(t, { fitKeyboard:true, clearFocusActive:true })
+    const pending = field.clear()
+    interrupt(field)
+    await pending
+    assert.equal(field.clearFocus.value, false, String(interrupt))
+  }
+  const composing = harmonyClear(t, { separateClear:true })
+  composing.trackNativeInput({ detail:{ composing:true } })
+  composing.blurClearInput()
+  await composing.clear()
+  assert.equal(composing.clearFocus.value, false)
+  const disabled = harmonyClear(t, { separateClear:true, disabled:true })
+  await disabled.clear()
+  assert.deepEqual(disabled.events, [])
+})
+
+test('ordinary search, menu, trigger and layered editors keep their own focus semantics', async t => {
+  for (const options of [{}, { fitKeyboard:true }, { clearFocusActive:true },
+    { separateClear:true, menuList:'menu' }, { separateClear:true, nativeTrigger:true },
+    { separateClear:true, layered:true }]) {
+    const field = harmonyClear(t, options)
+    assert.ok(!field.managesClearFocus.value)
+    await field.clear()
+    assert.equal(field.clearFocus.value, false)
+  }
 })
 
 test('layered search completes from the top result and Escape clears text before its layer', async t => {

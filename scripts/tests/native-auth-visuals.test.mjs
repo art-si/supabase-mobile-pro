@@ -17,7 +17,10 @@ test('Workspace preserves channel order and omits unavailable callbacks on Harmo
   const input = ['wechat', 'dingtalk', 'wecom', 'feishu'].map(key => ({ key, label:key, icon:key }))
   for (const target of ['H5', 'APP_ANDROID', 'APP_HARMONY']) {
     const source = glassScript(login, target)
-    const setup = source.slice(source.indexOf('const channels ='), source.indexOf('watch(() => options.value?.captchaSiteKey'))
+    const tree = ts.createSourceFile('login.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+    const setup = tree.statements.filter(statement => ts.isVariableStatement(statement) &&
+      statement.declarationList.declarations.some(({ name }) => ts.isIdentifier(name) && ['channels', 'providerItems'].includes(name.text)))
+      .map(statement => statement.getText(tree)).join('\n')
     const js = ts.transpileModule(setup, {compilerOptions: {target:ts.ScriptTarget.ES2022}}).outputText
     const items = Function('options', 'computed', 'parseMobileOAuthChannels', 'canAuthorize', 'providerIcon', 'authIconPaths', 'loginProviderItems',
       js + '\nreturn providerItems.value')(
@@ -103,7 +106,7 @@ test('Harmony paints both parts of the return link and keeps its busy guard', ()
   assert.match(fallback, /@click="emit\('back'\)"/)
 })
 
-test('native workbench provider styles stay on the circular icon and respect disabled and glass states', () => {
+test('Vapor workbench provider tiles match the H5 control radius in all availability states', () => {
   const source = read('components/MobileAuthProviders.vue')
   assert.match(source, /class="provider-icon mobile-auth-providers__icon" :style="providerStyle\(item\)"/)
   assert.doesNotMatch(source, /<MobileAction[^>]*providerStyle/)
@@ -112,13 +115,17 @@ test('native workbench provider styles stay on the circular icon and respect dis
   const props = { workbench: true }
   const glass = { value: true }
   const style = Function('props', 'glass', 'pressShadow', outputText + '\nreturn providerStyle')(props, glass, () => 'shadow')
-  assert.deepEqual(style({}), { borderRadius: '22px', boxShadow: 'shadow' })
-  assert.deepEqual(style({ disabled: true }), { borderRadius: '22px', boxShadow: 'none' })
+  const metrics = read('styles/workbench.scss').match(/@mixin control-metrics\(\)\s*\{([\s\S]+?)\n\}/)[1]
+  const borderRadius = metrics.match(/--mobile-control-radius:\s*([\d.]+px);/)[1]
+  assert.equal(borderRadius, '12px')
+  assert.match(read('styles/workbench-material.scss'), /\.mobile-auth-providers__icon\s*\{[^}]*border-radius:\s*var\(--mobile-control-radius\)/)
+  assert.deepEqual(style({}), { borderRadius, boxShadow: 'shadow' })
+  assert.deepEqual(style({ disabled: true }), { borderRadius, boxShadow: 'none' })
   props.busyKey = 'wecom'
-  assert.equal(style({}).boxShadow, 'none')
+  assert.deepEqual(style({}), { borderRadius, boxShadow: 'none' })
   props.busyKey = ''
   glass.value = false
-  assert.equal(style({}).boxShadow, 'none')
+  assert.deepEqual(style({}), { borderRadius, boxShadow: 'none' })
   props.workbench = false
   assert.equal(style({}), undefined)
 })

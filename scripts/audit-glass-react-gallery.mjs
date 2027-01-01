@@ -37,7 +37,8 @@ try {
         if (id === 'glass-button-group-basic' || id === 'glass-dropdown-menu-group') {
           // A viewport shift can put the preceding tap's emulated mouse over
           // a reveal button. Compare the collapsed toolbar only after leave.
-          await page.mouse.move(1, 1)
+          // Keeping the pointer inside the viewport lights every lens.
+          await page.mouse.move(-1,-1)
           await scene.locator('.glass-buttons__item[data-revealed]').first().waitFor({state:'detached',timeout:4000})
         }
         if (id === 'glass-date-reel-basic') await waitForReel(page, scene.locator('[role=spinbutton]'))
@@ -54,11 +55,24 @@ try {
         }
         const size = await scene.evaluate(el => [el.scrollWidth, el.clientWidth, document.documentElement.scrollWidth])
         if (id === 'glass-sweep-options') {
+          const colours = await scene.locator('.kit-wave-picks input[type=color]').evaluateAll(els=>els.map(el=>{
+            const box=el.getBoundingClientRect()
+            return [box.width,box.height,getComputedStyle(el).borderRadius]
+          }))
+          assert.deepEqual(colours,Array(4).fill([36,36,'50%']),'All native colour swatches are circular')
           const bounds = await scene.boundingBox()
           const directions = await scene.locator('.kit-wave .mobile-segmented').boundingBox()
           const code = await scene.locator('.kit-wave-code').boundingBox()
           assert.ok(directions.y >= bounds.y && code.y + code.height <= bounds.y + bounds.height + .5,
             'The full direction picker and code must be inside the Sweep example')
+        }
+        if (id === 'glass-accordion-tiles' || id === 'glass-search-basic' || id === 'glass-toast-types') {
+          const [target,limit]=id==='glass-accordion-tiles'?['.glass-fold--tiles',448]:
+            id==='glass-search-basic'?['.glass-search',448]:['.kit-types',384]
+          const control=await scene.locator(target).boundingBox()
+          const box=await scene.boundingBox()
+          assert.ok(Math.abs(control.width-Math.min(limit,box.width-40))<=1,id+' width')
+          assert.ok(Math.abs(control.x+control.width/2-box.x-box.width/2)<=1,id+' centring')
         }
         if (id === 'glass-accordion-basic') {
           const cut = await scene.locator('.glass-fold__head .glass-fold__title').evaluateAll(labels =>
@@ -196,14 +210,26 @@ try {
         if (id === 'glass-select-search') {
           await scene.locator('#glass-cities').first().tap()
           const search = page.locator('.mobile-select__search input').last()
+          const popup = page.locator('.mobile-sheet-frame--menu .mobile-sheet-frame__surface:visible').filter({has:search})
+          await popup.waitFor()
+          const city = await scene.locator('#glass-cities').first().boundingBox()
+          const placement = await popup.evaluate(el=>[el.offsetWidth,el.offsetTop,el.offsetHeight])
+          assert.ok(Math.abs(placement[0]-city.width)<=1 && placement[1]>=0 && placement[1]+placement[2]<=page.viewportSize().height,
+            'The city search stays attached to the field without clipping the bottom of the list')
           await search.fill('Japan')
+          assert.equal(await search.evaluate(el=>getComputedStyle(el).fontSize), width >= 640 ? '15px' : '16px')
           const choices = page.locator('.mobile-select__option:visible')
           await choices.nth(2).waitFor()
           await page.getByText('Ankara',{exact:true}).waitFor({state:'hidden'})
           assert.deepEqual(await choices.allInnerTexts(), ['Kyoto','Osaka','Tokyo'])
           await search.fill('zzzz')
-          await page.getByText('No city found',{exact:true}).waitFor()
+          const empty = page.locator('.mobile-select__empty:visible')
+          await empty.waitFor()
+          assert.equal((await empty.innerText()).trim(), 'No city found')
+          assert.equal(await choices.count(), 0)
+          await shot('city-empty')
           await search.fill('Berlin')
+          await choices.getByText('Berlin', { exact: true }).first().waitFor()
           await choices.first().tap()
           await scene.getByText('Berlin',{exact:true}).waitFor()
         }

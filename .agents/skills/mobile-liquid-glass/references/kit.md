@@ -195,7 +195,7 @@ node scripts/preview-glass-reference.mjs ../liquid-glass
 
 ### React 视觉基准与 Vue 适配
 
-1. 视觉、材质、控件状态、交互和动画优先对照 bilalgursen/liquid-glass 的 React 源码和文档示例。页面扫光使用该项目的 glass-sweep。Vue 只作为实现参考和补充抽屉等 React 缺少的组件。发生差异时以 React 为准。适配时对照同版本 LiquidGlass-Vue 的 `src/site/ComponentDemo.vue`、`src/site/site.css`、`src/site/examples` 和 `src/components`。先在「体验液态玻璃组件 → React 示例」对比 59 个文档示例，再检查「移动场景」及业务页面。「Vue 参考」包含 25 个组件与 Sweep。运行 `node scripts/audit-mobile-glass-source.mjs ../liquid-glass ../LiquidGlass-Vue` 核对导出、版本和示例清单。
+1. 视觉、材质、控件状态、交互和动画优先对照 bilalgursen/liquid-glass 的 React 源码和文档示例。页面扫光使用该项目的 glass-sweep。Vue 只作为实现参考和补充抽屉等 React 缺少的组件。发生差异时以 React 为准。适配时对照同版本 LiquidGlass-Vue 的 `src/site/ComponentDemo.vue`、`src/site/site.css`、`src/site/examples` 和 `src/components`。先在「体验液态玻璃组件 → React 示例」对比 59 个文档示例，再检查「移动场景」及业务页面。「Vue 参考」包含 26 个组件（含 GlassRadioGroup）与 Sweep。将第二个路径指向与项目依赖同版本的 Vue 源码，运行 `node scripts/audit-mobile-glass-source.mjs ../liquid-glass ../LiquidGlass-Vue` 核对导出、版本和示例清单。
 2. H5 由 `web-glass-vue.ts` 懒加载 Vue 实现，`web-glass-catalog.ts` 仅负责示例。组件库的原生 DOM、CSS 和 Vue 单例由 Pro 的 Vite 配置适配。业务仓使用 Mobile 组件，避免引入第三方渲染器。Vapor 不能运行 DOM、CSS 滤镜和 WebGL2，沿用原生绘制、手势和令牌并单独取证。保留普通外观、减少动态效果和高对比模式。
    - 桌面鼠标与手机触摸分开验收。H5 玻璃按钮对照 `glass-layer.tsx`，移入放大 4%，按下放大 8%，目标宽度最多增加 12 CSS px。跟光按缩放后的中心计算。鼠标从左到右移动、移出、拖出、窗口失焦及禁用后都要复查。触屏只验证按压、取消和回位，模拟触控时没有持续悬停。减少动态效果和禁用按钮保持静止。对话框内的操作沿用平面按钮，不得套用入口的放大动效。
    - 对照实际按钮在两种主题和减少动态效果时的按下、移出和取消状态。检查 WebGL2 和 CSS 回退的宽度与光斑。

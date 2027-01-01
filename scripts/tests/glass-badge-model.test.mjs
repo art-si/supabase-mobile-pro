@@ -2,6 +2,7 @@ import { coreSource } from '../mobile-core-source.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import ts from 'typescript'
+import { glassScript } from './glass-platform.mjs'
 
 function load(name) {
   const source=coreSource(name+'.ts')
@@ -11,6 +12,31 @@ function load(name) {
   return api
 }
 const {badgeInk,badgeMotion}=load('glass-badge-model')
+
+test('compact Vapor glass badges match the H5 shadow and keep the rim out of layout',()=>{
+  const source=coreSource('components/MobileGlassBadge.vue')
+  const script=source.split('<script setup lang="ts">')[1].split('</script>')[0]
+  assert.match(source,/var\(--lens-rim\),0 3px 8px var\(--glass-shade,#14142a12\)/)
+  assert.match(source,/\.glass-badge__rim\s*\{[^}]*position:absolute;[^}]*pointer-events:none;/)
+  assert.doesNotMatch(glassScript(script,'H5'),/const compactGlass/)
+  for(const target of ['APP_ANDROID','APP_HARMONY']){
+    const native=glassScript(script,target)
+    const body=native.slice(native.indexOf('const compactGlass ='),native.indexOf('const widthPx ='))
+    const read=Function('props','glass','flowing','palette','computed',body+'\nreturn compactGlass')
+    const style=(props,enabled=true,flow=false,colors={})=>
+      read(props,{value:enabled},{value:flow},{value:colors},f=>f())
+    const compact={compact:true}
+    const light=style(compact)
+    assert.equal(light.shadow,'0 3px 8px rgba(20,20,42,.071)')
+    const dark=style({...compact,warm:true},true,false,{'--mobile-glass-track':'#34353b','--glass-shade':'rgba(0,0,0,.36)'})
+    assert.equal(dark.shadow,'0 3px 8px rgba(0,0,0,.36)')
+    assert.notDeepEqual(dark.rim,light.rim)
+    assert.equal(style({}),undefined)
+    assert.equal(style(compact,false),undefined)
+    assert.equal(style(compact,true,true),undefined)
+    assert.equal(style({...compact,counter:true}),undefined)
+  }
+})
 
 test('a badge loops by measured word width with the official gap, midpoint and square',()=>{
   const text=[], dots=[]

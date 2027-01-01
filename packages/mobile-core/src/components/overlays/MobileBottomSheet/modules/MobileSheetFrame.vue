@@ -176,13 +176,25 @@ function positionMenu() {
   }
   const gap = props.opening === 'grow' ? 8 : 12
   const below = rect.bottom + gap
+  // A compact searchable select has a 40px input, a 1px rule and three
+  // 6px insets. Shorten its scrolling list before switching to a sheet.
+  // Pick the side using the unfiltered height so typing cannot flip it.
+  const search = select && !!menu.querySelector('.mobile-select__option-list--search')
+  const searchChrome = 40 + 1 + 3 * 6
+  const lowerRoom = window.innerHeight - 24 - Math.max(48, below)
+  const upperEdge = Math.min(rect.top - gap, window.innerHeight - 24)
+  const upperRoom = upperEdge - 48
+  const searchBelow = lowerRoom >= searchChrome + 288 || lowerRoom >= upperRoom
+  const searchRoom = Math.floor(searchBelow ? lowerRoom : upperRoom)
+  if (search && searchRoom < searchChrome + 2 * 40) { releasePopup(); return }
   const side = target.dataset.side
   const right = rect.right + gap
   const leftEdge = rect.left - width - gap
   const fitsLeft = leftEdge >= 16
   const fitsRight = right + width <= window.innerWidth - 16
   const sideways = (side === 'left' || side === 'right') && (fitsLeft || fitsRight)
-  const top = sideways ? Math.min(Math.max(48, rect.top+(rect.height-size)/2), window.innerHeight-size-24)
+  const top = search ? (searchBelow ? Math.max(48,below) : upperEdge - Math.min(size,searchRoom))
+    : sideways ? Math.min(Math.max(48, rect.top+(rect.height-size)/2), window.innerHeight-size-24)
     : side === 'top' && rect.top-size-gap >= 48 ? rect.top-size-gap
     : centered ? Math.min(Math.max(48, rect.top + (rect.height - size) / 2), window.innerHeight - size - 24)
     : below + size < window.innerHeight - 24 ? Math.max(48, below) : rect.top - size - gap
@@ -197,7 +209,8 @@ function positionMenu() {
   const left = Math.max(margin, Math.min(Math.round(start * dpr) / dpr, window.innerWidth - width - margin))
   const origin = Math.max(24,Math.min(width - 24,rect.left + rect.width / 2 - left))
   const shift = top >= below ? -rect.height / 2 - gap : rect.height / 2 + gap
-  placement.value = '--glass-origin:' + origin + 'px;--glass-shift:' + shift + 'px;--glass-edge:' + (top >= below ? '0%' : '100%') + ';inset:auto;top:' + top + 'px;left:' + left + 'px;width:' + width
+  const listHeight = search ? '--glass-select-list-height:' + Math.min(288,searchRoom-searchChrome) + 'px;' : ''
+  placement.value = listHeight + '--glass-origin:' + origin + 'px;--glass-shift:' + shift + 'px;--glass-edge:' + (top >= below ? '0%' : '100%') + ';inset:auto;top:' + top + 'px;left:' + left + 'px;width:' + width
     + 'px;margin:0;border-radius:' + (centered && !dropdown ? 26 : 24) + 'px;transform-origin:' + (top >= below ? 'var(--glass-origin) top;' : 'var(--glass-origin) bottom;')
 }
 
@@ -229,25 +242,53 @@ watch(() => props.open, async (open, _, onCleanup) => {
     // Establish the offscreen starting position only for a newly shown sheet.
     elementOf(surface.value)?.getBoundingClientRect()
   }
-  if (open && props.anchorId) {
-    positionMenu()
-    window.addEventListener('resize', positionMenu)
+  // A search picker opened with a visible keyboard starts without an anchor.
+  if (open && (props.anchorId || props.opening === 'stretch')) {
     let observer: ResizeObserver | undefined
-    onCleanup(() => {
-      observer?.disconnect()
-      window.removeEventListener('resize', positionMenu)
-    })
-    await nextTick()
-    if (cancelled) return
-    const anchor = document.getElementById(props.anchorId)
-    const panel = elementOf(surface.value)
-    if (placement.value && anchor && panel) {
+    let restore: ReturnType<typeof setTimeout> | undefined
+    const attachMenu = async () => {
+      restore = undefined
+      positionMenu()
+      await nextTick()
+      if (cancelled || !placement.value || !props.anchorId) return
+      const anchor = document.getElementById(props.anchorId)
+      const panel = elementOf(surface.value)
+      if (!anchor || !panel) return
       if (typeof ResizeObserver !== 'undefined') {
-        observer = new ResizeObserver(() => { if (placement.value) positionMenu() })
+        observer ??= new ResizeObserver(() => { if (placement.value) positionMenu() })
         observer.observe(panel)
       }
       if (!branchParent.value && props.glass && !popup?.reopen()) popup = glassRenderer.popup(anchor, panel)
     }
+    // A searchable picker drops its anchor while the keyboard is up. On
+    // browsers that resize only visualViewport, window.resize never fires.
+    // Keep the input mounted and let the sheet's visible bounds take over.
+    const stopAnchor = watch(() => props.anchorId, id => {
+      clearTimeout(restore)
+      restore = undefined
+      observer?.disconnect()
+      releasePopup()
+      placement.value = ''
+      // Blur can precede the click on an option. Don't move the row between
+      // touch-down and activation, or during the closing keyboard animation.
+      if (id) restore = setTimeout(attachMenu, 200)
+    }, { flush: 'post' })
+    const resizeMenu = () => {
+      if (!props.anchorId || restore !== undefined) return
+      if (placement.value) positionMenu()
+      // A short window can fall back to a sheet without changing anchorId.
+      // Restore its lens and observer when there is room again.
+      else void attachMenu()
+    }
+    window.addEventListener('resize', resizeMenu)
+    onCleanup(() => {
+      stopAnchor()
+      clearTimeout(restore)
+      observer?.disconnect()
+      window.removeEventListener('resize', resizeMenu)
+    })
+    if (props.anchorId) await attachMenu()
+    if (cancelled) return
   }
   raised.value = open
 
@@ -513,7 +554,7 @@ watch(() => props.open, async (open, _, onCleanup) => {
       backdrop-filter: none;
     }
     .mobile-sheet-frame--menu :deep(.mobile-sheet__body:has(.mobile-select__option-list--search)) {
-      max-height: 288px;
+      max-height: var(--glass-select-list-height,288px);
       margin-bottom: 6px;
     }
     .mobile-sheet-frame--menu :deep(.mobile-select__option-list--search.mobile-select__option-list) { padding-block: 0; }

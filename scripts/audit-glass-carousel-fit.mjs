@@ -1,9 +1,10 @@
 // Mobile Chrome touch and responsive sizing checks for the standalone paired H5 fixture.
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 const out = process.env.GLASS_AUDIT_DIR || join(import.meta.dirname,'../artifacts/glass-controls')
+mkdirSync(out, {recursive:true})
 const origin = 'http://127.0.0.1:' + (process.env.GLASS_KIT_PORT || 18774)
 const timeout = Number(process.env.GLASS_TIMEOUT) || 70000
 const browser = await chromium.launch({ ...(process.env.GLASS_CHROME ? {channel:'chrome'} : {}), timeout })
@@ -44,12 +45,15 @@ try {
       const index=Array.from(el.querySelectorAll('.glass-carousel__item')).indexOf(cell)
       const before=boxes[index-1], after=boxes[index]
       const gap=before && after ? vertical ? after.top-before.bottom : after.left-before.right : null
+      const scroll=index*(after.height+16)
+      const expectedTop=(h-after.height)/2+scroll-Math.round(scroll*devicePixelRatio)/devicePixelRatio
       const root=el.getBoundingClientRect()
       const size=s=>{const {width,height}=box(s);return [width,height]}
       const tabs=Array.from(el.querySelectorAll('[role=tablist] [role=tab]'))
       const pager=tabs.map(t=>[t.tabIndex,t.getAttribute('aria-selected'),
         document.getElementById(t.getAttribute('aria-controls'))?.getAttribute('role')])
       return {width:innerWidth,gap,gutters,container:root.width,w,h,pager,
+        snapError:vertical?after.top-y-expectedTop:null,slideHeight:after.height,
         pill:size('.glass-carousel__dots'),target:size('.glass-carousel__step[aria-pressed=true]'),
         offset:item.x+item.width/2-x-w/2,artwork:[item.width,item.height],
         edgeCount:el.querySelectorAll('.mobile-carousel-edge').length,overflow:document.documentElement.scrollWidth-innerWidth,
@@ -73,7 +77,7 @@ try {
       await touch(cancel?'touchCancel':'touchEnd',0)
       await page.waitForTimeout(820)
     }
-    for (const width of [393,320,375,414,393]) {
+    for (const width of [393,320,375,414,768,640,393]) {
       await page.setViewportSize({width,height:width===320?660:852})
       await host.evaluate(async el=>{
         // ResizeObserver changes the pager layout after the viewport event.
@@ -87,6 +91,29 @@ try {
         await nextPaint()
       })
       const m=await measure()
+      if (vertical && m.container<=340) {
+        // Check real hit testing outside the painted circles, including the
+        // shared boundary between the arrows and the spaces beside the dots.
+        m.touch = await host.evaluate(el=>{
+          const disc = [...el.querySelectorAll('.glass-carousel__play')]
+          const dots = [...el.querySelectorAll('.glass-carousel__step')]
+          const hit = (node,dx,dy)=>{
+            const r = node.getBoundingClientRect()
+            return node.contains(document.elementFromPoint(r.x+r.width/2+dx,r.y+r.height/2+dy))
+          }
+          return {
+            discs:disc.map((node,i)=>{
+              const r = node.getBoundingClientRect()
+              const offset = i===2?2:-2
+              return r.width===32 && r.height===32 &&
+                [-21,0,21].every(dx=>[-21,0,21].every(dy=>hit(node,dx,dy+offset)))
+            }),
+            dots:dots.map(node=>[-21,0,21].every(dx=>hit(node,dx,0)))
+          }
+        })
+        assert.deepEqual(m.touch.discs,[true,true,true], '44px targets for play, previous and next')
+        assert.deepEqual(m.touch.dots,Array(7).fill(true),'each dot owns its entire row')
+      }
       console.log(mode,JSON.stringify(m))
       report.push({mode,...m})
       assert.equal(m.width,width)
@@ -102,6 +129,10 @@ try {
       assert.equal(await selected(),1)
       assert.ok(Math.abs(m.offset)<1.25,'centred after resize')
       if (!vertical) assert.ok(Math.abs(m.artwork[0]-Math.min(.72*m.container,308))<.15,'width must keep fractional margins')
+      if (vertical) {
+        assert.ok(Math.abs(m.slideHeight-Math.min(.6*m.h,308,m.container-52))<=1/64,'height follows the official slide basis')
+        assert.ok(Math.abs(m.snapError)<=1/32,'vertical snap keeps the fractional slide offset')
+      }
       await page.screenshot({path:join(out,'carousel-fit-'+mode+'-'+width+'.png')})
     }
     await swipe(-1,true)

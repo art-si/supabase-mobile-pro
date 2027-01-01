@@ -10,6 +10,43 @@ const implementation = sheet.slice(sheet.indexOf('const nativeInsetHeading ='), 
 const heightCode = sheet.slice(sheet.indexOf('function stopHeight('), sheet.indexOf('const stops = useSheetStops'))
 const plain = code => ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
 
+for (const platform of ['APP_HARMONY', 'APP_ANDROID']) {
+  test(platform + ' keeps the picker search still while the keyboard is visible', () => {
+    const code = sheet.slice(sheet.indexOf('const panelSize ='), sheet.indexOf('const bodyStyle ='))
+    const render = Function('computed', 'props', 'systemInsets', 'bounds', 'glassDrawer', 'hasToolbar', 'sheetSnap',
+      plain(glassScript(code, platform)) + '\nreturn panelSize')
+    const props = reactive({ picker: true, contentInsets: true, glassControls: true, keyboardHeight: 313, bodyHeight: 364 })
+    const frame = ref({ height: 490 })
+    const tokens = ref({ '--mobile-safe-top': '35px', '--mobile-safe-bottom': '28px' })
+    const glass = ref(true)
+    const toolbar = ref(true)
+    const snap = ref(.75)
+    const size = render(computed, props, tokens, frame, glass, () => toolbar.value, snap)
+    for (const rows of [364, 48, 0, 364]) {
+      props.bodyHeight = rows
+      assert.deepEqual(size.value, { maxHeight: '455px', height: '341.25px' })
+    }
+    toolbar.value = false
+    assert.deepEqual(size.value, { maxHeight: '455px' })
+    toolbar.value = true
+    glass.value = false
+    assert.deepEqual(size.value, { maxHeight: '455px' })
+    glass.value = true
+    props.picker = false
+    assert.deepEqual(size.value, { maxHeight: '455px' })
+    props.menuBackdrop = true
+    props.hideFooter = true
+    snap.value = .9
+    assert.equal(size.value.height, '409.5px')
+    snap.value = .6
+    assert.equal(size.value.height, '273px')
+    frame.value = { height: 251 }
+    assert.equal(size.value.height, '196px')
+    frame.value = { height: 203 }
+    assert.equal(size.value.height, '168px')
+  })
+}
+
 test('the native refresh header follows a pull, never the initial directory load', async t => {
   const scope = effectScope()
   t.after(() => scope.stop())
@@ -72,7 +109,7 @@ function mount(platform, props = {}, heading = false) {
   const material = ref()
   const render = Function('computed', 'systemInsets', 'insetForm', 'nativeAnchor', 'nativePreferenceMaterial', 'insetDrawer', 'props',
     'hasHeading', 'fittedMenu', 'glassDrawer', 'parentSheet', 'preferenceDrawer',
-    plain(glassScript(heightCode + implementation, platform)) + '\nreturn { style: nativePreferenceContentStyle, title: nativeInsetHeading, tint: nativeMenuTint }')
+    plain(glassScript(heightCode + implementation, platform)) + '\nreturn { style: nativePreferenceContentStyle, title: nativeSheetTitle, expanded: nativeInsetHeading, tint: nativeMenuTint }')
   return { form, material, system, nested, ...render(computed, system, form, ref(), material, form, props,
     () => heading, ref(false), ref(true), nested, ref(props.surfaceVariant === 'preferences')) }
 }
@@ -145,9 +182,48 @@ test('Harmony menu shade follows the moving edge and leaves the blur sample clea
   assert.match(sheet, /grip--form': insetForm && !nativeMenuTint/)
 })
 
+test('Harmony tall forms share GlassSheet typography without changing the frame or footer', () => {
+  const props = { tall: true, contentInsets: true }
+  const { system, style, title, expanded, tint, form } = mount('APP_HARMONY', props)
+  system.value = { '--mobile-window-width': '361px', '--mobile-type-title': '14px', '--mobile-window-height': '804px' }
+  assert.deepEqual(title.value, { fontSize: '17.71px', fontWeight: '680', lineHeight: 1.35 })
+  assert.equal(!!expanded.value, false)
+  assert.equal(tint.value, '')
+  assert.equal(style.value['--sheet-heading-bottom'], '10px')
+  assert.equal(style.value['--sheet-footer-top'], '12px')
+  system.value['--mobile-display-family'] = 'serif'
+  system.value['--mobile-window-width'] = '375px'
+  assert.equal(title.value.fontFamily, 'serif')
+  assert.equal(title.value.fontSize, '18.40px')
+  form.value = false
+  assert.equal(title.value, undefined)
+  assert.equal(mount('APP_HARMONY', props, true).title.value, undefined)
+  assert.equal(mount('APP_HARMONY', { ...props, compactTitle: true }).title.value, undefined)
+  assert.equal(mount('APP_HARMONY', { ...props, tall: false }).title.value, undefined)
+  assert.equal(mount('APP_ANDROID', props).title.value, undefined)
+})
+
+test('reading glass titles retain the H5 rem base on both Vapor targets', () => {
+  for (const platform of ['APP_ANDROID', 'APP_HARMONY']) {
+    const props = { picker: true, contentInsets: true, fitHeight: 612 }
+    const { system, title } = mount(platform, props)
+    for (const width of [320, 361, 394, 480, 600]) {
+      system.value = { '--mobile-window-width': width + 'px', '--mobile-glass-sheet-title-size': '18.4px' }
+      assert.deepEqual(title.value, { fontSize: '18.4px', fontWeight: '680', lineHeight: 1.35 })
+    }
+    system.value = { '--mobile-glass-sheet-title-size': '27.6px', '--mobile-display-family': 'serif' }
+    assert.equal(title.value.fontSize, '27.6px')
+    assert.equal(title.value.fontFamily, 'serif')
+    for (const other of [mount(platform, props, true), mount(platform, { ...props, compactTitle: true })]) {
+      other.system.value = system.value
+      assert.equal(other.title.value, undefined)
+    }
+  }
+})
+
 test('Harmony list sheets follow the GlassSheet rem title and compact heading breakpoint', () => {
   const { system, style, title, form } = mount('APP_HARMONY', listProps)
-  assert.match(sheet, /class="mobile-sheet__title" :style="nativeInsetHeading"/)
+  assert.match(sheet, /class="mobile-sheet__title" :style="nativeSheetTitle"/)
   assert.match(sheet, /nativeInsetHeading.value \? '576px' : '560px'/)
   for (const [width, expected] of [[320,'15.70'], [361,'17.71'], [375,'18.40'], [440,'21.59'], [480,'23.55'], [481,'18.40']]) {
     for (const size of ['14px', '23px']) {

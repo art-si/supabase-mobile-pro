@@ -6,6 +6,26 @@ import { createRequire } from 'node:module'
 const { preprocess } = createRequire(import.meta.url)('@dcloudio/uni-cli-shared/lib/preprocess')
 const component = name => coreSource('components/' + name + '.vue')
 
+test('pinned Vapor titles cover scrolling text with the H5 canvas while other headers show the page wash', () => {
+  const script = component('MobileTopBar').split('</script>')[0]
+  for (const platform of ['APP_HARMONY', 'APP_ANDROID']) {
+    const source = preprocess(script, {
+      APP: true, VUE3_VAPOR: true, APP_HARMONY: false, APP_ANDROID: false, H5: false, MP_WEIXIN: false, [platform]: true
+    }, { type: 'js' })
+    const body = source.match(/function headerInsets\(\) \{([\s\S]*?)\n\}/)?.[1]
+    assert.ok(body)
+    const header = Function('props', 'systemInsets', body)
+    for (const canvas of ['#f2f3f7', '#25262b', '#000000', '']) {
+      const value = Object.freeze({ '--mobile-header-background': 'transparent', '--mobile-safe-top': '35px',
+        '--mobile-workspace-canvas': canvas, '--mobile-workspace-surface': '#36373d' })
+      assert.deepEqual(header({ sticky: true }, { value }), { ...value, backgroundColor: canvas || '#36373d' })
+      assert.deepEqual(header({ sticky: false }, { value }), { ...value, backgroundColor: 'transparent' })
+    }
+    const plain = { backgroundColor: '#abc' }
+    assert.equal(header({}, { value: plain }), plain)
+  }
+})
+
 test('Vapor keeps the document gesture inset out of nested top bars', () => {
   for (const platform of ['APP_HARMONY', 'APP_ANDROID']) {
     const script = component('MobileWorkspace').split('</script>')[0]

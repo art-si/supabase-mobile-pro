@@ -25,10 +25,9 @@ const rows = groups.map(row => ({
 }))
 const styles = displayChoices.style.map(id => ({ id, name: id }))
 const fonts = displayChoices.font.map(id => ({ id, name: id }))
-let scaleVariant: 'link' | undefined = inject('mobile-inline-actions', false) ? 'link' : undefined
-// #ifdef APP && VUE3-VAPOR
-scaleVariant = 'link'
-// #endif
+// Use the workspace's action policy on every target. A forced link on Vapor
+// bypasses MobileAction's clear lens, including the press feedback.
+const scaleVariant = inject('mobile-inline-actions', false) ? 'link' : undefined
 const scale = computed(() => settings?.scale || 100)
 const previewScale = ref(scale.value)
 // While the slider is held, only the sample follows the draft. Avoid moving
@@ -63,7 +62,9 @@ watch(scale, next => { previewScale.value = next })
         <MobileAction class="scale-action" :variant="scaleVariant" :glass-material="scaleVariant ? undefined : 'clear'" :disabled="scale >= 140" aria-label="增大字号" @click="display?.update({ scale: scale + 5 })">
           <!-- #ifdef APP && VUE3-VAPOR -->
           <text class="scale-label" :class="{ 'scale-label--disabled': scale >= 140 }">A</text>
-          <MobileIcon name="add" :tone="scale >= 140 ? 'muted' : 'accent'" size="var(--mobile-type-body, 16px)" />
+          <view class="scale-plus">
+            <MobileIcon name="add" :tone="scale >= 140 ? 'muted' : 'accent'" size="1.5em" />
+          </view>
           <!-- #endif -->
           <!-- #ifndef APP && VUE3-VAPOR -->
           <text class="scale-label">A＋</text>
@@ -88,6 +89,12 @@ watch(scale, next => { previewScale.value = next })
 /* #ifdef APP && VUE3-VAPOR */
 .scale-action.mobile-action--disabled { opacity: 1; }
 .scale-label--disabled { color: var(--mobile-workspace-muted); }
+/* The bundled plus only fills about half its em. Keep one full-width
+   character's advance beside A, even at the largest reading size. */
+.scale-plus {
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: var(--mobile-type-body, 16px); height: var(--mobile-type-body, 16px);
+}
 /* #endif */
 /* #ifdef H5 */
 .scale-action.mobile-action[aria-disabled="true"] { --mobile-glass-disabled-opacity:1; opacity:1; }

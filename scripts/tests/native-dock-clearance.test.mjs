@@ -26,7 +26,22 @@ test('only an opted-in Harmony scrolling page puts the nav clearance after its c
   const margin = workspace.match(/\.mobile-workspace__scroll-body--above-nav \{\s*margin-bottom: ([^;]+);/)[1]
   const height = workspace.match(/\.mobile-workspace__nav-space \{\s*height: ([^;]+);/)[1]
   assert.equal(margin, height)
-  assert.match(height, /76px \+ var\(--mobile-safe-bottom, 0px\)/)
+  assert.equal(height, 'calc(var(--mobile-workbench-nav-space, 76px) + var(--mobile-safe-bottom, 0px))')
+  assert.match(workspace, /if \(props\.reserveBottomNav\) \{\s*const height = nativeWorkbenchRailHeight\(styles, display\?\.settings\.dock === '固定'\)\s*styles\['--mobile-workbench-nav-space'\] = \(height \+ 12\) \+ 'px'/)
+})
+
+test('a workbench font change resizes the final scroll reserve together with the glass rail', () => {
+  const source = read('native-style-tokens.ts')
+  const compiled = ts.transpileModule(source, {compilerOptions: {module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022}}).outputText
+  const {nativeWorkbenchRailHeight} = Function('exports', compiled + '\nreturn exports')({})
+  const vars = {}
+  const reserve = fixed => nativeWorkbenchRailHeight(vars, fixed) + 12
+  assert.deepEqual([reserve(false), reserve(true)], [74, 72])
+  vars['--mobile-type-input'] = '24px'
+  vars['--mobile-type-nav'] = '18px'
+  assert.deepEqual([reserve(false), reserve(true), reserve(false)], [90, 72, 90])
+  vars['--mobile-type-nav'] = '24px'
+  assert.equal(reserve(true), 76)
 })
 
 function simulateEdit({dockTop, bottom, scale = 1, enabled = true, group = true, top = 250, shrink = true}) {

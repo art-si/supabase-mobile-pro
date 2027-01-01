@@ -27,15 +27,18 @@ const compactFill = computed(() => props.compact
 const compactInk = computed(() => props.compact
   ? props.ink ?? palette?.value?.[props.warm ? '--tms-orange-strong' : '--mobile-workspace-accent']
   : undefined)
-const compactShadow = computed(() => {
-  // #ifdef APP-HARMONY
-  if (glass.value && props.compact && !flowing.value) {
-    return palette?.value?.['--mobile-glass-track'] === '#34353b'
-      ? '0 1px 3px rgba(0,0,0,.2)'
-      : '0 1px 3px rgba(40,46,66,.08)'
+const compactGlass = computed(() => {
+  if (!glass.value || !props.compact || flowing.value || props.counter) return undefined
+  // Vapor supports one outer shadow. Keep the inset light on an absolute
+  // overlay so that the label and its row retain their measured size.
+  const dark = palette?.value?.['--mobile-glass-track'] === '#34353b'
+  return {
+    shadow: '0 3px 8px ' + (palette?.value?.['--glass-shade'] || 'rgba(20,20,42,.071)'),
+    rim: {
+      borderTopColor: dark ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.55)',
+      borderBottomColor: dark ? 'rgba(0,0,0,.24)' : 'rgba(22,23,58,.08)'
+    }
   }
-  // #endif
-  return undefined
 })
 const widthPx = computed(() => Math.max(22,props.width ?? 64))
 const { id, canvasId, painted } = useNativeBadge(props, () => flowing.value, () => widthPx.value)
@@ -44,7 +47,8 @@ const { id, canvasId, painted } = useNativeBadge(props, () => flowing.value, () 
 <template>
   <!-- #ifdef APP && VUE3-VAPOR -->
   <view :id="id" class="glass-badge" :class="{ 'glass-badge--flow':flowing, 'glass-badge--compact':compact && !flowing, 'glass-badge--warm':warm && !flowing, 'glass-badge--counter':counter }" :aria-label="label"
-    :style="flowing ? { width:widthPx+'px', backgroundColor:painted ? 'transparent' : paint } : compact ? { backgroundColor:compactFill, boxShadow:compactShadow } : undefined">
+    :style="flowing ? { width:widthPx+'px', backgroundColor:painted ? 'transparent' : paint } : compact ? { backgroundColor:compactFill, boxShadow:compactGlass?.shadow } : undefined">
+    <view v-if="compactGlass" class="glass-badge__rim" aria-hidden="true" :style="compactGlass.rim" />
     <text class="glass-badge__label" :class="{ 'glass-badge__label--flow':flowing, 'glass-badge__label--compact':compact && !flowing, 'glass-badge__label--warm':warm && !flowing, 'glass-badge__label--counter':counter }"
       :style="{opacity:painted && flowing ? 0 : 1, color:flowing ? ink : compactInk}">{{ label }}</text>
     <canvas v-if="flowing" :id="canvasId" type="2d" aria-hidden="true" class="glass-badge__canvas"
@@ -58,7 +62,9 @@ const { id, canvasId, painted } = useNativeBadge(props, () => flowing.value, () 
     <text class="glass-badge__label" :class="{ 'glass-badge__label--flow':flowing, 'glass-badge__label--compact':compact && !flowing, 'glass-badge__label--warm':warm && !flowing, 'glass-badge__label--counter':counter }">{{ label }}</text>
     <!-- #ifdef H5 -->
     <view v-if="flowing" aria-hidden="true" class="glass-badge__fallback">
-      <view class="glass-badge__loop" :style="{animationDuration:speed && speed > 0 ? (2/speed)+'s' : undefined}">
+      <!-- GlassLayer uses one five-second loop for the CSS fallback.
+           The painted lens reads the badge's own speed from data-speed. -->
+      <view class="glass-badge__loop">
         <view v-for="n in 4" :key="n" class="glass-badge__repeat">
           <text class="glass-badge__word">{{ label }}</text><view class="glass-badge__dot" :style="{backgroundColor:dotColor}" />
         </view>
@@ -90,7 +96,11 @@ const { id, canvasId, painted } = useNativeBadge(props, () => flowing.value, () 
   color:var(--mobile-workspace-on-accent,#fff); font-size:11px; font-weight:700; line-height:15px;
 }
 /* #ifdef APP && VUE3-VAPOR */
-.glass-badge--compact { overflow:visible; }
+.glass-badge--compact { position:relative; overflow:visible; }
+.glass-badge__rim {
+  position:absolute; left:0; right:0; top:0; bottom:0; pointer-events:none;
+  border:1px solid transparent; border-radius:12px;
+}
 .glass-badge--flow {
   position:relative; height:22px; padding:0; align-items:center; justify-content:center;
   background-color:var(--mobile-workspace-accent); overflow:visible; pointer-events:none;

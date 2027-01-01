@@ -255,7 +255,21 @@ try {
         await shot('success')
         const states = await action.evaluate(el=>el.recordStates)
         assert.deepEqual(states,['pending','success'])
-        await frame.getByText(demo==='sweep'?'Back to the order':/Start over/).first().tap()
+        const reset = frame.getByText(demo==='sweep'?'Back to the order':/Start over/).first()
+        if(side==='right'){
+          const target = await reset.evaluate(label => {
+            const link=label.closest('.mobile-action--link')
+            if(!link)return false
+            const {width,height,left,top}=link.getBoundingClientRect()
+            const style=getComputedStyle(link)
+            return height>=44 && width>=44 && style.backgroundColor==='rgba(0, 0, 0, 0)' &&
+              style.backgroundImage==='none' && style.boxShadow==='none' && style.borderTopWidth==='0px' &&
+              !link.matches('[data-material],[data-glass-host]') &&
+              [2,height/2,height-2].every(y=>link.contains(document.elementFromPoint(left+width/2,top+y)))
+          })
+          assert.ok(target,'Reset link needs a plain 44px touch target')
+        }
+        await reset.tap()
         await settled('idle')
         await shot('reset')
         assert.equal(trace[0].width, trace.at(-1).width)

@@ -16,10 +16,10 @@
         <view v-for="index in 2" :key="index" class="row">
           <view class="dot" />
           <view class="line" />
-          <view class="switch" :class="{ enabled: index === 1 }"><view class="knob" /></view>
+          <view class="switch" :class="{ enabled: index === 1, 'switch--content-box': contentBox }"><view class="knob" /></view>
         </view>
       </view>
-      <view class="dock" :class="{ 'dock--fixed': display?.settings.dock === '固定' }">
+      <view class="dock" :class="{ 'dock--fixed': display?.settings.dock === '固定', 'dock--content-box': contentBox && display?.settings.dock !== '固定' }">
         <view class="selected"><view class="dot" /></view>
         <view class="dot muted" />
         <view class="dot muted" />
@@ -29,8 +29,10 @@
 </template>
 
 <script setup lang="ts">
+import { inject } from 'vue'
 import { useDisplaySettings } from '../../../../stores/appearance/display-settings'
 const display = useDisplaySettings()
+const contentBox = !inject('mobile-reading-border-box', false)
 const heights = [10, 20, 14, 24, 18, 32, 26, 17, 22]
 </script>
 
@@ -77,10 +79,10 @@ const heights = [10, 20, 14, 24, 18, 32, 26, 17, 22]
 .selected { width: 32px; height: 20px; justify-content: center; border-radius: 10px; background-color: var(--mobile-workspace-accent-surface); }
 .muted { background-color: var(--mobile-workspace-muted); }
 /* #ifdef APP && VUE3-VAPOR */
-/* H5 adds padding outside these two content boxes. Vapor includes it in
-   their dimensions, so keep the same outer width and the same knob travel. */
-.switch { width: 24px; height: 16px; }
-.dock { width: 111px; }
+/* H5 workbenches add padding outside the declared size. Reading layouts
+   already use border-box, matching Vapor without compensation. */
+.switch--content-box { width: 24px; height: 16px; }
+.dock--content-box { width: 111px; }
 /* #endif */
 .dock--fixed { width: 100%; border-radius: 6px; }
  /* #ifdef H5 */
