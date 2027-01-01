@@ -27,6 +27,7 @@ const props = withDefaults(defineProps<{
   searchPlaceholder?: string;
   reloadOptions?: () => Promise<void>;
   emptyLabel?: string;
+  noMatchesLabel?: string;
   field?: string;
   compact?: boolean;
   anchored?: boolean;
@@ -66,8 +67,10 @@ const availableOptions = computed(() => props.clearable && checkable.value ? pro
 const inlineEmpty = computed(() => !!props.emptyLabel && !availableOptions.value.length &&
   !model.value && !visible.value && !props.disabled && !props.reloadOptions &&
   !props.compact && !props.iconOnly && !props.inlineLabel);
-const emptyText = computed(() => props.emptyLabel && !availableOptions.value.length
-  ? props.emptyLabel : query.value ? "没有匹配的选项" : "暂无可选项");
+const emptyText = computed(() => {
+  if (!availableOptions.value.length && props.emptyLabel) return props.emptyLabel;
+  return query.value ? props.noMatchesLabel || "没有匹配的选项" : "暂无可选项";
+});
 const searchEnabled = computed(() => !!props.searchPlaceholder || availableOptions.value.length > 8);
 const glass = useControlGlass();
 const triggerPill = computed(() => {

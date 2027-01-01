@@ -136,6 +136,8 @@ for (const platform of ['APP_ANDROID', 'APP_HARMONY']) {
     state.query = state.filterQuery = '无匹配'
     assert.equal(state.renderedChoices.length, 0)
     assert.equal(state.emptyText, '没有匹配的选项')
+    props.noMatchesLabel = 'No city found'
+    assert.equal(state.emptyText, props.noMatchesLabel)
     props.options = []
     assert.equal(state.emptyText, props.emptyLabel)
     props.reloadOptions = undefined
