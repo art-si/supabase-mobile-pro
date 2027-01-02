@@ -22,6 +22,17 @@ export function setMobileMapPitch(id: string, tilted: boolean): void {
   if (root != null) MobileMapProjection.setPitch(root, tilted)
 }
 
+// Reselecting an existing place is immediate on H5. Use the provider's
+// non-animated update so a pitch change cannot interrupt a second pan.
+export function recenterMobileMap(id: string, longitude: number, latitude: number): boolean {
+  const element = uni.getElementById(id)
+  if (element == null) return false
+  const map = internalMapRegistry.get(element.getNodeId().toString())
+  if (map == null) return false
+  map.setCenter(latitude.toDouble(), longitude.toDouble(), false)
+  return true
+}
+
 export function fitMobileMapZoom(id: string, requested: number, longitude: number, latitude: number): void {
   const root = uni.getElementById(id)?.getAndroidView()
   if (root != null) MobileMapProjection.fitZoom(root, requested.toDouble(), longitude.toDouble(), latitude.toDouble())

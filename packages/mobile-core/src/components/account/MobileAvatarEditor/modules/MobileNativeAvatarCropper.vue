@@ -83,7 +83,7 @@ const pixelRatio = ref(uni.getWindowInfo().pixelRatio || 1)
 const canvasStyle = computed(() => {
   const size = edge / pixelRatio.value
   const offset = (screenEdge.value - size) / 2 + 'px'
-  return { position: 'absolute', width: size + 'px', height: size + 'px', left: offset, top: offset,
+  return { position: 'absolute' as const, width: size + 'px', height: size + 'px', left: offset, top: offset,
     transform: 'scale(' + screenEdge.value / size + ')' }
 })
 // #endif

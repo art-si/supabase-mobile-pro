@@ -408,7 +408,8 @@ function registerAndroidMapProjection(project) {
   copyFileSync(join(extras, helper), join(target, helper))
   // Both initial and updated marker icons pass through the same SDK loader.
   const icons = source.replaceAll('UTSAndroid.convert2AbsFullPath(value.iconPath)', 'mobileMapIconPath(value.iconPath)')
-  if (icons === source) throw Error('Android AMap icon adapter no longer matches the staged SDK')
+  if (icons === source || !source.includes('internalMapRegistry.get(nodeId)'))
+    throw Error('Android AMap adapter no longer matches the staged SDK')
   writeFileSync(entry, icons + '\n\n' + methods + '\n')
 }
 
@@ -618,7 +619,7 @@ function prepareSources(root, src, recipe, platform, testMiniProgram) {
   if (amapPlugin && platform === 'app-android') {
     registerAndroidMapProjection(project)
     writeFileSync(outputFor(join(sharedRoot, 'native-map-bridge.ts')),
-      "export { projectMobileMap, setMobileMapPitch, fitMobileMapZoom } from '@/uni_modules/uni-map-amap'\n")
+      "export { projectMobileMap, setMobileMapPitch, fitMobileMapZoom, recenterMobileMap } from '@/uni_modules/uni-map-amap'\n")
     prepareAndroidAmapKey(join(project, 'uni_modules/uni-map-amap/utssdk/app-android/AndroidManifest.xml'), process.env.AMAP_ANDROID_API_KEY)
   }
   if (platform === 'app-harmony') {

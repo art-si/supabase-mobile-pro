@@ -6,4 +6,6 @@ export function projectMobileMap(_id: string, _inverse: boolean, _first: number,
 
 export function setMobileMapPitch(_id: string, _tilted: boolean): void {}
 
+export function recenterMobileMap(_id: string, _longitude: number, _latitude: number): boolean { return false }
+
 export function fitMobileMapZoom(_id: string, _requested: number, _longitude: number, _latitude: number): void {}

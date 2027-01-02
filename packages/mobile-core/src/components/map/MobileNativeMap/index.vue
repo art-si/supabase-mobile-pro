@@ -4,7 +4,7 @@ import { configuredNativeMapProvider, createNativeMapLoadDeadline, createNativeM
 
 // #ifdef APP-ANDROID
 import { createNativeMapPitch, visibleMapRegion } from '../../../utils/map/native-map'
-import { projectMobileMap, setMobileMapPitch, fitMobileMapZoom } from '../../../utils/map/native-map-bridge'
+import { projectMobileMap, setMobileMapPitch, fitMobileMapZoom, recenterMobileMap } from '../../../utils/map/native-map-bridge'
 // #endif
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
@@ -135,6 +135,7 @@ function restoreCenter(fail: () => void) {
   if (!Number.isFinite(longitude) || Math.abs(longitude) > 180 ||
       !Number.isFinite(latitude) || Math.abs(latitude) > 90) return false
   try {
+    if (recenterMobileMap(props.mapId, longitude, latitude)) return true
     const map = getMapContext()
     if (!map?.moveToLocation) return false
     pitch.begin()

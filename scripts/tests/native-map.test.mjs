@@ -15,6 +15,7 @@ test('restoring an Android map always uses an explicit coordinate pair and a mou
     pitch:{ begin:() => moves++, finish:() => {} },
     mounted:true, rendered:{ value:true }, canMount:{ value:true }, provider:'amap',
     props:{ longitude:120.14405, latitude:30.246337 },
+    recenterMobileMap: () => false,
     getMapContext: () => ({ moveToLocation: options => calls.push({ ...options }) })
   }
   const restore = runInNewContext(ts.transpileModule(body, {
@@ -34,6 +35,11 @@ test('restoring an Android map always uses an explicit coordinate pair and a mou
   }
   assert.deepEqual(calls, [{ ...state.props, fail }])
   assert.equal(moves, 1)
+  state.props.mapId = 'active-map'
+  state.recenterMobileMap = (...args) => { calls.push(args); return true }
+  assert.equal(restore(fail), true)
+  assert.deepEqual(calls.slice(1), [['active-map', 120.14405, 30.246337]])
+  assert.equal(moves, 1, 'the immediate update does not also schedule an animated fallback')
 })
 
 test('overview zoom follows the measured longitude span at each screen width', () => {

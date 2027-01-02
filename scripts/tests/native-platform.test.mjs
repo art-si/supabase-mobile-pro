@@ -263,6 +263,40 @@ test('the same square avatar crop stays covered after dragging, zooming and rota
   assert.deepEqual(quarterTurn, { x: -192, y: 576, centerX: 0, centerY: 1536, width: 3072, height: 1536 })
 })
 
+test('Vapor avatar initialization waits for the image-info callback and ignores completion after close', async () => {
+  const code = preprocess(coreSource('components/MobileNativeAvatarCropper.vue').split('</script>')[0], android, { type: 'js' })
+  const body = code.match(/^async function initialize\([^]*?^}/m)[0]
+  const compiled = ts.transpileModule(body, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+  for (const flow of ['success', 'failed', 'closed']) {
+    const calls = []
+    let read
+    const device = {
+      getImageInfo(options) { read = options },
+      createCanvasContextAsync({ id }) { calls.push(id) }
+    }
+    const { isLocalMediaFile } = load('native-media-file', android, device)
+    const editor = Function('uni', 'isLocalMediaFile', 'calls', `
+      const props = { src:'unifile://cache/fixture.png', maxBytes:1000000 }
+      const platform = uni, instance = {}, id = 'crop'
+      let width, height, disposed = false
+      function resize() {}
+      function loadPhoto() {}
+      function cannotRead() { calls.push('error') }
+      function uploadImageSize(w,h) { calls.push([w,h]) }
+      ${compiled}
+      return { initialize, close: () => { disposed = true } }
+    `)(device, isLocalMediaFile, calls)
+    const result = editor.initialize()
+    assert.equal(read.src, 'unifile://cache/fixture.png')
+    assert.deepEqual(calls, [])
+    if (flow === 'closed') editor.close()
+    if (flow === 'failed') read.fail(new Error('bad file'))
+    else read.success({ width:1728, height:576 })
+    await result
+    assert.deepEqual(calls, flow === 'closed' ? [] : flow === 'failed' ? ['error'] : [[1728,576], 'crop'])
+  }
+})
+
 test('location recovery prefers bridge and browser codes and isolates native-only diagnostics', () => {
   const { locationFailure } = load('location-error', android, {})
   assert.equal(locationFailure({ code: 1, message: 'wait' }), 'denied')
