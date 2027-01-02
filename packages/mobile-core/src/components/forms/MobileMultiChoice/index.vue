@@ -3,7 +3,7 @@ import MobileAction from "../../actions/MobileAction/index.vue"
 
 import { preventActionKey, activateButtonKey } from '../../../utils/forms/action-keyboard'
 import { computed, getCurrentInstance, ref, watch } from "vue";
-import { revealControl } from "../../../composables/forms/form-focus";
+import { revealControl, useFieldKeyboard } from "../../../composables/forms/form-focus";
 import MobileSelectionMark from '../MobileSelectionMark/index.vue'
 import MobileField from "../MobileField/index.vue";
 import MobilePickerTrigger from "../../pickers/MobilePickerTrigger/index.vue";
@@ -41,8 +41,8 @@ const opened = ref(false),
   filterQuery = ref(""),
   custom = ref(""),
   error = ref(""),
-  selected = ref<string[]>([]),
-  keyboardHeight = ref(0);
+  selected = ref<string[]>([]);
+const { keyboardHeight, fieldKeyboard } = useFieldKeyboard(() => opened.value, false);
 const split = (value: string) => props.single ? (value.trim() ? [value.trim()] : []) : [
   ...new Set(
     value
@@ -65,7 +65,6 @@ watch(opened, (value) => {
     filterQuery.value = "";
     custom.value = "";
     error.value = "";
-    keyboardHeight.value = 0;
   }
 });
 function update(next: string[]) {
@@ -133,13 +132,13 @@ function confirm() {
         v-model="query"
         :name="field + '-search'"
         :label="`搜索${label}`"
-        :placeholder="`搜索常用${label}`"
+        :placeholder="`搜索${label}`"
         live
         :debounce="0"
         fit-keyboard
         :clear-focus-active="opened && !disabled"
         @search="filterQuery = $event"
-        @keyboard="keyboardHeight = $event"
+        @keyboard="fieldKeyboard($event, 'search')"
     /></template>
     <view
       class="mobile-multi-choice__list"
@@ -190,7 +189,7 @@ function confirm() {
             placeholder="输入名称，可用顿号分隔"
             :maxlength="maxlength"
             :adjust-position="false"
-            @keyboard="keyboardHeight = $event"
+            @keyboard="fieldKeyboard($event, 'custom')"
             @confirm="add"
           />
           <MobileAction class="mobile-multi-choice__add" variant="link" @click="add"><text class="mobile-multi-choice__add-label">添加</text></MobileAction>
@@ -287,6 +286,16 @@ function confirm() {
   min-height: 32px;
 }
 .mobile-multi-choice__input { margin-bottom: 0; }
+/* #ifdef APP-ANDROID */
+/* The footer is hosted outside the field group that opened the picker. */
+.mobile-multi-choice__custom {
+  --mobile-field-inset: 19px;
+  --mobile-field-label-size: var(--mobile-type-name, 14px);
+  --mobile-field-label-weight: 500;
+  --mobile-field-label-line-height: 1.43;
+  --mobile-auth-field-inner-gap: 8px;
+}
+/* #endif */
 .mobile-multi-choice__add { margin-left: 12px; }
 .mobile-multi-choice__confirm, .mobile-multi-choice__error { margin-top: 12px; }
 /* Native text in a teleported sheet cannot inherit ink from the button. */

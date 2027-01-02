@@ -1,0 +1,28 @@
+// Fresco reads APK resources through AssetManager. The platform helper
+// returns a WebView-style file URL for these, even in a native Vapor build.
+function mobileMapIconPath(src: string): string {
+  const path = UTSAndroid.convert2AbsFullPath(src)
+  // Device builds may return a bare asset path or a file URI.
+  for (const prefix of ['/android_asset/', 'file:/android_asset/', 'file://android_asset/', 'file:///android_asset/']) {
+    if (path.startsWith(prefix)) return 'asset:///' + path.substring(prefix.length)
+  }
+  return path
+}
+
+export function projectMobileMap(id: string, inverse: boolean, first: number, second: number): Promise<string> {
+  const root = uni.getElementById(id)?.getAndroidView()
+  if (root == null) return Promise.resolve('')
+  return new Promise<string>((resolve, _reject) => {
+    MobileMapProjection.convert(root, inverse, first.toDouble(), second.toDouble(), (reply: string): void => { resolve(reply) })
+  })
+}
+
+export function setMobileMapPitch(id: string, tilted: boolean): void {
+  const root = uni.getElementById(id)?.getAndroidView()
+  if (root != null) MobileMapProjection.setPitch(root, tilted)
+}
+
+export function fitMobileMapZoom(id: string, requested: number, longitude: number, latitude: number): void {
+  const root = uni.getElementById(id)?.getAndroidView()
+  if (root != null) MobileMapProjection.fitZoom(root, requested.toDouble(), longitude.toDouble(), latitude.toDouble())
+}

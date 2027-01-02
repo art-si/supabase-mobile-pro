@@ -13,7 +13,7 @@ type NativeScrollElement = {
 export type ElementTarget = HTMLElement | { $el?: unknown } | null | undefined
 export const workspaceScrollBodyKey = Symbol('workspace-scroll-body')
 
-function useFieldKeyboard(open: () => boolean, adjustPosition: boolean) {
+export function useFieldKeyboard(open: () => boolean, adjustPosition: boolean) {
   const keyboardHeight = ref(0)
   const target = ref('')
   function fieldKeyboard(height: number, field: string) {
@@ -31,15 +31,74 @@ function useFieldKeyboard(open: () => boolean, adjustPosition: boolean) {
   return { adjustPosition, keyboardHeight, target, fieldKeyboard }
 }
 
-/** Resize a native sheet and scroll to a labelled MobileField without panning the header. */
-export function useSheetFieldKeyboard(open: () => boolean) {
-  let pan = true
+/** Native editors need a fresh focus transition even when the same field fails twice. */
+export function useInvalidFieldFocus(open: () => boolean) {
+  const requestedFocus = ref('')
+  // #ifndef H5
+  watch(open, active => { if (!active) requestedFocus.value = '' })
+  // #endif
+  async function focusInvalid(id: string) {
+    // #ifdef H5
+    await revealControl(id, { when: open })
+    // #endif
+    // #ifndef H5
+    requestedFocus.value = ''
+    await nextTick()
+    if (open()) requestedFocus.value = id
+    // #endif
+  }
+  return { requestedFocus, focusInvalid }
+}
+
+/** A measured sheet can keep a visible field, its label and its error in place. */
+export function useSheetFieldKeyboard(open: () => boolean, scrollBodyId?: string) {
+  let pan = !scrollBodyId
   // #ifdef APP && VUE3-VAPOR
   pan = false
   // #endif
   const { adjustPosition, keyboardHeight, target, fieldKeyboard } = useFieldKeyboard(open, pan)
-  const bodyScrollTarget = computed(() => target.value ? `${target.value}-field-label` : undefined)
-  return { adjustPosition, keyboardHeight, bodyScrollTarget, fieldKeyboard }
+  const { requestedFocus, focusInvalid } = useInvalidFieldFocus(open)
+  const bodyScrollTarget = computed(() => {
+    if (!scrollBodyId) return target.value ? `${target.value}-field-label` : undefined
+    // #ifndef H5 || APP-ANDROID
+    return target.value || requestedFocus.value
+    // #endif
+    return undefined
+  })
+  // #ifdef APP-ANDROID && VUE3-VAPOR
+  function reveal(id: string) {
+    const native = uni as typeof uni & { getElementById?(id: string): NativeScrollElement | null }
+    const body = scrollBodyId && native.getElementById?.(scrollBodyId)
+    const input = native.getElementById?.(id)
+    if (!body || !input) return
+    const bounds = body.getBoundingClientRect()
+    const room = bounds.bottom - bounds.top
+    const editor = input.getBoundingClientRect()
+    let start = native.getElementById?.(id + '-field-label')?.getBoundingClientRect().top ?? editor.top
+    let end = native.getElementById?.(id + '-error')?.getBoundingClientRect().bottom ?? editor.bottom
+    if (room <= 0 || editor.bottom <= editor.top) return
+    // At large type or in landscape, give the editor priority over extra
+    // padding, then over the validation message and finally over the label.
+    if (end - start > room) end = editor.bottom
+    if (end - start > room) start = editor.top
+    const inset = Math.min(12, Math.max(0, (room - (end - start)) / 2))
+    const above = start - bounds.top - inset
+    const below = end - bounds.bottom + inset
+    const distance = above < 0 ? above : Math.min(above, Math.max(0, below))
+    if (Math.abs(distance) > .5) body.scrollBy(0, distance)
+  }
+  if (scrollBodyId) watch([target, keyboardHeight, requestedFocus, open], ([field, height, invalid, active], _, cleanup) => {
+    const id = invalid || (height ? field : '')
+    if (!active || !id) return
+    // Wait for the keyboard frame and any validation text to be laid out.
+    const timer = setTimeout(() => { if (open()) reveal(id) }, 80)
+    cleanup(() => clearTimeout(timer))
+  }, { flush: 'post' })
+  // #endif
+  if (scrollBodyId) watch(target, field => {
+    if (field && field !== requestedFocus.value) requestedFocus.value = ''
+  })
+  return { adjustPosition, keyboardHeight, bodyScrollTarget, fieldKeyboard, requestedFocus, focusInvalid }
 }
 
 /** Pair with a keyboard-height spacer at the end of a page-scrolling form. */

@@ -71,6 +71,58 @@ test('H5 measures an open search sheet after its palette settles, even without a
   assert.equal(frames.size, 0)
 })
 
+test('H5 recovers lost lenses once per root without replacing functional tracks', () => {
+  const source = read('web-glass.ts')
+  const frames = new Map()
+  let frame = 0
+  let renderer = {}
+  const mounted = []
+  const tracks = []
+  const removed = []
+  const host = kind => ({
+    dataset: {}, kind,
+    matches: selector => selector.includes(kind),
+  })
+  const controls = [host('.input'), host('.tab'), host('.track')]
+  const root = { contains: el => controls.includes(el), querySelectorAll: () => controls }
+  const { attachWebGlass } = load(source.slice(source.indexOf('export function attachWebGlass(')), {}, {
+    window: { CanvasRenderingContext2D: { prototype: { roundRect() {} } } },
+    CSS: { supports: () => true }, getComputedStyle: () => ({ getPropertyValue: () => '' }),
+    segments: '.tab', button: '', clearAction: '', dock: '', tracks: '.track', badge: '', action: '',
+    group: '', accordion: '', overlayPanel: '', field: '.input', popup: '',
+    getGlassEngine: () => renderer, isClearAction: () => false,
+    bind(el, engine, _static, _card, lost) {
+      mounted.push({ el, engine, lost })
+      return { remove: () => removed.push(el.kind) }
+    },
+    bindTrack(el) {
+      tracks.push(el)
+      return { remove: () => removed.push(el.kind) }
+    },
+    MutationObserver: class { observe() {} disconnect() {} },
+    requestAnimationFrame(fn) { frames.set(frame, fn); return frame++ },
+    cancelAnimationFrame(id) { frames.delete(id) }
+  })
+  const release = attachWebGlass(root)
+  assert.equal(mounted.length, 2)
+  assert.equal(tracks.length, 1)
+  for (const { lost } of mounted) lost()
+  assert.equal(frames.size, 1)
+  assert.deepEqual(removed, [])
+  renderer = {}
+  const paint = frames.get(0)
+  frames.clear()
+  paint()
+  assert.deepEqual(removed, ['.input', '.tab'])
+  assert.equal(mounted.length, 4)
+  assert.ok(mounted.slice(2).every(row => row.engine === renderer))
+  assert.equal(tracks.length, 1)
+  mounted[3].lost()
+  release()
+  assert.equal(frames.size, 0)
+  assert.deepEqual(removed.sort(), ['.input', '.input', '.tab', '.tab', '.track'])
+})
+
 class Key {
   constructor(key, composing) { this.key = key; this.isComposing = composing }
   preventDefault() { this.prevented = true }
@@ -143,7 +195,7 @@ test('H5 clears stale Uni text from the empty state without replacing a field cl
   assert.deepEqual(requests, ['', '', ''])
 })
 
-function harmonyClear(t, settings) {
+function nativeClear(t, platform, settings) {
   const props = vue.reactive({ modelValue:'1', ...settings })
   const events = []
   const hooks = { moving:vue.ref(false) }
@@ -152,66 +204,101 @@ function harmonyClear(t, settings) {
     if (name === 'update:modelValue') props.modelValue = value
   }
   const api = setup(t, 'MobileSearch', props, 'clear, clearFocus, blurClearInput, trackNativeInput, managesClearFocus',
-    { emit, hooks, uni:{}, platform:'APP_HARMONY' })
+    { emit, hooks, uni:{}, platform })
   return { ...api, props, events, hooks }
 }
 
-test('Harmony clear restores the choice sheet or directory editor after touch-down blur', async t => {
-  for (const options of [{fitKeyboard:true, clearFocusActive:true}, {separateClear:true}]) {
-    const field = harmonyClear(t, options)
-    for (const query of ['1','鱼']) {
-      field.props.modelValue = query
-      await vue.nextTick()
-      field.blurClearInput()
-      field.events.length = 0
-      const pending = field.clear()
-      assert.equal(field.clearFocus.value, false)
-      await pending
-      assert.equal(field.clearFocus.value, true)
-      assert.equal(field.props.modelValue, '')
-      assert.deepEqual(field.events.map(event => event[0]), ['update:modelValue','clear','search'])
-      field.blurClearInput()
-      assert.equal(field.clearFocus.value, false)
-      if (options.fitKeyboard) assert.deepEqual(field.events.at(-1), ['keyboard',0])
+for (const platform of ['APP_ANDROID', 'APP_HARMONY']) {
+  test(platform + ' clear restores the choice, directory or floating map editor after touch-down blur', async t => {
+    for (const options of [{fitKeyboard:true, clearFocusActive:true}, {separateClear:true},
+      {floatingSuggestions:true, fitKeyboard:false, clearFocusActive:true}]) {
+      const field = nativeClear(t, platform, options)
+      for (const query of ['1','鱼']) {
+        field.props.modelValue = query
+        await vue.nextTick()
+        field.blurClearInput()
+        field.events.length = 0
+        const pending = field.clear()
+        assert.equal(field.clearFocus.value, false)
+        await pending
+        assert.equal(field.clearFocus.value, true)
+        assert.equal(field.props.modelValue, '')
+        assert.deepEqual(field.events.map(event => event[0]), ['update:modelValue','clear','search'])
+        field.blurClearInput()
+        assert.equal(field.clearFocus.value, false)
+        if (options.fitKeyboard) assert.deepEqual(field.events.at(-1), ['keyboard',0])
+      }
     }
-  }
-})
+  })
 
-test('Harmony never returns clear focus after dismissal, navigation, composition or a newer edit', async t => {
-  for (const interrupt of [
-    ({ props }) => { props.clearFocusActive = false; props.clearFocusActive = true },
-    ({ props }) => { props.disabled = true; props.disabled = false },
-    ({ hooks }) => { hooks.hide(); hooks.show() },
-    ({ hooks }) => { hooks.moving.value = true; hooks.moving.value = false },
-    ({ hooks }) => hooks.dispose(),
-    ({ props }) => { props.modelValue = '新' },
-    field => field.trackNativeInput({ detail:{ composing:true, cursor:1 } })
-  ]) {
-    const field = harmonyClear(t, { fitKeyboard:true, clearFocusActive:true })
-    const pending = field.clear()
-    interrupt(field)
-    await pending
-    assert.equal(field.clearFocus.value, false, String(interrupt))
-  }
-  const composing = harmonyClear(t, { separateClear:true })
-  composing.trackNativeInput({ detail:{ composing:true } })
-  composing.blurClearInput()
-  await composing.clear()
-  assert.equal(composing.clearFocus.value, false)
-  const disabled = harmonyClear(t, { separateClear:true, disabled:true })
-  await disabled.clear()
-  assert.deepEqual(disabled.events, [])
-})
+  test(platform + ' never returns clear focus after dismissal, navigation, composition or a newer edit', async t => {
+    for (const interrupt of [
+      ({ props }) => { props.clearFocusActive = false; props.clearFocusActive = true },
+      ({ props }) => { props.disabled = true; props.disabled = false },
+      ({ hooks }) => { hooks.hide(); hooks.show() },
+      ({ hooks }) => { hooks.moving.value = true; hooks.moving.value = false },
+      ({ hooks }) => hooks.dispose(),
+      ({ props }) => { props.modelValue = '新' },
+      field => field.trackNativeInput({ detail:{ composing:true, cursor:1 } })
+    ]) {
+      const field = nativeClear(t, platform, { fitKeyboard:true, clearFocusActive:true })
+      const pending = field.clear()
+      interrupt(field)
+      await pending
+      assert.equal(field.clearFocus.value, false, String(interrupt))
+    }
+    const composing = nativeClear(t, platform, { separateClear:true })
+    composing.trackNativeInput({ detail:{ composing:true } })
+    composing.blurClearInput()
+    await composing.clear()
+    assert.equal(composing.clearFocus.value, false)
+    const disabled = nativeClear(t, platform, { separateClear:true, disabled:true })
+    await disabled.clear()
+    assert.deepEqual(disabled.events, [])
+  })
 
-test('ordinary search, menu, trigger and layered editors keep their own focus semantics', async t => {
-  for (const options of [{}, { fitKeyboard:true }, { clearFocusActive:true },
-    { separateClear:true, menuList:'menu' }, { separateClear:true, nativeTrigger:true },
-    { separateClear:true, layered:true }]) {
-    const field = harmonyClear(t, options)
-    assert.ok(!field.managesClearFocus.value)
-    await field.clear()
-    assert.equal(field.clearFocus.value, false)
+  test(platform + ' ordinary search, menu, trigger and layered editors keep their own focus semantics', async t => {
+    for (const options of [{}, { fitKeyboard:true }, { floatingSuggestions:true }, { clearFocusActive:true },
+      { separateClear:true, menuList:'menu' }, { separateClear:true, nativeTrigger:true },
+      { separateClear:true, layered:true }]) {
+      const field = nativeClear(t, platform, options)
+      assert.ok(!field.managesClearFocus.value)
+      await field.clear()
+      assert.equal(field.clearFocus.value, false)
+    }
+  })
+}
+
+test('H5 reopens a dismissed live query on Down even if the host released its rows', async t => {
+  const props = vue.reactive({ modelValue:'', live:true, debounce:0, autoSelectFirst:true, suggestions:[] })
+  const handlers = {}, searches = []
+  const input = {
+    get value() { return props.modelValue },
+    addEventListener:(type, fn) => { handlers[type] = fn },
+    removeEventListener:type => { delete handlers[type] },
   }
+  const emit = (name, value) => {
+    if (name === 'search') {
+      searches.push(value)
+      props.suggestions = [{ id:'lake', label:'Lake' }]
+    }
+    if (name === 'dismiss') props.suggestions = []
+  }
+  const { expanded, active } = setup(t, 'MobileSearch', props, 'expanded,active', { emit, input })
+  await vue.nextTick()
+  props.modelValue = 'lake'
+  await vue.nextTick()
+  assert.equal(expanded.value,true)
+  handlers.keydown(new Key('Escape'))
+  await vue.nextTick()
+  assert.equal(expanded.value,false)
+  handlers.keydown(new Key('ArrowDown',true))
+  assert.deepEqual(searches,['lake'])
+  handlers.keydown(new Key('ArrowDown'))
+  await vue.nextTick()
+  assert.deepEqual(searches,['lake','lake'])
+  assert.equal(expanded.value,true)
+  assert.equal(active.value,0)
 })
 
 test('layered search completes from the top result and Escape clears text before its layer', async t => {

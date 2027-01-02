@@ -51,15 +51,17 @@ public final class GlassInputSurface {
             "  half4 ink=over(half4(0.0),half3(0.045,0.058,0.12),shadow);\n" +
             "  float fill=1.0-smoothstep(-aa,aa,a);\n" +
             "  half3 paper=mix(half3(1.0),half3(0.17,0.17,0.19),half(dark));\n" +
-            "  ink=over(ink,paper,fill*mix(mix(0.22,0.52,raised),0.88,dark));\n" +
+            "  ink=over(ink,paper,fill*mix(mix(0.22,0.46,raised),0.88,dark));\n" +
             "  float edge=exp(-abs(a)*0.32);\n" +
             "  float light=0.5-0.5*clamp(p.y/r,-1.0,1.0);\n" +
             "  ink=over(ink,half3(1.0),edge*fill*(0.08+0.26*raised)*(1.0-0.64*dark));\n" +
             "  float recess=exp(-abs(a+2.8)*0.32)*fill*light*raised*(1.0-dark);\n" +
-            "  ink=over(ink,half3(0.07,0.09,0.13),0.022*recess);\n" +
+            "  ink=over(ink,half3(0.07,0.09,0.13),0.025*recess);\n" +
             "  float rim=1.0-smoothstep(0.26,0.46+aa,abs(a-0.36));\n" +
             "  ink=over(ink,half3(0.05,0.07,0.11),rim*(1.0-raised)*(0.057+light*0.012));\n" +
-            "  ink=over(ink,half3(1.0),rim*raised*(0.58+0.22*light)*(1.0-0.68*dark));\n" +
+            // The visible highlight sits just inside the 48dp hit area.
+            "  float glint=1.0-smoothstep(0.32,0.84+aa,abs(a+1.84));\n" +
+            "  ink=over(ink,half3(1.0),glint*raised*(0.88-0.33*light)*(1.0-0.76*dark));\n" +
             "  if (shape.z>0.001) {\n" +
             "    float2 d=abs(p-float2(span,0.0));\n" +
             "    float s=0.4+0.6*shape.z; float blur=6.0*(1.0-shape.z);\n" +

@@ -10,6 +10,31 @@ const implementation = sheet.slice(sheet.indexOf('const nativeInsetHeading ='), 
 const heightCode = sheet.slice(sheet.indexOf('function stopHeight('), sheet.indexOf('const stops = useSheetStops'))
 const plain = code => ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
 
+test('Android Back dismisses a sheet keyboard before the sheet and ignores lower overlays', () => {
+  const code = sheet.match(/onBackPress\(\(\) => \{[\s\S]*?\n\}\)/)[0]
+  const register = Function('onBackPress', 'visible', 'handleOverlayBack', 'props', 'uni', 'close',
+    plain(glassScript(code, 'APP_ANDROID')))
+  let back, top = false
+  const calls = [], visible = ref(true), props = reactive({ keyboardHeight: 251 })
+  register(fn => { back = fn }, visible, dismiss => {
+    if (!top) return false
+    dismiss()
+    return true
+  }, props,
+    { hideKeyboard: () => calls.push('keyboard') }, () => calls.push('sheet'))
+  assert.equal(back(), false)
+  assert.deepEqual(calls, [])
+  top = true
+  assert.equal(back(), true)
+  assert.deepEqual(calls, ['keyboard'])
+  props.keyboardHeight = 0
+  assert.equal(back(), true)
+  assert.deepEqual(calls, ['keyboard', 'sheet'])
+  visible.value = false
+  assert.equal(back(), false)
+  assert.deepEqual(calls, ['keyboard', 'sheet'])
+})
+
 for (const platform of ['APP_HARMONY', 'APP_ANDROID']) {
   test(platform + ' keeps the picker search still while the keyboard is visible', () => {
     const code = sheet.slice(sheet.indexOf('const panelSize ='), sheet.indexOf('const bodyStyle ='))
@@ -385,4 +410,13 @@ test('Android keeps unframed and nested materials separate from a top-level glas
   assert.equal(editor.tint.value, 'rgba(22,24,33,.74)')
   editor.nested.value = true
   assert.equal(editor.tint.value, '')
+})
+
+test('a separately composited Android map remains faint under the top sheet in both themes', () => {
+  const overlay = mount('APP_ANDROID', { contentInsets:true, nativeSurfaceBehind:true }, true)
+  assert.equal(overlay.tint.value, 'rgba(255,255,255,.96)')
+  overlay.system.value['--mobile-glass-track'] = '#34353b'
+  assert.equal(overlay.tint.value, 'rgba(22,24,33,.96)')
+  overlay.nested.value = true
+  assert.equal(overlay.tint.value, '')
 })

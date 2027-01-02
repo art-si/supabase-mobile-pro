@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { test } from 'node:test'
+import { runInNewContext } from 'node:vm'
+import ts from 'typescript'
 import { nativeMapProvider, prepareAndroidAmapKey, prepareHarmonyAmapKey, prepareNativeMapProvider, prepareNativeMapRuntimeProvider, verifyAmapPlugin, withoutTencentMapModule } from '../mobile-x-native-map.mjs'
 
 test('native provider selection keeps H5 and WeChat on their own engine', () => {
@@ -44,6 +46,23 @@ test('the shared native map stages the real AMap component and context together'
   assert.doesNotMatch(amap, /<map\s|uni\.createMapContext\(/)
   assert.match(amap, /createNativeMapLoadDeadline/)
   assert.throws(() => prepareNativeMapProvider('<map />', 'amap'), /no longer matches/)
+})
+
+test('Android map icons use Fresco asset URIs only for resources inside the APK', () => {
+  const src = readFileSync(new URL('../../packages/mobile-core/native/map-projection/app-android/register.uts', import.meta.url), 'utf8')
+  const body = src.match(/^function mobileMapIconPath\([^]*?^}/m)[0]
+  const path = runInNewContext(ts.transpileModule(body, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 }
+  }).outputText + '\nmobileMapIconPath', { UTSAndroid: {
+    convert2AbsFullPath: src => src.startsWith('/static/') ? 'file:///android_asset/apps/sample/www' + src : src
+  } })
+  assert.equal(path('/static/map/icon.png'), 'asset:///apps/sample/www/static/map/icon.png')
+  for (const prefix of ['/android_asset/', 'file:/android_asset/', 'file://android_asset/', 'file:///android_asset/'])
+    assert.equal(path(prefix + 'apps/icon.png'), 'asset:///apps/icon.png')
+  for (const value of ['https://example.test/icon.png', '/storage/emulated/0/icon.png',
+    'content://photo/icon', 'file:///data/app/icon.png', 'file:///android_asset_other/icon.png',
+    'https://example.test/android_asset/icon.png', 'file:/a/android_asset/icon.png'])
+    assert.equal(path(value), value)
 })
 
 test('missing, old, or platform-incomplete AMap source cannot silently compile a fallback', t => {

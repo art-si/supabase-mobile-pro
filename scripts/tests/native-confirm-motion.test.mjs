@@ -91,10 +91,66 @@ test('both Vapor targets keep a fading scrim over the dock until the mounted pan
     const state = setup(computed, presented, panel, visible, ref(false), ref(70), ref(true), true, ref(false), visible, ref(150))
     assert.equal(state.showScrim.value, true)
     assert.equal(state.scrimStyle.value.backgroundColor, 'rgba(0,0,0,.3)')
+    assert.equal(state.scrimStyle.value.zIndex, platform === 'APP_ANDROID' ? 70 : 69)
     visible.value = false
     assert.equal(state.showScrim.value, true)
     assert.equal(state.scrimStyle.value.opacity, 0)
     presented.value = false
     assert.equal(state.showScrim.value, false)
   }
+})
+
+test('Android keeps a single confirmation frame through font changes and interrupted dismissal', async t => {
+  const template = section('<template>', '</template>\n\n<style').replace(/<!-- (#[^>]+?) -->/g, '// $1')
+  const android = glassScript(template, 'APP_ANDROID')
+  assert.match(android, /class="mobile-confirm-scrim mobile-confirm-frame"[\s\S]*?mobile-confirm-hit-area[\s\S]*?ref="panel"/)
+  assert.doesNotMatch(android, /<wd-popup/)
+  for (const target of ['APP_HARMONY', 'H5']) {
+    const other = glassScript(template, target)
+    assert.match(other, /<wd-popup/)
+    assert.doesNotMatch(other, /mobile-confirm-hit-area/)
+  }
+  const code = section('watch([visible, panel]', '// #endif\n\n// #ifdef APP && VUE3-VAPOR\nconst showScrim')
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const visible = ref(false), panel = ref(), presented = ref(false), reduced = ref(false)
+  const events = [], timers = new Map()
+  const schedule = (run, delay) => { timers.set(run, delay); return run }
+  const finish = () => {
+    assert.equal(timers.size, 1)
+    const [[run, delay]] = timers
+    timers.delete(run)
+    run()
+    return delay
+  }
+  const bind = Function('visible','panel','presented','watch','reduced','fadeDuration','emit','afterLeave','setTimeout','clearTimeout', code)
+  scope.run(() => bind(visible, panel, presented, watch, reduced, computed(() => reduced.value ? 1 : visible.value ? 200 : 150),
+    event => events.push(event), () => { presented.value = false; events.push('after-close') }, schedule, token => timers.delete(token)))
+  presented.value = visible.value = true
+  await nextTick()
+  assert.equal(timers.size, 0)
+  panel.value = {}
+  await nextTick()
+  assert.equal(finish(), 232)
+  visible.value = false
+  await nextTick()
+  visible.value = true
+  await nextTick()
+  assert.equal(finish(), 232)
+  assert.deepEqual(events, ['after-enter', 'after-enter'])
+  visible.value = false
+  await nextTick()
+  assert.equal(finish(), 150)
+  panel.value = undefined
+  await nextTick()
+  assert.equal(timers.size, 0)
+  reduced.value = presented.value = visible.value = true
+  panel.value = {}
+  await nextTick()
+  assert.equal(finish(), 1)
+  assert.deepEqual(events, ['after-enter', 'after-enter', 'after-close', 'after-enter'])
+  visible.value = false
+  await nextTick()
+  scope.stop()
+  assert.equal(timers.size, 0)
 })

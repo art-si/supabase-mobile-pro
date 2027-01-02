@@ -76,7 +76,11 @@ export function fitSuggestionList(list: HTMLElement) {
     // An inline measurement must not expand compact results beyond their
     // 38vh / 320px limit when the keyboard closes.
     const space = Math.min(320, window.innerHeight * .38, bottom - box.top - 16)
-    const ends = rows.map(row => row.getBoundingClientRect().bottom - box.top + list.scrollTop + 1)
+    // Row bounds include the leading inset. The trailing inset is 6px on
+    // the joined glass surface, while a plain list ends with a border.
+    const style = getComputedStyle(list)
+    const after = parseFloat(style.paddingBottom) + parseFloat(style.borderBottomWidth)
+    const ends = rows.map(row => row.getBoundingClientRect().bottom - box.top + list.scrollTop + after)
     const size = suggestionHeight(space, ends)
     if (size > 0) list.style.maxHeight = size + 'px'
     else list.style.removeProperty('max-height')
@@ -90,7 +94,7 @@ export function fitSuggestionList(list: HTMLElement) {
   window.addEventListener('resize', update)
   viewport?.addEventListener('resize', update)
   viewport?.addEventListener('scroll', update)
-  list.scrollTop = 0
+  // Pagination reuses the same scroller. Fresh searches mount a new one.
   measure()
   return () => {
     cancelAnimationFrame(frame)

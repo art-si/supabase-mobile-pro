@@ -711,7 +711,7 @@ defineExpose({ preview });
   background: transparent;
   color: var(--tms-text-secondary, var(--smis-text-secondary));
 }
-.mobile-action.mobile-evidence__add-link { min-height: 48px; --mobile-action-link-height: 48px; }
+.mobile-evidence__add-link { min-height: 48px; --mobile-action-link-height: 48px; }
 .mobile-action.mobile-evidence__add {
   --mobile-inline-pair-gap: 8px;
   --mobile-evidence-upload-ink: var(--mobile-workspace-ink, var(--tms-text-strong, var(--smis-text-strong, #172033)));

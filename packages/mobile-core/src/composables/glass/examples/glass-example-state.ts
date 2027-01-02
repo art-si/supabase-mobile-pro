@@ -1,8 +1,8 @@
 // Shared control interactions from bilalgursen/liquid-glass src/docs/demos (MIT).
 // See vendor/liquid-glass/LICENSE. No business data or network actions.
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useGlassSweep } from '../glass-sweep'
-import { previewMessages } from '../../../utils/glass/models/glass-preview'
+import { previewDateTime, previewMessages } from '../../../utils/glass/models/glass-preview'
 
 export const spans = ['day','week','month','year'].map(value=>({value,label:value[0].toUpperCase()+value.slice(1)}))
 export const pillars = [
@@ -292,6 +292,11 @@ export function useGlassExampleState(example: string, messages = previewMessages
     timeISO.value = two(d.getHours())+':00'
   }
   preset(1)
+  // Match the React reel. The default position is silent until a change settles.
+  const when = ref('')
+  if (example === 'glass-date-reel-basic') {
+    watch([dateISO, timeISO], ([day, clock]) => { when.value = previewDateTime(day, clock) })
+  }
   const delivery = ref('')
   const email = ref('')
   const message = ref('')
@@ -313,6 +318,6 @@ export function useGlassExampleState(example: string, messages = previewMessages
     chosenPalette, selectPalette, setWaveColor,
     alarm, stopped, stopAlarm, viewOptions, setView, copied, removed, suppress, draftResult, removeSample, confirmRemoval, saveBoard,
     sequence, notify, sender, reply, details, retryLabel, toastKind, showType, receive, checks, sliders, switches,
-    reminder, remind, find, opened, openResult, dateISO, timeISO, preset, delivery, email, message, subscribed, subscribe,
+    reminder, remind, find, opened, openResult, dateISO, timeISO, preset, when, delivery, email, message, subscribed, subscribe,
   }
 }

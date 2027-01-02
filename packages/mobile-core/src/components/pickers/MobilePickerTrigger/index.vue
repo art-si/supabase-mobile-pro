@@ -46,6 +46,8 @@ const isInvalid = computed(() => props.invalid || context?.value.invalid || unde
 
 // #ifdef APP && VUE3-VAPOR
 const pickerPalette = inject(systemInsetsKey, null)
+// H5 dims the complete glass surface. The disabled state must not resize it.
+const frosted = computed(() => glass.value && !props.compact && !props.iconOnly)
 // The H5 glass select uses the same resting shadow as a clear action.
 const pickerFrame = computed(() => {
   if (props.inlineLabel) return { minHeight: '52px', paddingLeft: '16px' }
@@ -58,7 +60,7 @@ const pickerFrame = computed(() => {
 const equalColumnGap = inject<() => number | undefined>('mobile-equal-column-gap', () => undefined)
 const pickerArrowFailed = ref(false)
 const pickerArrow = computed(() => {
-  if (!glass.value || props.disabled || props.compact || props.iconOnly || props.inlineLabel ||
+  if (!glass.value || props.compact || props.iconOnly || props.inlineLabel ||
       props.trailingAction || props.indicator || pickerArrowFailed.value) return ''
   const ink = pickerPalette?.value['--mobile-workspace-ink'] || '#172033'
   // Match GlassSelect's 24-unit mask without rotating a font glyph.
@@ -74,22 +76,26 @@ function activate() {
 <template>
   <!-- #ifdef APP -->
   <view class="mobile-picker-trigger" :style="pickerFrame"
-    :class="{ 'mobile-picker-trigger--frost': glass && !compact && !iconOnly && !disabled, 'mobile-picker-trigger--disabled': disabled, 'mobile-picker-trigger--compact': compact, 'mobile-picker-trigger--invalid': isInvalid, 'mobile-picker-trigger--icon-only': iconOnly, 'mobile-picker-trigger--trailing-action': trailingAction, 'mobile-picker-trigger--temporal': indicator }"
+    :class="{ 'mobile-picker-trigger--frost': frosted, 'mobile-picker-trigger--dimmed': disabled && frosted,
+      'mobile-picker-trigger--disabled': disabled && !frosted, 'mobile-picker-trigger--compact': compact,
+      'mobile-picker-trigger--invalid': isInvalid, 'mobile-picker-trigger--icon-only': iconOnly,
+      'mobile-picker-trigger--trailing-action': trailingAction, 'mobile-picker-trigger--temporal': indicator }"
     role="button" :tabindex="disabled ? -1 : 0" :aria-disabled="disabled || undefined" :aria-label="label"
     :aria-description="valueDescription" aria-haspopup="dialog" :aria-expanded="expanded" :aria-invalid="isInvalid"
     :aria-describedby="describedBy" :hover-class="disabled ? 'none' : 'mobile-action--pressed'" @click="activate"
     @keydown="preventActionKey" @keyup="activateActionKey($event, activate)">
     <!-- #ifdef APP && VUE3-VAPOR -->
-    <MobileGlassRim v-if="glass && !compact && !iconOnly && !disabled" field action frost />
+    <MobileGlassRim v-if="frosted" field action frost />
     <!-- #endif -->
     <text v-if="inlineLabel" class="mobile-picker-trigger__label">{{ label }}</text>
     <text v-if="inlineLabel" class="mobile-picker-trigger__current">{{ value || placeholder }}</text>
-    <view v-else-if="!iconOnly && value && secondaryLabel" class="mobile-picker-trigger__copy">
-      <text class="mobile-picker-trigger__value" :class="{ 'mobile-picker-trigger__value--frost': glass && !disabled }">{{ value }}</text>
+    <view v-else-if="!iconOnly && value && secondaryLabel" class="mobile-picker-trigger__copy"
+      :class="{ 'mobile-picker-trigger__copy--frost': frosted }">
+      <text class="mobile-picker-trigger__value" :class="{ 'mobile-picker-trigger__value--frost': frosted }">{{ value }}</text>
       <text class="mobile-picker-trigger__secondary">{{ secondaryLabel }}</text>
     </view>
     <text v-else-if="!iconOnly" class="mobile-picker-trigger__value"
-      :class="{ 'mobile-picker-trigger__value--hint': (!glass && !value && !compact) || disabled, 'mobile-picker-trigger__value--frost': glass && !compact && !disabled, 'mobile-picker-trigger__value--compact': compact && !disabled }">{{ value || placeholder }}</text>
+      :class="{ 'mobile-picker-trigger__value--hint': (!glass && !value && !compact) || (disabled && !frosted), 'mobile-picker-trigger__value--frost': frosted, 'mobile-picker-trigger__value--compact': compact && !disabled }">{{ value || placeholder }}</text>
     <view v-if="inlineLabel && !trailingAction" class="mobile-picker-trigger__arrows" aria-hidden="true">
       <MobileIcon name="chevron-up" size="10px" tone="muted" />
       <MobileIcon name="chevron-down" size="10px" tone="muted" />
@@ -222,6 +228,7 @@ function activate() {
 }
 .mobile-picker-trigger--compact { min-height: var(--tms-control-height, 48px); border-width: 0; background-color: var(--tms-primary-soft, #e6f4f1); }
 .mobile-picker-trigger--icon-only { width: 48px; min-height: 48px; justify-content: center; padding: 0; background-color: transparent; border-width: 0; }
+.mobile-picker-trigger--dimmed { opacity: .4; }
 .mobile-picker-trigger--frost {
   min-height:48px;
   padding-left:20px;
@@ -253,6 +260,9 @@ function activate() {
 /* A nested var() fallback can drop the entire minimum on a clearable Vapor picker. */
 .mobile-picker-trigger--frost,
 .mobile-picker-trigger--trailing-action { min-height: var(--mobile-picker-inner-height, 46px); }
+/* H5 combines the 10px glass frame inset with 8px around the two lines.
+   Keep that room on the copy so single-line pickers stay at 48px. */
+.mobile-picker-trigger__copy--frost { padding-top: 18px; padding-bottom: 18px; }
 .mobile-picker-trigger__value--frost { font-size: var(--mobile-picker-value-size, 15px); }
 /* #endif */
 .mobile-picker-trigger__indicator { transform: none; color: var(--mobile-workspace-accent); }

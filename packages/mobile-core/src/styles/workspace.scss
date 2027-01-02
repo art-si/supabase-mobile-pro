@@ -100,6 +100,22 @@
   }
   /* #endif */
   @include glass.controls('.#{$page-class}', $theme-prefix, $class-prefix, $glass-error-panels);
+  // Put mobile-stack-item on each visible row after the first. The layout
+  // owns spacing so the final control stays flush with its card inset.
+  .mobile-form-stack {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    /* #ifndef APP && VUE3-VAPOR */
+    gap: var(--mobile-space-3, 12px);
+    /* #endif */
+    /* #ifdef APP && VUE3-VAPOR */
+    // A stack owns its outer gap. Let no-bottom-space remove the last
+    // field's margin even inside a transport form.
+    --mobile-form-row-gap: 0px;
+    --mobile-stack-gap: 12px;
+    /* #endif */
+  }
   /* #ifdef APP && VUE3-VAPOR */
   // Put this on each visible item after the first in a vertical flex stack.
   .mobile-stack-item { margin-top: var(--mobile-stack-gap, 16px); }
@@ -591,6 +607,9 @@
     --mobile-glass-panel-fill: rgba(255, 255, 255, 0.85);
     --mobile-glass-panel-edge: rgba(255, 255, 255, 0.72);
   }
+  // Content cards with an H5 border-box include the two 1px edges in
+  // every row. Keep this separate from forms with fixed control insets.
+  .mobile-card-stack { --mobile-glass-card-stroke: 1px; }
   .mobile-appearance-dark {
     --mobile-glass-panel-fill: rgba(42, 44, 48, 0.85);
     --mobile-glass-panel-edge: rgba(255, 255, 255, 0.12);

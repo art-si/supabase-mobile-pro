@@ -306,9 +306,17 @@
   /* #endif */
 
   /* #ifdef APP && VUE3-VAPOR */
+  // Search, filters and the results heading are siblings of the list in
+  // H5's 12px grid. Nested account sections retain their own group spacing.
+  .mobile-list-stack {
+    --mobile-group-section-gap: 12px;
+    --mobile-section-heading-gap: 12px;
+  }
+  // Centre the title and its status on the same line. Only the complete
+  // row owns the gap to the next item, including when the title wraps.
+  .mobile-section-heading-row { margin-bottom: 12px; }
+  .mobile-section-heading-row--compact { margin-bottom: 8px; }
   .mobile-group-section { display: flex; flex-direction: column; margin-bottom: var(--mobile-group-section-gap, 16px); overflow: visible; }
-  // Service sections come from the account slot and inherit the consumer's stylesheet.
-  .mobile-account-overview__section { margin-top: var(--mobile-business-account-stack, 16px); margin-bottom: 0; }
   .mobile-group { border-radius: var(--mobile-group-radius, 16px); background-color: var(--mobile-workspace-surface, #fff); }
   // The minimum belongs to the padded row on H5 and its content on Vapor.
   .mobile-row {

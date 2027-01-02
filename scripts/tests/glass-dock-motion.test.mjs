@@ -136,7 +136,7 @@ test('Android excludes the whole dock from blur capture, suspends for stacked sh
     const ast = ts.createSourceFile('dock.ts', script, ts.ScriptTarget.ES2022)
     const names = ['underlayStyle', 'barStyle', 'inkFrame', 'castShadow', 'plateStyle', 'glassAlpha', 'railKey',
       'workbenchRail', 'fixedWorkbench', 'fixedSelection']
-    if (measure) names.push('workbenchPadding','navPadding','railOffset','railWidth','railHeight','layered','floating','moving')
+    if (measure) names.push('wideWorkbenchRail','workbenchPadding','navPadding','railOffset','railWidth','railHeight','layered','floating','moving')
     const code = ast.statements.filter(node => ts.isFunctionDeclaration(node) && node.name?.text === 'projectedInk' ||
       ts.isVariableStatement(node) && names.includes(node.declarationList.declarations[0].name.getText(ast)))
       .map(node => 'export ' + node.getText(ast)).join('\n')
@@ -315,13 +315,26 @@ test('Android excludes the whole dock from blur capture, suspends for stacked sh
     display.settings.dock = '固定'
   }
   display.settings.dock = '悬浮'
-  // The driver's floating rail uses transport.scss geometry with workbench labels.
+  // Both transport clients use transport.scss geometry with workbench labels.
   for (const os of ['APP-ANDROID', 'APP-HARMONY']) {
     const platform = styles(os, true)
     const previous = props.nativeInsets.value
     props.nativeInsets.value = { ...previous, '--mobile-rail-max-width': '480px', '--mobile-rail-inset': '12px' }
     const vars = props.nativeInsets.value
     assert.equal(platform.barStyle.value.width, '288px')
+    const { nativeOperationMetrics } = moduleOf(src('native-style-tokens'))
+    const originalWidth = platform.viewportWidth.value
+    for (const account of [true, false]) {
+      props.nativeInsets.value = { ...vars, ...nativeOperationMetrics(vars, account) }
+      platform.viewportWidth.value = 393
+      assert.equal(platform.barStyle.value.width, '369px')
+      assert.deepEqual(platform.workbenchPadding.value, { paddingLeft: '12px', paddingRight: '12px' })
+      display.settings.dock = '固定'
+      assert.equal(platform.barStyle.value.width, '288px')
+      display.settings.dock = '悬浮'
+    }
+    props.nativeInsets.value = vars
+    platform.viewportWidth.value = originalWidth
     platform.options.wideRail = true
     assert.equal(platform.barStyle.value.width, '337px')
     assert.equal(platform.barStyle.value.height, '62px')

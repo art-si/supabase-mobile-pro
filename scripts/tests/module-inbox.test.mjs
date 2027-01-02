@@ -94,6 +94,15 @@ test('all 14 finance queries map to the receiving directory by label and only wh
     assert.equal(d.hasEmployeeEntry({ ...employee, ...patch }), false)
 })
 
+test('a launcher with no links has no proxy, and a module-only receiver uses the Vapor proxy', () => {
+  const appId = '__UNI__EXAMPLE'
+  const plain = androidManifest({ appId })
+  assert.doesNotMatch(plain, /UniLaunchProxyActivity|launchMode|android:scheme=/)
+  const moduleOnly = androidManifest({ appId, moduleEntry:'staff' })
+  assert.doesNotMatch(moduleOnly, /launchMode|android:host="auth"/)
+  assert.match(moduleOnly, /UniLaunchProxyActivity[\s\S]*android:pathPrefix="\/staff\/"/)
+})
+
 test('only the designated route is registered alongside the unchanged OAuth callback', () => {
   const manifest = { name: 'Test', version: { name: '1.2.3', code: 4 } }
   for (const [appName, kind] of [['workspace', 'query'], ['tms-shipper', 'staff']]) {
@@ -104,6 +113,10 @@ test('only the designated route is registered alongside the unchanged OAuth call
     assert.ok(xml.includes('android:host="auth" android:path="/callback"'))
     assert.ok(xml.includes('android:host="module" android:pathPrefix="/' + kind + '/"'))
     assert.equal(xml.match(/android:scheme="mobilepro"/g).length, 1)
+    const proxy = xml.split('io.dcloud.uniappxv.UniLaunchProxyActivity')[1]
+    assert.match(proxy, /android:host="auth"/)
+    assert.match(proxy, /android:host="module"/)
+    assert.doesNotMatch(proxy, /android\.intent\.action\.MAIN/)
     const harmony = app(appName, 'harmony-configs/entry/src/main/module.json5')
     assert.ok(harmony.includes('"host": "module", "pathStartWith": "' + kind + '/"'))
     assert.ok(harmony.includes('"host": "auth", "path": "callback"'))

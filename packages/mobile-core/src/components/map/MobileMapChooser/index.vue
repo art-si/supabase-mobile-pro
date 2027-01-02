@@ -19,7 +19,7 @@ function choose(id: string, webOnly: boolean) {
 
 <template>
   <MobileBottomSheet v-model="visible" :title="title" close-label="关闭地图选择" :z-index="60"
-    root-portal resizable :fit-height="(fallback ? 428 : message ? 354 : 322) + (place.length > 12 ? 48 : 0)">
+    root-portal content-insets resizable :fit-height="(fallback ? 428 : message ? 354 : 322) + (place.length > 12 ? 48 : 0)">
     <view class="mobile-map-chooser">
       <MobilePlaceSummary :place="place" :hint="hint" />
       <MobileGlassButtonGroup class="mobile-map-chooser__providers" material="clear" label="选择地图应用"

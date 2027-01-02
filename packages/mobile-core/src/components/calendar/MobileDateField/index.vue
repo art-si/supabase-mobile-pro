@@ -7,7 +7,7 @@ import MobileCalendarDate from '../MobileCalendarDate/index.vue'
 import MobileField from '../../forms/MobileField/index.vue'
 import MobileIcon from '../../base/MobileIcon/index.vue'
 
-defineOptions({ options:{ styleIsolation:'apply-shared' } })
+defineOptions({ inheritAttrs:false, options:{ styleIsolation:'apply-shared' } })
 const props = withDefaults(defineProps<{
   field:string; label:string; min?:string; max?:string; minError?:string; maxError?:string
   clearable?:boolean; disabled?:boolean; required?:boolean; noBottomSpace?:boolean
@@ -54,7 +54,8 @@ watch(() => props.disabled, disabled => {
 </script>
 
 <template>
-  <MobileField :edit-version="editVersion" v-model="day" :field="field" :label="label" :hint="hint" :error="error"
+  <!-- The input and calendar are siblings. Only the input participates in form layout. -->
+  <MobileField :class="$attrs.class" :edit-version="editVersion" v-model="day" :field="field" :label="label" :hint="hint" :error="error"
     :required="required" :no-bottom-space="noBottomSpace" :disabled="disabled" :clearable="clearable"
     :placeholder="placeholder" :maxlength="10" @clear="emit('clear')" @keyboard="emit('keyboard', $event)" @confirm="emit('confirm')">
     <template #suffix>

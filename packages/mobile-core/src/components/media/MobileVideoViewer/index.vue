@@ -35,7 +35,7 @@ const nativeScope = getCurrentInstance()?.proxy
 const shown = computed(() => visible.value && !!props.src)
 // #ifdef APP-HARMONY && VUE3-VAPOR
 const insets = inject(systemInsetsKey, useSystemInsets, true)
-const { host, presented, zIndex, isTop } = useNativeOverlayPresentation(() => shown.value, () => 500)
+const { host, presented, zIndex, handleBack } = useNativeOverlayPresentation(() => shown.value, () => 500)
 // #endif
 const nativeFrame = computed(() => {
   // #ifdef APP-HARMONY && VUE3-VAPOR
@@ -76,11 +76,7 @@ function close() {
   visible.value = false
 }
 // #ifdef APP-HARMONY && VUE3-VAPOR
-onBackPress(() => {
-  if (!shown.value || !isTop()) return false
-  close()
-  return true
-})
+onBackPress(() => handleBack(close))
 // #endif
 onHide(close)
 async function retry() {

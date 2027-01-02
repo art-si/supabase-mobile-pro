@@ -230,7 +230,7 @@ function turn() {
         <!-- #ifndef H5 || APP-ANDROID || APP-HARMONY -->
         <text class="glass-examples__heading">提前 {{ level }} 分钟</text>
         <!-- #endif -->
-        <MobileGlassSlider label="提前提醒" v-model="level" :min="5" :max="120" :step="5" :disabled="!remind" />
+        <MobileGlassSlider thumb-outline label="提前提醒" v-model="level" :min="5" :max="120" :step="5" :disabled="!remind" />
       </MobileGlassCard>
       <text class="glass-examples__heading">多选</text>
       <MobileGlassCard>

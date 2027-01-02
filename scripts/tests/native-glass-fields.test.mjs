@@ -11,6 +11,17 @@ import { glassScript } from './glass-platform.mjs'
 
 const { preprocess } = createRequire(import.meta.url)('@dcloudio/uni-cli-shared/lib/preprocess')
 
+test('invalid native fields keep the active lens under a separate, non-interactive outline', () => {
+  const source = coreSource('components/MobileField.vue')
+  const active = source.match(/<MobileGlassInputLayer v-if="([^"]+)"/)[1]
+  const visible = Function('glassFrame','glassClearPlate','slots','error','return ' + active)
+  assert.equal(visible(true, false, {}, 'invalid'), true)
+  assert.equal(visible(false, false, {}, 'invalid'), false)
+  assert.equal(visible(true, true, {}, 'invalid'), false)
+  assert.equal(visible(true, false, { suffix:true }, 'invalid'), false)
+  assert.match(source, /<MobileGlassInputLayer[\s\S]*?v-if="glassFrame && error" class="mobile-field__error-outline" aria-hidden="true"/)
+})
+
 test('phone-only fields request the numeric native keyboard without restricting account identifiers or web OTP', () => {
   const source = coreSource('components/MobileField.vue')
   const typeSource = source.slice(source.indexOf('const type = computed('), source.indexOf('</script>'))
@@ -30,18 +41,33 @@ test('Android glass layers repaint once on return without a duplicate first pain
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   })
   const api = {}
-  let show, hide, draws = 0
+  const root = {}
+  let show, hide, pageShow, pageHide, remove, draws = 0, pauses = 0
   Function('exports', 'require', outputText)(api, () => ({
+    getCurrentInstance: () => ({ root }),
+    onBeforeUnmount: fn => { remove = fn },
+    onShow(fn, page) { assert.equal(page, root); pageShow = fn },
+    onHide(fn, page) { assert.equal(page, root); pageHide = fn },
     onPageShow: fn => { show = fn }, onPageHide: fn => { hide = fn }
   }))
-  api.useNativeGlassReturn(() => { draws++ })
+  api.useNativeGlassReturn(() => { draws++ }, () => { pauses++ })
   show()
   assert.equal(draws, 0)
-  for (const count of [1, 2]) {
-    hide(); hide(); show(); show()
+  for (const [count, cycle] of [
+    [1, [hide, hide, show, show]],
+    [2, [pageHide, pageShow]],
+    [3, [pageHide, hide, show, pageShow]]
+  ]) {
+    for (const event of cycle) event()
     assert.equal(draws, count)
+    assert.equal(pauses, count)
   }
-  for (const name of ['MobileGlassInputLayer','MobileGlassRim']) {
+  remove()
+  pageHide()
+  pageShow()
+  assert.equal(draws, 3)
+  assert.equal(pauses, 3)
+  for (const name of ['MobileGlassInputLayer','MobileGlassRim','MobileCheckbox']) {
     const script = coreSource('components/' + name + '.vue').split('</script>')[0]
     assert.match(glassScript(script, 'APP_ANDROID'), /useNativeGlassReturn\(/)
     assert.doesNotMatch(glassScript(script, 'APP_HARMONY'), /useNativeGlassReturn\(/)
@@ -125,6 +151,27 @@ test('Harmony labels refocus native editors after blur and ignore disabled, read
   }
 })
 
+test('two-line glass selects include the 10px H5 frame padding on the copy only', () => {
+  const source = coreSource('components/MobilePickerTrigger.vue')
+  const picker = componentCss('MobilePickerTrigger')
+  const select = componentCss('MobileSelect')
+  for (const target of ['APP_ANDROID', 'APP_HARMONY', 'H5', 'MP_WEIXIN']) {
+    const native = target.startsWith('APP_')
+    const flags = { [target]:true, APP:native, VUE3_VAPOR:native }
+    const css = preprocess(picker, flags, { type:'css' })
+    const layout = preprocess(select, flags, { type:'css' })
+    const template = preprocess(source.split('<template>')[1], flags, { type:'html' })
+    if (native) {
+      assert.match(template, /value && secondaryLabel" class="mobile-picker-trigger__copy"\s+:class="\{ 'mobile-picker-trigger__copy--frost': frosted/)
+      assert.match(css, /\.mobile-picker-trigger__copy--frost\s*\{[^}]*padding-top:\s*18px;[^}]*padding-bottom:\s*18px;/)
+      assert.match(layout, /\.mobile-select__hint\s*\{[^}]*min-height:\s*24px;/)
+    } else {
+      assert.doesNotMatch(css, /mobile-picker-trigger__copy--frost/)
+      assert.match(css, /\.mobile-picker-trigger__copy\s*\{[^}]*padding-top:\s*var\(--mobile-space-2, 8px\)/)
+    }
+  }
+})
+
 test('a glass value uses the 48px picker lens without the 52px two-part pill override', () => {
   const source = coreSource('components/MobileSelect.vue')
   const script = source.slice(source.indexOf('const triggerPill ='), source.indexOf('const glassSearch ='))
@@ -139,7 +186,10 @@ test('a glass value uses the 48px picker lens without the 52px two-part pill ove
     assert.equal(trigger.value, !native)
     if (native) assert.match(preprocess(css, flags, { type:'css' }),
       /\.mobile-picker-trigger--frost\s*\{[^}]*min-height:\s*48px;[^}]*padding-left:\s*20px;/)
-    for (const key of ['inlineLabel','compact','iconOnly','disabled']) {
+    props.disabled=true
+    assert.equal(trigger.value, !native)
+    delete props.disabled
+    for (const key of ['inlineLabel','compact','iconOnly']) {
       props[key]=true
       assert.equal(trigger.value,true)
       delete props[key]
@@ -165,7 +215,10 @@ test('Vapor glass select uses the H5 arrow only on the ordinary picker', () => {
     const { pickerArrow, pickerArrowFailed } = Function('props', 'glass', 'pickerPalette', 'ref', 'computed', 'strokeImage',
       body + '\nreturn { pickerArrow, pickerArrowFailed }')(props, glass, palette, ref, computed, (...args) => args)
     assert.deepEqual(pickerArrow.value, ['m6 9 6 6 6-6', '#181b22', 2])
-    for (const key of ['disabled', 'compact', 'iconOnly', 'inlineLabel', 'trailingAction', 'indicator']) {
+    props.disabled = true
+    assert.deepEqual(pickerArrow.value, ['m6 9 6 6 6-6', '#181b22', 2])
+    delete props.disabled
+    for (const key of ['compact', 'iconOnly', 'inlineLabel', 'trailingAction', 'indicator']) {
       props[key] = key === 'indicator' ? 'schedule' : true
       assert.equal(pickerArrow.value, '', key)
       delete props[key]
@@ -179,6 +232,39 @@ test('Vapor glass select uses the H5 arrow only on the ordinary picker', () => {
     assert.equal(pickerArrow.value, '')
     const style = preprocess(css, { APP:true, [target]:true, VUE3_VAPOR:true }, { type:'css' })
     assert.match(style, /\.mobile-picker-trigger__glass-arrow\s*\{[^}]*width: 16px;[^}]*height: 16px;[^}]*flex-shrink: 0;[^}]*opacity: 0?\.6;/)
+  }
+})
+
+test('a disabled glass picker keeps its geometry and rim but ignores activation', () => {
+  const source = coreSource('components/MobilePickerTrigger.vue')
+  for (const target of ['APP_ANDROID', 'APP_HARMONY']) {
+    const flags = { [target]:true, APP:true, VUE3_VAPOR:true }
+    const script = glassScript(source.split('</script>')[0], target)
+    const props = reactive({ disabled:true })
+    const glass = ref(true)
+    const clicks = []
+    const code = script.slice(script.indexOf('const frosted ='), script.indexOf('const pickerFrame ='))
+      + script.slice(script.indexOf('function activate()'))
+    const { frosted, activate } = Function('computed','props','glass','emit',
+      code + '\nreturn { frosted, activate }')(computed, props, glass, event => clicks.push(event))
+    assert.equal(frosted.value, true)
+    activate()
+    assert.deepEqual(clicks, [])
+    props.disabled = false
+    assert.equal(frosted.value, true)
+    activate()
+    assert.deepEqual(clicks, ['click'])
+    for (const key of ['iconOnly', 'compact']) {
+      props[key] = true
+      assert.equal(frosted.value, false)
+      delete props[key]
+    }
+    glass.value = false
+    assert.equal(frosted.value, false)
+    const css = preprocess(componentCss('MobilePickerTrigger'), flags, {type:'css'})
+    assert.match(css, /\.mobile-picker-trigger--dimmed\s*\{\s*opacity:\s*0?\.4;/)
+    assert.match(source, /<MobileGlassRim v-if="frosted" field action frost/)
+    assert.match(source, /'mobile-picker-trigger--dimmed': disabled && frosted/)
   }
 })
 
@@ -498,6 +584,29 @@ test('appearance values reserve room for their labels and reset action on Vapor'
   assert.match(web, /\.theme-picker__palette\s+\.theme-picker__choice/)
 })
 
+test('the tree selector includes both vertical insets in its web touch target', () => {
+  const css = componentCss('MobileTreeWorkspace')
+  for (const target of ['APP_ANDROID', 'APP_IOS', 'APP_HARMONY', 'H5', 'MP_WEIXIN']) {
+    const native = target.startsWith('APP_')
+    const output = preprocess(css, { [target]: true, APP: native, VUE3_VAPOR: native }, { type: 'css' })
+    const rules = [...output.matchAll(/\.tree-workspace__open\.mobile-action\s*\{([^}]+)\}/g)]
+    const declarations = rules.map(match => match[1]).join('\n')
+    const minimum = [...declarations.matchAll(/min-height:\s*([^;]+);/g)].at(-1)?.[1]
+    assert.match(declarations, /padding: var\(--mobile-space-3\);/)
+    if (native) assert.equal(parseFloat(minimum) + 2 * 12, 44, target)
+    else assert.equal(minimum, 'var(--mobile-touch-min, 44px)', target)
+    assert.doesNotMatch(declarations, /(^|\s)height:/, 'long paths must still wrap')
+  }
+})
+
+test('account service groups use heading spacing without an extra trailing section gap', () => {
+  const css = componentCss('MobileAccountOverview')
+  const native = preprocess(css, { APP: true, APP_ANDROID: true, VUE3_VAPOR: true }, { type: 'css' })
+  assert.match(native, /\.mobile-account-overview\s*\{[^}]*--mobile-group-section-gap:\s*0px;/)
+  assert.match(native, /\.mobile-account-overview__section\s*\{[^}]*margin-top:\s*var\(--mobile-business-account-stack\);/)
+  assert.doesNotMatch(preprocess(css, { H5: true, APP: false, VUE3_VAPOR: false }, { type: 'css' }), /--mobile-group-section-gap:/)
+})
+
 function componentCss(name) {
   const url = pathToFileURL(coreSourcePath('components/' + name + '.vue'))
   const style = readFileSync(url, 'utf8').match(/<style\b[^>]*>([\s\S]*?)<\/style>/)
@@ -625,6 +734,30 @@ test('native multi-choice sheets give text nodes their own theme colors', () => 
   }
 })
 
+test('stacked form rows keep one 12px gap, including the date input with a calendar sibling', () => {
+  const css = compileString("@use 'workspace'; @include workspace.apply();", {
+    loadPaths: coreStylePaths(), quietDeps: true, silenceDeprecations: ['if-function']
+  }).css
+  const source = coreSource('components/MobileDateField.vue')
+  for (const target of ['APP_ANDROID', 'APP_HARMONY', 'H5', 'MP_WEIXIN']) {
+    const native = target.startsWith('APP_')
+    const flags = { [target]:true, APP:native, VUE3_VAPOR:native }
+    const style = preprocess(css, flags, {type:'css'})
+    const stack = style.match(/\.mobile-form-stack\s*\{([^}]+)\}/)[1]
+    if (native) {
+      assert.match(stack, /--mobile-stack-gap:\s*12px/)
+      assert.match(style, /\.mobile-stack-item\s*\{[^}]*margin-top:\s*var\(--mobile-stack-gap,/)
+      assert.doesNotMatch(stack, /\s+gap:/)
+    } else {
+      assert.match(stack, /\s+gap:\s*var\(--mobile-space-3, 12px\)/)
+      assert.doesNotMatch(stack, /--mobile-stack-gap:/)
+    }
+    const markup = preprocess(source.split('<template>')[1], flags, {type:'html'})
+    assert.match(markup, /<MobileField\b[^>]*:class="\$attrs.class"/)
+    assert.doesNotMatch(markup, /<MobileCalendarDate\b[^>]*\$attrs/)
+  }
+})
+
 test('editable date, comment and conversation fields do not draw an extra focus frame', () => {
   const input = componentCss('MobileDateField')
   assert.doesNotMatch(input, /\.mobile-date__frame--focus/)
@@ -637,4 +770,26 @@ test('editable date, comment and conversation fields do not draw an extra focus 
   assert.doesNotMatch(componentCss('MobileCommentComposer'), /\.mobile-comment-composer__focus-ring|\.mobile-comment-composer:focus-within/)
   assert.doesNotMatch(componentCss('MobileConversation'), /\.conversation__composer(?:--focused|:focus-within)/)
   assert.doesNotMatch(componentCss('MobileAssistantComposer'), /\.composer:focus-within/)
+})
+
+test('a delayed Android glass lookup does not retain the proxy of a page being released', () => {
+  const tracks = coreSource('native-glass-tracks.ts')
+  const part = tracks.slice(tracks.indexOf('type Surface ='), tracks.indexOf('export function trackLight'))
+  for (const target of ['APP_ANDROID','APP_HARMONY']) {
+    const api = {}
+    const code = ts.transpileModule(glassScript(part, target), {
+      compilerOptions: { module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022 }
+    }).outputText
+    let request
+    Function('exports','uni', code)(api, { createCanvasContextAsync(value) { request = value } })
+    const owner = {}
+    let ready
+    api.openTrackCanvas('glass-rim-42', owner, context => { ready = context }, false)
+    assert.equal(request.id, 'glass-rim-42')
+    if (target === 'APP_ANDROID') assert.ok(!Object.hasOwn(request, 'component'))
+    else assert.equal(request.component, owner)
+    const ctx = {}
+    request.success({ getContext: kind => kind === '2d' && ctx })
+    assert.equal(ready, ctx)
+  }
 })

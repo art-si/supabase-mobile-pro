@@ -177,7 +177,7 @@ onBeforeUnmount(()=>{ alive=false; pull?.dispose() })
 
 <style scoped>
 .buttons, .props, .prop, .samples, .sample, .colors, .row, .pair, .center { overflow:visible; }
-.buttons { width:100%; min-height:520px; align-items:center; justify-content:center; }
+.buttons { width:100%; align-items:center; justify-content:center; }
 .props { width:100%; max-width:576px; }
 .prop { flex-direction:column; }
 .prop--wide { flex-direction:row; align-items:center; }

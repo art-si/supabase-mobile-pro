@@ -11,7 +11,7 @@ function load(name, platform) {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022
   } })
   const api = {}
-  Function('exports', 'require', outputText)(api, load)
+  Function('exports', 'require', outputText)(api, dep => load(dep, platform))
   return api
 }
 const motion = load('glass-button-motion')
@@ -27,7 +27,7 @@ test('Harmony segmented rails in a sheet use page paper while ordinary controls 
   const page = ref('#f2f3f6')
   const rail = { rail: true, frost: true }
   for (const platform of ['APP_HARMONY', 'APP_ANDROID']) {
-    const sample = Function('props', 'enclosingSheet', 'canvasColor', 'actionPaper', 'canvas',
+    const sample = Function('props', 'enclosingSheet', 'canvasColor', 'actionPaper', 'view',
       glassScript(pick, platform) + '\nreturn paper')
     const read = (props, sheet) => sample(props, sheet, page, () => '#797d88', null)
     assert.equal(read(rail, ref(true)), platform === 'APP_HARMONY' ? page.value : '#797d88')
@@ -35,6 +35,41 @@ test('Harmony segmented rails in a sheet use page paper while ordinary controls 
     assert.equal(read({ frost: true }, ref(true)), '#797d88')
     assert.equal(read({ card: true }, null), page.value)
   }
+})
+
+test('Android rim layers keep the shared colours, curves, pixel seams and press light without a bitmap', () => {
+  const { rimPlan } = load('native-rim-plan', 'APP_ANDROID')
+  const press = { x: 18, y: 22, reach: 2, span: 36, lift: .37, amount: .8, shine: .25 }
+  const plan = (surface, touch, dark = false, width = 163.5, height = 48) => {
+    const frame = rimPlan(width, height, 2.75, surface, dark, '#0F6B5B', touch, '#F2F3F7', !!surface.frost && !dark, true)
+    assert.ok(frame.length < 65536 && !frame.includes('null'))
+    const result = JSON.parse(frame)
+    assert.ok(result.length > 0 && result.length <= 96)
+    for (const { fill } of result) {
+      if (typeof fill === 'number') continue
+      assert.equal(fill.colors.length, fill.stops.length)
+      assert.ok(fill.colors.every(Number.isInteger))
+      assert.ok(fill.axis.length === 4 || fill.axis[2] > 0)
+      assert.deepEqual(fill.stops, [...fill.stops].sort((a, b) => a - b))
+    }
+    return result
+  }
+  const clear = plan({ action: true, field: true, frost: true })
+  assert.ok(clear[0].fill.colors.every(c => c >>> 24 === 255))
+  assert.equal(clear.at(-1).path.length, 5)
+  assert.deepEqual(clear.at(-1).path.at(-1), [])
+  const tinted = plan({ action: true, tinted: true }, press)
+  for (const { rect } of tinted.slice(0, 12)) {
+    assert.equal(rect[0], 0)
+    assert.equal(rect[2], 163.5)
+    for (const y of [rect[1], rect[3]]) assert.ok(Math.abs(y * 2.75 - Math.round(y * 2.75)) < 1e-5)
+  }
+  for (const frame of [tinted, plan({ field: true }, press, true), plan({ search: true }, press),
+    plan({ action: true, tinted: true, radius: 12 }, press), plan({ action: true, frost: true }, press, false, 44, 44)]) {
+    assert.deepEqual(frame.at(-1).fill.axis, [18, 22, 36])
+    assert.equal(frame.at(-1).fill.stops.length, 13)
+  }
+  assert.equal(rimPlan(0, 0, 2, { field: true }, false, '#FFFFFF'), undefined)
 })
 
 test('cast shadow grows with the pressed bevel using H5 design units', () => {
@@ -112,7 +147,23 @@ test('the lookup summary shares the list reflection but keeps the 16px inset plu
   const lookup = component('MobileLookupHome')
   const card = component('MobileGlassCard')
   assert.match(lookup, /<MobileGlassCard v-if="spec.summary && rows.length" class="lookup-block" framed>/)
-  assert.match(card, /\(props.grouped \|\| props.framed\) && props.surface === 'frosted' && !props.live && !props.backdrop && !dark.value/)
+  const fragment = card.slice(card.indexOf('const frostedPanel ='), card.indexOf('</script>'))
+  for (const platform of ['APP_ANDROID', 'APP_HARMONY', 'H5', 'APP_IOS']) {
+    const read = Function('props', 'computed', 'glass', 'dark', 'palette', 'lightFrostedPaper',
+      glassScript(fragment, platform) + '\nreturn frostedPanel.value')
+    const face = (props, dark = false, glass = true) => read({ surface: 'frosted', ...props }, computed,
+      ref(glass), ref(dark), ref({ '--mobile-workspace-canvas': '#f2f3f9' }), color => color)
+    const supported = platform === 'APP_ANDROID' || platform === 'APP_HARMONY'
+    for (const options of [{ grouped: true }, { framed: true }]) {
+      assert.equal(face(options)?.backgroundColor, supported ? '#f2f3f9' : undefined)
+      assert.equal(face(options, true), undefined)
+      assert.equal(face(options, false, false), undefined)
+      for (const prop of [{ live: true }, { backdrop: true }, { surface: 'liquid' }]) {
+        assert.equal(face({ ...options, ...prop }), undefined)
+      }
+    }
+    assert.equal(face({})?.backgroundColor, platform === 'APP_ANDROID' ? '#f2f3f9' : undefined)
+  }
   assert.match(card, /'glass-card--framed': glass && framed && !grouped/)
   const style = card.split('<style scoped>')[1].split('</style>')[0]
   assert.match(style, /#ifdef APP-HARMONY(?:(?!#endif)[\s\S])*?\.glass-card--framed \{ padding:17px;/)

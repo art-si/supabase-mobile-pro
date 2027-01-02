@@ -2,7 +2,7 @@
 // #ifdef APP-ANDROID || APP-HARMONY
 import { useNativeSearchReveal } from '../../../composables/layout/native-search-reveal'
 // #endif
-// #ifdef APP-HARMONY && VUE3-VAPOR
+// #ifdef APP && VUE3-VAPOR
 import { onHide, onShow } from '@dcloudio/uni-app'
 // #endif
 // #ifdef APP && VUE3-VAPOR
@@ -133,14 +133,13 @@ const nativeLayout = computed(() => {
   // #ifdef APP && VUE3-VAPOR
   const insets = systemInsets.value;
   let height = Number.parseFloat(insets["--mobile-window-height"] || "") || 720;
-  // #ifdef APP-ANDROID
+  // #ifdef APP-ANDROID || APP-HARMONY
   // The web result limit uses the usable viewport, excluding system bars.
-  if (props.floatingSuggestions && !props.layered) {
-    height = Math.max(0, height - parseFloat(insets['--mobile-safe-top'] || '0') - parseFloat(insets['--mobile-safe-bottom'] || '0'))
-  }
+  let fitWindow = props.compactSuggestions && !props.floatingSuggestions
+  // #ifdef APP-ANDROID
+  fitWindow = fitWindow || props.floatingSuggestions
   // #endif
-  // #ifdef APP-HARMONY
-  if (props.compactSuggestions && !props.floatingSuggestions && !props.layered) {
+  if (!props.layered && fitWindow) {
     height = Math.max(0, height - parseFloat(insets['--mobile-safe-top'] || '0') - parseFloat(insets['--mobile-safe-bottom'] || '0'))
   }
   // #endif
@@ -271,7 +270,7 @@ const bestGlyph = computed(() => props.layered && !props.clearable && expanded.v
 // #ifdef APP-ANDROID || APP-HARMONY
 const floatingGlass = computed(() => props.liquid && props.floatingSuggestions && !props.layered)
 const inlineGlass = computed(() => props.liquid && props.compactSuggestions && !props.floatingSuggestions && !props.layered)
-const { clip, leaving, canSelect } = useNativeSearchReveal(
+const { clip, leaving, canSelect, centeredOffset } = useNativeSearchReveal(
   () => !!(floatingGlass.value || inlineGlass.value) && controlGlass.value,
   () => {
     if (!expanded.value) return
@@ -279,6 +278,7 @@ const { clip, leaving, canSelect } = useNativeSearchReveal(
     const rows = props.suggestions ?? []
     return {
       count: rows.length, compact: inlineGlass.value,
+      fitRows: inlineGlass.value && props.fitKeyboard,
       limit: inlineGlass.value ? Math.max(0, room - 10) : room,
       estimate: rows.reduce((h, item) => h + (item.description ? 69 : 48), 0)
     }
@@ -301,7 +301,7 @@ const suggestionSurface = computed(() => {
   }
   if (inlineGlass.value) {
     const room = parseFloat(base?.maxHeight || '320')
-    return { ...base, ...clip.value, maxHeight: Math.max(0, room - 10) + 'px',
+    return { ...base, maxHeight: Math.max(0, room - 10) + 'px', ...clip.value,
       margin: '4px 6px 6px', borderRadius: '0px', backgroundColor: 'transparent' }
   }
   // #endif
@@ -317,6 +317,12 @@ const joinedResults = computed(() => !props.layered && (
   expanded.value
 ));
 // #ifdef APP && VUE3-VAPOR
+// The web list uses a 10% ink mix. Native floating lists have no CSS color-mix.
+const floatingSelection = computed(() => {
+  if (!props.liquid || !props.floatingSuggestions || props.layered) return undefined
+  const dark = systemInsets.value['--mobile-glass-track'] === '#34353b'
+  return { backgroundColor: dark ? 'rgba(255,255,255,.10)' : 'rgba(24,27,34,.10)' }
+})
 const resultViewport = computed(() => {
   // #ifdef APP-ANDROID
   return { classes: 'mobile-search__results-scroll', style: { maxHeight: suggestionSurface.value?.maxHeight } }
@@ -500,6 +506,9 @@ watchPostEffect((cleanup) => {
 const controlSurface = computed(() => {
   const surface = joinedResults.value
     ? { ...nativeLayout.value?.surface,
+        // #ifdef APP-ANDROID
+        ...(inlineGlass.value && controlGlass.value ? { backgroundColor: 'transparent' } : {}),
+        // #endif
         // #ifdef APP-HARMONY
         borderTopLeftRadius: "24px", borderTopRightRadius: "24px",
         // #endif
@@ -518,20 +527,37 @@ const controlSurface = computed(() => {
   return surface
   // #endif
 })
-// #ifdef APP && VUE3-VAPOR
-// A detail view unmounts the native scroller. Restore the chosen row on
+// #ifdef H5 || APP && VUE3-VAPOR
+// A detail view unmounts the scroller. Restore the chosen row on
 // return without changing keyboard selection or emitting another preview.
 const returnTarget = ref("");
+// Vapor passes an omitted numeric binding to scrollTop as NaN.
+const returnOffset = ref(0);
+let chosenOffset: number | undefined;
 let chosenId = "";
 watch(() => props.modelValue, () => { chosenId = ""; });
 watch(expanded, async (visible) => {
   returnTarget.value = "";
+  returnOffset.value = 0;
   if (!visible || !chosenId) return;
   const index = props.suggestions?.findIndex(item => item.id === chosenId) ?? -1;
   chosenId = "";
   if (index < 0) return;
+  // #ifdef APP-ANDROID
+  if (chosenOffset !== undefined && Number.isFinite(chosenOffset)) {
+    returnOffset.value = chosenOffset;
+    return;
+  }
+  // #endif
   await nextTick();
-  if (expanded.value) returnTarget.value = `${listId.value}-${index}`;
+  if (!expanded.value) return;
+  const row = `${listId.value}-${index}`;
+  // #ifdef H5
+  document.getElementById(row)?.focus();
+  // #endif
+  // #ifdef APP && VUE3-VAPOR
+  returnTarget.value = row;
+  // #endif
 });
 // #endif
 const entry = ref<ElementTarget>();
@@ -619,8 +645,13 @@ function select(id: string) {
   if ((inlineGlass.value || floatingGlass.value) &&
       (!expanded.value || !canSelect(props.suggestions?.findIndex(item => item.id === id) ?? -1))) return
   // #endif
-  // #ifdef APP && VUE3-VAPOR
-  if (props.restoreSelection) chosenId = id;
+  // #ifdef H5 || APP && VUE3-VAPOR
+  if (props.restoreSelection) {
+    chosenId = id;
+    // #ifdef APP-ANDROID
+    chosenOffset = centeredOffset(props.suggestions?.findIndex(item => item.id === id) ?? -1);
+    // #endif
+  }
   // #endif
   // #ifdef H5
   if (!props.layered) startSuggestionExit();
@@ -637,7 +668,7 @@ function select(id: string) {
 
 async function clear() {
   if (props.disabled) return;
-  // #ifdef APP-HARMONY && VUE3-VAPOR
+  // #ifdef APP && VUE3-VAPOR
   const restore = canReturnFocus.value && !nativeComposition.value
   const revision = clearRevision
   // #endif
@@ -648,8 +679,8 @@ async function clear() {
   // #endif
   text.value = "";
   emit("clear");
-  // #ifdef APP-HARMONY && VUE3-VAPOR
-  // ArkUI can blur on touch-down. Let the disappearing clear button and
+  // #ifdef APP && VUE3-VAPOR
+  // Both native editors can blur on touch-down. Let the clear button and
   // updated results settle before requesting focus on the same input.
   if (restore) {
     await nextTick()
@@ -741,9 +772,10 @@ const editing = ref(false)
 const nativeCaret = ref<number>()
 const nativeCursor = ref(-1)
 const nativeComposition = ref(false)
-// #ifdef APP-HARMONY
+// A floating map search can use the system's keyboard adjustment and still
+// needs its caret back after tapping the clear button.
 const managesClearFocus = computed(() => !props.layered && !props.nativeTrigger && !props.menuList &&
-  (props.separateClear || (props.fitKeyboard && props.clearFocusActive !== undefined)))
+  (props.separateClear || ((props.fitKeyboard || props.floatingSuggestions) && props.clearFocusActive !== undefined)))
 const clearFocus = ref(false)
 const pageShown = ref(true)
 const canReturnFocus = computed(() => managesClearFocus.value && props.clearFocusActive !== false &&
@@ -761,7 +793,6 @@ watch(canReturnFocus, enabled => { if (!enabled) releaseClearFocus() }, { flush:
 onHide(() => { pageShown.value = false })
 onShow(() => { pageShown.value = true })
 onScopeDispose(releaseClearFocus)
-// #endif
 const acceptingTap = ref<{ id:string; label:string; query:string }>()
 let blurTimer: ReturnType<typeof setTimeout> | undefined
 function endCompletionTap() {
@@ -850,6 +881,7 @@ watchPostEffect((cleanup) => {
   const input = editable.value;
   if (!input) return;
   let started = false;
+  let dismissedTerm: string | undefined;
   const isComposing = (event: KeyboardEvent) =>
     composing.value || event.isComposing || event.keyCode === 229;
   const onDown = (event: Event) => {
@@ -878,9 +910,24 @@ watchPostEffect((cleanup) => {
     if (event.key === "Escape" && props.suggestions) {
       if (!props.layered) startSuggestionExit();
       cancelSearch();
+      if (props.live && !props.layered && text.value.trim()) {
+        // A host can release its results on dismiss. Allow an explicit retry
+        // of this exact term without clearing it or replaying on focus.
+        event.preventDefault();
+        dismissedTerm = text.value.trim();
+        lastSearch = undefined;
+      }
       open.value = false;
       active.value = -1;
       emit("dismiss");
+      return;
+    }
+    if (event.key === "ArrowDown" && !event.altKey && !event.ctrlKey && !event.metaKey &&
+        !event.shiftKey && !open.value && !hasSuggestions.value && !props.disabled &&
+        props.live && dismissedTerm && dismissedTerm === input.value.trim() && input.value === text.value) {
+      event.preventDefault();
+      dismissedTerm = undefined;
+      searchNow(text.value);
       return;
     }
     if (
@@ -971,6 +1018,9 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
     :style="lensRoom"
     :class="{ 'mobile-search-group--floating': floatingSuggestions, 'mobile-search-group--compact-suggestions': compactSuggestions, 'mobile-search-group--joined': joinedResults, 'mobile-search-group--joined-inline': joinedResults && !floatingSuggestions, 'mobile-search-group--joined-compact': joinedResults && liquid && compactSuggestions && !floatingSuggestions, 'mobile-search-group--go': controlGlass }"
   >
+    <!-- #ifdef APP-ANDROID && VUE3-VAPOR -->
+    <MobileGlassRim v-if="joinedResults && inlineGlass && controlGlass" search card :radius="24" />
+    <!-- #endif -->
     <!-- #ifdef APP && VUE3-VAPOR -->
     <view v-if="searchLayer" class="mobile-search__input-layer" :style="{ height: searchLayer.control + 'px' }" aria-hidden="true">
       <MobileGlassInputLayer :apart="!!detachedClear" :control="searchLayer.control" @paint="insetPainted = $event" />
@@ -1039,7 +1089,6 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
             <slot v-else name="completionScope" />
           </view>
         </view>
-        <!-- #ifdef APP-HARMONY -->
         <input v-else-if="managesClearFocus" ref="field" v-model="text" class="mobile-search__field"
           :style="nativeLayout?.input" :class="{ 'mobile-search__field--disabled': disabled }"
           :name="name" :aria-label="label" :placeholder="placeholder" placeholder-class="mobile-search__placeholder"
@@ -1047,7 +1096,6 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
           autocomplete="off" confirm-type="search" @input="trackNativeInput" @confirm="confirm"
           @focus="reportKeyboard($event, true)" @blur="blurClearInput"
           @keyboardheightchange="reportKeyboard" />
-        <!-- #endif -->
         <template v-else>
         <!-- #endif -->
         <input
@@ -1192,6 +1240,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
       :class="resultViewport.classes"
       :style="resultViewport.style"
       :show-scrollbar="!floatingSuggestions"
+      :scroll-top="returnOffset"
       :scroll-into-view="active >= 0 ? `${listId}-${active}` : returnTarget"
       direction="vertical"
       role="listbox"
@@ -1217,6 +1266,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
         :class="{ 'mobile-search__suggestion--floating-glass': floatingSuggestions && liquid && !layered, 'mobile-search__suggestion--floating-first': floatingSuggestions && liquid && !layered && index === 0, 'mobile-search__suggestion--floating-last': floatingSuggestions && liquid && !layered && index === (suggestions?.length || 0) - 1, 'mobile-search__suggestion--active': active === index, 'mobile-search__suggestion--separated': index > 0, 'mobile-search__suggestion--joined': joinedResults, 'mobile-search__suggestion--joined-active': joinedResults && active === index,
           'mobile-search__suggestion--compact': joinedResults && liquid && compactSuggestions && !floatingSuggestions,
           'mobile-search__suggestion--compact-detail': joinedResults && liquid && compactSuggestions && !floatingSuggestions && item.description }"
+        :style="active === index ? floatingSelection : undefined"
         role="option"
         :aria-selected="active === index"
         :tabindex="disabled ? -1 : 0"
@@ -1233,7 +1283,7 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
           class="mobile-search__suggestion-icon"
           :class="{ 'mobile-search__suggestion-icon--spaced': item.prefix }"
           :name="suggestionIcon"
-          :tone="active === index && !floatingSuggestions ? 'accent' : 'muted'"
+          :tone="active === index ? 'accent' : 'muted'"
           size="20px"
           aria-hidden="true"
         />
@@ -1829,13 +1879,17 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
 .mobile-search__line-clamp { text-overflow: ellipsis; }
 /* #ifdef APP-ANDROID || APP-HARMONY */
 /* Match the joined web list without inflating the frame with scroll padding. */
-.mobile-search__suggestion--floating-glass {
-  padding-left: 18px;
-  padding-right: 18px;
+.mobile-search__suggestion.mobile-search__suggestion--floating-glass {
+  width: auto;
+  align-self: stretch;
+  margin-left: 6px;
+  margin-right: 6px;
+  padding: 10px 16px;
+  border-radius: 14px;
   background-color: transparent;
 }
-.mobile-search__suggestion--floating-first { padding-top: 10px; }
-.mobile-search__suggestion--floating-last { padding-bottom: 14px; }
+.mobile-search__suggestion--floating-first { margin-top: 4px; }
+.mobile-search__suggestion--floating-last { margin-bottom: 6px; }
 /* #endif */
 /* #ifdef APP-HARMONY */
 /* The map's floating scroll view can measure both text nodes at zero height. */
@@ -1984,11 +2038,21 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
 .mobile-search__suggestion--joined-active {
   background: var(--mobile-glass-selection,var(--mobile-workspace-accent-surface,var(--tms-primary-soft,var(--smis-primary-soft))));
 }
+/* #ifdef APP-ANDROID */
+.mobile-search-group--joined-compact {
+  border-radius: 24px;
+  background-color: var(--mobile-glass-panel-fill, var(--mobile-workspace-surface, #fff));
+  box-shadow: var(--mobile-glass-card-elevation, 0 3px 9px rgba(20,24,36,.09));
+}
+.mobile-search__filters--compact { background-color: transparent; }
+/* #endif */
 /* #ifdef APP-HARMONY */
 .mobile-search-group--joined-compact {
   border-radius: 24px;
   box-shadow: 0 10px 26px rgba(0,0,0,.13);
 }
+/* #endif */
+/* #ifdef APP-ANDROID || APP-HARMONY */
 .mobile-search__filters--compact {
   padding-left: 6px;
   padding-right: 6px;
@@ -1996,9 +2060,12 @@ function reportKeyboard(event?: FocusEvent | { detail: { height?: number } }, fo
 .mobile-search__suggestion--compact {
   border-radius: 14px;
   padding-left: 16px;
+  min-height: 24px;
 }
+/* Vapor adds 12px of padding on each side of the content minimum.
+   Use the natural line heights for descriptions, including wrapped rows. */
 .mobile-search__suggestion--compact-detail {
-  min-height: 45px;
+  min-height: 44.5px;
 }
 /* #endif */
 /* #endif */

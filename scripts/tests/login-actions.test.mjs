@@ -67,6 +67,7 @@ test('support navigation clears the unfinished form exactly once and unlocks on 
   assert.equal(cancelled, 1)
   assert.equal(form.captchaToken.value, '')
   assert.equal(form.formVersion.value, 1)
+  assert.equal(form.captchaResetVersion.value, 1)
   assert.equal(form.openingSupport.value, true)
   calls[0].fail()
   calls[0].complete()

@@ -7,6 +7,7 @@ import {
 import { join, relative, resolve, sep } from 'node:path'
 import { packageInput, packageQueries, workspacePlatform, collectWorkspaceExport } from './workspace-package.mjs'
 import { clients, management, workspaceClientEnv } from './workspace-clients.mjs'
+import { nativeClients } from './workspace-native-clients.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const artifacts = join(root, 'artifacts')
@@ -37,7 +38,7 @@ if (workspace) {
 
 const moduleRoot = name => join(root, 'modules/supabase-mobile-' + name)
 const workspaceRoot = moduleRoot('workspace')
-const needed = platform ? ['workspace'] : pack ? ['workspace', ...included] : workspace ? ['workspace', 'fms', ...clients] : []
+const needed = platform ? ['workspace', ...included.filter(code => nativeClients.includes(code))] : pack ? ['workspace', ...included] : workspace ? ['workspace', 'fms', ...clients] : []
 for (const name of needed) {
   if (!existsSync(join(moduleRoot(name), 'src/manifest.json'))) {
     throw new Error('Initialize the Pages submodules before building: ' + needed.join(', '))
@@ -118,7 +119,9 @@ function build(name, source, target, values = {}) {
   if (name === 'query') prepareQueryClient(app)
   if (pack && name === 'workspace') {
     if (platform) {
-      cpSync(join(source, 'mobile-x.json'), join(app, 'mobile-x.json'))
+      const recipe = JSON.parse(readFileSync(join(source, 'mobile-x.json'), 'utf8'))
+      recipe.nativeWorkspaceClients = included.filter(code => nativeClients.includes(code))
+      writeFileSync(join(app, 'mobile-x.json'), JSON.stringify(recipe))
       const configs = join(source, 'harmony-configs')
       if (platform === 'app-harmony' && existsSync(configs)) {
         cpSync(configs, join(app, 'harmony-configs'), { recursive: true })

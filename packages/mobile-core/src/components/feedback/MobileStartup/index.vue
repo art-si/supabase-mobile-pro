@@ -2,6 +2,8 @@
 import { ref, watch } from 'vue'
 import MobileAction from '../../actions/MobileAction/index.vue'
 // #ifdef APP && VUE3-VAPOR
+import { onBackPress } from '@dcloudio/uni-app'
+import { onBeforeUnmount } from 'vue'
 import { activateActionKey, preventActionKey } from '../../../utils/forms/action-keyboard'
 // #endif
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
@@ -28,6 +30,15 @@ watch(() => props.mark, () => {
   // #endif
 })
 const emit = defineEmits<{ action: []; secondary: [] }>()
+// #ifdef APP && VUE3-VAPOR
+let mounted = true
+onBeforeUnmount(() => { mounted = false })
+onBackPress(options => {
+  if (!mounted || options?.from === 'navigateBack' || props.error || !props.loadingAction) return false
+  emit('secondary')
+  return true
+})
+// #endif
 </script>
 
 <template>
@@ -88,12 +99,12 @@ const emit = defineEmits<{ action: []; secondary: [] }>()
 }
 .mobile-startup--contained { position:absolute; width:100%; height:100%; }
 .mobile-startup__content { flex:none; margin-block:auto; }
-.mobile-startup__cancel { margin-top:var(--mobile-space-3); }
 .mobile-startup__title, .mobile-startup__message { overflow-wrap:anywhere; }
 /* #endif */
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-startup { min-height:var(--mobile-window-height); }
 /* #endif */
+.mobile-startup__cancel { margin-top:var(--mobile-space-3); }
 .mobile-startup__content { display:flex; flex-direction:column; align-items:center; width:100%; max-width:320px; min-width:0; }
 .mobile-startup__mark {
   flex-shrink:0;

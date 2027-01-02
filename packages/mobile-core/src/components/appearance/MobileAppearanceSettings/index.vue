@@ -85,7 +85,7 @@ function retry() {
     <text v-else-if="showHint !== false" class="mobile-appearance-settings__hint">切换后立即应用，下次打开时保留。</text>
     <MobileAppearanceOptions v-if="showPreview" @reset="requestReset" />
     <slot v-if="glassControls" name="examples" />
-    <MobileConfirmDialog v-if="showPreview" v-model="confirming" alert :title="resets[target].title" :message="resets[target].message"
+    <MobileConfirmDialog v-if="showPreview" v-model="confirming" root-portal alert :title="resets[target].title" :message="resets[target].message"
       :destructive="false" confirm-text="恢复" cancel-text="取消" @confirm="reset" />
   </view>
 </template>

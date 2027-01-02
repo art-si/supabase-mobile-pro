@@ -96,15 +96,20 @@ export function chooseMediaFiles(
     let settled = false;
     const finish = () => {
       if (settled) return false;
+      window.removeEventListener('pointerdown', onReturn, true);
+      window.removeEventListener('keydown', onReturn, true);
+      window.removeEventListener('pagehide', onReturn);
       settled = true; input.remove(); return true;
     };
-    input.addEventListener(
-      "cancel",
-      () => {
-        if (finish()) resolve([]);
-      },
-      { once: true },
-    );
+    // Some embedded browsers return to the page without firing cancel.
+    // Focus can precede a valid change, so wait for the next interaction.
+    function onReturn() {
+      if (!input.files?.length && finish()) resolve([]);
+    }
+    window.addEventListener('pointerdown', onReturn, true);
+    window.addEventListener('keydown', onReturn, true);
+    window.addEventListener('pagehide', onReturn);
+    input.addEventListener('cancel', onReturn, { once: true });
     input.addEventListener(
       "change",
       async () => {

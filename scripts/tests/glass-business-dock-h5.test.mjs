@@ -169,6 +169,27 @@ test('cards request their visible shader before engine.add and only reprepare wh
   }
 })
 
+test('clearable fields prepare the measured shader before typing and reuse it across edits', () => {
+  const renderer = source('web-glass')
+  const helpers = renderer.slice(renderer.indexOf('function setInputParts('), renderer.indexOf('function bind('))
+  const { setInputParts } = moduleOf(helpers + 'export { setInputParts }', {}, {})
+  const view = { parts: ['face', 'lit'] }
+  const requests = []
+  const engine = { prepare(...args) { requests.push(args) } }
+  for (const [inset, drops, expected] of [
+    [true, true, ['lit', 'drops']],
+    [true, false, ['lit']],
+    [false, true, ['face', 'lit', 'drops']],
+    [false, false, ['face', 'lit']],
+  ]) {
+    setInputParts(view, engine, inset, drops)
+    setInputParts(view, engine, inset, drops)
+    assert.deepEqual(view.parts, expected)
+    assert.deepEqual(requests.splice(0), [[expected]])
+  }
+  assert.match(renderer, /setInputParts\(view, engine, insetField, separated \|\| canSplit \|\| Boolean\(scopes\)\)/)
+})
+
 test('the dock requests the upstream tab program, without unrelated shader features', () => {
   const fragment = engineSource.slice(engineSource.indexOf('const FRAGMENT ='), engineSource.indexOf('function createEngine()'))
   const start = engineSource.slice(engineSource.indexOf('  const PARTS:'), engineSource.indexOf('  const compiled = (program:'))
@@ -211,6 +232,17 @@ test('pending glass waits for the initial program, releasing on readiness or int
   assert.equal(early.size, 0)
 })
 
+test('mobile pages defer link status as soon as parallel shader compilation is available', () => {
+  const start = engineSource.indexOf("const beside = gl.getExtension('KHR_parallel_shader_compile')")
+  const end = engineSource.indexOf('const vs = compile(', start)
+  assert.ok(start > 0 && end > start)
+  for (const extension of [null, { COMPLETION_STATUS_KHR: 0x91b1 }]) {
+    const gl = { getExtension(name) { assert.equal(name, 'KHR_parallel_shader_compile'); return extension } }
+    const choice = moduleOf(engineSource.slice(start, end) + '\nexport { asyncGlass }', {}, { gl })
+    assert.equal(choice.asyncGlass, !!extension)
+  }
+})
+
 test('asynchronous glass keeps input responsive and releases each ready program independently', () => {
   const startAt = engineSource.indexOf('  const onInput = (e:', engineSource.indexOf('  const released = new Map<GlassView'))
   const endAt = engineSource.indexOf('  const u = ({ at, program }', startAt)
@@ -220,11 +252,22 @@ test('asynchronous glass keeps input responsive and releases each ready program 
   const dock = {visible: true, parts: 1}, button = {visible: true, parts: 2}
   const flushes = []
   let now = 10
-  const gate = engineSource.slice(startAt, endAt)
+  const observerAt = engineSource.indexOf('  const lifetime = new AbortController()')
+  const observerEnd = engineSource.indexOf('  const STIRS = ', observerAt)
+  assert.ok(observerAt > 0 && observerEnd > observerAt && observerEnd < startAt)
+  const gate = engineSource.slice(observerAt, observerEnd) + engineSource.slice(startAt, endAt)
   const { waits, waitsOn, resumePaint } = moduleOf('let pressed = false, hurried = false;\n' + gate + '\nexport { waits, waitsOn, resumePaint }', {}, {
     early, released, asyncGlass: true, HOLD: { most: 20000 }, performance: { now: () => now },
     Node: EventTarget, hostOf: () => ({ contains: node => node === target }),
-    window: { addEventListener: (type, handler) => listeners.set(type, handler), removeEventListener: type => listeners.delete(type) },
+    window: {
+      addEventListener(type, handler, options) {
+        assert.equal(options.passive, true)
+        assert.equal(options.capture, true)
+        assert.equal(options.signal.aborted, false)
+        listeners.set(type, handler)
+      },
+      removeEventListener: type => listeners.delete(type)
+    },
     needOfParts: parts => parts,
     lightest: (key, predicate) => programs.has(key) && predicate(programs.get(key)) ? programs.get(key) : undefined,
     warmed: p => p.ready, holding: () => early.size > 0, follow() {}, wake() {},

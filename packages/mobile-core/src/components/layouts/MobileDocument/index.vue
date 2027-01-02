@@ -145,7 +145,7 @@ defineEmits<{ 'open-reference': [reference: MobileDocumentReference] }>()
   line-height: 1.8;
 }
 .mobile-document__paragraph--numbered { line-height: 1.65; }
-/* #ifdef APP-HARMONY */
+/* #ifdef APP-ANDROID || APP-HARMONY */
 .mobile-document__number {
   padding-top: var(--mobile-document-number-padding-y, 2px);
   padding-bottom: var(--mobile-document-number-padding-y, 2px);

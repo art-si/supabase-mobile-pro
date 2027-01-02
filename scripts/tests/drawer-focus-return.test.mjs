@@ -6,6 +6,10 @@ import { computed, ref, shallowRef, watch, reactive, effectScope } from 'vue'
 import { glassScript } from './glass-platform.mjs'
 
 const dialog = coreSource('components/MobileConfirmDialog.vue')
+test('appearance reset prompts mount at the workspace root even at the end of long settings', () => {
+  assert.match(coreSource('components/MobileAppearanceSettings.vue'), /<MobileConfirmDialog\b[^>]*v-model="confirming"[^>]*root-portal\b/)
+})
+
 function confirmation(platform, options = {}) {
   const host = { selector: '#test-page', ready: ref(false) }
   const visible = ref(false)

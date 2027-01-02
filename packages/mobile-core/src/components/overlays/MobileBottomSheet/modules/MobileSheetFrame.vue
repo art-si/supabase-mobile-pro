@@ -9,6 +9,7 @@ import { useNativeOverlayPresentation } from '../../../../composables/overlays/o
 // #ifdef H5
 import { onBeforeUnmount, shallowRef } from 'vue'
 import { activateActionKey, preventActionKey } from '../../../../utils/forms/action-keyboard'
+import { popupGap } from '../../../../utils/glass/motion/glass-select-motion'
 import { glassRenderer } from '../../../../utils/glass/web/render/web-glass-provider'
 import WdRootPortal from '@wot-ui/ui/components/wd-root-portal/wd-root-portal.vue'
 import { useOverlayScrollLock } from '../../../../composables/overlays/overlay-scroll'
@@ -38,7 +39,7 @@ const display = useDisplaySettings()
 const enterDuration = computed(() => props.drawer ? 540 : 300)
 const leaveDuration = computed(() => props.drawer ? 128 : 200)
 // #ifdef APP && VUE3-VAPOR
-const { host: nativeOverlayHost, presented: nativePresented, zIndex: nativeZIndex, isTop: nativeIsTop } = useNativeOverlayPresentation(() => props.open, () => props.zIndex)
+const { host: nativeOverlayHost, presented: nativePresented, zIndex: nativeZIndex, handleBack: handleOverlayBack } = useNativeOverlayPresentation(() => props.open, () => props.zIndex)
 watch(nativePresented, async (open, previous) => {
   if (!open && previous === undefined) return
   await nextTick()
@@ -46,11 +47,7 @@ watch(nativePresented, async (open, previous) => {
   if (open) emit('after-enter')
   else emit('after-leave')
 }, { immediate: true })
-onBackPress(() => {
-  if (!props.open || !nativeIsTop()) return false
-  dismiss()
-  return true
-})
+onBackPress(() => handleOverlayBack(dismiss))
 // #endif
 
 function dismiss() {
@@ -174,12 +171,12 @@ function positionMenu() {
     placement.value = 'inset:auto;top:'+y+'px;left:'+x+'px;width:'+w+'px;margin:0;border-radius:24px;transform-origin:'+(onLeft?'right':'left')+' top;'
     return
   }
-  const gap = props.opening === 'grow' ? 8 : 12
-  const below = rect.bottom + gap
   // A compact searchable select has a 40px input, a 1px rule and three
   // 6px insets. Shorten its scrolling list before switching to a sheet.
   // Pick the side using the unfiltered height so typing cannot flip it.
   const search = select && !!menu.querySelector('.mobile-select__option-list--search')
+  const gap = props.opening === 'grow' ? 8 : select && !search ? popupGap : 12
+  const below = rect.bottom + gap
   const searchChrome = 40 + 1 + 3 * 6
   const lowerRoom = window.innerHeight - 24 - Math.max(48, below)
   const upperEdge = Math.min(rect.top - gap, window.innerHeight - 24)
@@ -559,7 +556,7 @@ watch(() => props.open, async (open, _, onCleanup) => {
     }
     .mobile-sheet-frame--menu :deep(.mobile-select__option-list--search.mobile-select__option-list) { padding-block: 0; }
     .mobile-sheet-frame--menu :deep(.mobile-select__option) {
-      min-height:var(--mobile-glass-menu-row,40px); padding:6px 14px; border:0; border-radius:16px;
+      min-height:var(--mobile-glass-menu-row,44px); padding:6px 14px; border:0; border-radius:16px;
       font-size:max(15px,var(--mobile-type-action,15px)); font-weight:500; color:var(--mobile-workspace-ink);
     }
     .mobile-sheet-frame--menu :deep(.mobile-select__option[disabled]) { opacity:.4; background:transparent; }

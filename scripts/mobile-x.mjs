@@ -196,6 +196,8 @@ export function verifyOutput(platform, directory, nativePlugins = [], textProfil
         ensure(nativeSource + 'GlassCheckSurface.java')
         ensure(nativeSource + 'GlassDockShadow.java')
         ensure(nativeSource + 'GlassTabSlide.java')
+        ensure(nativeSource + 'GlassSheetFocus.java')
+        ensure(nativeSource + 'GlassRimSurface.java')
       }
     }
     return { target: 'bytecode', bundles: bundles.size }

@@ -84,11 +84,7 @@ watch(inlineOpen, (open, _, cleanup) => {
 // #endif
 // #ifdef APP && VUE3-VAPOR
 const inlineLayer = useNativeOverlayPresentation(() => inlineOpen.value, () => 90, () => 0)
-onBackPress(() => {
-  if (!inlineOpen.value || !inlineLayer.isTop()) return false
-  collapse()
-  return true
-})
+onBackPress(() => inlineLayer.handleBack(collapse))
 onHide(collapse)
 watch([visible, nativeInsets], async ([open]) => {
   gridMeasurement++

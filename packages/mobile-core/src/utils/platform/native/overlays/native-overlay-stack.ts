@@ -2,6 +2,10 @@
 // Keep activation order and Back handling in step with the visible layer.
 export function createNativeOverlayStack() {
   const layers = new Map<symbol, number>()
+  function isTop(key: symbol) {
+    const own = layers.get(key)
+    return own !== undefined && ![...layers.values()].some(value => value > own)
+  }
   return {
     activate(key: symbol, minimum: number) {
       const current = layers.get(key)
@@ -12,9 +16,16 @@ export function createNativeOverlayStack() {
     },
     deactivate(key: symbol) { layers.delete(key) },
     hasActive() { return layers.size > 0 },
-    isTop(key: symbol) {
-      const own = layers.get(key)
-      return own !== undefined && ![...layers.values()].some(value => value > own)
+    isTop,
+    handleBack(key: symbol, dismiss: () => void) {
+      if (!isTop(key)) return false
+      // Vapor invokes the page's Back hooks in one pass. A controlled sheet
+      // can open a discard dialog when dismissed. Finish this pass before the
+      // dialog becomes eligible for Back, and ignore layers already gone.
+      void Promise.resolve().then(() => {
+        if (isTop(key)) dismiss()
+      })
+      return true
     }
   }
 }

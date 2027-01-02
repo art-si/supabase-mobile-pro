@@ -1,20 +1,26 @@
 <script setup lang="ts">
-import { computed, getCurrentInstance, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, getCurrentInstance, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { avatarCropFrame } from '../../../../utils/media/images/avatar-crop'
 import { uploadImageSize } from '../../../../utils/media/images/image-prepare'
 import { isLocalMediaFile, nativeMediaCachePath } from '../../../../utils/media/native-media-file'
 // #ifndef MP-WEIXIN
 import MobileAction from '../../../actions/MobileAction/index.vue'
 import MobileControlRow from '../../../forms/MobileControlRow/index.vue'
+import { useControlGlass } from '../../../../stores/appearance/display-settings'
 // #endif
 import MobileIcon from '../../../base/MobileIcon/index.vue'
-import { useSystemInsets } from '../../../../composables/layout/system-insets'
+import { systemInsetsKey, useSystemInsets } from '../../../../composables/layout/system-insets'
 // #ifdef MP-WEIXIN
 import { systemIsDark } from '../../../../utils/appearance/system-appearance'
 // #endif
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
 const inlineActions = inject('mobile-inline-actions', false)
+// #ifndef MP-WEIXIN
+const toolMaterial = inlineActions ? undefined : 'clear'
+const glass = useControlGlass()
+const buttonShape = computed(() => glass.value && !inlineActions ? { borderRadius: '999px' } : undefined)
+// #endif
 
 const props = defineProps<{ src: string; maxBytes: number; notice?: string }>()
 const emit = defineEmits<{ confirm: [result: { tempFilePath: string; dispose: () => void }]; cancel: [] }>()
@@ -22,7 +28,16 @@ const instance = getCurrentInstance()!
 const id = 'avatar-crop-' + instance.uid
 const edge = 768
 const screenEdge = ref(1), zoom = ref(1), ready = ref(false), saving = ref(false), error = ref('')
-const systemInsets = useSystemInsets()
+const systemInsets = inject(systemInsetsKey, useSystemInsets, true)
+// #ifdef APP && VUE3-VAPOR
+// As on the web, the full-screen photo editor stays dark in light mode.
+// Scope the glass lighting to its own controls without changing the page.
+provide(systemInsetsKey, computed(() => ({
+  ...systemInsets.value,
+  '--mobile-glass-track': '#34353b',
+  '--mobile-workspace-surface': '#333333'
+})))
+// #endif
 // #ifdef MP-WEIXIN
 const cropPage = getCurrentPages().at(-1)
 function updateNavigationBar(cropping: boolean) {
@@ -52,7 +67,7 @@ const frameStyle = computed(() => {
   // #endif
   // #ifndef MP-WEIXIN
   const safe = (side: string) => Math.max(0, Number.parseFloat(systemInsets.value['--mobile-safe-' + side]) || 0)
-  return { ...dimensions,
+  return { ...dimensions, backgroundColor: '#080a0c',
     paddingTop: 16 + safe('top') + 'px', paddingBottom: 16 + safe('bottom') + 'px',
     paddingLeft: 16 + safe('left') + 'px', paddingRight: 16 + safe('right') + 'px' }
   // #endif
@@ -61,6 +76,17 @@ const toolsStyle = computed(() => compact.value
   ? { width: toolsWidth.value + 'px', marginLeft: '20px' }
   : { width: '100%', marginTop: short.value ? '6px' : '12px' })
 const stageStyle = computed(() => ({ width: screenEdge.value + 'px', height: screenEdge.value + 'px' }))
+// #ifdef APP-ANDROID
+const pixelRatio = ref(uni.getWindowInfo().pixelRatio || 1)
+// Vapor sizes the backing store in physical pixels. Keep it at the same
+// 768px as the web export, and scale only its presentation inside the grid.
+const canvasStyle = computed(() => {
+  const size = edge / pixelRatio.value
+  const offset = (screenEdge.value - size) / 2 + 'px'
+  return { position: 'absolute', width: size + 'px', height: size + 'px', left: offset, top: offset,
+    transform: 'scale(' + screenEdge.value / size + ')' }
+})
+// #endif
 // #ifndef MP-WEIXIN
 const gridPositions = computed(() => [screenEdge.value / 3, screenEdge.value * 2 / 3])
 // #endif
@@ -71,7 +97,7 @@ let canvasPixelRatio = 1
 type CanvasSurface = {
   getContext(type: '2d'): CanvasRenderingContext2D | null
   createImage(): HTMLImageElement
-  toDataURL(): string
+  toDataURL(type?: string, quality?: number): string
 }
 // #ifdef MP-WEIXIN
 type WeixinCanvas = CanvasSurface & { width: number; height: number }
@@ -96,7 +122,14 @@ const platform = uni as unknown as {
 let surface: CanvasSurface | undefined, context: CanvasRenderingContext2D | null = null
 let photo: HTMLImageElement | undefined, width = 0, height = 0, x = 0, y = 0, angle = 0, disposed = false
 type Finger = { clientX: number; clientY: number }
-type Gesture = { touches: ArrayLike<Finger> }
+type Gesture = { touches: ArrayLike<Finger>; changedTouches?: ArrayLike<Finger> }
+type CropBox = { getBoundingClientRect?: () => { left: number; top: number; width: number; height: number } }
+const stage = ref<CropBox>()
+// #ifdef APP-ANDROID
+const workspace = ref<CropBox>(), feedback = ref<CropBox>()
+let layoutTask: ReturnType<typeof setTimeout> | undefined
+// #endif
+let tapOrigin: Finger | undefined
 let previous: Finger | undefined, pinch = 0
 
 function draw() {
@@ -146,6 +179,9 @@ function drawGuides(canvas: CanvasRenderingContext2D) {
 function resize() {
   const windowInfo = uni.getWindowInfo()
   const { windowWidth, windowHeight } = windowInfo
+  // #ifdef APP-ANDROID
+  pixelRatio.value = windowInfo.pixelRatio || 1
+  // #endif
   // #ifdef APP-HARMONY
   canvasPixelRatio = windowInfo.pixelRatio || 1
   // #endif
@@ -156,6 +192,20 @@ function resize() {
     windowHeight - (compact.value ? 32 : 240)))
   const revision = ++measurement
   draw()
+  // #ifdef APP-ANDROID
+  // Avoid registering multiple page render listeners while the cropper
+  // is mounting. Coalesce resize requests and read only this overlay.
+  clearTimeout(layoutTask)
+  layoutTask = setTimeout(() => {
+    if (disposed || revision !== measurement) return
+    const box = workspace.value?.getBoundingClientRect?.()
+    if (!box || box.width <= 0 || box.height <= 0) return
+    const message = feedback.value?.getBoundingClientRect?.()
+    const room = box.height - (message ? message.height + 8 : 0)
+    screenEdge.value = Math.max(1, Math.floor(Math.min(maximum, box.width, room)))
+  }, 16)
+  // #endif
+  // #ifndef APP-ANDROID
   void nextTick().then(() => {
     if (disposed || revision !== measurement || typeof uni.createSelectorQuery !== 'function') return
     const query = uni.createSelectorQuery().in(instance.proxy!)
@@ -170,6 +220,7 @@ function resize() {
       draw()
     })
   })
+  // #endif
 }
 function magnify(value: number) {
   zoom.value = Math.min(4, Math.max(1, value))
@@ -179,12 +230,24 @@ function rotate() { angle = (angle + 90) % 360; x = 0; y = 0; draw() }
 function distance(a: Finger, b: Finger) { return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) }
 function start(event: Gesture) {
   const [a, b] = Array.from(event.touches)
+  tapOrigin = a && !previous && !b && ready.value ? a : undefined
   previous = a
   pinch = a && b ? distance(a, b) : 0
+}
+function end(event: Gesture) {
+  const origin = tapOrigin, point = event.changedTouches?.[0] ?? previous
+  start(event)
+  if (!origin || !point || saving.value || distance(origin, point) > 3) return
+  const box = stage.value?.getBoundingClientRect?.()
+  if (!box || box.width <= 0 || box.height <= 0) return
+  x += box.left + box.width / 2 - point.clientX
+  y += box.top + box.height / 2 - point.clientY
+  draw()
 }
 function move(event: Gesture) {
   const [a, b] = Array.from(event.touches)
   if (!a || !previous || !ready.value || saving.value) return
+  if (b || (tapOrigin && distance(tapOrigin, a) > 3)) tapOrigin = undefined
   if (b && pinch > 0) {
     const next = distance(a, b)
     magnify(zoom.value * next / pinch)
@@ -212,7 +275,7 @@ function loadPhoto(value: CanvasSurface) {
   canvas.height = edge
   // #endif
   // #ifndef MP-WEIXIN
-  // #ifndef APP-HARMONY
+  // #ifndef APP-ANDROID || APP-HARMONY
   context.canvas.width = edge
   context.canvas.height = edge
   // #endif
@@ -233,12 +296,17 @@ function loadPhoto(value: CanvasSurface) {
 }
 async function initialize() {
   resize()
+  // #ifndef APP-ANDROID
   await nextTick()
+  // #endif
   if (disposed || !isLocalMediaFile(props.src)) return cannotRead()
   try {
-    const info = await uni.getImageInfo({ src: props.src })
-    uploadImageSize(info.width, info.height, { maxBytes: props.maxBytes, maxPixels: 24000000, maxEdge: 2048 })
+    // Vapor returns void for the callback-based media API.
+    const info = await new Promise<UniApp.GetImageInfoSuccessData>((resolve, reject) => {
+      uni.getImageInfo({ src: props.src, success: resolve, fail: reject })
+    })
     if (disposed) return
+    uploadImageSize(info.width, info.height, { maxBytes: props.maxBytes, maxPixels: 24000000, maxEdge: 2048 })
     width = info.width
     height = info.height
     // #ifdef MP-WEIXIN
@@ -283,11 +351,18 @@ function confirm() {
   // #ifndef MP-WEIXIN
   let remove: (() => void) | undefined
   try {
-    const prefix = 'data:image/png;base64,'
-    const encoded = surface.toDataURL()
+    let encoded: string
+    // #ifdef APP-ANDROID
+    encoded = surface.toDataURL('image/jpeg', .88)
+    // #endif
+    // #ifndef APP-ANDROID
+    encoded = surface.toDataURL()
+    // #endif
+    const jpeg = encoded.startsWith('data:image/jpeg;base64,')
+    const prefix = jpeg ? 'data:image/jpeg;base64,' : 'data:image/png;base64,'
     if (!encoded.startsWith(prefix) || encoded.length <= prefix.length || encoded.length - prefix.length > Math.ceil(props.maxBytes / 3) * 4)
       throw new Error('Invalid crop export')
-    const path = nativeMediaCachePath(platform.env.CACHE_PATH, `avatar-${id}-${Date.now()}.png`)
+    const path = nativeMediaCachePath(platform.env.CACHE_PATH, `avatar-${id}-${Date.now()}.${jpeg ? 'jpg' : 'png'}`)
     const files = uni.getFileSystemManager()
     remove = () => files.unlink({ filePath: path, fail: () => {} })
     const dispose = remove
@@ -317,6 +392,9 @@ onBeforeUnmount(() => {
   // #endif
   disposed = true
   measurement++
+  // #ifdef APP-ANDROID
+  clearTimeout(layoutTask)
+  // #endif
   if (photo) { photo.onload = null; photo.onerror = null }
 })
 </script>
@@ -328,9 +406,14 @@ onBeforeUnmount(() => {
       <text class="avatar-crop__hint avatar-crop__hint--heading">拖动照片或双指缩放，调整头像位置</text>
       <text v-if="notice" class="avatar-crop__hint avatar-crop__hint--heading" role="status">{{ notice }}</text>
     </view>
-    <view class="avatar-crop__workspace">
-      <view class="avatar-crop__stage" :style="stageStyle" @touchstart="start" @touchmove.stop.prevent="move" @touchend="start" @touchcancel="start">
+    <view ref="workspace" class="avatar-crop__workspace">
+      <view ref="stage" class="avatar-crop__stage" :style="stageStyle" @touchstart="start" @touchmove.stop.prevent="move" @touchend="end" @touchcancel="start">
+        <!-- #ifdef APP-ANDROID -->
+        <canvas :id="id" type="2d" :style="canvasStyle" aria-label="头像裁剪区域" />
+        <!-- #endif -->
+        <!-- #ifndef APP-ANDROID -->
         <canvas :id="id" type="2d" :style="stageStyle" aria-label="头像裁剪区域" />
+        <!-- #endif -->
         <!-- #ifndef MP-WEIXIN -->
         <view class="avatar-crop__border" :style="stageStyle" aria-hidden="true" />
         <template v-for="position in gridPositions" :key="position">
@@ -339,8 +422,8 @@ onBeforeUnmount(() => {
         </template>
         <!-- #endif -->
       </view>
-      <text v-if="error" class="avatar-crop__feedback" role="alert">{{ error }}</text>
-      <text v-else-if="!ready" class="avatar-crop__feedback" role="status">正在读取照片…</text>
+      <text v-if="error" ref="feedback" class="avatar-crop__feedback" role="alert">{{ error }}</text>
+      <text v-else-if="!ready" ref="feedback" class="avatar-crop__feedback" role="status">正在读取照片…</text>
     </view>
     <view class="avatar-crop__tools" :style="toolsStyle">
       <!-- #ifdef MP-WEIXIN -->
@@ -364,14 +447,14 @@ onBeforeUnmount(() => {
       <!-- #endif -->
       <!-- #ifndef MP-WEIXIN -->
       <view class="avatar-crop__zoom">
-        <view class="avatar-crop__zoom-cell"><MobileAction class="avatar-crop__zoom-button" :class="{ 'avatar-crop__surface': !inlineActions }" variant="icon" aria-label="缩小照片" :disabled="!ready || saving || zoom <= 1" @click="magnify(zoom - .25)"><text class="avatar-crop__minus" aria-hidden="true">−</text></MobileAction></view>
+        <view class="avatar-crop__zoom-cell"><MobileAction class="avatar-crop__zoom-button" :class="{ 'avatar-crop__surface': !inlineActions }" :variant="inlineActions ? 'link' : 'icon'" :glass-material="toolMaterial" aria-label="缩小照片" :disabled="!ready || saving || zoom <= 1" @click="magnify(zoom - .25)"><text class="avatar-crop__minus" aria-hidden="true">−</text></MobileAction></view>
         <view class="avatar-crop__zoom-cell avatar-crop__zoom-value"><text class="avatar-crop__zoom-label" role="status">{{ Math.round(zoom * 100) }}%</text></view>
-        <view class="avatar-crop__zoom-cell"><MobileAction class="avatar-crop__zoom-button" :class="{ 'avatar-crop__surface': !inlineActions }" variant="icon" aria-label="放大照片" :disabled="!ready || saving || zoom >= 4" @click="magnify(zoom + .25)"><MobileIcon name="add" :size="20" color="#ffffff" /></MobileAction></view>
-        <view class="avatar-crop__zoom-cell"><MobileAction class="avatar-crop__zoom-button" :class="{ 'avatar-crop__surface': !inlineActions }" variant="icon" aria-label="旋转头像" :disabled="!ready || saving" @click="rotate"><MobileIcon name="refresh" :size="22" color="#ffffff" /></MobileAction></view>
+        <view class="avatar-crop__zoom-cell"><MobileAction class="avatar-crop__zoom-button" :class="{ 'avatar-crop__surface': !inlineActions }" :variant="inlineActions ? 'link' : 'icon'" :glass-material="toolMaterial" aria-label="放大照片" :disabled="!ready || saving || zoom >= 4" @click="magnify(zoom + .25)"><MobileIcon name="add" :size="20" color="#ffffff" /></MobileAction></view>
+        <view class="avatar-crop__zoom-cell"><MobileAction class="avatar-crop__zoom-button" :class="{ 'avatar-crop__surface': !inlineActions }" :variant="inlineActions ? 'link' : 'icon'" :glass-material="toolMaterial" aria-label="旋转头像" :disabled="!ready || saving" @click="rotate"><MobileIcon name="refresh" :size="22" color="#ffffff" /></MobileAction></view>
       </view>
       <view class="avatar-crop__actions"><MobileControlRow :field-basis="104" :action-basis="104" :field-grow="1" :action-grow="1" :gap="12" stretch>
-        <MobileAction class="avatar-crop__button avatar-crop__cancel" :class="{ 'avatar-crop__surface': !inlineActions }" @click="emit('cancel')"><text class="avatar-crop__label">取消</text></MobileAction>
-        <template #action><MobileAction class="avatar-crop__button" tone="primary" :disabled="!ready || saving" @click="confirm"><text class="avatar-crop__label avatar-crop__label--confirm">{{ saving ? '正在保存…' : '使用头像' }}</text></MobileAction></template>
+        <MobileAction class="avatar-crop__button avatar-crop__cancel" :class="{ 'avatar-crop__surface': !inlineActions }" :variant="inlineActions ? 'link' : 'plain'" :glass-material="toolMaterial" :glass-tint="0x333333" :style="buttonShape" @click="emit('cancel')"><text class="avatar-crop__label">取消</text></MobileAction>
+        <template #action><MobileAction class="avatar-crop__button" tone="primary" :style="buttonShape" :disabled="!ready || saving" @click="confirm"><text class="avatar-crop__label avatar-crop__label--confirm">{{ saving ? '正在保存…' : '使用头像' }}</text></MobileAction></template>
       </MobileControlRow></view>
       <!-- #endif -->
     </view>
@@ -402,6 +485,11 @@ onBeforeUnmount(() => {
 .avatar-crop__zoom-button.mobile-action { width: 48px; height: 48px; min-width: 48px; padding: 0; border-radius: 24px; }
 .avatar-crop__actions { width: 100%; max-width: 480px; align-self: center; margin-top: 12px; }
 .avatar-crop__button.mobile-action { width: 100%; min-height: 48px; padding: 10px 12px; border-radius: 12px; }
+/* #ifdef APP && VUE3-VAPOR */
+/* Vapor adds vertical padding to the content minimum. The shared action
+   centres the label inside its 48px touch target. */
+.avatar-crop__button.mobile-action { padding: 0 12px; }
+/* #endif */
 .avatar-crop__surface.mobile-action { background-color: #ffffff20; }
 .avatar-crop__label { color: #ffffff; font-size: var(--mobile-type-action, 15px); line-height: 1.45; font-weight: 650; text-align: center; }
 .avatar-crop__label.avatar-crop__label--confirm { color: var(--mobile-workspace-on-accent, #ffffff); }

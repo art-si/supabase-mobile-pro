@@ -162,7 +162,14 @@ watch(() => props.focus, value => { focus.value = value; });
 useEditingViewport(() => fieldFocused.value && !props.adjustPosition, height => emit('keyboard', height))
 // #endif
 const reportFocus = inject(mobileFieldFocusReporter, undefined);
-function setFieldFocused(focused: boolean, event?: { detail?: number | { value?: string; cursor?: number } }) {
+function setFieldFocused(focused: boolean, event?: { detail?: number | { value?: string; cursor?: number; height?: number } }) {
+  // #ifdef APP-ANDROID && VUE3-VAPOR
+  // Moving between inputs with an open IME need not change its height.
+  // Hand the existing inset to the new editor before the old one blurs.
+  const height = typeof event?.detail === 'object' ? event.detail.height : undefined;
+  if (focused && !props.adjustPosition && typeof height === 'number' && height > 0 && Number.isFinite(height))
+    emit('keyboard', height);
+  // #endif
   // #ifdef APP && VUE3-VAPOR
   if (!focused) focus.value = false;
   // #endif
@@ -541,7 +548,7 @@ const type = computed(() => {
         :disabled="disabled"
         :focus="focus"
         :adjust-position="adjustPosition"
-        @focus="setFieldFocused(true)"
+        @focus="setFieldFocused(true, $event)"
         @blur="setFieldFocused(false, $event)"
         @keyboardheightchange="reportKeyboard"
       />
@@ -569,7 +576,8 @@ const type = computed(() => {
         :class="[inputWrapState, { 'mobile-field__input-wrap--painted': inputPainted }]"
       >
         <!-- #ifdef APP && VUE3-VAPOR -->
-        <MobileGlassInputLayer v-if="glassFrame && !glassClearPlate && !slots.suffix && !error"
+        <!-- Validation adds the outline above the lens. Keep the glass and clear target mounted. -->
+        <MobileGlassInputLayer v-if="glassFrame && !glassClearPlate && !slots.suffix"
           :apart="canClear" @paint="inputPainted = $event" />
         <!-- #endif -->
         <!-- #ifdef APP && VUE3-VAPOR -->
@@ -609,7 +617,7 @@ const type = computed(() => {
           :disabled="disabled"
           :focus="focus"
           :adjust-position="adjustPosition"
-          @focus="setFieldFocused(true)"
+          @focus="setFieldFocused(true, $event)"
           @blur="setFieldFocused(false, $event)"
           @keyboardheightchange="reportKeyboard"
           @confirm="$emit('confirm')"
@@ -992,6 +1000,9 @@ const type = computed(() => {
 .mobile-field__textarea-wrap--framed.mobile-field__input-wrap--error { border-color: var(--mobile-field-error, #c52228); }
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-field__input-wrap--frost.mobile-field__input-wrap--error { border-color: transparent; }
+/* #ifdef APP-ANDROID */
+.mobile-field__input-wrap--frost.mobile-field__input-wrap--error { overflow: visible; }
+/* #endif */
 .mobile-field__error-outline { @include form.native-glass-error-outline; }
 /* #endif */
 .mobile-field__control--single,

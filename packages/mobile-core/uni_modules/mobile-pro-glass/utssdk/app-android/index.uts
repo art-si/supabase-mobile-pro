@@ -1,6 +1,19 @@
-import { ReadTabSlide, UpdateTabSlide, ReadSystemTop, BindGlass, UpdateGlassWave, UpdateGlassDock, UpdateGlassWash, UpdateGlassInput, UpdateGlassBadge, UpdateGlassCard, UpdateGlassCheck, UpdateGlassDockShadow } from '../interface.uts'
+import { ReadTabSlide, UpdateTabSlide, ReadSystemTop, ReleaseGlassSheetEditor, BindGlass, UpdateGlassWave, UpdateGlassDock, UpdateGlassWash, UpdateGlassInput, UpdateGlassBadge, UpdateGlassCard, UpdateGlassCheck, UpdateGlassDockShadow, UpdateGlassRim } from '../interface.uts'
+
+export const releaseGlassSheetEditor: ReleaseGlassSheetEditor = (sheet, workspace) => {
+  const surface = uni.getElementById(sheet)?.getAndroidView()
+  const page = uni.getElementById(workspace)?.getAndroidView()
+  if (surface == null || page == null) return -1
+  return GlassSheetFocus.release(surface, page).toDouble()
+}
 
 export const readTabSlide: ReadTabSlide = ticket => GlassTabSlide.fraction(ticket.toInt()).toDouble()
+
+export const updateGlassRim: UpdateGlassRim = (host, width, height, layers) => {
+  const view = uni.getElementById(host)?.getAndroidView()
+  if (view == null) return 0
+  return GlassRimSurface.update(view, width.toFloat(), height.toFloat(), layers).toDouble()
+}
 
 export const updateTabSlide: UpdateTabSlide = (id, previous, next, direction, from, duration, elapsed, ticket, cancel, retired) => {
   if (direction == 0) {
@@ -47,7 +60,7 @@ export const updateGlassCard: UpdateGlassCard = (host, rgb, x, y, radius, squash
 export const updateGlassCheck: UpdateGlassCheck = (host, progress, size, radius, bevel, refraction, opacity,
   softness, offset, x, y, strength, brand, ink, well) => {
   const view = uni.getElementById(host)?.getAndroidView()
-  if (view == null) return -1
+  if (view == null) return 0
   return GlassCheckSurface.update(view, progress.toFloat(), size.toFloat(), radius.toFloat(), bevel.toFloat(),
     refraction.toFloat(), opacity.toFloat(), softness.toFloat(), offset.toFloat(), x.toFloat(), y.toFloat(),
     strength.toFloat(), brand.toInt(), ink.toInt(), well.toInt()).toDouble()
@@ -62,13 +75,14 @@ export const updateGlassBadge: UpdateGlassBadge = (host, label, paint, ink, dot,
 
 export const updateGlassInput: UpdateGlassInput = (host, pull, softness, cross, style, dark) => {
   const view = uni.getElementById(host)?.getAndroidView()
-  if (view == null) return -1
+  // The returning page can be visible before its views are addressable.
+  if (view == null) return 0
   return GlassInputSurface.update(view, pull.toFloat(), softness.toFloat(), cross.toFloat(), style.toInt(), dark).toDouble()
 }
 
 export const updateGlassWash: UpdateGlassWash = (host, width, height, base, layers) => {
   const view = uni.getElementById(host)?.getAndroidView()
-  if (view == null) return -1
+  if (view == null) return 0
   return GlassWash.update(view, width.toInt(), height.toInt(), base.toInt(), layers).toDouble()
 }
 

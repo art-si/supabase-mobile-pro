@@ -19,13 +19,13 @@ for (const client of ['shipper', 'driver']) {
   const skip = !existsSync(new URL(entry, root)) && 'Consumer not checked out'
   test(client + ' applies native panel materials after grouped defaults on both renderers', { skip }, () => {
     const source = read(entry).match(/<style[^>]*>([\s\S]*?)<\/style>/)[1]
-    const optIns = source.match(/@include (?:grouped-list\.styles|appearance\.operation-pages|workspace\.(?:transport-apply|glass-panels))\([^;]*\);/g)
+    const optIns = source.match(/@include (?:grouped-list\.styles|appearance\.operation-pages|workspace\.(?:apply|transport-apply|glass-panels))\([^;]*\);/g)
     const css = compileString(`
       @use "grouped-list";
       @use "workspace";
       @use "business-appearance" as appearance;
       ${optIns.join('\n')}
-    `, { loadPaths, quietDeps: true, silenceDeprecations: ['if-function'] }).css
+    `, { loadPaths, charset: false, quietDeps: true, silenceDeprecations: ['if-function'] }).css
     for (const harmony of [true, false]) {
       const native = preprocess(css, {
         APP: true, APP_HARMONY: harmony, APP_ANDROID: !harmony, VUE3_VAPOR: true, MP_WEIXIN: false, H5: false
@@ -42,11 +42,30 @@ for (const client of ['shipper', 'driver']) {
       }
       assert.equal(values('.mobile-operation-form')['--mobile-transport-card-gap'], '12px')
       assert.equal(values('.mobile-operation-form')['--mobile-form-row-gap'], '12px')
-      assert.equal(values('.' + client + '-content')['--mobile-action-group-top'], '0px')
+      assert.equal(values('.mobile-operation-form')['--mobile-stack-gap'], '12px')
+      assert.equal(values('.mobile-operation-form')['--mobile-stack-gap'], values('.mobile-form-stack')['--mobile-stack-gap'])
+      assert.equal(values('.mobile-form-stack')['--mobile-form-row-gap'], '0px')
+      const list = values('.mobile-list-stack')
+      assert.equal(list['--mobile-group-section-gap'], '12px')
+      assert.equal(list['--mobile-section-heading-gap'], '12px')
+      const headingRow = values('.mobile-section-heading-row')
+      const section = coreSource('components/MobileSectionHeading.vue')
+      assert.match(section, /'mobile-section-heading--stacked': !inline/)
+      assert.match(section, /\.mobile-section-heading--stacked\s*\{\s*margin-bottom: var\(--mobile-section-heading-gap, 8px\)/)
+      assert.doesNotMatch(section, /\.mobile-section-heading\s*\{[^}]*margin-bottom:/)
+      assert.equal(headingRow['margin-bottom'], '12px')
+      assert.equal(values('.mobile-section-heading-row--compact')['margin-bottom'], '8px')
+      // Keep the 12px top inset of MobileActionGroup even as the only child.
+      assert.equal(values('.' + client + '-content')['--mobile-action-group-top'], undefined)
+      assert.match(coreSource('components/MobileActionGroup.vue'), /margin-top:\s*var\(--mobile-action-group-top, 12px\)/)
       for (const card of ['.glass-card', '.mobile-card-surface', '.fold-native', '.' + client + '-card']) {
         assert.match(values(card)['margin-bottom'], /^var\(--mobile-transport-card-gap,/, card)
       }
       assert.equal(values('.mobile-glass-controls')['--mobile-glass-card-radius'], '28px')
+      assert.equal(values('.mobile-glass-controls')['--mobile-glass-card-stroke'], '0px')
+      assert.equal(values('.mobile-card-stack')['--mobile-glass-card-stroke'], '1px')
+      assert.equal(values('.' + client + '-card')['border-width'], 'var(--mobile-glass-card-stroke, 0px)')
+      assert.equal(values('.section-title')['font-size'], 'var(--mobile-type-subtitle, 16px)')
       assert.equal(values('.mobile-glass-off')['--mobile-glass-panel-fill'], 'var(--mobile-workspace-surface)')
       assert.equal(values('.mobile-settings-danger-row')['box-shadow'], 'none')
       assert.equal(values('.mobile-dock--sticky')['border-top-left-radius'], '24px')

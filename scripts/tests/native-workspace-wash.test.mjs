@@ -285,7 +285,7 @@ for (const mode of ['ignored', 'rejected']) test(mode + ' pixel uploads fall bac
 test('the Android bitmap has an ordinary host and cannot replace a TextureView drawable', () => {
   const root = new URL('../../packages/mobile-core/', import.meta.url)
   const template = readFileSync(new URL('src/components/layouts/MobileWorkspace/modules/MobileWorkspaceWash.vue', root), 'utf8').split('<template>')[1]
-  assert.match(template, /<view :id="materialId"[^>]*>\s*<canvas :id="id"[^>]*\/>\s*<\/view>/)
+  assert.match(template, /<view :id="materialId" :flatten="false"[^>]*>\s*<canvas v-if="canvasFallback" :id="id"[^>]*\/>\s*<\/view>/)
   assert.doesNotMatch(template, /<canvas[^>]*:id="materialId"/)
   const java = readFileSync(new URL('uni_modules/mobile-pro-glass/utssdk/app-android/GlassWash.java', root), 'utf8')
   assert.doesNotMatch(java, /\.set(?:Foreground|Background)\(/)
@@ -332,13 +332,14 @@ test('a wash mounted while covered rebinds on show, repaints after layout and ig
     .split('<script setup lang="ts">')[1].split('</script>')[0]
   const {outputText}=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}})
   const callbacks=[],timers=new Map(),ticks=[],updates=[],canvases=[]
-  let mounted,show,hide,unmount,change,lights=0,id=0
+  let mounted,show,hide,unmount,change,lights=0,id=0,bridge
+  const fallback={value:false}
   const apis={
-    vue:{getCurrentInstance:()=>({uid:32}),nextTick:fn=>ticks.push(fn),
+    vue:{getCurrentInstance:()=>({uid:32}),nextTick:fn=>ticks.push(fn),ref:()=>fallback,
       onMounted:fn=>{mounted=fn},onBeforeUnmount:fn=>{unmount=fn},watch:(_,fn)=>{change=fn}},
     '@dcloudio/uni-app':{onPageShow:fn=>{show=fn},onPageHide:fn=>{hide=fn}},
     '../native-workspace-wash':{ paintWorkspaceWash, workspaceWashPlan },
-    '../glass-bridge':{ updateGlassWash(...args) { updates.push(args); throw Error('older host') } },
+    '../glass-bridge':{ updateGlassWash(...args) { updates.push(args); if(bridge==null)throw Error('older host');return bridge } },
     '../native-glass-tracks':{openTrackCanvas:(id,_owner,fn)=>{canvases.push(id);callbacks.push(fn)}}
   }
   const props={width:360,height:801,base:'#f2f3f7',accent:'#0f6b5b',dark:false,tabbed:true}
@@ -347,6 +348,8 @@ test('a wash mounted while covered rebinds on show, repaints after layout and ig
   Function('exports','require','defineProps','setTimeout','clearTimeout',outputText)(
     {},name=>apis[name],()=>props,fn=>{timers.set(++id,fn);return id},n=>timers.delete(n))
   mounted()
+  ticks.shift()()
+  assert.equal(fallback.value,true)
   ticks.shift()()
   show()
   ticks.shift()()
@@ -372,6 +375,21 @@ test('a wash mounted while covered rebinds on show, repaints after layout and ig
   show()
   ticks.shift()()
   assert.equal(updates.at(-1)[1],360)
+  bridge=1
+  change()
+  ticks.shift()()
+  assert.equal(fallback.value,false)
+  // Native mount and retry own a single view, with no hidden GL surface.
+  for(const fn of timers.values())fn()
+  assert.equal(callbacks.length,4)
+  bridge=0
+  change()
+  ticks.shift()()
+  assert.equal(fallback.value,false)
+  bridge=1
+  for(const fn of timers.values())fn()
+  assert.equal(fallback.value,false)
+  assert.equal(callbacks.length,4)
   unmount()
   assert.deepEqual(updates.at(-1), release)
   callbacks[3](ctx)

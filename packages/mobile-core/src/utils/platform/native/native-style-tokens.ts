@@ -218,11 +218,28 @@ export function nativeInsetRowStyle(minimum: number, padding: number, borderBott
   }
 }
 
+// Shared by transport forms and directory editors. Leave the surrounding
+// card, heading and page density to the host.
+export function nativeFormMetrics(styles: Readonly<Record<string, string>>) {
+  const fieldSize = Math.max(14, parseFloat(styles['--mobile-type-label']) || 14)
+  return {
+    '--mobile-field-label-size': fieldSize + 'px',
+    '--mobile-field-label-line-height': Math.max(20, fieldSize * 1.4) + 'px',
+    '--mobile-field-label-weight': '500',
+    '--mobile-auth-field-inner-gap': '8px',
+    '--mobile-picker-value-size': Math.max(15, parseFloat(styles['--mobile-type-action']) || 15) + 'px',
+    // The native trigger adds a 1px frame on each edge to its content height.
+    '--mobile-picker-inner-height': (Math.max(48, parseFloat(styles['--tms-control-height']) || 48) - 2) + 'px'
+  }
+}
+
 // The operational card has a tinted inset grid. Account grids stand alone.
 export function nativeOperationMetrics(styles: Readonly<Record<string, string>>, account: boolean, form = false) {
   const width = parseFloat(styles['--mobile-window-width']) || 360
   const scale = parseFloat(styles['--mobile-text-scale']) || 1
   const tokens: Record<string, string> = {
+    // transport.scss fills the available width only in floating mode.
+    '--mobile-transport-rail': '1',
     '--mobile-workspace-card-padding': '16px',
     '--mobile-workspace-card-radius': '24px',
     '--mobile-group-radius': '24px',
@@ -239,14 +256,7 @@ export function nativeOperationMetrics(styles: Readonly<Record<string, string>>,
     // A nested var() in a Vapor custom property can revert a Text node to 16px.
     // Mirror the section body role and the two glass-control minimums on H5.
     tokens['--mobile-type-heading'] = styles['--mobile-type-body'] || '14px'
-    const fieldSize = Math.max(14, parseFloat(styles['--mobile-type-label']) || 14)
-    tokens['--mobile-field-label-size'] = fieldSize + 'px'
-    tokens['--mobile-field-label-line-height'] = Math.max(20, fieldSize * 1.4) + 'px'
-    tokens['--mobile-field-label-weight'] = '500'
-    tokens['--mobile-auth-field-inner-gap'] = '8px'
-    tokens['--mobile-picker-value-size'] = Math.max(15, parseFloat(styles['--mobile-type-action']) || 15) + 'px'
-    // Vapor adds both 1px frame edges outside the trigger's content.
-    tokens['--mobile-picker-inner-height'] = (Math.max(48, parseFloat(styles['--tms-control-height']) || 48) - 2) + 'px'
+    Object.assign(tokens, nativeFormMetrics(styles))
   }
   if (styles['--mobile-workspace-accent-surface']) {
     tokens['--mobile-status-accent-background'] = styles['--mobile-workspace-accent-surface']
@@ -259,7 +269,12 @@ export function nativeOperationMetrics(styles: Readonly<Record<string, string>>,
     Object.assign(tokens, {
       // Vapor can draw a black outline when the border uses a nested var() fallback.
       '--mobile-metric-edge': styles['--mobile-workspace-line'] || '#d1d1d6',
-      '--mobile-account-inset': '16px', '--mobile-business-account-stack': '20px',
+      // Vapor cannot resolve a nested var() for the margin of a slotted
+      // group. Use the same resolved length for the outer and inner stacks.
+      '--mobile-account-inset': '16px', '--mobile-business-account-stack': '20px', '--mobile-stack-gap': '20px',
+      // In the compact account list, H5 includes the card border in every
+      // group's height. Omitting it moves each subsequent row up another 2px.
+      '--mobile-glass-card-stroke': '1px', '--mobile-account-detail-gap': '4px',
       '--mobile-group-section-gap': '20px', '--mobile-business-account-row': '36px',
       '--mobile-account-detail-size': styles['--mobile-type-name'] || '14px',
       '--mobile-row-label-weight': '500', '--mobile-list-icon-size': '22px',

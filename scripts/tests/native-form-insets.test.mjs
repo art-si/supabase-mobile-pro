@@ -18,6 +18,47 @@ function load(platform) {
   return (props,glass=true)=>make(props, reader=>({value:reader()}),{value:glass},{value:false},{value:false},systemInsets)
 }
 
+test('Android measures a validation refit against the post-keyboard safe area', () => {
+  const measure = source.slice(source.indexOf('function openingStop()'), source.indexOf('const preferenceDrawer ='))
+  const { outputText } = ts.transpileModule(glassScript(code + measure, 'APP_ANDROID'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 }
+  })
+  const make = Function('props', 'computed', 'glassDrawer', 'preferenceDrawer', 'fittedMenu', 'systemInsets',
+    'visible', 'uni', 'nativeHeight', 'fittedStop', 'fittedSheetStop', outputText + '\nreturn openingStop()')
+  const insets = { value: { '--mobile-safe-top': '34px', '--mobile-safe-bottom': '12px' } }
+  const run = keyboardHeight => make(
+    { contentInsets: true, fitHeight: 540, keyboardHeight },
+    reader => ({ value: reader() }), { value: true }, { value: false }, { value: false }, insets,
+    { value: true }, { getWindowInfo: () => ({ windowHeight: 850 - keyboardHeight }) },
+    850, {}, (height, required) => [height, required]
+  )
+  assert.deepEqual(run(254), [804, 540])
+  assert.deepEqual(run(0), [804, 540])
+})
+
+test('Android paired-action preference drawers use the usable height and keep their material under the IME', () => {
+  const editor = coreSource('components/MobileThemeColorSheet.vue')
+  assert.match(editor, /<MobileBottomSheet\b[^>]*header-actions[^>]*surface-variant="preferences"/)
+  assert.equal(editor.match(/<MobileAction\b[^>]*native-round-icon/g)?.length, 2)
+  assert.match(source, /mobile-sheet__header--paired': preferenceDrawer && headerActions/)
+  const section = source.slice(source.indexOf('const preferenceDrawer ='), source.indexOf('const fittedMenu ='))
+  const props = { surfaceVariant:'preferences', headerActions:true, snapPoints:[.55,.8,.95], tall:true }
+  const build = (platform, overrides = {}) => {
+    const { outputText } = ts.transpileModule(glassScript(section + code, platform), {
+      compilerOptions:{target:ts.ScriptTarget.ES2022}
+    })
+    const make = Function('props', 'computed', 'bottomDrawer', 'glassDrawer', 'fittedMenu', 'systemInsets',
+      outputText + '\nreturn [preferenceDrawer.value, stopHeight(850)]')
+    return make({...props, ...overrides}, read => ({value:read()}), {value:true}, {value:true}, {value:false},
+      {value:{'--mobile-safe-top':'34px', '--mobile-safe-bottom':'0px'}})
+  }
+  assert.deepEqual(build('APP_ANDROID'), [true,816])
+  assert.deepEqual(build('APP_ANDROID', {keyboardHeight:250}), [true,850])
+  assert.deepEqual(build('APP_ANDROID', {surfaceVariant:undefined}), [false,850])
+  assert.deepEqual(build('APP_ANDROID', {picker:true}), [false,850])
+  assert.deepEqual(build('APP_HARMONY'), [false,850])
+})
+
 test('Vapor tall glass forms measure the same 90% content stop as H5',()=>{
   const props = {tall:true,contentInsets:true}
   const viewport = load('APP_HARMONY')

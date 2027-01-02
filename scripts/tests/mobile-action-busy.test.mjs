@@ -103,6 +103,12 @@ test('primary glass keeps the 48px H5 silhouette with or without full-width layo
     for (const variant of ['link', 'icon']) assert.equal(state(true, block, variant, 'primary'), false)
     assert.equal(state(false, block, 'plain', 'primary'), false)
   }
+  // Variant heights take precedence over the 44px icon-label minimum on Vapor.
+  const label = classes.indexOf("'mobile-action--icon-label'")
+  for (const variant of ['link', 'capsule']) {
+    assert.ok(label >= 0 && label < classes.indexOf("'mobile-action--" + variant + "'"))
+  }
+  assert.match(component, /\.mobile-action\.mobile-action--link\s*\{[^}]*min-height: var\(--mobile-action-link-height, 44px\)/)
   assert.match(component, /\.mobile-action--capsule\s*\{\s*min-height:\s*48px;\s*border-radius:\s*24px;/)
 })
 

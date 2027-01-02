@@ -13,7 +13,7 @@ export const openModuleLink: OpenModuleLink = (bundle, uri) => {
     const activity = UTSAndroid.getUniActivity()
     if (activity == null) return Promise.resolve(false)
     const intent = new Intent(Intent.ACTION_VIEW, Uri.parse(uri))
-    intent.setClassName(bundle, 'io.dcloud.uniappxv.UniAppActivity')
+    intent.setClassName(bundle, 'io.dcloud.uniappxv.UniLaunchProxyActivity')
     activity.startActivity(intent)
     return Promise.resolve(true)
   } catch (_error) {

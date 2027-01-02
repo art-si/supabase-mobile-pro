@@ -12,6 +12,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { nativeTextProfile, textFonts } from './mobile-text.mjs'
+import { withNativeWorkspaceSources } from './workspace-native-clients.mjs'
 import { generatedIcons, prepareMobileIcons } from './mobile-core-sync.mjs'
 import { mobileCoreFiles, mobileCoreRoot as sharedRoot, readMobileCore } from './mobile-core-source.mjs'
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -394,6 +395,23 @@ function makeManifest(source, recipe, platform) {
   return manifest
 }
 
+function registerAndroidMapProjection(project) {
+  // Add the adapter to the staged copy only. Never edit the operator's SDK.
+  const extras = join(sharedRoot, '../native/map-projection/app-android')
+  const target = join(project, 'uni_modules/uni-map-amap/utssdk/app-android')
+  const entry = join(target, 'index.uts')
+  const source = readFileSync(entry, 'utf8').trimEnd()
+  const methods = readFileSync(join(extras, 'register.uts'), 'utf8').trim()
+  const helper = 'MobileMapProjection.kt'
+  if (source.includes('projectMobileMap') || existsSync(join(target, helper)))
+    throw Error('Mobile map projection is already registered')
+  copyFileSync(join(extras, helper), join(target, helper))
+  // Both initial and updated marker icons pass through the same SDK loader.
+  const icons = source.replaceAll('UTSAndroid.convert2AbsFullPath(value.iconPath)', 'mobileMapIconPath(value.iconPath)')
+  if (icons === source) throw Error('Android AMap icon adapter no longer matches the staged SDK')
+  writeFileSync(entry, icons + '\n\n' + methods + '\n')
+}
+
 function registerFileClipboard(project, platform) {
   const extras = join(sharedRoot, '../native/file-clipboard', platform)
   const target = join(project, 'uni_modules/mobile-pro-links/utssdk', platform)
@@ -410,12 +428,16 @@ function registerFileClipboard(project, platform) {
 
 export function prepareXProject(applicationRoot, platform, { testMiniProgram = false } = {}) {
   const root = realpathSync(applicationRoot)
-  const src = join(root, 'src')
   const recipe = readJson(join(root, 'mobile-x.json'))
   if (!targets.has(platform) || !recipe.platforms.includes(platform))
     throw Error('Unsupported application target: ' + platform)
   if (testMiniProgram && platform !== 'mp-weixin')
     throw Error('The tourist test identity is only valid for a WeChat simulator project.')
+  return withNativeWorkspaceSources(root, platform, recipe, (src, config) =>
+    prepareSources(root, src, config, platform, testMiniProgram))
+}
+
+function prepareSources(root, src, recipe, platform, testMiniProgram) {
   const mapProvider = nativeMapProvider(recipe, platform)
   const amapPlugin = mapProvider === 'amap'
     ? verifyAmapPlugin(resolve(process.env.MOBILE_AMAP_PLUGIN_DIR || join(sharedRoot, '../uni_modules/uni-map-amap')), platform)
@@ -431,7 +453,7 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
   })
   const written = new Set()
   const sharedFiles = mobileCoreFiles()
-  const isPage = file => childrenOf(join(src, 'pages'), file) && !slash(relative(src, file)).includes('/modules/')
+  const isPage = file => /^(?:clients\/[\w-]+\/)?pages\//.test(slash(relative(src, file))) && !slash(relative(src, file)).includes('/modules/')
   let usesNativeLinks = false
   let nativeFileClipboard = false
 
@@ -588,12 +610,15 @@ export function prepareXProject(applicationRoot, platform, { testMiniProgram = f
     if (!java.includes(marker)) throw Error('Missing Android dock shader entry point')
     writeFileSync(lens, java.replace(marker, () => JSON.stringify(prepareDockShader(engine))))
     writeFileSync(outputFor(join(sharedRoot, 'glass-bridge.ts')),
-      "export { readSystemTop, bindGlass, updateGlassWave, updateGlassDock, updateGlassWash, updateGlassCard, updateGlassCheck, updateGlassBadge, updateGlassInput, updateGlassDockShadow, readTabSlide, updateTabSlide } from '@/uni_modules/mobile-pro-glass'\n")
+      "export { readSystemTop, releaseGlassSheetEditor, bindGlass, updateGlassWave, updateGlassDock, updateGlassWash, updateGlassCard, updateGlassCheck, updateGlassBadge, updateGlassInput, updateGlassRim, updateGlassDockShadow, readTabSlide, updateTabSlide } from '@/uni_modules/mobile-pro-glass'\n")
   }
   if (amapPlugin) cpSync(amapPlugin, join(project, 'uni_modules/uni-map-amap'), {
     recursive: true, force: false, errorOnExist: true
   })
   if (amapPlugin && platform === 'app-android') {
+    registerAndroidMapProjection(project)
+    writeFileSync(outputFor(join(sharedRoot, 'native-map-bridge.ts')),
+      "export { projectMobileMap, setMobileMapPitch, fitMobileMapZoom } from '@/uni_modules/uni-map-amap'\n")
     prepareAndroidAmapKey(join(project, 'uni_modules/uni-map-amap/utssdk/app-android/AndroidManifest.xml'), process.env.AMAP_ANDROID_API_KEY)
   }
   if (platform === 'app-harmony') {

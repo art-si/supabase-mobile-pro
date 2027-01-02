@@ -11,7 +11,7 @@ import { revealGlassPage } from '../../../composables/glass/glass-sweep'
 // #ifdef APP && VUE3-VAPOR || MP-WEIXIN
 import { watch } from 'vue'
 // #ifdef APP && VUE3-VAPOR
-import { nativeDisplayFonts, nativeOperationMetrics, nativeWorkbenchMetrics, nativeWorkbenchRailHeight, nativeWorkspaceLoginMetrics } from '../../../utils/platform/native/native-style-tokens'
+import { nativeDisplayFonts, nativeFormMetrics, nativeOperationMetrics, nativeWorkbenchMetrics, nativeWorkbenchRailHeight, nativeWorkspaceLoginMetrics } from '../../../utils/platform/native/native-style-tokens'
 // #ifdef APP-ANDROID
 import { androidTextAdvances } from '../../../utils/platform/native/native-style-tokens'
 declare const __MOBILE_PRO_CJK_ADVANCE__: boolean
@@ -264,6 +264,8 @@ const providedStyles = computed<Record<string, string>>(() => {
     if (!classes.includes('mobile-business-account--detail')) {
       Object.assign(styles, nativeOperationMetrics(styles, classes.includes('mobile-business-account'), classes.includes('mobile-operation-form')))
     }
+  } else if (classes.includes('mobile-operation-form')) {
+    Object.assign(styles, nativeFormMetrics(styles))
   }
   if (classes.includes('workspace-hub')) {
     // Use the workbench danger palette for native illustration paints.

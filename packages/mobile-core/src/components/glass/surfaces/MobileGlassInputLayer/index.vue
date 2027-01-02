@@ -6,6 +6,9 @@ import { useNativeGlassReturn } from '../../../../composables/glass/controls/nat
 // #endif
 import { inputMotion } from '../../../../utils/glass/motion/glass-input-motion'
 import { paintInputLens } from '../../../../utils/glass/native/native-input-lens'
+// #ifdef APP && VUE3-VAPOR
+import { observeCardCanvas as observeCanvas, type GlassParent } from '../../../../utils/glass/native/native-glass-surface'
+// #endif
 import { openTrackCanvas } from '../../../../utils/glass/native/native-glass-tracks'
 import { bindGlass } from '../../../../utils/glass/render/glass-binding'
 import { updateGlassInput } from '../../../../utils/glass/render/glass-bridge'
@@ -21,6 +24,7 @@ const emit = defineEmits<{ paint: [visible: boolean] }>()
 const palette = inject(systemInsetsKey, null)
 const instance = getCurrentInstance()!
 const id = 'glass-input-' + instance.uid
+const layer = ref<{ getBoundingClientRect?: () => { width: number; height: number } }>()
 const vector = ref(false)
 const frames = createFrameScheduler(draw)
 const motion = inputMotion(!!props.apart)
@@ -30,6 +34,9 @@ let last = 0
 let still = false
 let generation = 0
 let canvas: CanvasRenderingContext2D | undefined
+let bounds: { width: number; height: number } | undefined
+let stopObserving: (() => void) | undefined
+let paused = false
 let retry = 0
 
 function ready(value: boolean) {
@@ -39,12 +46,26 @@ function ready(value: boolean) {
 }
 
 function mountCanvas() {
+  if (disposed || paused) return
   const ticket = ++generation
+  stopObserving?.()
+  stopObserving = undefined
+  canvas = undefined
   vector.value = true
   void nextTick(() => {
-    if (disposed || ticket !== generation) return
+    if (disposed || paused || ticket !== generation) return
     openTrackCanvas(id + '-canvas', instance.proxy, ctx => {
-      if (disposed || ticket !== generation) return
+      if (disposed || paused || ticket !== generation) return
+      // #ifdef APP && VUE3-VAPOR
+      const element = layer.value
+      const rect = element?.getBoundingClientRect?.()
+      if (!element || !rect || rect.width <= 24 || rect.height <= 32) {
+        ready(false)
+        return
+      }
+      bounds = { width: rect.width, height: rect.height }
+      stopObserving = observeCanvas(element as GlassParent, bounds, mountCanvas)
+      // #endif
       canvas = ctx
       frames.schedule()
     })
@@ -52,7 +73,7 @@ function mountCanvas() {
 }
 
 function draw() {
-  if (disposed) return
+  if (disposed || paused) return
   const dark = palette?.value['--mobile-glass-track'] === '#34353b'
   const now = Date.now()
   const frame = motion(!!props.apart, last ? (now - last) / 1000 : 0, still)
@@ -69,7 +90,7 @@ function draw() {
     retry = 0
     ready(true)
   } else if (canvas) {
-    try { ready(paintInputLens(canvas, props.control, frame, !!props.raised, dark)) }
+    try { ready(paintInputLens(canvas, props.control, frame, !!props.raised, dark, bounds)) }
     catch { ready(false); return }
   }
   if (frame.moving) frames.schedule()
@@ -77,7 +98,7 @@ function draw() {
 }
 
 function refresh() {
-  if (disposed) return
+  if (disposed || paused) return
   still = bindGlass('', '', false) === 0
   if (!last) last = Date.now()
   frames.schedule()
@@ -86,24 +107,41 @@ function refresh() {
 onMounted(refresh)
 watch(() => props.apart, refresh)
 function repaint() {
+  if (disposed || paused) return
   if (vector.value) mountCanvas()
   else refresh()
 }
+function pause() {
+  paused = true
+  generation++
+  frames.cancel()
+  stopObserving?.()
+  stopObserving = undefined
+  canvas = undefined
+  bounds = undefined
+  last = retry = 0
+}
 // #ifdef APP-ANDROID && VUE3-VAPOR
-useNativeGlassReturn(repaint)
+// A covered page must not resolve its host against the page above it.
+// Reacquire the native foreground on return, even after a canvas fallback.
+useNativeGlassReturn(() => {
+  if (disposed) return
+  paused = false
+  vector.value = false
+  refresh()
+}, pause)
 // #endif
 watch(() => [props.control, props.raised, palette?.value['--mobile-glass-track'],
   palette?.value['--mobile-window-width']].join('/'), repaint, { flush: 'post' })
 onBeforeUnmount(() => {
   disposed = true
-  frames.cancel()
-  canvas = undefined
+  pause()
   ready(false)
 })
 </script>
 
 <template>
-  <view :id="id" class="glass-input-layer" :flatten="false" aria-hidden="true">
+  <view ref="layer" :id="id" class="glass-input-layer" :flatten="false" aria-hidden="true">
     <canvas v-if="vector" :id="id + '-canvas'" class="glass-input-layer__canvas" type="2d" aria-hidden="true" />
   </view>
 </template>

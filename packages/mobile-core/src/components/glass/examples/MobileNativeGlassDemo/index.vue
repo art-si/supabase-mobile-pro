@@ -3,7 +3,7 @@ import { createGlassPreview, reactExampleContentKey } from '../../../../utils/gl
 import { computed, getCurrentInstance, inject, onMounted, ref, watch } from 'vue'
 import { systemInsetsKey } from '../../../../composables/layout/system-insets'
 import { bindGlass } from '../../../../utils/glass/render/glass-binding'
-import { gridImage } from '../../../../utils/glass/native/native-glass-artwork'
+import { fruitPlate, gridImage } from '../../../../utils/glass/native/native-glass-artwork'
 import { exampleGrid, glassCities } from '../../../../utils/glass/web/examples/web-glass-examples'
 import MobileGlassSlider from '../../controls/MobileGlassSlider/index.vue'
 import MobileGlassCounter from '../../controls/MobileGlassCounter/index.vue'
@@ -45,7 +45,7 @@ const {
   chosenPalette, selectPalette, setWaveColor,
   alarm, stopped, stopAlarm, viewOptions, setView, copied, removed, suppress, draftResult, removeSample, confirmRemoval, saveBoard,
   sequence, notify, sender, reply, details, retryLabel, toastKind, showType, receive, checks, sliders, switches,
-  reminder, remind, find, opened, openResult, dateISO, timeISO, preset, delivery, email, message, subscribed, subscribe,
+  reminder, remind, find, opened, openResult, dateISO, timeISO, preset, when, delivery, email, message, subscribed, subscribe,
 } = useGlassExampleState(example, content.messages)
 const { messages, counter, palette, dialog, tip, transition, validation } = content
 const { tips, typeSamples } = messages
@@ -64,6 +64,7 @@ const nativeMailGroups = computed(() => {
 })
 const dark = computed(()=>theme?.value['--mobile-glass-track']==='#34353b')
 const sceneColor = computed(()=>dark.value ? '#121315' : '#f1f1f3')
+const fruitPlates = palettes.map(colors => fruitPlate(colors[2]))
 const albumRows = [album.slice(0,4),album.slice(4)]
 const grid = exampleGrid(example)
 const owner = getCurrentInstance()!
@@ -103,8 +104,13 @@ const gridStyle = computed(()=>grid && ({
   transform:'translateY('+(example==='glass-select-basic' ? 14 : example==='glass-input-basic' && !wideSubscription.value ? -28 : example==='glass-accordion-basic' ? 12 : 0)+'px)',
 }))
 const sceneHeight = computed(()=>{
-  const height = Number.parseFloat(theme?.value['--mobile-window-height'] || '') || 800
-  return Math.min(560,Math.max(340,height*.55))+'px'
+  if (example === 'glass-accordion-basic') return '560px'
+  // Match WebGlassReact's 55svh against the drawable area of the page.
+  const tokens = theme?.value
+  const height = Number.parseFloat(tokens?.['--mobile-window-height'] || '') || 800
+  const top = Number.parseFloat(tokens?.['--mobile-safe-top'] || '') || 0
+  const bottom = Number.parseFloat(tokens?.['--mobile-safe-bottom'] || '') || 0
+  return Math.min(560, Math.max(340, (height - top - bottom) * .55)) + 'px'
 })
 const layouts = [
   {value:'list', label:'List', icon:'list-ol', glyph:'List', blocks:4},
@@ -140,13 +146,6 @@ if (example === 'glass-input-basic') watch(message,(hint,_,cleanup)=>{
     for (const timer of timers) clearTimeout(timer)
     emailOffset.value=0
     hintPhase.value='shown'
-  })
-})
-const when = ref('')
-watch([dateISO,timeISO],([day,clock])=>{
-  if (!day || !clock) { when.value = ''; return }
-  when.value = new Date(day+'T'+clock).toLocaleString(uni.getLocale() || undefined,{
-    weekday:'long', month:'long', day:'numeric', hour:'numeric', minute:'2-digit'
   })
 })
 // Wait until the popup has mounted the native editor. A tap or edit during
@@ -412,7 +411,7 @@ function applyColor() {
       <template #default="{ index, geometry }">
         <view v-if="geometry" class="kit-fruit" :style="{backgroundColor:palettes[index][0],height:geometry.pictureHeight+'px'}">
           <view class="table" :style="{backgroundColor:palettes[index][1]}"/>
-          <view class="plate" :style="{backgroundColor:palettes[index][2]}"/>
+          <image class="plate" :src="fruitPlates[index]" mode="scaleToFill" aria-hidden="true" />
           <view class="slice" :style="{height:geometry.pictureWidth*.39+'px'}">
             <view class="green"/><view class="pith"/><view class="red"/>
             <view v-for="(seed,k) in seeds" :key="k" class="seed" :style="{left:seed[0]+'%',top:seed[1]+'%'}"/>
@@ -612,7 +611,7 @@ function applyColor() {
 .kit-carousel--vertical { max-width:392px; }
 .kit-fruit { position:relative; width:100%; flex-shrink:0; overflow:hidden; border-radius:20px; }
 .table { position:absolute; bottom:0; left:0; width:100%; height:30%; }
-.plate { position:absolute; bottom:19%; left:14%; width:72%; height:10%; border-radius:50%; }
+.plate { position:absolute; bottom:19%; left:14%; width:72%; height:10%; }
 .slice,.green,.pith,.red { position:absolute; border-bottom-left-radius:200px; border-bottom-right-radius:200px; }
 .slice { bottom:24%; left:11%; width:78%; background-color:#1f6b3f; }
 .green { left:3%; width:94%; height:94%; background-color:#7db85a; }

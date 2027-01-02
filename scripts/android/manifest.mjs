@@ -28,6 +28,7 @@ export function androidIdentity(config, manifest) {
 }
 
 export const activity = 'io.dcloud.uniappxv.UniAppActivity'
+export const linkActivity = 'io.dcloud.uniappxv.UniLaunchProxyActivity'
 
 export function androidManifest({ appId, authScheme, moduleEntry, icon, location }, metadata = '') {
   if (metadata && !location) throw Error('AMap requires a location-enabled Android profile')
@@ -62,18 +63,23 @@ export function androidManifest({ appId, authScheme, moduleEntry, icon, location
     '        <meta-data android:name="DCLOUD_UNI_APPID" android:value="' + appId + '"/>',
     ...(metadata ? ['        ' + metadata] : []),
     '        <activity android:name="' + activity + '" android:exported="true" android:label="@string/app_name"',
-    ...(authScheme || moduleEntry ? ['            android:launchMode="singleTask"'] : []),
     '            android:configChanges="orientation|keyboardHidden|screenSize|mcc|mnc|fontScale|keyboard|smallestScreenSize|screenLayout|uiMode"',
     '            android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" android:windowSoftInputMode="adjustResize"',
-    '            tools:replace="android:label,android:exported,android:theme,android:configChanges,android:windowSoftInputMode' +
-      (authScheme || moduleEntry ? ',android:launchMode' : '') + '">',
+    '            tools:replace="android:label,android:exported,android:theme,android:configChanges,android:windowSoftInputMode">',
     '            <intent-filter>',
     '                <action android:name="android.intent.action.MAIN"/>',
     '                <category android:name="android.intent.category.LAUNCHER"/>',
     '            </intent-filter>',
-    ...callback,
-    ...entry,
     '        </activity>',
+    // Vapor keeps each page in a separate activity. A singleTask launcher
+    // would clear those pages when returning from the Android home screen.
+    // Use the SDK's scheme proxy for both warm and cold link deliveries.
+    ...(authScheme || moduleEntry ? [
+      '        <activity android:name="' + linkActivity + '" android:exported="true">',
+      ...callback,
+      ...entry,
+      '        </activity>'
+    ] : []),
     '    </application>',
     '</manifest>', ''
   ].join('\n')

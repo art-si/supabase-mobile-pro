@@ -37,22 +37,28 @@ function contour(ctx: Context, width: number, r: number, frame: InputFrame) {
   ctx.closePath()
 }
 
-export function paintInputLens(ctx: Context, control: number, frame: InputFrame, raised: boolean, dark: boolean) {
+export function paintInputLens(ctx: Context, control: number, frame: InputFrame, raised: boolean, dark: boolean,
+  bounds?: { width: number; height: number }) {
   const w = ctx.canvas.width, h = ctx.canvas.height
-  const density = h / (control + 32)
-  const width = w / density - 24
-  if (!(density > 0 && width >= 2.4 * control)) return false
+  // Vapor can reuse a backing store from the narrower view during a page
+  // transition. Project each axis into the current layout before drawing
+  // the circle and both arms of the cross in the same logical coordinates.
+  const height = bounds ? bounds.height - 32 : control
+  const sy = h / (height + 32)
+  const sx = bounds ? w / bounds.width : sy
+  const width = w / sx - 24
+  if (!(height > 0 && sx > 0 && sy > 0 && width >= 2.4 * height)) return false
   ctx.clearRect(0, 0, w, h)
   ctx.save()
   try {
-    const r = control / 2
-    ctx.scale(density, density)
+    const r = height / 2
+    ctx.scale(sx, sy)
     ctx.translate(12, 12 + r)
     contour(ctx, width, r, frame)
     ctx.shadowOffsetY = 4
     ctx.shadowBlur = 8
     ctx.shadowColor = 'rgba(20,25,50,.12)'
-    ctx.fillStyle = dark ? 'rgba(44,44,49,.9)' : raised ? 'rgba(255,255,255,.62)' : 'rgba(255,255,255,.28)'
+    ctx.fillStyle = dark ? 'rgba(44,44,49,.9)' : raised ? 'rgba(255,255,255,.46)' : 'rgba(255,255,255,.28)'
     ctx.fill()
     ctx.shadowColor = 'rgba(0,0,0,0)'
     const edge = ctx.createLinearGradient(0, -r, 0, r)

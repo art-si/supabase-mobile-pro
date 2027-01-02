@@ -1,4 +1,5 @@
 import { coreSource } from '../mobile-core-source.mjs'
+import { glassScript } from './glass-platform.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import ts from 'typescript'
@@ -47,7 +48,10 @@ const advance=(motion,n)=>{for(let i=0;i<n;i++)motion.step(1/60,false)}
 
 test('native equal-width glass segments share the entire track between its outer insets',()=>{
   const raw=coreSource('components/MobileSegmented.vue')
-  const script=raw.slice(raw.indexOf('const insets = inject('),raw.indexOf('let resize: ResizeObserver'))
+  const native=glassScript(raw.slice(0,raw.indexOf('</script>')), 'APP_ANDROID')
+  const end=native.indexOf('const layout = createGlassWidthObserver(')
+  assert.ok(end>native.indexOf('const trackStyle ='))
+  const script=native.slice(native.indexOf('const insets = inject('),end)
   const {outputText}=ts.transpileModule(script,{compilerOptions:{target:ts.ScriptTarget.ES2022}})
   const options=[{value:'a',label:'举报指引'},{value:'b',label:'我的上报记录'}]
   const props={options,modelValue:'a'}
@@ -188,27 +192,28 @@ test('first native drag follows the finger while the canvas is missing, late or 
     const selectedFace=proSC?'ProSC700':tms?'TmsSC600':undefined
     const normalFace=proSC?'ProSC500':tms?'TmsSC500':undefined
     const api={}, changes=[]
-    let render, mount, sync, now=1, selected=0
+    let render, mount, sync, now=1, selected=0, animate=1, pending, accept=true, painted=false
     const ref=value=>({value})
     const palette=proSC?null:ref({'--mobile-segmented-label-size':'13px',
       '--mobile-segmented-label-size-advance':'0.125','--mobile-type-name-advance':'0.75'})
     const vue={ref,shallowRef:ref,inject:()=>palette,computed:fn=>({get value(){return fn()}}),
       getCurrentInstance:()=>({uid:5}),onMounted:f=>{mount=f},onBeforeUnmount(){},watch:(source,f)=>{if(!Array.isArray(source))sync=f}}
-    const imports={vue,'./system-insets':{},'./glass-binding':{bindGlass:()=>1},
+    const imports={vue,'./system-insets':{},'./glass-binding':{bindGlass:()=>animate},
       './native-glass-tab-ink':{tabInkLayer:()=>({layout(){}})},
       './frame-scheduler':{createFrameScheduler:f=>{render=f;return {cancel(){},schedule(){}}}},
       './native-glass-tracks':{
         trackLight:()=>({release(){},touch(){},step(){}}),
         openTrackCanvas:(_id,_owner,ready)=>{if(mode!=='loading')ready({canvas:{},clearRect(){}})},
-        paintTabs:()=>{if(mode==='failed')throw Error('canvas unavailable');return false}
+        paintTabs:()=>{if(mode==='failed')throw Error('canvas unavailable');return painted}
       }}
     const uni={getElementById:id=>({getBoundingClientRect:()=>({
       left: id.endsWith('-1') ? 100 : 0, top:0, width:id==='glass-tabs-5'?200:100,height:44
     })})}
-    Function('exports','require','uni','Date','__MOBILE_PRO_SC__','__MOBILE_TMS_SC__',outputText)(
-      api,id=>imports[id]??load(id),uni,{now:()=>now},proSC,tms?[400,500,600]:null)
+    Function('exports','require','uni','Date','__MOBILE_PRO_SC__','__MOBILE_TMS_SC__','setTimeout','clearTimeout',outputText)(
+      api,id=>imports[id]??load(id),uni,{now:()=>now},proSC,tms?[400,500,600]:null,
+      fn=>pending=fn,fn=>{if(pending===fn)pending=undefined})
     const tabs=api.useNativeGlassTabs(()=>true,()=>selected,()=>2,()=>false,
-      i=>{changes.push(i);selected=i;sync(i)},i=>({label:'Tab',size:13,sizeToken:'--mobile-segmented-label-size',weight:i===selected?'600':'500'}),mode!=='live')
+      i=>{changes.push(i);if(accept){selected=i;sync(i)}},i=>({label:'Tab',size:13,sizeToken:'--mobile-segmented-label-size',weight:i===selected?'600':'500'}),mode!=='live')
     const tick=n=>{for(let i=0;i<n;i++){now+=16;render()}}
     const touch=x=>({touches:[{clientX:x,clientY:20,identifier:7}]})
     mount()
@@ -238,6 +243,78 @@ test('first native drag follows the finger while the canvas is missing, late or 
     tick(140)
     assert.deepEqual(changes,[1])
     assert.equal(tabs.liveStyle,undefined)
+    // The parent can rebuild a large form between the tap and the next frame.
+    // The mark must not jump to the new tab, jump back and then travel.
+    tabs.tap(0)
+    assert.deepEqual(changes,[1,0])
+    const mark=i=>tabs.itemStyle(selected===i,i).backgroundColor
+    assert.equal(mark(0),'transparent')
+    assert.equal(mark(1),'rgba(255,255,255,1)')
+    tick(1)
+    assert.ok(parseFloat(tabs.liveStyle.left)>50)
+    tick(140)
+    assert.equal(mark(0),'rgba(255,255,255,1)')
+    assert.equal(mark(1),'transparent')
+    animate=0
+    tabs.tap(1)
+    assert.equal(mark(0),'transparent')
+    assert.equal(mark(1),'rgba(255,255,255,1)')
+    assert.equal(tabs.liveStyle,undefined)
+    animate=1
+    selected=0
+    tick(1)
+    assert.equal(mark(1),'rgba(255,255,255,1)')
+    sync(0)
+    tick(140)
+    assert.equal(mark(0),'rgba(255,255,255,1)')
+    assert.equal(tabs.style.opacity,0)
+    // The finger landed at B before the controlled owner could respond.
+    // Stay over B during the grace period. Rejection rolls back only once.
+    accept=false
+    tabs.down(touch(50))
+    tabs.move(touch(149))
+    tick(25)
+    const before=changes.length
+    tabs.end({touches:[]})
+    tick(4)
+    assert.ok(parseFloat(tabs.liveStyle.left)>80)
+    tabs.tap(1)
+    assert.equal(changes.length,before+1)
+    pending()
+    tick(140)
+    assert.equal(mark(0),'rgba(255,255,255,1)')
+    assert.equal(mark(1),'transparent')
+    assert.equal(tabs.liveStyle,undefined)
+    // A fast reversal can replace the prop while a pressed lens is settling.
+    // The next idle frame must agree with the owner, even on the same tab.
+    tabs.down(touch(50))
+    tabs.move(touch(149))
+    tick(28)
+    tabs.end({touches:[]})
+    tabs.down(touch(50))
+    tick(6)
+    tabs.end({touches:[]})
+    tick(140)
+    assert.equal(mark(0),'rgba(255,255,255,1)')
+    assert.equal(mark(1),'transparent')
+    if (mode==='resizing') {
+      // A recovered canvas can present a frame before the native view tree.
+      // Arm the destination background before withdrawing the final frame.
+      painted='overlay'
+      accept=true
+      for (const target of [1,0]) {
+        tabs.tap(target)
+        let overlapping=0
+        for (let i=0;i<140;i++) {
+          tick(1)
+          if (tabs.style.opacity && mark(target)==='rgba(255,255,255,1)') overlapping++
+        }
+        assert.ok(overlapping>0)
+        assert.equal(tabs.style.opacity,0)
+        assert.equal(mark(target),'rgba(255,255,255,1)')
+        assert.equal(mark(1-target),'transparent')
+      }
+    }
   }
 })
 

@@ -200,7 +200,14 @@ export function lightFrostedPaper(paper?: string) {
   return faceColor(actionPigment(paper, false))
 }
 
-// H5 lights a grouped frosted card before applying its tone curve. Keep
+// Android composites a two-stop radial gradient over the toned paper.
+// Apply the same face curve to its pigment before handing RGB to the drawable.
+export function lightFrostedTint(accent: string) {
+  const [r, g, b] = lightFace(actionPigment(accent, true)).map(c => Math.round(255 * c))
+  return (r << 16) | (g << 8) | b
+}
+
+// H5 lights a frosted card before applying its tone curve. Keep
 // the same radial falloff and soften the upper arc over the 10px frost.
 // The rest of a long list uses the same paper without a full-height canvas.
 function paintFrostedGroup(ctx: CanvasRenderingContext2D, w: number, h: number, accent: string, paper?: string) {
@@ -428,12 +435,10 @@ export function paintNativeSurface(ctx: CanvasRenderingContext2D, width: number,
     ctx.scale(w / width, h / height)
     if (surface.card) {
       if (!/^#[0-9a-f]{6}$/i.test(accent)) return false
-      // #ifdef APP-HARMONY
       if (surface.frost && !dark) {
         paintFrostedGroup(ctx, width, height, accent, paper)
         return true
       }
-      // #endif
       // H5 paints 16px above its card, then composites it through frost.
       ctx.translate(0, -16)
       paintCardLight(ctx, width, height, 0, accent, dark, .10, surface.cardLight)

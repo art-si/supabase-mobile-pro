@@ -118,7 +118,8 @@ watch(() => props.disabled, disabled => {
   restore()
 })
 // #ifdef APP && VUE3-VAPOR
-import { getCurrentInstance, inject, nextTick } from 'vue'
+import { getCurrentInstance, inject } from 'vue'
+import { createGlassWidthObserver } from '../../../../utils/glass/native/native-glass-width'
 import { openTrackCanvas, paintRange, trackLight } from '../../../../utils/glass/native/native-glass-tracks'
 import { bindGlass } from '../../../../utils/glass/render/glass-binding'
 import { useControlGlass } from '../../../../stores/appearance/display-settings'
@@ -168,7 +169,6 @@ const lensStyle = computed(() => {
     boxShadow:'0 5px 9px rgba(0,0,0,' + .19 * g.clear + ')'
   }
 })
-let measurement = 0
 let held = false
 let fingerId:number | undefined
 let lastFrame = 0
@@ -210,17 +210,18 @@ function renderRange() {
   if (moving || glowing) frames.schedule()
   else if (bound && (!held || reduced || props.disabled)) detach()
 }
-function measureRange() {
-  const scope = instance?.proxy
-  const ticket = ++measurement
-  if (!scope || !glass.value) return
-  uni.createSelectorQuery().in(scope).select('.glass-native-range').boundingClientRect(result => {
-    if (ticket !== measurement) return
-    const box = Array.isArray(result) ? result[0] : result
-    if (!box?.width || box.width === width.value) return
-    width.value = box.width
-    drawRange()
-  }).exec()
+const layout = createGlassWidthObserver(railId, measured => {
+  if (width.value === measured) return
+  width.value = measured
+  drawRange()
+})
+function updateRangeLayout() {
+  if (glass.value) layout.refresh()
+  else {
+    layout.stop()
+    stopRange()
+    width.value = 0
+  }
 }
 watch(nativeReady, ready => {
   const ticket = ++generation
@@ -239,7 +240,6 @@ watch([width, trackPalette], () => {
   if (canvas && nativeReady.value) frames.schedule()
 }, { flush:'post' })
 function stopRange() {
-  measurement++
   light.release()
   held = false
   fingerId = undefined
@@ -257,14 +257,10 @@ watch(() => props.disabled, disabled => {
   if (disabled) stopRange()
   if (canvas && nativeReady.value) frames.schedule()
 })
-watch([insets, glass], () => {
-  if (!glass.value) {
-    stopRange()
-    width.value = 0
-  } else nextTick(measureRange)
-}, { flush:'post' })
-onMounted(measureRange)
+watch([insets, glass], updateRangeLayout, { flush:'post' })
+onMounted(updateRangeLayout)
 onBeforeUnmount(() => {
+  layout.stop()
   generation++
   canvas = undefined
   stopRange()
@@ -275,7 +271,7 @@ onBeforeUnmount(() => {
 type Contact = { touches:ArrayLike<SwitchFinger> }
 function pressRange(event:Contact) {
   if (!glass.value || props.disabled || held || event.touches.length !== 1) return
-  measureRange()
+  layout.refresh()
   held = true
   fingerId = event.touches[0].identifier
   if (canvas) {

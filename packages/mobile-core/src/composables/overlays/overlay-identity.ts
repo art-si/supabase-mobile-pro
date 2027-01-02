@@ -59,5 +59,8 @@ export function useNativeOverlayPresentation(open: () => boolean, minimum = () =
     else stack.deactivate(key)
   }, { immediate: true, flush: 'sync' })
   onBeforeUnmount(() => stack.deactivate(key))
-  return { host, presented, zIndex, isTop: () => stack.isTop(key) }
+  return {
+    host, presented, zIndex, isTop: () => stack.isTop(key),
+    handleBack: (dismiss: () => void) => stack.handleBack(key, dismiss)
+  }
 }

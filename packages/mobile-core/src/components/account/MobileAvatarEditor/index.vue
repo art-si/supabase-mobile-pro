@@ -16,6 +16,10 @@ import { useOverlayScrollLock } from '../../../composables/overlays/overlay-scro
 import { chooseAvatarImage } from '../../../utils/media/picker/media-choose'
 import { createUploadQueue } from '../../../utils/media/upload/upload-queue'
 import { useOverlayFocus } from '../../../composables/overlays/overlay-focus'
+// #ifdef APP && VUE3-VAPOR
+import { onBackPress } from '@dcloudio/uni-app'
+import { useNativeOverlayPresentation } from '../../../composables/overlays/overlay-identity'
+// #endif
 import type { UploadedMedia } from '../../../api/media/media-upload'
 import type { UploadOptions } from '../../../utils/media/upload/upload-progress'
 import type { UploadImageNormalizer } from '../../../utils/media/images/image-prepare'
@@ -32,6 +36,15 @@ let version=0, cropVersion=0, cropScope=props.scope, disposed=false,releaseRaw:(
 let releaseCrop: (() => void) | undefined
 function clearCropFile() { releaseCrop?.(); releaseCrop = undefined }
 const busy=computed(()=>selecting.value||uploading.value||visible.value)
+// #ifdef APP && VUE3-VAPOR
+const { host, presented, zIndex, handleBack } = useNativeOverlayPresentation(() => visible.value, () => 500)
+onBackPress(() => handleBack(cancelCrop))
+// #endif
+const dialogStyle = computed(() => ({
+  // #ifdef APP && VUE3-VAPOR
+  zIndex: zIndex.value,
+  // #endif
+}))
 // #ifdef H5
 useOverlayScrollLock(() => visible.value)
 // A filtered avatar card constrains fixed descendants. Stay in the sheet's
@@ -147,7 +160,10 @@ onBeforeUnmount(()=>{disposed=true;queue.clear();releaseRaw?.();clearCropFile()}
     <!-- #ifdef H5 -->
     <teleport v-if="visible" :to="drawerHost || 'body'" :disabled="!drawerHost">
     <!-- #endif -->
-    <view v-if="visible" ref="panel" class="mobile-avatar-editor__dialog" role="dialog" aria-modal="true" aria-label="调整头像" tabindex="-1">
+    <!-- #ifdef APP && VUE3-VAPOR -->
+    <Teleport v-if="presented" :to="host?.selector || ''" :disabled="!host">
+    <!-- #endif -->
+    <view v-if="visible" ref="panel" class="mobile-avatar-editor__dialog" :style="dialogStyle" role="dialog" aria-modal="true" aria-label="调整头像" tabindex="-1">
       <!-- #ifdef H5 -->
       <MobileAvatarCropper :src="raw" :max-bytes="maxBytes" :notice="rawNotice" :normalize-unsupported-image="normalizeUnsupportedImage" @confirm="cropped" @cancel="cancelCrop" />
       <!-- #endif -->
@@ -166,6 +182,9 @@ onBeforeUnmount(()=>{disposed=true;queue.clear();releaseRaw?.();clearCropFile()}
       <!-- #endif -->
       <!-- #endif -->
     </view>
+    <!-- #ifdef APP && VUE3-VAPOR -->
+    </Teleport>
+    <!-- #endif -->
     <!-- #ifdef H5 -->
     </teleport>
     <!-- #endif -->

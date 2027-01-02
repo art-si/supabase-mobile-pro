@@ -95,7 +95,8 @@ defineExpose({ close:()=>{opened.value=false}, show })
   </view>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
+@use '../../../styles/layout/native-layout' as native-layout;
 .tree-workspace,.tree-workspace__side,.tree-workspace__main { display:flex; flex-direction:column; min-width:0; box-sizing:border-box; }
 .tree-workspace { width:100%; }
 .tree-workspace--split { flex-direction:row; align-items:flex-start; }
@@ -106,6 +107,12 @@ defineExpose({ close:()=>{opened.value=false}, show })
 .tree-workspace__search { padding:var(--mobile-space-2) var(--mobile-space-3) 0; }
 .tree-workspace__heading { padding:var(--mobile-space-3) var(--mobile-space-4) 0; }
 .tree-workspace__open.mobile-action { display:flex; flex-direction:row; align-items:center; width:100%; min-height:var(--mobile-touch-min,44px); padding:var(--mobile-space-3); border-radius:var(--mobile-workspace-card-radius, 24px); }
+/* #ifdef APP && VUE3-VAPOR */
+// The trigger owns 12px above and below its label on every platform.
+.tree-workspace__open.mobile-action {
+  min-height: native-layout.inset-minimum(44px, 24px);
+}
+/* #endif */
 .tree-workspace__title { margin-left:var(--mobile-space-2); }
 .tree-workspace__path { flex:1; min-width:0; margin:0 var(--mobile-space-2); color:var(--mobile-workspace-muted); text-align:right; font-size:var(--mobile-type-label); line-height:1.45; overflow-wrap:anywhere; }
 /* #ifdef H5 */

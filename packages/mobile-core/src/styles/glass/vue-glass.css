@@ -100,10 +100,15 @@
   align-self: flex-start;
   pointer-events: auto;
 }
+/* The native header centers a 44px close target beside the 52px segment.
+   Its right inset is 4px smaller than the body. Keep the same 12px gap. */
+.mobile-sheet--vue.mobile-sheet--custom:has(.mobile-sheet__viewport > .mobile-sheet__heading > .mobile-segmented--single-row) .glass-sheet-close {
+  margin-top: 4px;
+}
 .mobile-sheet--vue.mobile-sheet--custom .mobile-sheet__viewport > .mobile-sheet__heading {
   flex: none;
   min-height: 44px;
-  padding-inline: var(--sheet-left) calc(var(--sheet-right) + 56px);
+  padding-inline: var(--sheet-left) calc(var(--sheet-right) + 52px);
 }
 .mobile-sheet--vue.mobile-sheet--actions .mobile-sheet__viewport > .mobile-sheet__heading {
   padding-inline-end: var(--sheet-right);

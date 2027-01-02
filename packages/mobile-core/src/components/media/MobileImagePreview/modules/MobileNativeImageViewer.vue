@@ -16,7 +16,7 @@ defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } }
 const props = defineProps<{ images: readonly string[]; label: string; retrying?: boolean; refreshImage?: (page: number) => Promise<boolean> }>()
 const index = defineModel<number>({ required: true })
 const shown = computed(() => index.value >= 0 && index.value < props.images.length)
-const { host, presented, zIndex, isTop } = useNativeOverlayPresentation(() => shown.value, () => 500)
+const { host, presented, zIndex, handleBack } = useNativeOverlayPresentation(() => shown.value, () => 500)
 const insets = inject(systemInsetsKey, useSystemInsets, true)
 const glass = useControlGlass()
 const controlStyle = computed(() => glass.value ? { borderRadius: '22px' } : undefined)
@@ -37,11 +37,7 @@ const zoomLoaded = ref(false)
 const iconColor = '#f7f8fa'
 
 function close() { index.value = -1 }
-onBackPress(() => {
-  if (!shown.value || !isTop()) return false
-  close()
-  return true
-})
+onBackPress(() => handleBack(close))
 watch(() => props.images, (images, previous) => {
   previous.forEach((url, page) => {
     if (url === images[page]) return

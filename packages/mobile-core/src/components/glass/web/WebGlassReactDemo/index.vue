@@ -27,7 +27,7 @@ import {
   useGlassExampleState, spans, pillars, palettes, fruit, seeds, library, moreActions, sizes, questions,
   dockIcons, badges, apps, waveOptions, sides, simpleActions, album, actions, reminders, searchLayers, reelButtons, speeds, pills,
 } from '../../../../composables/glass/examples/glass-example-state'
-import { createGlassPreview, type GlassPreview } from '../../../../utils/glass/models/glass-preview'
+import { createGlassPreview, previewWeekday, type GlassPreview } from '../../../../utils/glass/models/glass-preview'
 import { exampleGrid, glassCities } from '../../../../utils/glass/web/examples/web-glass-examples'
 import { elementOf, nativeFieldOf, type ElementTarget } from '../../../../composables/forms/form-focus'
 import GlassTabBar from './modules/WebGlassTabBar.vue'
@@ -36,7 +36,7 @@ const demoProps = defineProps<{ example: string; releaseOnly?: boolean; loop?: b
 // The host keys each example by id to reset timers, form state and focus.
 const example = demoProps.example
 const today = new Date()
-const weekday = today.toLocaleDateString(undefined, { weekday: 'long' })
+const weekday = previewWeekday(today)
 const content = demoProps.content ?? createGlassPreview(today)
 const { card, counter, ring, bar, palette, dialog, tip, transition, validation } = content
 const { tips, typeSamples } = content.messages
@@ -48,7 +48,7 @@ const {
   chosenPalette, selectPalette, setWaveColor,
   alarm, stopped, stopAlarm, viewOptions, setView, copied, removed, suppress, draftResult, removeSample, confirmRemoval, saveBoard,
   sequence, notify, sender, reply, details, retryLabel, toastKind, showType, receive, checks, sliders, switches,
-  reminder, remind, find, opened, openResult, dateISO, timeISO, preset, delivery, email, message, subscribed, subscribe,
+  reminder, remind, find, opened, openResult, dateISO, timeISO, preset, when, delivery, email, message, subscribed, subscribe,
 } = useGlassExampleState(example, content.messages)
 // The SDK focuses the popup itself on touch. Uni's normalized pointer
 // event can drop pointerType, so listen on the actual opener before click.
@@ -148,11 +148,6 @@ const tools = [
 const WavePicker = ({index}:{index:number}) => h('input',{
   class:'kit-wave-picker', type:'color', value:waveColors.value[index], 'aria-label':'Colour '+(index+1),
   onInput:(event:Event)=>setWaveColor(index,(event.target as HTMLInputElement).value)
-})
-const when = ref('')
-watch([dateISO,timeISO], ([day,clock])=>{
-  if (!day || !clock) { when.value = ''; return }
-  when.value = new Date(day+'T'+clock).toLocaleString(document.documentElement.lang || undefined,{weekday:'long',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})
 })
 const cells = exampleGrid(example)?.opacity ?? []
 </script>

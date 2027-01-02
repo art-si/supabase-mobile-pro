@@ -34,8 +34,16 @@
   }
   // Vapor does not lay out grid gaps. Keep the spacing on the cards inside
   // the content area so headers, sheets and action docks stay independent.
-  .#{$client}-content { padding-top: 8px; --mobile-action-group-top: 0px; }
-  .mobile-operation-form { --mobile-transport-card-gap: 12px; --mobile-form-row-gap: 12px; }
+  .#{$client}-content { padding-top: 8px; }
+  // Transport's plain section headings use the 16px subtitle role on H5.
+  .section-title { font-size: var(--mobile-type-subtitle, 16px); }
+  // The H5 content grid and the rows inside a transport card share space-3.
+  // Set the item gap here too, including actions outside a field group.
+  .mobile-operation-form {
+    --mobile-transport-card-gap: 12px;
+    --mobile-form-row-gap: 12px;
+    --mobile-stack-gap: 12px;
+  }
   .glass-card, .mobile-card-surface, .fold-native { margin-bottom: var(--mobile-transport-card-gap, 0px); }
   .#{$client}-content--tabbed { padding-bottom: calc(88px + var(--mobile-safe-bottom, 0px)); }
   .#{$client}-card { border-color: transparent; margin-bottom: var(--mobile-transport-card-gap, 12px); }

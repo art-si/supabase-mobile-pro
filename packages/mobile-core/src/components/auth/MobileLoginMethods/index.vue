@@ -13,7 +13,7 @@ import MobileLoadError from '../../feedback/MobileLoadError/index.vue'
 import MobileSkeleton from '../../feedback/MobileSkeleton/index.vue'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
-const props = defineProps<{ methods: OAuthLoginMethods; icons?: Readonly<Record<string, string>> }>()
+const props = defineProps<{ methods: OAuthLoginMethods | null; icons?: Readonly<Record<string, string>> }>()
 const rows = ref<OAuthLoginRow[]>([])
 const loading = ref(true)
 const error = ref('')
@@ -35,6 +35,7 @@ function glyph(name: string) {
 }
 function message(reason: unknown) { return getUserFacingErrorMessage(reason, '登录方式暂不可用，请稍后再试') }
 async function reload() {
+  if (!props.methods) return
   error.value = ''
   loading.value = true
   try {
@@ -50,7 +51,7 @@ function choose(row: OAuthLoginRow) {
   else void update(row)
 }
 async function update(row?: OAuthLoginRow) {
-  if (!row || busy.value || row.disabled || !active) return
+  if (!props.methods || !row || busy.value || row.disabled || !active) return
   busy.value = row.channel.key
   try {
     if (row.identity) {
@@ -71,7 +72,8 @@ async function update(row?: OAuthLoginRow) {
 </script>
 
 <template>
-  <MobileSkeleton v-if="loading" label="正在读取登录方式" row="text" />
+  <MobileEmptyState v-if="!methods" icon="shield" title="暂未开放第三方登录绑定" description="请使用平台账号和密码登录。需要绑定其他登录方式时，请联系平台管理员。" />
+  <MobileSkeleton v-else-if="loading" label="正在读取登录方式" row="text" />
   <MobileLoadError v-else-if="error" title="未能读取登录方式" :message="error" @retry="reload" />
   <MobileEmptyState v-else-if="!rows.length" icon="shield" title="暂无其他登录方式" />
   <view v-else class="mobile-group">
@@ -119,7 +121,9 @@ async function update(row?: OAuthLoginRow) {
 .login-method__action.mobile-action.mobile-action--disabled {
   --mobile-action-link-padding: 0;
   --mobile-action-link-min-width: var(--mobile-touch-min);
+  /* #ifndef APP && VUE3-VAPOR */
   --mobile-action-link-height: var(--mobile-touch-min);
+  /* #endif */
   flex-shrink: 0;
   background-color: transparent;
   opacity: 1;

@@ -64,7 +64,9 @@ const fluid = inject('mobile-fluid-motion', false)
 const expanded = ref(false)
 const reduced = ref(false)
 watch(visible, (open, _, cleanup) => {
+  // #ifndef APP-ANDROID
   if (!fluid) return
+  // #endif
   if (!open) { expanded.value = false; return }
   reduced.value = bindGlass('', '', false) === 0
   if (reduced.value) { expanded.value = true; return }
@@ -72,17 +74,13 @@ watch(visible, (open, _, cleanup) => {
   cleanup(() => clearTimeout(timer))
 }, { immediate: true })
 const insets = inject(systemInsetsKey, useSystemInsets, true)
-const { host: nativeHost, zIndex: nativeZIndex, isTop: nativeIsTop } = useNativeOverlayPresentation(() => visible.value, () => 70)
+const { host: nativeHost, zIndex: nativeZIndex, handleBack: handleOverlayBack } = useNativeOverlayPresentation(() => visible.value, () => 70)
 const nativePortal = computed(() => props.rootPortal && !props.nativeInline ? nativeHost : undefined)
-onBackPress(() => {
-  if (!visible.value || !nativeIsTop()) return false
-  close('cancel')
-  return true
-})
+onBackPress(() => handleOverlayBack(() => close('cancel')))
 // #endif
 // #ifdef APP && VUE3-VAPOR
 const panelScale = ref(.92)
-// Wot lazy-mounts the panel after opening. Start from the mounted view and
+// Wait for the mounted panel, then start its spring and
 // reverse from the current frame if dismissal interrupts the entrance.
 watch([panel, visible, glass, reduced], ([element, open, enabled, quiet], _, cleanup) => {
   if (!fluid || !enabled || quiet) { panelScale.value = 1; return }
@@ -251,18 +249,37 @@ useOverlayFocus(visible, {
   cancel: () => close('cancel')
 })
 
+// #ifdef APP-ANDROID && VUE3-VAPOR
+// Vapor can detach one of two fixed siblings when text resizing reflows
+// the scroll view. Keep the panel and hit area in a single fixed frame.
+// Cancel the previous completion when the user reverses the transition.
+watch([visible, panel], ([open, element], _, cleanup) => {
+  if (open ? !element : !presented.value) return
+  const delay = fadeDuration.value + (open && !reduced.value ? 32 : 0)
+  const timer = setTimeout(() => {
+    if (open && visible.value) emit('after-enter')
+    else if (!open) afterLeave()
+  }, delay)
+  cleanup(() => clearTimeout(timer))
+}, { immediate: true, flush: 'post' })
+// #endif
+
 // #ifdef APP && VUE3-VAPOR
 const showScrim = computed(() => {
   if (presented.value && panel.value) return true
   return visible.value
 })
+let singleFrame = false
+// #ifdef APP-ANDROID
+singleFrame = true
+// #endif
 const scrimStyle = computed<CSSProperties>(() => ({
   position: localDialog.value ? 'absolute' : 'fixed',
-  zIndex: localDialog.value ? 0 : popupZIndex.value - 1,
+  zIndex: localDialog.value ? 0 : popupZIndex.value - (singleFrame ? 0 : 1),
+  opacity: (!singleFrame && !fluid) || reduced.value || expanded.value ? 1 : 0,
   backgroundColor:
     glass.value ? 'rgba(0,0,0,.3)' :
     fluid || display ? 'rgba(0,0,0,.24)' : 'rgba(0,0,0,.55)',
-  opacity: !fluid || reduced.value ? 1 : expanded.value ? 1 : 0,
   transitionProperty: 'opacity',
   transitionDuration: fadeDuration.value + 'ms',
 }))
@@ -280,14 +297,21 @@ function close(outcome: 'cancel' | 'confirm') {
 <template>
   <!-- #ifdef APP && VUE3-VAPOR -->
   <Teleport v-if="renderPortal" :to="nativePortal?.selector || ''" :disabled="!nativePortal">
+  <!-- #ifdef APP-ANDROID -->
+  <view v-if="showScrim" class="mobile-confirm-scrim mobile-confirm-frame" :style="scrimStyle">
+    <view class="mobile-confirm-hit-area" aria-hidden="true" @click.stop="!alert && close('cancel')" @touchmove.stop.prevent />
+  <!-- #endif -->
+  <!-- #ifndef APP-ANDROID -->
   <view v-if="showScrim" class="mobile-confirm-scrim" :style="scrimStyle"
     aria-hidden="true" @click.stop="!alert && close('cancel')" @touchmove.stop.prevent />
+  <!-- #endif -->
   <!-- #endif -->
   <!-- #ifdef H5 -->
   <view v-if="rootPortal && !inline" ref="portalOrigin" aria-hidden="true" style="display:none" />
   <teleport v-if="presented" :to="drawerHost || pageHost || 'body'" :disabled="!drawerHost && !pageHost">
   <view ref="layer" class="mobile-confirm-layer" :popover="drawerHost ? 'manual' : undefined">
   <!-- #endif -->
+  <!-- #ifndef APP-ANDROID && VUE3-VAPOR -->
   <wd-popup
     :model-value="visible"
     position="center"
@@ -304,6 +328,7 @@ function close(outcome: 'cancel' | 'confirm') {
     @after-enter="visible && emit('after-enter')"
     @after-leave="afterLeave"
   >
+  <!-- #endif -->
     <view
       ref="panel"
       class="mobile-confirm"
@@ -396,7 +421,12 @@ function close(outcome: 'cancel' | 'confirm') {
         </slot>
       </view>
     </view>
+  <!-- #ifndef APP-ANDROID && VUE3-VAPOR -->
   </wd-popup>
+  <!-- #endif -->
+  <!-- #ifdef APP-ANDROID && VUE3-VAPOR -->
+  </view>
+  <!-- #endif -->
   <!-- #ifdef H5 -->
   </view>
   </teleport>
@@ -441,6 +471,19 @@ function close(outcome: 'cancel' | 'confirm') {
   bottom: 0;
   background-color: rgba(0, 0, 0, .55);
 }
+/* #ifdef APP-ANDROID */
+.mobile-confirm-frame {
+  align-items: center;
+  justify-content: center;
+}
+.mobile-confirm-hit-area {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+}
+/* #endif */
 /* #endif */
 $button-padding: 8px;
 $button-border: 1px;

@@ -13,6 +13,7 @@ import { bindGlass } from '../../../utils/glass/render/glass-binding'
 import { openTrackCanvas, paintCheck, trackLight } from '../../../utils/glass/native/native-glass-tracks'
 // #ifdef APP-ANDROID && VUE3-VAPOR
 import { updateGlassCheck } from '../../../utils/glass/render/glass-bridge'
+import { useNativeGlassReturn } from '../../../composables/glass/controls/native-glass-return'
 import { checkLens } from '../../../utils/glass/render/glass-track-optics'
 import { checkWells, trackAccent, trackTokens } from '../../../utils/glass/native/native-glass-tracks'
 // #endif
@@ -95,6 +96,7 @@ const lensBounds = computed(() => ({
   left:-40*unit.value+'px', top:-40*unit.value+'px', opacity:painted.value ? pressOpacity.value : 0,
 }))
 let attempts = 0
+let paused = false
 let canvas:CanvasRenderingContext2D | undefined
 let reduced = false, last = 0, generation = 0
 let fingerId:number | undefined
@@ -119,7 +121,7 @@ function paintAndroidCheck() {
 }
 // #endif
 function draw() {
-  if ((!canvas && !nativeLens.value) || !active.value) return
+  if (paused || (!canvas && !nativeLens.value) || !active.value) return
   const now = Date.now()
   const dt = last ? Math.max(0,Math.min(1/30,(now-last)/1000)) : 1/60
   const moving = stepCheck(fill,pressure,Number(props.modelValue),held.value,dt,reduced || !!props.disabled)
@@ -165,7 +167,7 @@ function resetCanvas() {
 }
 function mountCanvas() {
   resetCanvas()
-  if (!active.value) return
+  if (paused || !active.value) return
   reduced = bindGlass('', '', false) === 0
   stepCheck(fill,pressure,Number(props.modelValue),false,0,true)
   // #ifdef APP-ANDROID && VUE3-VAPOR
@@ -191,6 +193,18 @@ function openCanvas() {
 }
 onMounted(mountCanvas)
 onBeforeUnmount(resetCanvas)
+// #ifdef APP-ANDROID && VUE3-VAPOR
+useNativeGlassReturn(() => {
+  paused = false
+  mountCanvas()
+}, () => {
+  paused = true
+  generation++
+  frames.cancel()
+  held.value = false
+  fingerId = undefined
+})
+// #endif
 watch(active,mountCanvas,{flush:'post'})
 watch([() => props.modelValue,() => props.checkedColor,square,unit,() => palette?.value],() => {
   if (canvas || nativeLens.value) frames.schedule()

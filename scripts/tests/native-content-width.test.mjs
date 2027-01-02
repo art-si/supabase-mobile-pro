@@ -37,12 +37,15 @@ function mountRow(platform, observe = true) {
       id: 'track', get enabled() { return enabled() }, itemStyle: () => ({}), width: () => width
     }) }
   }
+  const uni = { getElementById: id => id === 'track' ? track : null }
+  const observer = {}
+  Function('exports', 'require', 'uni', code(coreSource('native-glass-width.ts')))(
+    observer, name => name.endsWith('frame-scheduler') ? scheduler : surface, uni)
+  deps['../native-glass-width'] = observer
   const row = {}
   const setup = Function('exports', 'require', 'defineOptions', 'defineProps', 'defineEmits', 'uni',
     code(script + '\nexport { linear, tabs, optionLayout }'))
-  scope.run(() => setup(row, key => deps[key] || {}, () => {}, () => props, () => {}, {
-    getElementById: id => id === 'track' ? track : null
-  }))
+  scope.run(() => setup(row, key => deps[key] || {}, () => {}, () => props, () => {}, uni))
   mount()
   return {
     row, insets, frames,
@@ -97,7 +100,7 @@ for (const platform of ['APP_HARMONY', 'APP_ANDROID']) {
 
 test('H5 retains its DOM resize and keyboard path without native measurements', () => {
   const web = glassScript(script, 'H5')
-  assert.doesNotMatch(web, /measureContent|measuredWidth|native-glass-surface|frame-scheduler/)
+  assert.doesNotMatch(web, /measureContent|measuredWidth|native-glass-surface|native-glass-width|frame-scheduler/)
   assert.match(web, /new ResizeObserver\(updateRow\)/)
   assert.match(web, /addEventListener\('keydown', navigate\)/)
 })

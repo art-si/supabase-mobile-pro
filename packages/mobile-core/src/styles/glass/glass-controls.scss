@@ -435,6 +435,17 @@
         border-radius: 999px;
         background: var(--lens-track, color-mix(in srgb, var(--mobile-workspace-muted) 10%, transparent));
         box-shadow:none;
+        // Content-width items use the label measurements from MobileSegmented.
+        // The equal-column pseudo-element would move to the wrong position.
+        &.mobile-segmented--content {
+          gap:4px;
+          padding-inline:0;
+          &::before { content:none; }
+          &:not([data-glass-host]) .mobile-segmented__option--selected {
+            background:var(--lens-selection);
+            border-radius:999px;
+          }
+        }
         // An intrinsic group follows label widths, as GlassTabs does. The
         // active item supplies its own stationary fill, including without JS.
         &.mobile-segmented--fit {

@@ -52,8 +52,59 @@ const gauges: Gauge[] = [
   ['Full', 100, 'Smartphone'], ['Half', 50, 'Headphones'], ['Low', 10, 'SmartWatch01'],
 ]
 
+// Android Vapor can expose uni without getLocale. Locale information is
+// optional: a missing bridge must never interrupt a component's setup.
+function previewLocale() {
+  // #ifdef H5
+  if (typeof document !== 'undefined') return document.documentElement.lang || undefined
+  // #endif
+  if (typeof uni === 'undefined') return undefined
+  try {
+    return uni.getAppBaseInfo?.()?.appLanguage || undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function previewDateTime(day: string, clock: string) {
+  if (!day || !clock) return ''
+  const time = new Date(day + 'T' + clock)
+  if (Number.isNaN(time.getTime())) return day + ' ' + clock
+  const locale = previewLocale()
+  try {
+    const label = time.toLocaleString(locale, {
+      weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
+    })
+    // Vapor may ignore all options and return a full timestamp instead.
+    if (label && !/GMT|UTC|\d{4}/.test(label)) return label
+  } catch { /* A reduced runtime can also reject language overrides. */ }
+  const weekday = previewWeekday(time)
+  const hour = time.getHours()
+  const minute = clock.slice(3, 5)
+  if (locale?.toLowerCase().startsWith('en')) {
+    const months = ['January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December']
+    return weekday + ', ' + months[time.getMonth()] + ' ' + time.getDate() + ' at ' +
+      (hour % 12 || 12) + ':' + minute + (hour >= 12 ? ' PM' : ' AM')
+  }
+  return (time.getMonth() + 1) + '月' + time.getDate() + '日' + weekday + ' ' + hour + ':' + minute
+}
+
+export function previewWeekday(today: Date) {
+  let formatted = ''
+  try {
+    formatted = today.toLocaleDateString(undefined, { weekday: 'long' })
+  } catch { /* Use the local day index if locale formatting is unavailable. */ }
+  // Some Vapor runtimes accept the options but return a full date.
+  if (formatted && !/\d/.test(formatted)) return formatted
+  if (previewLocale()?.toLowerCase().startsWith('en')) {
+    return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][today.getDay()]
+  }
+  return '星期' + '日一二三四五六'.charAt(today.getDay())
+}
+
 export function createGlassPreview(today = new Date()) {
-  const weekday = today.toLocaleDateString(undefined, { weekday: 'long' })
+  const weekday = previewWeekday(today)
   return {
     messages: previewMessages,
     counter: { values: calendarHours(today), unit: 'h', label: 'Hours this' },

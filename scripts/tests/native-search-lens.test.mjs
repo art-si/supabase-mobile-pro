@@ -21,7 +21,7 @@ const { glassTokens } = load('vendor/liquid-glass/controls/glass/tokens')
 const { preprocess } = createRequire(import.meta.url)('@dcloudio/uni-cli-shared/lib/preprocess')
 const component = coreSource('components/MobileSearch.vue')
 const { descriptor } = parse(component)
-const androidFlags = { APP:true, VUE3_VAPOR:true, APP_ANDROID:true }
+const androidFlags = { H5:false, APP:true, VUE3_VAPOR:true, APP_ANDROID:true }
 
 test('a native search trigger renders the prompt without creating an editable field', () => {
   for (const flags of [androidFlags, { APP:true, VUE3_VAPOR:true, APP_HARMONY:true }]) {
@@ -130,7 +130,11 @@ test('Android floating places clip the scrolling rows at the usable viewport and
   props.suggestionRoom = undefined
   systemInsets.value['--mobile-window-height'] = '1100px'
   assert.equal(layout.value.suggestions.maxHeight, '320px')
-  assert.match(source, /const \{ clip, leaving, canSelect \} = useNativeSearchReveal/)
+  assert.match(source, /const \{ clip, leaving, canSelect, centeredOffset \} = useNativeSearchReveal/)
+  assert.match(source, /chosenOffset = centeredOffset\(props\.suggestions/)
+  assert.match(source, /const returnOffset = ref\(0\)/)
+  assert.match(source, /Number\.isFinite\(chosenOffset\)/)
+  assert.doesNotMatch(source, /returnOffset\.value = (?:undefined|null)/)
   assert.match(source, /!canSelect\(props\.suggestions/)
   const template = preprocess(descriptor.template.content, flags, { type:'html' })
   assert.match(template, /<view v-if="expanded" class="mobile-search__suggestions"[\s\S]*?:style="suggestionSurface">\s*<scroll-view/)
@@ -346,6 +350,30 @@ test('an inset lens applies only to a plain search, leaves the rim on failed wri
   assert.equal(state.magnifier.value, '')
   scope.stop()
   assert.equal(timers.size, 0)
+})
+
+test('returning to a wider Android page preserves the circle and X on an old canvas', () => {
+  const { paintInputLens } = load('native-input-lens')
+  for (const [w,h] of [[840,220], [1080,220], [300,150], [344,80]]) {
+    const box = { width: 369, height: 80 }
+    const circles = [], arms = []
+    let sx = 1, sy = 1
+    const ctx = {
+      canvas: { width:w, height:h },
+      clearRect(){}, save(){}, restore(){}, translate(){}, beginPath(){}, moveTo(){}, closePath(){}, fill(){}, stroke(){},
+      scale(x,y) { sx *= x; sy *= y },
+      arc(x,y,r) { circles.push([r*sx*box.width/w,r*sy*box.height/h]) },
+      lineTo(x,y){ arms.push([Math.abs(x)*sx*box.width/w, Math.abs(y)*sy*box.height/h]) },
+      createLinearGradient(){ return { addColorStop(){} } }
+    }
+    const frame = { pull:1.25, softness:0, cross:1 }
+    assert.ok(paintInputLens(ctx, 46, frame, true, false, box))
+    assert.equal(circles.length, 3)
+    assert.ok(circles.every(([rx,ry])=>Math.abs(rx-24)<.001 && Math.abs(ry-24)<.001))
+    assert.equal(arms.length, 2)
+    assert.ok(arms.every(([x,y])=>Math.abs(x-5.2)<.001 && Math.abs(y-5.2)<.001))
+    assert.equal(paintInputLens(ctx, 46, frame, true, false, {width:0,height:0}), false)
+  }
 })
 
 test('a native search fallback paints the field and clear circle in one pass across sizes and themes', () => {

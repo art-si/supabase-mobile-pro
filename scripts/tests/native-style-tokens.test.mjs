@@ -10,7 +10,7 @@ async function loadNativeModule(name) {
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
   return import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'))
 }
-const { androidTextAdvances, resolveNativeStyleAliases, nativeWorkbenchMetrics, nativeWorkspaceLoginMetrics, nativeOperationMetrics, nativeReadingMetrics, nativeReadingStyle, nativeDockPalette } = await loadNativeModule('native-style-tokens')
+const { androidTextAdvances, resolveNativeStyleAliases, nativeWorkbenchMetrics, nativeWorkspaceLoginMetrics, nativeOperationMetrics, nativeFormMetrics, nativeReadingMetrics, nativeReadingStyle, nativeDockPalette } = await loadNativeModule('native-style-tokens')
 
 test('every shared variable-weight label follows the reading font even without an explicit weight on the page', async () => {
   const { nativeDisplayFonts } = await loadNativeModule('native-style-tokens')
@@ -71,6 +71,10 @@ test('Harmony operation forms resolve the web heading, label and picker sizes at
   ]) {
     const scale = { '--mobile-type-body': body + 'px', '--mobile-type-label': label + 'px', '--mobile-type-action': action + 'px' }
     const result = nativeOperationMetrics(scale, false, true)
+    const shared = nativeFormMetrics(scale)
+    assert.deepEqual({ ...result, ...shared }, result)
+    assert.equal(shared['--mobile-field-label-size'], field + 'px')
+    assert.equal(shared['--mobile-type-heading'], undefined)
     assert.equal(result['--mobile-type-heading'], body + 'px')
     assert.equal(result['--mobile-field-label-size'], field + 'px')
     assert.equal(result['--mobile-field-label-line-height'], Math.max(20, field * 1.4) + 'px')
@@ -101,6 +105,10 @@ test('Harmony operation grids preserve card tint, type scale and independent acc
   assert.equal(nativeOperationMetrics({}, true)['--mobile-metric-edge'], '#d1d1d6')
   assert.equal(account['--mobile-account-inset'], '16px')
   assert.equal(account['--mobile-business-account-stack'], '20px')
+  assert.equal(account['--mobile-stack-gap'], account['--mobile-business-account-stack'])
+  assert.equal(account['--mobile-glass-card-stroke'], '1px')
+  assert.equal(account['--mobile-account-detail-gap'], '4px')
+  assert.equal(card['--mobile-glass-card-stroke'], undefined)
   assert.equal(account['--mobile-heading-ink'], palette['--mobile-workspace-muted'])
   assert.equal(account['--mobile-account-detail-size'], palette['--mobile-type-name'])
 })

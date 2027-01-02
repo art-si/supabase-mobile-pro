@@ -172,7 +172,7 @@ const buttonKeyup = computed(() => delegateButtonKeys.value ? undefined :
   <!-- #ifdef APP && VUE3-VAPOR -->
   <view
     class="mobile-action"
-    :class="{ 'mobile-action--auth': variant === 'auth', 'mobile-action--auth-secondary': variant === 'auth' && tone !== 'primary', 'mobile-action--link': variant === 'link', 'mobile-action--danger': tone === 'danger', 'mobile-action--primary': tone === 'primary' && variant !== 'link' && variant !== 'auth', 'mobile-action--auth-filled': tone === 'primary' && variant === 'auth', 'mobile-action--icon': variant === 'icon', 'mobile-action--card': variant === 'card', 'mobile-action--row': variant === 'row', 'mobile-action--block': block, 'mobile-action--lens': lens && variant !== 'icon', 'mobile-action--frost': lens && glassMaterial === 'clear' && variant !== 'icon', 'mobile-action--capsule': glass && variant !== 'link' && variant !== 'icon' && (tone === 'primary' || (block && glassMaterial === 'clear')), 'mobile-action--clear': block && variant !== 'link' && glassMaterial === 'clear', 'mobile-action--nowrap': wrap === false, 'mobile-action--disabled': disabled, 'mobile-action--busy': loading || ariaBusy, 'mobile-action--icon-label': leadingIcon && label }"
+    :class="{ 'mobile-action--auth': variant === 'auth', 'mobile-action--auth-secondary': variant === 'auth' && tone !== 'primary', 'mobile-action--icon-label': leadingIcon && label, 'mobile-action--link': variant === 'link', 'mobile-action--danger': tone === 'danger', 'mobile-action--primary': tone === 'primary' && variant !== 'link' && variant !== 'auth', 'mobile-action--auth-filled': tone === 'primary' && variant === 'auth', 'mobile-action--icon': variant === 'icon', 'mobile-action--card': variant === 'card', 'mobile-action--row': variant === 'row', 'mobile-action--block': block, 'mobile-action--lens': lens && variant !== 'icon', 'mobile-action--frost': lens && glassMaterial === 'clear' && variant !== 'icon', 'mobile-action--capsule': glass && variant !== 'link' && variant !== 'icon' && (tone === 'primary' || (block && glassMaterial === 'clear')), 'mobile-action--clear': block && variant !== 'link' && glassMaterial === 'clear', 'mobile-action--nowrap': wrap === false, 'mobile-action--disabled': disabled, 'mobile-action--busy': loading || ariaBusy }"
     role="button"
     :tabindex="disabled ? -1 : 0"
     :aria-disabled="!!disabled || !!loading || !!ariaDisabled"
@@ -371,6 +371,9 @@ const buttonKeyup = computed(() => delegateButtonKeys.value ? undefined :
   border-width: 0;
   border-radius: 0;
   background-color: transparent;
+  /* #ifdef APP && VUE3-VAPOR */
+  min-height: var(--mobile-action-link-height, 44px);
+  /* #endif */
   /* #ifndef APP && VUE3-VAPOR */
   min-width: max(44px, var(--mobile-action-link-min-width, 44px)) !important;
   min-height: max(44px, var(--mobile-action-link-height, 44px)) !important;

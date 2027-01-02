@@ -92,10 +92,12 @@ test('reduced sheets and anchored menus settle without a timer and keep the pres
   for (const anchored of [false, true]) {
     const nativePresented = ref(false), nativeMounted = ref(false), nativeRaised = ref(false)
     const reducedMotion = ref(false), menuTransform = ref('scale(.1)')
-    const events = []
+    const events = [], releases = []
     let reduced = true, scheduled = 0
     scope.run(() => load('let menuMotion\n' + presentation, {}, {
       watch, nextTick, nativePresented, nativeMounted, nativeRaised, reducedMotion, menuTransform,
+      nativeOverlayHost: { selector: '#workspace' }, sheetSurfaceId: 'surface',
+      releaseGlassSheetEditor(sheet, page) { releases.push([sheet, page, nativeMounted.value]) },
       fluid: 'travel', animateSheet: computed(() => !reducedMotion.value), props: { opening: 'stretch' },
       nativeAnchor: ref(anchored ? {} : null), bottomDrawer: ref(!anchored),
       bindGlass: () => reduced ? 0 : 1, emit(name) { if (name !== 'menu-frame') events.push(name) },
@@ -111,6 +113,7 @@ test('reduced sheets and anchored menus settle without a timer and keep the pres
       assert.equal(scheduled, 0)
     }
     assert.deepEqual(events, ['after-enter', 'after-leave'])
+    assert.deepEqual(releases, [['surface', 'workspace', true]])
     reduced = false
     nativePresented.value = true
     await nextTick()

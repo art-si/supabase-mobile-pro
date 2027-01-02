@@ -33,6 +33,19 @@ function fixture(t, example, messages) {
   return { ...state, sweeps, stop, advance:ms => t.mock.timers.tick(ms) }
 }
 
+test('the date reel first announces a changed value and never its default', async t => {
+  const { dateISO, timeISO, when } = fixture(t, 'glass-date-reel-basic')
+  await vue.nextTick()
+  assert.equal(when.value, '')
+  dateISO.value = '2027-01-04'
+  timeISO.value = '10:15'
+  await vue.nextTick()
+  assert.equal(when.value, preview.previewDateTime('2027-01-04', '10:15'))
+  timeISO.value = ''
+  await vue.nextTick()
+  assert.equal(when.value, '')
+})
+
 test('an alert remembers the opt-out only after confirmation, never after cancel', t => {
   const { removeSample, confirmRemoval, editing, removed, suppress } = fixture(t,'glass-dialog-alert')
   removeSample()

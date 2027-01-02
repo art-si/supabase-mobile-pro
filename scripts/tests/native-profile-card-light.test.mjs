@@ -85,7 +85,9 @@ test('the actual rim observes a collapsed card before the 2D context is availabl
     const deps = {
       vue: { ...Vue, getCurrentInstance: () => ({uid:1}), onMounted(fn) { mount = fn },
         onBeforeUnmount(fn) { unmount = fn }, inject: key => key === 'moving' ? moving : null },
-      '../native-glass-return': evaluate('native-glass-return.ts', () => ({ onPageShow() {}, onPageHide() {} })),
+      '../native-glass-return': evaluate('native-glass-return.ts', () => ({
+        getCurrentInstance: () => null, onPageShow() {}, onPageHide() {}
+      })),
       '../native-motion': { tabPanelMoving: 'moving' },
       '../native-glass-surface': { ...surface, paintNativeSurface(_ctx,w,h) { paints.push([w,h]); return true } },
       '../native-glass-tracks': { openTrackCanvas(_id,_owner,ready) { if (height > 0) pending.push(ready) } }
@@ -197,7 +199,7 @@ test('load errors share the reading surface only in standalone glass panels', ()
   assert.ok(stops[1] > 0 && stops[1] < stops[2] && stops[2] < stops[3])
   assert.ok(stops[3] <= 0x1a / 255, 'The inner shade stays within the H5 #16173a1a tint')
 })
-const { paintNativeSurface } = evaluate('native-glass-surface.ts', name => {
+const { paintNativeSurface, lightFrostedPaper, lightFrostedTint } = evaluate('native-glass-surface.ts', name => {
   if (name === './glass-surface') return material
   if (name === './glass-press-gradient') return { pressGradient: () => assert.fail('A static card must not start press lighting') }
   assert.fail('Unexpected import: ' + name)
@@ -228,6 +230,90 @@ function draw(width, dark, cardLight) {
   assert.equal(stack.length, 0)
   return layers
 }
+
+test('the Android card hands the exact painted gradients to one view and never opens a canvas', async () => {
+  const source = src('components/MobileGlassRim.vue')
+  const script = source.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
+  const code = ts.transpileModule(glassScript(script + '\nexport { cardLayer, painted }', 'APP_ANDROID'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  }).outputText
+  const setup = Function('exports', 'require', 'defineProps', 'uni', 'setTimeout', 'clearTimeout', code)
+  const scope = Vue.effectScope(), calls = [], canvas = [], timers = new Set()
+  const props = Vue.reactive({ card: true })
+  const palette = Vue.ref({ '--mobile-workspace-accent':'#0F6B5B' })
+  let mount, unmount, resize, width = 361, result = 0, detached = 0
+  const layer = { getBoundingClientRect: () => ({ width, height: 220 }) }
+  const deps = {
+    vue: { ...Vue, getCurrentInstance: () => ({ uid: 7 }), onMounted(fn) { mount = fn },
+      onBeforeUnmount(fn) { unmount = fn }, inject: key => key === 'palette' ? palette : null },
+    '../system-insets': { systemInsetsKey: 'palette' },
+    '../native-glass-return': { useNativeGlassReturn() {} },
+    '../native-glass-tracks': { openTrackCanvas(id) { canvas.push(id) } },
+    '../glass-surface': material,
+    '../native-glass-surface': { lightFrostedTint, observeCardCanvas(view, _initial, redraw) {
+      assert.equal(view, layer)
+      resize = redraw
+      return () => detached++
+    } },
+    '../glass-bridge': { updateGlassCard(...args) { calls.push(args); return result } }
+  }
+  const api = {}
+  scope.run(() => setup(api, key => deps[key] || {}, () => props, { getElementById: () => layer },
+    fn => { timers.add(fn); return fn }, fn => timers.delete(fn)))
+  const verify = dark => {
+    const [face, edge] = draw(width, dark, props.cardLight)
+    const [id, rgb, x, y, r, squash, stop, alpha, cx, cy, radius, solid, opacity] = calls.at(-1)
+    assert.equal(id, 'glass-rim-7-card')
+    assert.equal(rgb, dark ? 0x79CEB8 : 0x0F6B5B)
+    for (const [actual, expected] of [[x, face.x], [y, face.y], [r, face.rx], [squash * r, face.ry],
+      [stop, face.stops.at(-2)[0]], [alpha, face.alpha], [cx, edge?.x ?? 0], [cy, edge?.y ?? 0],
+      [radius, edge?.rx ?? 0], [solid, edge?.stops.at(-2)[0] ?? 0], [opacity, edge?.alpha ?? 0]]) {
+      assert.ok(Math.abs(actual - expected) < 1e-8, actual + ' vs ' + expected)
+    }
+    assert.equal(api.painted.value, true)
+    assert.equal(timers.size, 0)
+    assert.deepEqual(canvas, [])
+  }
+  mount()
+  assert.equal(api.painted.value, false)
+  assert.equal(timers.size, 1)
+  result = 1
+  for (const fn of [...timers]) { timers.delete(fn); fn() }
+  verify(false)
+  width = 288
+  resize()
+  verify(false)
+  props.frost = true
+  await Vue.nextTick()
+  const face = calls.at(-1)
+  assert.equal(face[1], lightFrostedTint('#0F6B5B'))
+  assert.notEqual(face[1], 0x0F6B5B)
+  assert.equal(face[7], .52)
+  assert.equal(face[12], .32)
+  assert.deepEqual(canvas, [])
+  palette.value = { '--mobile-workspace-accent': '#5145bf' }
+  await Vue.nextTick()
+  const tint = calls.at(-1)[1]
+  assert.equal(tint, lightFrostedTint('#5145bf'))
+  assert.equal(tint & 255, 255)
+  assert.equal(lightFrostedPaper('#5145bf'), 'rgb(' + [tint >> 16, (tint >> 8) & 255, tint & 255].join(',') + ')')
+  palette.value = { '--mobile-workspace-accent':'#79CEB8', '--mobile-glass-track':'#34353b' }
+  await Vue.nextTick()
+  verify(true)
+  props.cardLight = 'focused-corner'
+  await Vue.nextTick()
+  verify(true)
+  result = -1
+  resize()
+  await Vue.nextTick()
+  assert.equal(detached, 1)
+  assert.equal(api.cardLayer.value, '')
+  assert.deepEqual(canvas, ['glass-rim-7'])
+  unmount()
+  scope.stop()
+  assert.equal(detached, 2)
+  assert.equal(timers.size, 0)
+})
 
 // Analytic alpha at representative blank strips, using the gradients recorded
 // from the real painter. This is not a native raster or screenshot comparison.

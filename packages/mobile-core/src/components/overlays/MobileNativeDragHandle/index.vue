@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { shallowRef, watch } from 'vue'
+import { onBeforeUnmount, shallowRef, watch } from 'vue'
 import { beginNativeDrag, moveNativeDrag, type DragBounds, type DragPoint, type DragPointer, type NativeDrag } from '../../../utils/platform/native/interaction/native-drag'
 
 defineOptions({ options: { virtualHost: true, styleIsolation: 'apply-shared' } })
@@ -48,8 +48,11 @@ function end(event: DragTouchEvent) {
   if (!drag) return
   const point = Array.from(event.changedTouches || []).find(touch => (touch.identifier ?? 0) === drag!.pointer.id)
   if (point) move({ touches: [point] })
-  if (point || !event.touches?.length) finish(false)
+  // Vapor can report the ending finger in touches and omit changedTouches.
+  // This handle permits exactly one contact. Always settle it on touchend.
+  finish(!point && !!event.changedTouches?.length)
 }
+onBeforeUnmount(() => finish(true))
 watch(() => props.modelValue, value => { if (!drag) position.value = { ...value } })
 watch(() => props.disabled, value => { if (value) finish(true) })
 </script>

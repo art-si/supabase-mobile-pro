@@ -211,7 +211,7 @@ onBeforeUnmount(() => release?.())
 .glass-native__text { flex-shrink:0; line-height:20px; font-weight:600; }
 .glass-native__text--static { font-weight:500; }
 .glass-native__word { overflow:hidden; flex-direction:row; align-items:center; flex-shrink:0; }
-.glass-buttons__item { display:flex; flex-direction:row; align-items:center; justify-content:center; flex:1; min-width:0; min-height:46px; padding:6px; border-radius:22px; background-color:transparent; }
+.glass-buttons__item { display:flex; box-sizing:border-box; flex-direction:row; align-items:center; justify-content:center; flex:1; min-width:0; min-height:46px; padding:0 6px; border-radius:22px; background-color:transparent; }
 .glass-buttons--clear { border:1px solid var(--mobile-workspace-line); box-shadow:0 1px 3px rgba(0,0,0,.1); }
 .glass-buttons__rule { flex-shrink:0; align-self:center; width:1px; height:16px; background-color:var(--mobile-workspace-ink); opacity:.2; }
 .glass-buttons__text--paired { margin-left:4px; flex-shrink:1; min-width:0; }

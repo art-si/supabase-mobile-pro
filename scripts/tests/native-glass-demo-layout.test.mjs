@@ -22,6 +22,26 @@ function setup(source, expose, env) {
   return api
 }
 
+test('native scenes size to the safe viewport like the H5 gallery, including button scenes', () => {
+  const theme = ref({})
+  const sizeFor = example => setup(fragment(demo, 'const sceneHeight =', 'const layouts ='), 'sceneHeight', { theme, example }).sceneHeight
+  const sceneHeight = sizeFor('glass-button-basic')
+  assert.equal(sizeFor('glass-accordion-basic').value, '560px')
+  function height(window, top, bottom) {
+    theme.value = {
+      '--mobile-window-height': window + 'px',
+      '--mobile-safe-top': top + 'px',
+      '--mobile-safe-bottom': bottom + 'px',
+    }
+    return parseFloat(sceneHeight.value)
+  }
+  assert.equal(height(825, 34, 0).toFixed(2), '435.05')
+  assert.equal(height(853, 34, 28), height(825, 34, 0))
+  assert.equal(height(568, 32, 0), 340)
+  assert.equal(height(1200, 44, 24), 560)
+  assert.doesNotMatch(read('MobileNativeGlassButtons'), /\.buttons\s*\{[^}]*min-height\s*:/)
+})
+
 test('native gallery lets the scene reach the page gutters and the picker cast its shadow', () => {
   const browser = read('MobileHarmonyExamples')
   assert.match(browser, /<MobileSelect\b[^>]*class="example-browser__picker"/)
@@ -62,10 +82,11 @@ test('inline sharing stays within the album and keeps the normal dialog and aler
     const flags = { APP:true, VUE3_VAPOR:true, [target]:true }
     const props = reactive({ nativeInline:true, alert:false })
     const layout = fragment(dialog,'const noticeLayout =','const messageId =')
-    const scrim = fragment(dialog,'const scrimStyle =','function close').replace(/\/\/ #endif\s*$/, '')
+    const scrim = fragment(dialog,'let singleFrame =','function close').replace(/\/\/ #endif\s*$/, '')
     const source = preprocess(layout + '\n' + scrim,flags,{ type:'js' })
     const { panelSize, scrimStyle } = setup(source,'panelSize, scrimStyle',{
-      props, glass:ref(true), fluid:false, display:false, fadeDuration:ref(150), nativeZIndex:ref(70),
+      props, glass:ref(true), fluid:false, display:false, reduced:ref(false), expanded:ref(true),
+      fadeDuration:ref(150), nativeZIndex:ref(70),
       insets:ref({ '--mobile-window-width':'393px', '--mobile-window-height':'800px' }),
     })
     assert.equal(panelSize.value.width,'100%')
@@ -75,7 +96,8 @@ test('inline sharing stays within the album and keeps the normal dialog and aler
     props.nativeInline = false
     assert.equal(panelSize.value.width,393 * .84 + 'px')
     assert.equal(scrimStyle.value.position,'fixed')
-    assert.equal(scrimStyle.value.zIndex,69)
+    assert.equal(scrimStyle.value.zIndex, target === 'APP_ANDROID' ? 70 : 69)
+    assert.equal(scrimStyle.value.opacity,1)
     props.alert = true
     assert.equal(panelSize.value.width,'320px')
   }
@@ -124,7 +146,7 @@ test('subscription follows its own width and cancels the validation movement on 
   const message = ref('')
   let width = 447, reduced = false
   const source = fragment(demo,'const subscriptionId =','const gridStyle =') +
-    fragment(demo,'const animateEmail =','const when =')
+    fragment(demo,'const animateEmail =','const renameFocus =')
   const state = scope.run(()=>setup(source,'measureSubscription,wideSubscription,animateEmail,hintPhase,emailOffset',{
     example:'glass-input-basic', owner:{uid:1}, theme:ref({}), onMounted:fn=>fn(),
     uni:{ getElementById:()=>({getBoundingClientRect:()=>({width})}) },

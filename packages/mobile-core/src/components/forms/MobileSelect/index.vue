@@ -77,7 +77,7 @@ const triggerPill = computed(() => {
   // The web glass rule overrides the ordinary pill for a single value.
   // Keep the taller two-part row and let MobilePickerTrigger size the lens.
   // #ifdef APP && VUE3-VAPOR
-  if (glass.value && !props.inlineLabel && !props.compact && !props.iconOnly && !props.disabled) return false;
+  if (glass.value && !props.inlineLabel && !props.compact && !props.iconOnly) return false;
   // #endif
   return props.pill;
 });
@@ -778,6 +778,11 @@ function clearSelection() {
 }
 /* #endif */
 .mobile-select__hint {
+  /* #ifdef APP && VUE3-VAPOR */
+  // The empty value uses the H5 text line box, not a 40px editor.
+  min-height: 24px;
+  line-height: 1.5;
+  /* #endif */
   font-size: var(--mobile-type-body, 16px);
   color: var(--mobile-workspace-muted);
 }

@@ -3,6 +3,28 @@ export type NativeMapRegion = { southwest: NativeMapLocation; northeast: NativeM
 export type NativeMapProvider = 'tencent' | 'amap'
 export const configuredNativeMapProvider = 'tencent' as NativeMapProvider
 
+/** Bound the visible frame, excluding the part of a tilted SDK surface
+ * that extends above and below the viewport. Reject partial or wrapped reads. */
+export async function visibleMapRegion(width: number, height: number,
+  fromScreen: (point: { x: number; y: number }) => Promise<NativeMapLocation | undefined>): Promise<NativeMapRegion | undefined> {
+  if (![width, height].every(n => Number.isFinite(n) && n > 0)) return
+  const corners = await Promise.all([
+    fromScreen({ x: 0, y: 0 }), fromScreen({ x: width, y: 0 }),
+    fromScreen({ x: 0, y: height }), fromScreen({ x: width, y: height })
+  ])
+  let west = 180, east = -180, south = 90, north = -90
+  for (const point of corners) {
+    if (!point || !Number.isFinite(point.longitude) || !Number.isFinite(point.latitude)
+        || Math.abs(point.longitude) > 180 || Math.abs(point.latitude) > 90) return
+    west = Math.min(west, point.longitude)
+    east = Math.max(east, point.longitude)
+    south = Math.min(south, point.latitude)
+    north = Math.max(north, point.latitude)
+  }
+  if (east <= west || north <= south || east - west > 180) return
+  return { southwest: { longitude: west, latitude: south }, northeast: { longitude: east, latitude: north } }
+}
+
 /** Match the horizontal span of a flat, north-up web overview. The native
  * SDK can use a different number of logical pixels per tile at the same zoom.
  * Only supply a settled viewport at the requested scale. */
@@ -54,7 +76,38 @@ export function createNativeMapRegionEvents(provider: NativeMapProvider, emit: (
   return { handle, reset }
 }
 
-/** Bound initialization, including a callback already queued before cancellation. */
+// #ifdef APP-ANDROID
+/** AMap cancels an animated recenter when another camera instruction arrives.
+ * Let the provider finish moving, then apply only the last requested pitch.
+ * A no-op move may not emit an end event, so bound the wait in that case. */
+export function createNativeMapPitch(apply: (tilted: boolean) => void) {
+  let moving = false
+  let pending: boolean | undefined
+  const deadline = createNativeMapLoadDeadline(finish, 1000)
+  function begin() {
+    moving = true
+    deadline.start()
+  }
+  function reset() {
+    deadline.cancel()
+    moving = false
+    pending = undefined
+  }
+  function finish() {
+    if (!moving) return
+    const tilted = pending
+    reset()
+    if (tilted !== undefined) apply(tilted)
+  }
+  function request(tilted: boolean) {
+    if (moving) pending = tilted
+    else apply(tilted)
+  }
+  return { begin, finish, request, reset }
+}
+// #endif
+
+/** Bound initialization or camera movement, including a callback already queued before cancellation. */
 export function createNativeMapLoadDeadline(onTimeout: () => void, milliseconds = 15000) {
   let timer: ReturnType<typeof setTimeout> | undefined
   let generation = 0

@@ -1,7 +1,15 @@
 package uts.sdk.modules.mobileProGlass;
 
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Picture;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.PictureDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.util.Log;
@@ -15,8 +23,7 @@ import java.util.WeakHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
-/** Paint the four lights on the ordinary wash container. Its canvas child
- * remains the independent fallback, behind every interactive control. */
+/** Paint both the first frame and the dithered material on one ordinary view. */
 public final class GlassWash {
     private static final int MAX_PIXELS = 2 * 1024 * 1024;
     private static final Executor worker = Executors.newSingleThreadExecutor();
@@ -42,7 +49,8 @@ public final class GlassWash {
     public static int update(View host, int width, int height, int base, String layers) {
         // Older consumers may still pass their canvas ID. A TextureView
         // cannot display an ordinary View foreground or background.
-        if (host instanceof TextureView || host instanceof SurfaceView || host.getHandler() == null) return -1;
+        if (host instanceof TextureView || host instanceof SurfaceView) return -1;
+        if (host.getHandler() == null) return 0;
         if (width <= 0 || height <= 0 || (long) width * height > MAX_PIXELS ||
                 layers == null || layers.length() > 2048) {
             synchronized (requests) { requests.remove(host); }
@@ -51,12 +59,45 @@ public final class GlassWash {
         }
         String key = width + "/" + height + "/" + base + "/" + layers;
         synchronized (requests) { requests.put(host, key); }
-        host.post(() -> {
+        return host.post(() -> {
             if (!host.isAttachedToWindow() || !current(host, key)) return;
             Grid grid = measure(host, width, height);
+            if (!mounted.containsKey(host)) {
+                try {
+                    preview(host, grid, new Raster(grid, base, layers, width, height));
+                } catch (RuntimeException error) {
+                    Log.w("ProGlass", "Using the page colour until the wash is ready", error);
+                }
+            }
             worker.execute(() -> paint(host, key, grid, width, height, base, layers));
-        });
-        return 1;
+        }) ? 1 : 0;
+    }
+
+    // Vector lights cost four gradients, independent of the size of the screen.
+    // Keep them visible if the asynchronous bitmap cannot be installed.
+    private static void preview(View host, Grid grid, Raster image) {
+        int w = host.getWidth() + grid.dx, h = host.getHeight() + grid.dy;
+        if (w <= 0 || h <= 0) return;
+        Picture picture = new Picture();
+        Canvas canvas = picture.beginRecording(w, h);
+        try {
+            canvas.scale((float) w / image.width, (float) h / image.height);
+            Paint paint = new Paint();
+            double[] a = image.lights;
+            for (int i = 0; i < a.length; i += 8) {
+                int color = Color.argb((int) Math.round(255 * a[i + 4]),
+                        (int) a[i + 5], (int) a[i + 6], (int) a[i + 7]);
+                paint.setShader(new RadialGradient(0, 0, 1, color, color & 0xffffff, Shader.TileMode.CLAMP));
+                canvas.save();
+                canvas.translate((float) a[i], (float) a[i + 1]);
+                canvas.scale((float) a[i + 2], (float) a[i + 3]);
+                canvas.drawRect(-1, -1, 1, 1, paint);
+                canvas.restore();
+            }
+        } finally {
+            picture.endRecording();
+        }
+        mount(host, new PictureDrawable(picture), grid);
     }
 
     // A rounded window height minus two separately rounded insets can be a
@@ -151,7 +192,7 @@ public final class GlassWash {
         synchronized (requests) { return requests.get(host) == key; }
     }
 
-    private final BitmapDrawable material;
+    private final Drawable material;
     private final View.OnLayoutChangeListener layout;
     private final View.OnAttachStateChangeListener attachment = new View.OnAttachStateChangeListener() {
         public void onViewAttachedToWindow(View view) {}
@@ -161,9 +202,8 @@ public final class GlassWash {
         }
     };
 
-    private GlassWash(View host, Bitmap bitmap, Grid grid) {
-        material = new BitmapDrawable(host.getResources(), bitmap);
-        material.setFilterBitmap(false);
+    private GlassWash(View host, Drawable drawable, Grid grid) {
+        material = drawable;
         material.setBounds(grid.left, grid.top, grid.left + host.getWidth() + grid.dx, grid.top + host.getHeight() + grid.dy);
         layout = (v, l, t, r, b, ol, ot, or, ob) ->
                 material.setBounds(grid.left, grid.top, grid.left + r - l + grid.dx, grid.top + b - t + grid.dy);
@@ -176,19 +216,28 @@ public final class GlassWash {
         if (handler == null) return;
         handler.post(() -> {
             if (!current(host, key)) return;
-            remove(host);
-            if (bitmap == null || !host.isAttachedToWindow()) return;
-            try {
-                GlassWash next = new GlassWash(host, bitmap, grid);
-                mounted.put(host, next);
-                host.addOnAttachStateChangeListener(next.attachment);
-                host.addOnLayoutChangeListener(next.layout);
-                host.getOverlay().add(next.material);
-            } catch (RuntimeException error) {
+            if (key == null || !host.isAttachedToWindow()) {
                 remove(host);
-                Log.w("ProGlass", "Using the canvas wash", error);
+                return;
+            }
+            if (bitmap == null) return;
+            try {
+                BitmapDrawable drawable = new BitmapDrawable(host.getResources(), bitmap);
+                drawable.setFilterBitmap(false);
+                mount(host, drawable, grid);
+            } catch (RuntimeException error) {
+                Log.w("ProGlass", "Using the gradient wash", error);
             }
         });
+    }
+
+    private static void mount(View host, Drawable drawable, Grid grid) {
+        GlassWash next = new GlassWash(host, drawable, grid);
+        host.getOverlay().add(next.material);
+        remove(host);
+        mounted.put(host, next);
+        host.addOnAttachStateChangeListener(next.attachment);
+        host.addOnLayoutChangeListener(next.layout);
     }
 
     private static void remove(View host) {

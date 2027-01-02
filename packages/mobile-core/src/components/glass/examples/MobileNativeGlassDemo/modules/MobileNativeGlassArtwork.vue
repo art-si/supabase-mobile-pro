@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { createGlassPreview, reactExampleContentKey } from '../../../../../utils/glass/models/glass-preview'
+import { createGlassPreview, previewWeekday, reactExampleContentKey } from '../../../../../utils/glass/models/glass-preview'
 import { computed, getCurrentInstance, inject, nextTick, onMounted, ref, watch } from 'vue'
 import { onPageHide, onPageShow } from '@dcloudio/uni-app'
 import { systemInsetsKey } from '../../../../../composables/layout/system-insets'
@@ -35,7 +35,7 @@ const layout = computed(()=>artworkLayout(measured.value || viewport.value-40,vi
 watch(viewport,()=>nextTick(measure),{flush:'post'})
 const today = new Date()
 const { card, ring: arc, bar, gauges, legend, badges: labels, rows } = inject(reactExampleContentKey, undefined) ?? createGlassPreview(today)
-const weekday = today.toLocaleDateString(undefined,{weekday:'long'})
+const weekday = previewWeekday(today)
 
 const weather = computed(()=>weatherImages(ink.value))
 const wallpaper = computed(()=>wallpaperImage(layout.value.wallpaper,layout.value.wallpaperHeight))

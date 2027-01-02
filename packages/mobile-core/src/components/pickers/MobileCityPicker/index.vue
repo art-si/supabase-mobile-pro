@@ -4,7 +4,7 @@ import MobileAction from '../../actions/MobileAction/index.vue'
 import MobileControlRow from '../../forms/MobileControlRow/index.vue'
 // #endif
 import { preventActionKey, activateButtonKey } from '../../../utils/forms/action-keyboard'
-import { computed, getCurrentInstance, ref, watch } from 'vue'
+import { computed, getCurrentInstance, nextTick, ref, watch } from 'vue'
 import { onHide } from '@dcloudio/uni-app'
 import MobileIcon from '../../base/MobileIcon/index.vue'
 import MobilePickerTrigger from '../MobilePickerTrigger/index.vue'
@@ -34,6 +34,18 @@ const props = defineProps<{
 const model = defineModel<string>({ default: '' })
 const opened = ref(false), query = ref(''), keyword = ref(''), provinceId = ref(''), cityId = ref(''), locating = ref(false), locationError = ref(''), keyboardHeight = ref(0)
 const triggerId = props.field || `mobile-city-${getCurrentInstance()?.uid}`
+const listId = triggerId + '-options'
+const scrollTarget = ref('')
+// Changing level or filtering reuses the same sheet scrollport. Reset it
+// after the new rows mount, including two consecutive trips to the top.
+watch([provinceId, cityId, keyword], async (_, __, onCleanup) => {
+  scrollTarget.value = ''
+  if (!opened.value) return
+  let current = true
+  onCleanup(() => { current = false })
+  await nextTick()
+  if (current && opened.value) scrollTarget.value = listId
+})
 const districtMode = computed(() => props.depth === 'district')
 const provinces = computed(() => [...new Map(props.cities.map(city => [city.provinceId,{ id: city.provinceId, name: city.province }])).values()])
 // #ifdef APP && VUE3-VAPOR
@@ -89,10 +101,10 @@ async function locateCurrent() {
   <!-- #ifdef APP && VUE3-VAPOR -->
   <view class="mobile-city-picker" :class="{ 'is-compact': compact }">
     <MobilePickerTrigger :id="triggerId" :value="districtMode ? currentLabel || selected?.name : selected?.name || currentLabel" :placeholder="placeholder || (districtMode ? '选择省、市、区县' : '选择城市')" :compact="compact" :label="label" :expanded="opened" :disabled="(disabled) || undefined" :aria-controls="opened ? `${triggerId}-dialog` : undefined" @click="opened = true" />
-    <MobileBottomSheet picker v-model="opened" :title="label" :close-label="districtMode ? '关闭地区选择' : '关闭城市选择'" :trigger-id="triggerId" :dialog-id="`${triggerId}-dialog`" :keyboard-height="keyboardHeight" :body-height="380" root-portal :z-index="180">
-      <template #toolbar><MobileSearch liquid v-model="query" :name="`${triggerId}-search`" :label="districtMode ? '搜索地区' : '搜索城市'" :placeholder="districtMode ? '搜索省、市或区县' : '搜索城市或省份'" live :debounce="0" fit-keyboard @search="keyword = $event" @keyboard="keyboardHeight = $event" /></template>
-      <view class="mobile-city-picker__body">
-        <MobileAction v-if="props.locate" class="mobile-action mobile-city-picker__locate" :disabled="(locating) || undefined" :aria-label="locating ? (districtMode ? '正在定位地区…' : '正在定位城市…') : locateLabel || (districtMode ? '定位当前地区' : '定位当前城市')" @click="locateCurrent" role="button" :tabindex="(locating) ? -1 : 0" :aria-disabled="!!((locating))" hover-class="mobile-action--pressed"><MobileIcon name="locate" size="20px" /><view class="mobile-city-picker__name mobile-city-picker__name--locate"><text class="mobile-city-picker__label mobile-city-picker__label--locate">{{ locating ? (districtMode ? '正在定位地区…' : '正在定位城市…') : locateLabel || (districtMode ? '定位当前地区' : '定位当前城市') }}</text><text v-if="locatedLabel" class="mobile-city-picker__caption mobile-city-picker__caption--secondary">{{ locatedLabel }}</text></view></MobileAction>
+    <MobileBottomSheet picker content-insets glass-controls :initial-snap="0.75" v-model="opened" :title="label" :close-label="districtMode ? '关闭地区选择' : '关闭城市选择'" :trigger-id="triggerId" :dialog-id="`${triggerId}-dialog`" :keyboard-height="keyboardHeight" :body-height="380" :body-scroll-target="scrollTarget" root-portal :z-index="180">
+      <template #toolbar><MobileSearch liquid v-model="query" :name="`${triggerId}-search`" :label="districtMode ? '搜索地区' : '搜索城市'" :placeholder="districtMode ? '搜索省、市或区县' : '搜索城市或省份'" live :debounce="0" fit-keyboard :clear-focus-active="opened && !disabled" @search="keyword = $event" @keyboard="keyboardHeight = $event" /></template>
+      <view :id="listId" class="mobile-city-picker__body">
+        <MobileAction v-if="props.locate" class="mobile-action mobile-city-picker__locate" :disabled="(locating) || undefined" :aria-label="locating ? (districtMode ? '正在定位地区…' : '正在定位城市…') : locateLabel || (districtMode ? '定位当前地区' : '定位当前城市')" @click="locateCurrent" role="button" :tabindex="(locating) ? -1 : 0" :aria-disabled="!!((locating))" hover-class="mobile-action--pressed"><MobileIcon name="locate" size="20px" color="var(--mobile-workspace-accent, var(--tms-primary, #126f64))" /><view class="mobile-city-picker__name mobile-city-picker__name--locate"><text class="mobile-city-picker__label mobile-city-picker__label--locate">{{ locating ? (districtMode ? '正在定位地区…' : '正在定位城市…') : locateLabel || (districtMode ? '定位当前地区' : '定位当前城市') }}</text><text v-if="locatedLabel" class="mobile-city-picker__caption mobile-city-picker__caption--secondary">{{ locatedLabel }}</text></view></MobileAction>
         <text v-if="locationError" class="mobile-city-picker__message" role="alert">{{ locationError }}</text>
         <template v-if="!keyword.trim() && !provinceId">
           <view v-if="selected" class="mobile-city-picker__current"><text class="mobile-city-picker__caption mobile-city-picker__caption--current">当前选择</text><MobileAction class="mobile-action mobile-city-picker__city is-selected" :aria-label="`选择${selected.name}`" @click="choose(model)" role="button" tabindex="0" hover-class="mobile-action--pressed"><text class="mobile-city-picker__label mobile-city-picker__label--selected">{{ districtMode ? currentLabel || selected.name : selected.name }}</text><view class="mobile-city-picker__indicator"><MobileIcon name="check" size="20px" color="var(--mobile-workspace-accent, var(--tms-primary, #126f64))" /></view></MobileAction></view>
@@ -107,16 +119,20 @@ async function locateCurrent() {
           <text v-if="matches.length > choices.length" class="mobile-city-picker__message" role="status">匹配城市较多，请补充城市名称。</text>
         </template>
       </view>
-      <template v-if="clearable && (model || currentLabel)" #footer><MobileAction class="mobile-action mobile-city-picker__clear" @click="choose('')" role="button" tabindex="0" hover-class="mobile-action--pressed"><text class="mobile-city-picker__label mobile-city-picker__label--clear">清空城市</text></MobileAction></template>
+      <template v-if="clearable && (model || currentLabel)" #footer>
+        <MobileAction variant="link" class="mobile-city-picker__clear" block @click="choose('')">
+          <text class="mobile-city-picker__label mobile-city-picker__label--clear">清空城市</text>
+        </MobileAction>
+      </template>
     </MobileBottomSheet>
   </view>
   <!-- #endif -->
   <!-- #ifndef APP && VUE3-VAPOR -->
   <view class="mobile-city-picker" :class="{ 'is-compact': compact }">
     <MobilePickerTrigger :id="triggerId" :value="districtMode ? currentLabel || selected?.name : selected?.name || currentLabel" :placeholder="placeholder || (districtMode ? '选择省、市、区县' : '选择城市')" :compact="compact" :label="label" :expanded="opened" :disabled="(disabled) || undefined" :aria-controls="opened ? `${triggerId}-dialog` : undefined" @click="opened = true" />
-    <MobileBottomSheet picker v-model="opened" :title="label" :close-label="districtMode ? '关闭地区选择' : '关闭城市选择'" :trigger-id="triggerId" :dialog-id="`${triggerId}-dialog`" :keyboard-height="keyboardHeight" :body-height="380" root-portal :z-index="180">
+    <MobileBottomSheet picker v-model="opened" :title="label" :close-label="districtMode ? '关闭地区选择' : '关闭城市选择'" :trigger-id="triggerId" :dialog-id="`${triggerId}-dialog`" :keyboard-height="keyboardHeight" :body-height="380" :body-scroll-target="scrollTarget" root-portal :z-index="180">
       <template #toolbar><MobileSearch liquid v-model="query" :name="`${triggerId}-search`" :label="districtMode ? '搜索地区' : '搜索城市'" :placeholder="districtMode ? '搜索省、市或区县' : '搜索城市或省份'" live :debounce="0" fit-keyboard @search="keyword = $event" @keyboard="keyboardHeight = $event" /></template>
-      <view class="mobile-city-picker__body">
+      <view :id="listId" class="mobile-city-picker__body">
         <MobileAction variant="link" v-if="props.locate" class="mobile-action mobile-city-picker__locate" :disabled="(locating) || undefined" :aria-label="locating ? (districtMode ? '正在定位地区…' : '正在定位城市…') : locateLabel || (districtMode ? '定位当前地区' : '定位当前城市')" @click="locateCurrent"><MobileIcon name="locate" size="20px" /><view class="mobile-city-picker__name"><text class="mobile-city-picker__label mobile-city-picker__label--locate">{{ locating ? (districtMode ? '正在定位地区…' : '正在定位城市…') : locateLabel || (districtMode ? '定位当前地区' : '定位当前城市') }}</text><text v-if="locatedLabel" class="mobile-city-picker__caption">{{ locatedLabel }}</text></view></MobileAction>
         <text v-if="locationError" class="mobile-city-picker__message" role="alert">{{ locationError }}</text>
         <template v-if="!keyword.trim() && !provinceId">
@@ -150,6 +166,12 @@ async function locateCurrent() {
 .mobile-city-picker.is-compact { align-self: flex-start; flex-shrink: 1; }
 /* #endif */
 .mobile-city-picker__body { padding: 0 16px 16px; color: var(--mobile-workspace-ink,var(--tms-text)); }
+/* #ifdef APP && VUE3-VAPOR */
+.mobile-city-picker__body {
+  padding-left: var(--sheet-left, 16px);
+  padding-right: var(--sheet-right, 16px);
+}
+/* #endif */
 .mobile-city-picker__locate.mobile-action { display: flex; align-items: center;
 /* #ifndef APP && VUE3-VAPOR */
 --mobile-action-link-height: 52px;
@@ -203,19 +225,21 @@ overflow-wrap: anywhere;
 /* #endif */
 /* #ifdef APP && VUE3-VAPOR */
 .mobile-city-picker__locate, .mobile-city-picker__city, .mobile-city-picker__back, .mobile-city-picker__province { flex-direction: row; }
-.mobile-city-picker__locate.mobile-action { min-height: 32px; }
+.mobile-city-picker__locate.mobile-action { min-height: 32px; justify-content: center; }
 .mobile-city-picker__city.mobile-action { min-height: 31px; }
 .mobile-city-picker__province.mobile-action { min-height: 28px; }
 .mobile-city-picker__back.mobile-action { min-height: 32px; }
-.mobile-city-picker__clear.mobile-action { justify-content: flex-start; padding: 0; }
-.mobile-city-picker__name { flex: 1; }
-.mobile-city-picker__name--locate { margin-left: 10px; }
+.mobile-city-picker__clear.mobile-action { align-items: center; justify-content: center; min-height: 48px; padding: 0; }
+.mobile-city-picker__city .mobile-city-picker__name { flex: 1; }
+.mobile-city-picker__name--locate { flex-shrink: 1; margin-left: 10px; }
+.mobile-city-picker__name--locate .mobile-city-picker__caption { font-weight: 700; }
 .mobile-city-picker__caption--secondary { margin-top: 2px; }
 .mobile-city-picker__indicator { width: 20px; height: 20px; flex-shrink: 0; margin-left: 12px; align-items: center; justify-content: center; }
 .mobile-city-picker__back-icon { width: 18px; height: 18px; flex-shrink: 0; margin-right: 8px; align-items: center; justify-content: center; }
 .mobile-city-picker__label { flex-shrink: 1; font-size: var(--mobile-type-body, 16px); color: var(--mobile-workspace-ink, var(--tms-text, #172033)); line-height: 1.45; }
 .mobile-city-picker__label--selected { font-weight: 600; color: var(--mobile-workspace-accent, var(--tms-primary, #126f64)); }
 .mobile-city-picker__label--locate, .mobile-city-picker__label--clear { font-size: var(--mobile-type-action, 16px); color: var(--mobile-workspace-accent, var(--tms-primary, #126f64)); }
+.mobile-city-picker__label--locate, .mobile-city-picker__label--clear { font-weight: 700; line-height: 1.25; }
 .mobile-city-picker__label--back { font-size: var(--mobile-type-label, 14px); color: var(--mobile-workspace-accent, var(--tms-primary, #126f64)); }
 .mobile-city-picker__caption, .mobile-city-picker__message { font-size: var(--mobile-type-label, 13px); line-height: 1.5; color: var(--mobile-workspace-muted, #66738a); }
 /* #endif */

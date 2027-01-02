@@ -66,16 +66,16 @@ function apply() {
 
 <template>
   <MobileBottomSheet v-model="visible" title="自定义颜色" close-label="取消自定义颜色"
-    root-portal resizable tall header-actions material="glass" initial-focus=".color-editor__cancel"
+    root-portal resizable tall header-actions surface-variant="preferences" material="glass" initial-focus=".color-editor__cancel"
     :snap-points="[0.55, 0.8, 0.95]" :initial-snap="initialSnap" :keyboard-height="keyboard">
     <template #heading>
       <view class="color-editor__header">
-        <MobileAction variant="icon" glass-material="clear" class="color-editor__cancel"
+        <MobileAction variant="icon" glass-material="clear" native-round-icon class="color-editor__cancel"
           aria-label="取消自定义颜色" @click="visible = false">
           <MobileGlassIcon name="close" glyph="Cancel01" size="23px" />
         </MobileAction>
         <text class="color-editor__title" role="heading" aria-level="2">自定义颜色</text>
-        <MobileAction variant="icon" glass-material="clear" aria-label="应用颜色" @click="apply">
+        <MobileAction variant="icon" glass-material="clear" native-round-icon aria-label="应用颜色" @click="apply">
           <MobileCheckMark size="24px" color="var(--mobile-workspace-ink)" />
         </MobileAction>
       </view>
@@ -122,6 +122,10 @@ function apply() {
 .color-editor { display: flex; flex-direction: column; padding: 12px 16px 24px; }
 .color-editor__samples { width: 46%; flex-shrink: 1; min-width: 108px; max-width: 156px; }
 .color-editor__input { flex: 1; margin-left: 12px; min-width: 0; }
+/* #ifdef APP-ANDROID */
+/* The glass buttons cast a shadow and the validation ring is outside the field. */
+.color-editor__header, .color-editor__preview, .color-editor__input { overflow: visible; }
+/* #endif */
 .color-editor__modes {
   margin: 16px 0;
   /* #ifndef APP */

@@ -27,7 +27,7 @@ for (const platform of ['APP_ANDROID','APP_HARMONY']) {
   const selectSearch = compile(typeahead, platform, 'glassSelectResults', [])({})
   const locate = compile(anchor, platform, 'nativeAnchor,bridgeStyle,nativePanelFill', [
     'computed','ref','uni','systemInsets','props','equalColumnGap','popupGap','nativeVisible',
-    'controlGlass','getCurrentInstance','animateSheet','bridgeHeight','bridgeTop',
+    'controlGlass','sheetOwner','animateSheet','bridgeHeight','bridgeTop',
   ])
   const mount = compile(script('MobileGlassMenu'), platform,
     'open,layers,placement,compact,sheetSurface,menuHeight,choose,closeLayer,afterLeave,grouped,groupAnchor,groupStyle,rowStyle', [
@@ -41,7 +41,7 @@ for (const platform of ['APP_ANDROID','APP_HARMONY']) {
     const trigger = { left:40, top:120, width:160, height:48, ...rect }
     return locate({
       computed:vue.computed, ref:vue.ref, nativeVisible:vue.ref(true), controlGlass:vue.ref(glass),
-      animateSheet:vue.ref(motion), systemInsets:vue.ref(tokens), getCurrentInstance:() => ({ uid:7 }),
+      animateSheet:vue.ref(motion), systemInsets:vue.ref(tokens), sheetOwner:{ uid:7 },
       props:{ anchored:true, triggerId:'box', opening:menu ? 'grow' : 'stretch', bodyHeight:132,
         menuPlacement:menu && { width:176, inset:6, ...menu }, ...props },
       equalColumnGap:() => 12, popupGap:6, bridgeHeight:34, bridgeTop:(top, size, above, gap) => above ? top + size + gap - 24 : top - gap - 10,

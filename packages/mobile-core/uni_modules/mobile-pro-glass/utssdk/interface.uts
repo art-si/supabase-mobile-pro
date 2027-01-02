@@ -1,4 +1,6 @@
 export type ReadSystemTop = () => number
+export type ReleaseGlassSheetEditor = (sheet: string, workspace: string) => number
+export type UpdateGlassRim = (host: string, width: number, height: number, layers: string) => number
 
 export type ReadTabSlide = (ticket: number) => number
 export type UpdateTabSlide = (host: string, previous: string, next: string, direction: number,

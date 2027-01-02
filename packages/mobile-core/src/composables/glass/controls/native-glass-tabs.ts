@@ -44,6 +44,10 @@ export function useNativeGlassTabs(enabled:()=>boolean, selected:()=>number, cou
   const motion=tabMotion()
   const light=trackLight()
   const fade=ref(0)
+  // A post-flush selection can precede the first animation frame, especially
+  // when the surrounding form changes. Keep the resting mark at its origin
+  // until the moving lens takes over, then hand it off at the destination.
+  const restingIndex=ref<number>()
   const lens=shallowRef<ReturnType<typeof motion.lens>>(undefined)
   const live=ref(false)
   const style=ref({top:'0px',width:'0px',height:'0px'})
@@ -107,6 +111,7 @@ export function useNativeGlassTabs(enabled:()=>boolean, selected:()=>number, cou
   }
   function reset() {
     frames.cancel()
+    restingIndex.value=selected()
     clearTimer()
     finger=undefined
     light.release()
@@ -150,17 +155,39 @@ export function useNativeGlassTabs(enabled:()=>boolean, selected:()=>number, cou
       }
       live.value=!painted
       overlay.value=painted==='overlay'
-      // GlassLens fades the previous highlight over 140 ms and reverses it on cancel.
-      fade.value=!shape.apart ? 1
-        : Math.min(1,Math.max(0,fade.value+(shape.leaving?-dt:dt)/.14))
+      // The native canvas and the option backgrounds present independently.
+      // Restore the destination underneath the last, stationary overlay frames
+      // so a late view update cannot leave an empty rail at handoff.
+      const index=selected(), box=boxes[index]
+      if (overlay.value && box && !shape.traveling && !shape.apart && !shape.leaving &&
+          shape.strength<.02 && Math.hypot(shape.x-box.x,shape.y-box.y)<.5) {
+        restingIndex.value=index
+        fade.value=0
+      } else {
+        // GlassLens fades the previous highlight over 140 ms and reverses it on cancel.
+        fade.value=!shape.apart ? 1
+          : Math.min(1,Math.max(0,fade.value+(shape.leaving?-dt:dt)/.14))
+      }
       lens.value=shape
     } else {
+      // An idle touchend can run before the model watcher. Only a lens that
+      // actually appeared has a mark to hand back. An interrupted transition
+      // always lands on the current controlled value, never a cached target.
+      if (lens.value) {
+        const index=selected()
+        restingIndex.value=index
+        // A second touch can cancel the grace timer before the owner
+        // accepts the first change. Start the next spring at the visible mark.
+        if (!motion.active && boxes[index]) motion.sync(boxes[index],false)
+      }
       fade.value=0
       overlay.value=false
       live.value=false
       lens.value=undefined
       layer.layout([])
-      if (ctx) ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height)
+      // An immediate clear can beat the native view update and briefly
+      // erase both marks. Hide the canvas with the static mark in the same
+      // layout pass. beginTrack clears the buffer before its next paint.
     }
     if (running || lit) frames.schedule()
     else last=0
@@ -216,20 +243,39 @@ export function useNativeGlassTabs(enabled:()=>boolean, selected:()=>number, cou
     motion.move(point.box)
     frames.schedule()
   }
+  function choose(index:number,animated:boolean) {
+    // The next frame can run before the controlled form has been laid out.
+    // A tap and a released drag must target the same measured option now.
+    if (animated && boxes[index] && index!==selected()) {
+      clearTimer()
+      motion.sync(boxes[index],true)
+      frames.schedule()
+      // The prop watcher cancels this on acceptance. Roll back a declined
+      // request without emitting another change.
+      timer=setTimeout(()=>{
+        timer=undefined
+        const current=selected()
+        if (current===index) return
+        if (!boxes[current]) return reset()
+        motion.sync(boxes[current],true)
+        frames.schedule()
+      },tabGrace)
+    }
+    commit(index)
+  }
   function end(event:Touch) {
     if (!finger || switchFinger(event.touches,finger.identifier)) return
     clearTimer()
     finger=undefined
     light.release()
     motion.release(false)
-    if (motion.apart) {
-      // The native click can arrive after touchend. Withdraw a rejected bud.
-      timer=setTimeout(()=>{ motion.release(true); frames.schedule() },tabGrace)
-    }
     if (dragged) {
       ignoreUntil=Date.now()+350
-      if (destination!==selected()) commit(destination)
-      else if (motion.apart) motion.sync(boxes[destination],true)
+      if (destination!==selected()) choose(destination,animate)
+      else if (animate) motion.sync(boxes[destination],true)
+    } else if (motion.apart) {
+      // The native click can arrive after touchend. Withdraw a rejected bud.
+      timer=setTimeout(()=>{ motion.release(true); frames.schedule() },tabGrace)
     }
     frames.schedule()
   }
@@ -249,7 +295,7 @@ export function useNativeGlassTabs(enabled:()=>boolean, selected:()=>number, cou
     id,canvasId,itemId,labelId,down,move,end,cancel,
     get enabled(){ return enabled() },
     width:()=>rect(id)?.width ?? 0,
-    get style(){ return {...style.value,zIndex:overlay.value?1:0,opacity:live.value?0:1} },
+    get style(){ return {...style.value,zIndex:overlay.value?1:0,opacity:lens.value && !live.value?1:0} },
     get moving(){ return !!lens.value },
     get liveStyle(){
       const s=lens.value
@@ -264,8 +310,9 @@ export function useNativeGlassTabs(enabled:()=>boolean, selected:()=>number, cou
     get edgeStyle(){ return { opacity:lens.value?.strength ?? 0 } },
     get trackStyle(){ return enabled() || face.value ? {position:'relative' as const,overflow:'visible' as const,borderRadius:'24px',
       backgroundColor:face.value?.track ?? (dark.value?'#27272a':'rgba(24,32,39,.07)')}:undefined },
-    itemStyle(active:boolean) {
+    itemStyle(active:boolean,index?:number) {
       if (!enabled() && !face.value) return
+      const marked=enabled() && index!==undefined && restingIndex.value!==undefined ? index===restingIndex.value : active
       // CSS ease-out is cubic-bezier(0,0,.58,1). Reverse the time
       // parameter on cancellation rather than easing toward the other end.
       let low=0, high=1
@@ -277,7 +324,7 @@ export function useNativeGlassTabs(enabled:()=>boolean, selected:()=>number, cou
       }
       const phase=t===0 || t===1 ? t : (low+high)/2
       const alpha=1-phase*phase*(3-2*phase)
-      return {backgroundColor:active?highlight(alpha):'transparent', borderRadius:face.value?'999px':'22px',borderWidth:'0px',
+      return {backgroundColor:marked?highlight(alpha):'transparent', borderRadius:face.value?'999px':'22px',borderWidth:'0px',
         boxShadow:'0 0 0 transparent'}
     },
     textStyle(active:boolean,index:number): LabelStyle | undefined {
@@ -322,7 +369,9 @@ export function useNativeGlassTabs(enabled:()=>boolean, selected:()=>number, cou
         : palette?.value['--mobile-workspace-muted'] || (dark.value ? '#a3a3a3' : '#737373')
       return {color:face.value?.ink ?? color, fontWeight:'600', ...type, transform:'scale('+(1+.12*overlap*(shape?.strength || 0))+')'}
     },
-    tap(index:number){ if (Date.now()>=ignoreUntil) commit(index) },
+    tap(index:number) {
+      if (Date.now()>=ignoreUntil) choose(index,enabled() && !motion.apart && bindGlass(id,canvasId,false)!==0)
+    },
   }
   // #endif
   // #ifndef APP && VUE3-VAPOR

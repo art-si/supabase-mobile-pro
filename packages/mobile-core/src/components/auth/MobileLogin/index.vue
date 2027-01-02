@@ -8,7 +8,6 @@ import MobileConfirmDialog from '../../overlays/MobileConfirmDialog/index.vue'
 import MobileIcon from '../../base/MobileIcon/index.vue'
 import { THEME_PRESETS } from '../../../stores/appearance/theme'
 // #ifdef APP && VUE3-VAPOR
-import MobileGlassRim from '../../glass/surfaces/MobileGlassRim/index.vue'
 import MobileGlassInputLayer from '../../glass/surfaces/MobileGlassInputLayer/index.vue'
 import { useAppearancePreference } from '../../../composables/appearance/appearance-preference'
 declare const __MOBILE_TMS_SC__: number[] | null
@@ -47,6 +46,7 @@ const props = withDefaults(defineProps<{
   accountPlaceholder: string
   accountHint?: string
   rememberKey: string
+  resetVersion?: number
   helpText?: string
   forgotPasswordText: string
   forgotPasswordAction?: () => void
@@ -389,14 +389,28 @@ function togglePassword() {
   passwordVisible.value = !passwordVisible.value
 }
 
-onMounted(() => {
+function restoreAccount() {
   try {
     const cached: unknown = uni.getStorageSync(props.rememberKey)
     if (typeof cached === 'string') account.value = cached
   } catch {
     // The login form remains usable when the device disables local storage.
   }
-})
+}
+
+onMounted(restoreAccount)
+// #ifdef APP-ANDROID && VUE3-VAPOR
+watch(() => props.resetVersion, () => {
+  password.value = ''
+  passwordVisible.value = false
+  focusField.value = ''
+  recoveryVisible.value = false
+  accountError.value = passwordError.value = loginError.value = phoneError.value = ''
+  remember.value = true
+  account.value = ''
+  restoreAccount()
+}, { flush: 'sync' })
+// #endif
 
 function saveAccount(value: string) {
   try {
@@ -529,15 +543,16 @@ function forgotPassword() {
         <!-- #endif -->
         <!-- #ifdef APP && VUE3-VAPOR -->
         <view class="login-account-row">
+          <!-- The fallback button takes 1.25 diameters of flex space until
+               paint. Keep both lenses on the full row throughout that swap. -->
+          <view v-if="workspaceMaterial" class="login-account-lenses" aria-hidden="true">
+            <MobileGlassInputLayer raised :apart="separateAccountClear" @paint="accountPainted = $event" />
+          </view>
         <!-- #endif -->
         <view class="login-form__field login-account-field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'account', 'login-form__field--error': accountError, 'login-wb-field': workbenchField, 'login-wb-lens': isWorkbench && glass, 'login-wb-field-focused': isWorkbench && focusField === 'account', 'login-wb-lens-resting': lightLoginFields && focusField !== 'account' && !accountError, 'login-wb-field-error': isWorkbench && accountError, 'login-wb-lens-painted': accountPainted }">
           <!-- #ifdef APP && VUE3-VAPOR -->
-          <MobileGlassInputLayer v-if="workspaceMaterial && !accountError" raised
-            :apart="separateAccountClear" @paint="accountPainted = $event" />
-          <!-- #endif -->
-          <!-- #ifdef APP && VUE3-VAPOR -->
-          <MobileGlassRim v-if="workspaceMaterial && accountError" field />
-          <view v-if="isWorkbench && glass && accountError" class="login-form__error-outline" aria-hidden="true" />
+          <view v-if="isWorkbench && glass && accountError" class="login-form__error-outline" aria-hidden="true"
+            :class="{ 'login-form__error-outline--split': accountPainted && separateAccountClear }" />
           <!-- #endif -->
             <MobileIcon name="user" :size="fieldIconSize" :tone="fieldIconTone" />
           <input
@@ -614,10 +629,9 @@ function forgotPassword() {
         <!-- #endif -->
         <view class="login-form__field" :class="{ 'login-form__field--plain': isPlain, 'login-form__field--focused': focusField === 'password', 'login-form__field--error': passwordError, 'login-wb-field': workbenchField, 'login-wb-lens': isWorkbench && glass, 'login-wb-field-focused': isWorkbench && focusField === 'password', 'login-wb-lens-resting': lightLoginFields && focusField !== 'password' && !passwordError, 'login-wb-field-error': isWorkbench && passwordError, 'login-wb-lens-painted': passwordPainted }">
           <!-- #ifdef APP && VUE3-VAPOR -->
-          <MobileGlassInputLayer v-if="workspaceMaterial && !passwordError" raised @paint="passwordPainted = $event" />
+          <MobileGlassInputLayer v-if="workspaceMaterial" raised @paint="passwordPainted = $event" />
           <!-- #endif -->
           <!-- #ifdef APP && VUE3-VAPOR -->
-          <MobileGlassRim v-if="workspaceMaterial && passwordError" field />
           <view v-if="isWorkbench && glass && passwordError" class="login-form__error-outline" aria-hidden="true" />
           <!-- #endif -->
             <MobileIcon name="lock" :size="fieldIconSize" :tone="fieldIconTone" />
@@ -1508,12 +1522,23 @@ function forgotPassword() {
 // Match the two H5 lenses: a circle the height of the field's inner surface
 // and a gap of one quarter of its diameter. The field already has a 1px rim.
 $clear-size: auth.$submit-height - 2px;
+// A validation message must not unmount the glass layer or include the droplet.
+.login-form__error-outline--split { right: $clear-size * 1.25 - 3px; }
 .login-account-row {
   position: relative;
   display: flex;
   flex-direction: row;
   align-items: center;
   overflow: visible;
+}
+.login-account-lenses {
+  position: absolute;
+  left: 1px;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  overflow: visible;
+  pointer-events: none;
 }
 .login-account-field { flex: 1; min-width: 0; }
 .login-account-input--split { margin-right: 12px; }

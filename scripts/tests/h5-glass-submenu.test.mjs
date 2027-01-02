@@ -29,7 +29,7 @@ function frame(t, { branch = true, reduced = false, search = false } = {}) {
   }
   const listeners = new Map()
   const env = {
-    computed, ref, shallowRef, watch, nextTick, onBeforeUnmount:onScopeDispose,
+    computed, ref, shallowRef, watch, nextTick, onBeforeUnmount:onScopeDispose, popupGap:6,
     defineOptions() {}, defineProps:() => props, defineEmits:() => name => events.push(name),
     useDisplaySettings() {}, useOverlayScrollLock() {}, elementOf:el => el,
     glassRenderer:{ popup:() => {
@@ -57,6 +57,18 @@ function frame(t, { branch = true, reduced = false, search = false } = {}) {
   }
   return { ...state, events, parent, props, anchor, listeners, viewport:env.window, show, tick:ms => t.mock.timers.tick(ms) }
 }
+
+test('plain selects place the menu one shared 6px gap from either edge of the field', async t => {
+  const { show, placement, props, listeners, anchor } = frame(t, { branch:false })
+  props.opening = 'stretch'
+  anchor.dataset.mobilePopup = 'select'
+  anchor.offsetWidth = 164
+  await show(true)
+  assert.match(placement.value, /top:484px;left:115px;width:164px;/)
+  anchor.getBoundingClientRect = () => ({ left:115, top:733, bottom:773, right:279, width:164, height:40 })
+  listeners.get('resize')()
+  assert.match(placement.value, /top:595px;left:115px;width:164px;/)
+})
 
 test('a narrow searchable select uses the available space without flipping sides on filter', async t => {
   const { show, placement, surface, listeners, anchor } = frame(t,{ branch:false, search:true })

@@ -29,7 +29,7 @@ function checkWell(dark:boolean) {
 export const checkWells = { light:checkWell(false), dark:checkWell(true) }
 // #endif
 type Surface = { getContext(type:'2d'): Context | null }
-type Options = { id:string; component:unknown; success:(surface:Surface)=>void; fail:()=>void }
+type Options = { id:string; component?:unknown; success:(surface:Surface)=>void; fail:()=>void }
 
 export function openTrackCanvas(id:string, component:unknown, ready:(ctx:Context)=>void, pixels=true) {
   // #ifdef MP-WEIXIN
@@ -48,7 +48,14 @@ export function openTrackCanvas(id:string, component:unknown, ready:(ctx:Context
   // #ifndef MP-WEIXIN
   const api = uni as unknown as { createCanvasContextAsync?: (options:Options)=>void }
   try {
-    api.createCanvasContextAsync?.({ id, component, fail:()=>{}, success: surface => {
+    // IDs include the component uid. On Android a scoped lookup can ask
+    // Vapor for the root of an already detached component during reLaunch.
+    // Request the canvas by page-unique id without retaining that proxy.
+    api.createCanvasContextAsync?.({ id,
+      // #ifndef APP-ANDROID && VUE3-VAPOR
+      component,
+      // #endif
+      fail:()=>{}, success: surface => {
       try {
         const ctx = surface.getContext('2d')
         if (ctx && (!pixels || typeof ctx.getImageData === 'function' && typeof ctx.putImageData === 'function')) ready(ctx)

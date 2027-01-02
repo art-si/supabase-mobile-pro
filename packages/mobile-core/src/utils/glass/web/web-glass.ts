@@ -203,7 +203,17 @@ function setCardParts(view: GlassView, engine: GlassEngine, face: boolean) {
   if (previous) engine.prepare(view.parts)
 }
 
-function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card: string) {
+// Inset fields omit the hybrid face. Prepare the matching droplet shader
+// while the field is empty so its first clear animation can start on time.
+function setInputParts(view: GlassView, engine: GlassEngine, inset: boolean, drops: boolean) {
+  if (view.parts?.includes('face') === !inset && view.parts.includes('drops') === drops) return
+  view.parts = inset
+    ? drops ? ['lit', 'drops'] : ['lit']
+    : drops ? ['face', 'lit', 'drops'] : ['face', 'lit']
+  engine.prepare(view.parts)
+}
+
+function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card: string, recover: () => void) {
   // Hybrid GlassTabs draws two layers. Its fixed track goes first so the
   // travelling lens can sample the painted track beneath the current choice.
   const tabs = host.matches(segments)
@@ -343,6 +353,8 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
           (host.classList.contains('mobile-field__input-wrap--single') && width < 200)
         host.toggleAttribute('data-inline-clear',inline)
         separated = !scopes && !multiline && !inline && Boolean(host.querySelector(clear))
+        const canSplit = !inline && !multiline && host.matches('.login-account-field,.mobile-field__input-wrap--clearable,.mobile-search--liquid')
+        setInputParts(view, engine, insetField, separated || canSplit || Boolean(scopes))
         if (!animate && !host.hasAttribute('data-glass-paint')) {
           joined.x = Number(separated)
           closing = 1 - joined.x
@@ -860,7 +872,7 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
         if (businessSearch) canvas.style.opacity = '1'
       }
     },
-    lost() { events.abort(); arrival?.dispose(); reset(); delete host.dataset.glassHost },
+    lost() { events.abort(); arrival?.dispose(); reset(); delete host.dataset.glassHost; recover() },
   }
   function release(e?: PointerEvent) {
     if (pointer < 0 || (e && pointer !== e.pointerId)) return
@@ -996,7 +1008,6 @@ function bind(host: HTMLElement, engine: GlassEngine, staticOnly: boolean, card:
   else if (frosted) setCardParts(view, engine, cardHasFace(host))
   else if (input || clearButton && !host.hasAttribute('data-tint') && !host.hasAttribute('data-liquid')) {
     view.parts = separated ? ['face', 'lit', 'drops'] : ['face', 'lit']
-    if (input && !separated) engine.prepare(['face', 'lit', 'drops'], true)
   } else view.parts = merge ? ['drops'] : []
   engine.add(view)
   const tabLens = tabs ? bindGlassLens(host, engine) : undefined
@@ -1106,15 +1117,33 @@ export function attachWebGlass(root: HTMLElement, staticOnly = false, stillSurfa
   // A GlassDialog trigger may swell. Its footer is a flat set of actions
   // even when consumers supply a custom primary or secondary button.
   const activeSelectors = `:is(${materials}):not(.mobile-confirm__actions *, .mobile-action--link)`
-  const controls = new Map<HTMLElement, NonNullable<ReturnType<typeof bind>> & { clear?: boolean; surface?: string }>()
+  const controls = new Map<HTMLElement, NonNullable<ReturnType<typeof bind>> & {
+    renderer?: GlassEngine
+    clear?: boolean
+    surface?: string
+  }>()
+  // A lost context invalidates all its lenses at once. Rebind after the engine
+  // finishes releasing them, leaving live 2D tracks and popup handlers alone.
+  let recoveryFrame: number | undefined
+  function recover() {
+    if (recoveryFrame !== undefined) return
+    recoveryFrame = requestAnimationFrame(() => {
+      recoveryFrame = undefined
+      update()
+    })
+  }
   // Vue can reuse one button for both primary and secondary actions. The
   // lens captures its material when bound, even if both classes match.
   function changed(el: HTMLElement) {
     const mounted = controls.get(el)
     if (!mounted) return el.matches(activeSelectors)
+    if (mounted.renderer && mounted.renderer !== engine) return true
     return !el.matches(activeSelectors) || (mounted.clear !== undefined && (mounted.clear !== isClearAction(el) || mounted.surface !== el.dataset.surface))
   }
   function update() {
+    if (recoveryFrame !== undefined) return
+    // Even an empty root may have cached a renderer lost on a different page.
+    if (engine) engine = getGlassEngine()
     for (const [el, binding] of controls) if (!root.contains(el) || changed(el)) {
       binding.remove()
       controls.delete(el)
@@ -1127,7 +1156,8 @@ export function attachWebGlass(root: HTMLElement, staticOnly = false, stillSurfa
         if (!staticOnly) controls.set(el, bindGlassMotion(el, disabled))
         return
       }
-      if (staticOnly && !engine && !el.matches(tracks)) engine = getGlassEngine()
+      const track = el.matches(tracks)
+      if (staticOnly && !engine && !track) engine = getGlassEngine()
       if (!engine && !staticOnly && el.matches(fallback)) {
         controls.set(el, bindGlassMotion(el, disabled))
         return
@@ -1146,8 +1176,11 @@ export function attachWebGlass(root: HTMLElement, staticOnly = false, stillSurfa
         controls.set(el, bindPopupTrigger(el, morph, popupCSS))
         return
       }
-      const binding = el.matches(tracks) ? bindTrack(el) : engine && bind(el, engine, staticOnly, card)
-      if (binding) controls.set(el, { ...binding, clear: isClearAction(el), surface:el.dataset.surface })
+      const binding = track ? bindTrack(el) : engine && bind(el, engine, staticOnly, card, recover)
+      if (binding) controls.set(el, {
+        ...binding, renderer: track ? undefined : engine ?? undefined,
+        clear: isClearAction(el), surface: el.dataset.surface,
+      })
     })
   }
   update()
@@ -1178,6 +1211,7 @@ export function attachWebGlass(root: HTMLElement, staticOnly = false, stillSurfa
   return () => {
     tree.disconnect()
     theme.disconnect()
+    if (recoveryFrame !== undefined) cancelAnimationFrame(recoveryFrame)
     if (themeFrame !== undefined) cancelAnimationFrame(themeFrame)
     controls.forEach(c => c.remove())
     controls.clear()

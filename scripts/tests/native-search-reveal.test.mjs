@@ -2,6 +2,7 @@ import { coreSource } from '../mobile-core-source.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import ts from 'typescript'
+import { suggestionHeight } from '../../packages/mobile-core/src/utils/forms/keyboard-layout.ts'
 
 const read = name => coreSource(name + '.ts')
 function compile(source) {
@@ -22,6 +23,24 @@ const spring = {}, timing = {}
 compile(engine.slice(start, engine.indexOf('\n}',start) + 2))(spring)
 compile(read('search-reveal-motion'))(timing)
 const createWeb = compile(read('web-glass-search'))
+test('the active floating glass result shares the web icon and the inset light and dark highlight', () => {
+  const source = coreSource('components/MobileSearch.vue')
+  const body = source.slice(source.indexOf('const floatingSelection ='), source.indexOf('const resultViewport ='))
+  const selection = Function('props', 'computed', 'systemInsets', body + '\nreturn floatingSelection')
+  const props = { floatingSuggestions:true, liquid:true }
+  const insets = { value:{} }
+  const style = selection(props, fn => fn, insets)
+  assert.equal(style().backgroundColor, 'rgba(24,27,34,.10)')
+  insets.value['--mobile-glass-track'] = '#34353b'
+  assert.equal(style().backgroundColor, 'rgba(255,255,255,.10)')
+  for (const change of [{layered:true},{liquid:false},{floatingSuggestions:false}]) {
+    assert.equal(selection({...props,...change}, fn => fn, insets)(), undefined)
+  }
+  assert.match(source, /:style="active === index \? floatingSelection : undefined"/)
+  assert.match(source, /:name="suggestionIcon"\s+:tone="active === index \? 'accent' : 'muted'"/)
+  assert.match(source, /\.mobile-search__suggestion--floating-glass\s*\{[^}]*margin-left: 6px;[^}]*margin-right: 6px;[^}]*border-radius: 14px;/)
+})
+
 function webReveal(offset, height) {
   let time = 0
   const web = {}
@@ -39,7 +58,7 @@ function webReveal(offset, height) {
   }
 }
 
-function setup({reduce = false, offset = 0, compact = false, room = 320} = {}) {
+function setup({reduce = false, offset = 0, compact = false, room = 320, fitRows = false, mountedRows = Infinity} = {}) {
   let time = 0, rows = [], next, dispose, update, mounted = true
   const top = 48 + offset + (compact ? 4 : 0)
   const uni = { getElementById(id) {
@@ -47,7 +66,7 @@ function setup({reduce = false, offset = 0, compact = false, room = 320} = {}) {
     if (id === 'places-control') return {getBoundingClientRect:() => ({top:0,bottom:48})}
     if (id === 'places') return {getBoundingClientRect:() => ({top,bottom:top + room})}
     const index = Number(id.slice('places-'.length))
-    if (!rows[index]) return null
+    if (!rows[index] || index >= mountedRows) return null
     const start = top + rows.slice(0,index).reduce((a,b)=>a+b,0)
     return {getBoundingClientRect:() => ({top:start,bottom:start + rows[index]})}
   } }
@@ -63,6 +82,7 @@ function setup({reduce = false, offset = 0, compact = false, room = 320} = {}) {
     './glass-switch-model': physics,
     './native-glass-wave': wave,
     './glass-binding': { bindGlass: () => reduce ? 0 : 1 },
+    './keyboard-layout': { suggestionHeight },
     './frame-scheduler': { createFrameScheduler: draw => ({
       schedule: () => { next = draw }, cancel: () => { next = undefined }
     }) }
@@ -70,19 +90,69 @@ function setup({reduce = false, offset = 0, compact = false, room = 320} = {}) {
   const api = {}
   native(api, key => modules[key], { now: () => time }, uni)
   const state = api.useNativeSearchReveal(() => true, () => rows.length ? {
-    count: rows.length, limit: room, estimate: 69 * rows.length, compact,
+    count: rows.length, limit: room, estimate: 69 * rows.length, compact, fitRows,
   } : undefined, () => 'places')
   return {
     change(...heights) { rows = heights.filter(Boolean); update() },
+    wrap(...heights) { rows = heights },
     mount(value) { mounted = value },
     canSelect: state.canSelect,
+    centeredOffset: state.centeredOffset,
     tick(ms) { time += ms; const fn = next; next = undefined; fn?.() },
     get height() { return parseFloat(state.clip.value.height) },
+    get limit() { return state.clip.value.maxHeight },
     get leaving() { return state.leaving.value },
     get scheduled() { return !!next },
     dispose
   }
 }
+
+test('compact places stop at a complete address, release short lists and respect reduced motion', () => {
+  for (const reduce of [false, true]) {
+    const r = setup({ compact:true, offset:62, room:299, fitRows:true, reduce })
+    r.change(68.5, 89.5, 88, 68.5, 68.5)
+    for (let i=0; i<90 && r.scheduled; i++) r.tick(16)
+    assert.equal(r.limit, '246px')
+    assert.equal(r.scheduled, false)
+    r.change(68.5, 68.5, 68.5)
+    for (let i=0; i<90 && r.scheduled; i++) r.tick(16)
+    assert.equal(r.limit, undefined)
+    r.change(347, 110)
+    r.tick(16)
+    assert.equal(r.limit, '299px')
+    r.dispose()
+    assert.equal(r.scheduled, false)
+  }
+})
+
+test('compact search can size the visible rows before distant results mount', () => {
+  for (const reduce of [false, true]) {
+    const r = setup({ compact:true, offset:62, room:300, fitRows:true, mountedRows:4, reduce })
+    r.mount(false)
+    r.change(88.4, 68.7, 88.4, 68.7, 68.7, 88.4, 68.7, 68.7, 68.7, 68.7)
+    for (let i=0; i<4; i++) r.tick(16)
+    r.mount(true)
+    for (let i=0; i<90 && r.scheduled; i++) r.tick(16)
+    assert.equal(r.limit, '246px')
+    assert.equal(r.scheduled, false)
+    r.dispose()
+  }
+})
+
+test('returned places use final text wrapping and center the chosen result by its measured height', () => {
+  const r = setup({ compact:true, offset:62, room:300, fitRows:true })
+  r.change(100, 76, 100, 100, 100)
+  r.tick(16)
+  assert.equal(r.limit, '276px')
+  r.wrap(88.4, 68.7, 68.7, 88.4, 68.7)
+  for (let i=0; i<120 && r.scheduled; i++) r.tick(16)
+  assert.equal(r.limit, '226px')
+  assert.equal(r.centeredOffset(0), 0)
+  assert.equal(r.centeredOffset(3), 120)
+  r.mount(false)
+  assert.equal(r.centeredOffset(3), undefined)
+  r.dispose()
+})
 
 test('search reveal clips rows during entry, then yields to their natural height', () => {
   const r = setup()

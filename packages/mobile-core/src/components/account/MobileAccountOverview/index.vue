@@ -105,6 +105,8 @@ const emit = defineEmits<{ retry: []; profile: []; appearance: []; 'login-method
 .mobile-account-overview__error { margin-top:var(--mobile-space-3); }
 .mobile-account-overview__logout { margin-top:var(--mobile-space-4); }
 /* #ifdef APP && VUE3-VAPOR */
+/* Slotted groups use the heading-to-list gap. Only the settings section has a leading margin. */
+.mobile-account-overview { --mobile-group-section-gap: 0px; }
 .mobile-account-overview__signout-label { color:var(--tms-red-strong, #b42318); }
 .mobile-account-overview__identity.mobile-action, .mobile-account-overview__list, .mobile-account-overview__logout {
   padding:var(--mobile-account-panel-inset, 0px);

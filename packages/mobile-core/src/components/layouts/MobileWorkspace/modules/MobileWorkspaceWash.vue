@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { getCurrentInstance, nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
+import { getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onPageHide, onPageShow } from '@dcloudio/uni-app'
 import { openTrackCanvas } from '../../../../utils/glass/native/native-glass-tracks'
 import { paintWorkspaceWash } from '../../../../utils/glass/dock/native-workspace-wash'
@@ -13,6 +13,7 @@ const owner = getCurrentInstance()!
 const id = 'workspace-wash-' + owner.uid
 // #ifdef APP-ANDROID
 const materialId = id + '-material'
+const canvasFallback = ref(false)
 // #endif
 let disposed = false
 
@@ -32,19 +33,34 @@ function release() {
 function bindSurface() {
   suspend()
   const key=revision
-  function bind() {
+  function bind(retryLayout = false) {
     if (disposed || key!==revision) return
     let allowPixels = true
     // #ifdef APP-ANDROID
-    // Keep the inexpensive transparent gradients underneath the asynchronous
-    // bitmap. Hosts without nativeGlass, or with an older plugin, use those.
+    // The native view also owns the four lights displayed while its bitmap
+    // is being prepared. Reserve a full-window texture for older hosts only.
     allowPixels = false
     const plan = workspaceWashPlan(props)
+    let status = -1
     try {
-      if (plan) updateGlassWash(materialId, plan.width, plan.height, plan.base, plan.layers)
+      if (plan) status = updateGlassWash(materialId, plan.width, plan.height, plan.base, plan.layers)
       else updateGlassWash(materialId, 0, 0, 0, '')
-    } catch { /* The original Canvas2D material remains visible. */ }
+    } catch { /* An older plugin may not supply the native wash. */ }
+    if (status > 0) {
+      canvasFallback.value = false
+      return
+    }
+    if (status === 0 && !retryLayout) return
+    if (!canvasFallback.value) {
+      canvasFallback.value = true
+      void nextTick(() => paint(false))
+      return
+    }
     // #endif
+    paint(allowPixels)
+  }
+  function paint(allowPixels: boolean) {
+    if (disposed || key!==revision) return
     openTrackCanvas(id,owner.proxy,ctx=>{
       if (disposed || key!==revision) return
       // ArkUI truncates the canvas backing width and height to whole vp
@@ -57,7 +73,7 @@ function bindSurface() {
   void nextTick(bind)
   // Vapor can replace the backing store at the end of the page transition,
   // even when the first binding succeeded with nonzero dimensions.
-  retry=setTimeout(bind,640)
+  retry=setTimeout(() => bind(true),640)
 }
 onMounted(bindSurface)
 onPageHide(release)
@@ -69,8 +85,8 @@ onBeforeUnmount(()=>{ disposed=true; release() })
 </script>
 <template>
   <!-- #ifdef APP-ANDROID -->
-  <view :id="materialId" class="workspace-wash" :style="{top:top+'px',width:width+'px',height:height+'px'}" aria-hidden="true">
-    <canvas :id="id" type="2d" class="workspace-wash workspace-wash__fallback" aria-hidden="true" />
+  <view :id="materialId" :flatten="false" class="workspace-wash" :style="{top:top+'px',width:width+'px',height:height+'px'}" aria-hidden="true">
+    <canvas v-if="canvasFallback" :id="id" type="2d" class="workspace-wash workspace-wash__fallback" aria-hidden="true" />
   </view>
   <!-- #endif -->
   <!-- #ifndef APP-ANDROID -->

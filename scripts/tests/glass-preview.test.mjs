@@ -3,8 +3,44 @@ import test from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { coreSource, coreSourcePath, mobileCoreFiles } from '../mobile-core-source.mjs'
 
-const { calendarHours, createGlassPreview } = await import(pathToFileURL(coreSourcePath('glass-preview.ts')))
+const { calendarHours, createGlassPreview, previewDateTime } = await import(pathToFileURL(coreSourcePath('glass-preview.ts')))
 const { useGlassPreview } = await import(pathToFileURL(coreSourcePath('useGlassPreview.ts')))
+
+test('calendar previews show the local weekday when a native formatter ignores the options', () => {
+  const day = new Date(2027, 0, 1, 12)
+  day.toLocaleDateString = () => 'Fri Jan 01 2027'
+  assert.equal(createGlassPreview(day).card.label, '星期五')
+  day.setDate(3)
+  day.toLocaleDateString = () => '2027/1/3'
+  assert.equal(createGlassPreview(day).card.label, '星期日')
+  day.toLocaleDateString = () => 'dimanche'
+  assert.equal(createGlassPreview(day).card.label, 'dimanche')
+})
+
+test('Vapor gallery mounts and formats the reel without a locale API', t => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'uni')
+  t.after(() => {
+    if (descriptor) Object.defineProperty(globalThis, 'uni', descriptor)
+    else delete globalThis.uni
+  })
+  const today = new Date(2027, 0, 1, 12)
+  today.toLocaleDateString = () => 'Fri Jan 01 2027'
+  globalThis.uni = {}
+  assert.equal(createGlassPreview(today).card.label, '星期五')
+  assert.ok(previewDateTime('2027-01-01', '12:15'))
+  assert.equal(previewDateTime('', '12:15'), '')
+  assert.equal(previewDateTime('2027-01-01', ''), '')
+  t.mock.method(Date.prototype, 'toLocaleString', () => 'Mon Jan 04 2027 09:00:00 GMT+0800 (CST)')
+  t.mock.method(Date.prototype, 'toLocaleDateString', () => 'Mon Jan 04 2027')
+  assert.equal(previewDateTime('2027-01-04', '09:00'), '1月4日星期一 9:00')
+  globalThis.uni = { getAppBaseInfo: () => ({ appLanguage: 'en-US' }) }
+  assert.equal(previewDateTime('2027-01-04', '09:00'), 'Monday, January 4 at 9:00 AM')
+  today.toLocaleDateString = () => { throw Error('unsupported formatter') }
+  assert.equal(createGlassPreview(today).card.label, 'Friday')
+  globalThis.uni = { getAppBaseInfo: () => { throw Error('bridge unavailable') } }
+  assert.equal(createGlassPreview(today).card.label, '星期五')
+  assert.ok(previewDateTime('2027-01-01', '12:15'))
+})
 
 test('upstream comparison content is kept out of the shipped control source', async () => {
   const { reactExampleContent } = await import('../fixtures/glass/react-documentation.ts')

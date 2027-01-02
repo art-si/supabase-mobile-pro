@@ -5,6 +5,14 @@ export function readSystemTop(): number {
   return -1
 }
 
+export function releaseGlassSheetEditor(_sheet: string, _workspace: string): number {
+  return -1
+}
+
+export function updateGlassRim(_host: string, _width: number, _height: number, _layers: string): number {
+  return -1
+}
+
 export function bindGlass(_bar: string, _lens: string, _enabled: boolean): number {
   return isHarmonyMotionReduced() ? 0 : 1
 }

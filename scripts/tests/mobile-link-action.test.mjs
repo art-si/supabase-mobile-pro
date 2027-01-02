@@ -54,6 +54,38 @@ test('startup keeps return links on their original event and retry as the primar
   assert.match(html, /v-else-if="loadingAction"[^>]*variant="link" @click="emit\('secondary'\)"/)
 })
 
+test('only a live native startup with a cancel action consumes system Back', () => {
+  const script = parse(read('components/MobileStartup.vue')).descriptor.scriptSetup.content
+  assert.doesNotMatch(glassScript(script, 'H5'), /onBackPress/)
+  for (const platform of ['APP_ANDROID', 'APP_HARMONY']) {
+    const source = glassScript(script, platform)
+    const handler = source.slice(source.indexOf('let mounted = true'))
+    const props = { loadingAction: '', error: '' }
+    let back, unmount
+    const events = []
+    Function('props', 'onBackPress', 'onBeforeUnmount', 'emit', handler)(
+      props, listener => { back = listener }, release => { unmount = release }, name => events.push(name))
+    assert.equal(back(), false)
+    props.loadingAction = '返回工作台'
+    assert.equal(back({ from: 'navigateBack' }), false)
+    assert.equal(back({ from: 'backbutton' }), true)
+    props.error = '暂时无法连接'
+    assert.equal(back(), false)
+    props.error = ''
+    unmount()
+    assert.equal(back(), false)
+    assert.deepEqual(events, ['secondary'])
+  }
+})
+
+test('the inline evidence target keeps the same 48px height in the native action styles', () => {
+  const evidence = read('components/MobileEvidence.vue')
+  const styles = read('styles/actions.scss')
+  assert.match(evidence, /^\.mobile-evidence__add-link\s*\{[^}]*--mobile-action-link-height:\s*48px;/m)
+  const rules = [...styles.matchAll(/\.mobile-action--link\s*\{([^}]+)}/g)]
+  assert.match(rules.at(-1)[1], /min-height: var\(--mobile-action-link-height, 44px\)/)
+})
+
 test('upload links respect the workspace, upload limit, busy state and explicit solid control', () => {
   const evidence = read('components/MobileEvidence.vue')
   const workspace = read('components/MobileWorkspace.vue')

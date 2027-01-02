@@ -160,12 +160,12 @@ test('a dynamically mounted Android checkbox keeps its indicator until the glass
   const source = coreSource('components/MobileCheckbox.vue')
   const script = glassScript(source.slice(source.indexOf('function draw()'), source.indexOf('function resetCanvas()')), 'APP_ANDROID')
   const { outputText } = ts.transpileModule(script, { compilerOptions: { target:ts.ScriptTarget.ES2022 } })
-  function mount() {
+  function mount(paused = false) {
     const painted = { value:false }
     const nativeLens = { value:true }
     let status = 0, scheduled = 0, fallback = 0
     const scope = {
-      nativeLens, painted, active:{ value:true }, canvas:undefined, props:{ modelValue:false },
+      nativeLens, painted, paused, active:{ value:true }, canvas:undefined, props:{ modelValue:false },
       fill:{}, pressure:{}, held:{ value:false }, reduced:false,
       stepCheck:() => false, light:{ step:() => false },
       paintAndroidCheck:() => status,
@@ -180,6 +180,7 @@ test('a dynamically mounted Android checkbox keeps its indicator until the glass
       return [painted.value, scheduled, fallback]
     }
   }
+  assert.deepEqual(mount(true)(0), [false, 0, 0])
   const drawFrame = mount()
   for (let frame = 0; frame < 5; frame++) assert.deepEqual(drawFrame(0), [false, 1, 0])
   assert.deepEqual(drawFrame(1), [true, 0, 0])

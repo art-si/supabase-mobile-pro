@@ -2,8 +2,7 @@
 // #ifdef APP && VUE3-VAPOR
 import { inject } from 'vue'
 import { systemInsetsKey } from '../../../composables/layout/system-insets'
-import { observeCardCanvas as observeBounds, type GlassParent } from '../../../utils/glass/native/native-glass-surface'
-import { createFrameScheduler } from '../../../utils/layout/frame-scheduler'
+import { createGlassWidthObserver } from '../../../utils/glass/native/native-glass-width'
 // #endif
 
 import MobileGlassIcon from '../../glass/actions/MobileGlassIcon/index.vue'
@@ -120,7 +119,7 @@ const contentLayout = computed(() => {
   return { widths:contentTabWidths(width, labelSize.value, props.options), single:false }
 })
 function optionLayout(option: (typeof props.options)[number], index: number) {
-  const paint = tabs.itemStyle(option.value === props.modelValue)
+  const paint = tabs.itemStyle(option.value === props.modelValue, index)
   if (props.nativeFitSize) {
     const { height, padding } = fitMetrics[props.nativeFitSize]
     return { ...paint, flexBasis:fittedRow.value?.item ?? 'auto', flexGrow:0, flexShrink:1, minWidth:props.nativeFitSize === 'md' ? '52px' : '0px',
@@ -209,7 +208,13 @@ const tabs = useNativeGlassTabs(
   },
   true, () => props.surface === 'hybrid' && glass.value,
 )
+// #ifdef H5
+const contentColumns = ref('')
+// #endif
 const trackStyle = computed(() => {
+  // #ifdef H5
+  if (contentColumns.value) return { ...tabs.trackStyle, gridTemplateColumns: contentColumns.value }
+  // #endif
   // #ifdef APP && VUE3-VAPOR
   if (props.nativeFitSize === 'md') {
     if (!tabs.enabled || props.surface === 'hybrid') return tabs.trackStyle
@@ -230,8 +235,18 @@ const trackStyle = computed(() => {
 let resize: ResizeObserver | undefined
 function updateRow() {
   const host = elementOf(group.value)
-  autoRow.value = !!host && adaptive.value && fitsTabRow(
-    host.clientWidth, parseFloat(getComputedStyle(host).fontSize), props.options)
+  if (host && adaptive.value && props.contentWidth) {
+    // Use the same intrinsic widths for the touch targets and the travelling
+    // highlight as Vapor. A longer label can take room from its neighbours.
+    const label = host.querySelector('.mobile-segmented__label') || host
+    const row = contentTabRow(host.clientWidth, parseFloat(getComputedStyle(label).fontSize), props.options)
+    contentColumns.value = row?.map(width => width + 'px').join(' ') || ''
+    autoRow.value = !!row
+  } else {
+    contentColumns.value = ''
+    autoRow.value = !!host && adaptive.value && fitsTabRow(
+      host.clientWidth, parseFloat(getComputedStyle(host).fontSize), props.options)
+  }
 }
 function observeRow() {
   resize?.disconnect()
@@ -240,6 +255,8 @@ function observeRow() {
   if (!host || !adaptive.value || typeof ResizeObserver === 'undefined') return
   resize ??= new ResizeObserver(updateRow)
   resize.observe(host)
+  const label = props.contentWidth && host.querySelector('.mobile-segmented__label')
+  if (label) resize.observe(label)
 }
 // Listen on the DOM group so shortcuts retain their modifier flags.
 // Each action handles its own Space/Enter pair before events bubble here.
@@ -253,57 +270,31 @@ onMounted(() => {
   observeRow()
   elementOf(group.value)?.addEventListener('keydown', navigate)
 })
-watch([adaptive, () => props.options], observeRow, { flush: 'post', deep: true })
+watch([adaptive, () => props.contentWidth, () => props.options], observeRow, { flush: 'post', deep: true })
 onBeforeUnmount(() => {
   elementOf(group.value)?.removeEventListener('keydown', navigate)
   resize?.disconnect()
 })
 // #endif
 // #ifdef APP && VUE3-VAPOR
-type NativeTrack = GlassParent & { getBoundingClientRect(): { width: number; height: number } }
-let disconnect: (() => void) | undefined
-let retries = 0
-const layoutFrame = createFrameScheduler(measureContent)
-function measureContent() {
-  const host = uni as unknown as { getElementById?(id: string): NativeTrack | null }
-  try {
-    const track = tabs.id && host.getElementById?.(tabs.id)
-    if (track) {
-      const bounds = track.getBoundingClientRect()
-      disconnect ??= observeBounds(track, bounds, measureContent)
-      if (bounds.width > 0) {
-        measuredWidth.value = bounds.width
-        return
-      }
-    }
-  } catch { /* A panel can detach while navigation is settling. */ }
-  if (retries-- > 0) layoutFrame.schedule()
-}
-function stopMeasuring() {
-  layoutFrame.cancel()
-  disconnect?.()
-  disconnect = undefined
-}
+const layout = createGlassWidthObserver(tabs.id ?? '', width => { measuredWidth.value = width })
 function updateNativeRow() {
   if (props.contentWidth && !props.vertical) {
-    // Some hosts expose the element a frame after mount or window resize.
-    retries = 3
-    measureContent()
-    layoutFrame.schedule()
+    layout.refresh()
     return
   }
-  stopMeasuring()
+  layout.stop()
   measuredWidth.value = 0
   autoRow.value = adaptive.value && fitsTabRow(tabs.width(), labelSize.value, props.options)
 }
 onMounted(updateNativeRow)
 watch([adaptive, () => props.contentWidth, () => props.vertical, () => props.options, () => insets?.value], updateNativeRow, { flush: 'post', deep: true })
-onBeforeUnmount(stopMeasuring)
+onBeforeUnmount(layout.stop)
 // #endif
 </script>
 
 <template>
-  <view ref="group" :id="tabs.id" :style="trackStyle" @touchstart="tabs.down" @touchmove="tabs.move" @touchend="tabs.end" @touchcancel="tabs.cancel" class="mobile-segmented" :data-surface="surface" :class="{ 'mobile-segmented--enabled': !disabled, 'mobile-segmented--single-row': linear, 'mobile-segmented--fit': (fit && singleRow) || vertical, 'mobile-segmented--vertical':vertical }" role="group"
+  <view ref="group" :id="tabs.id" :style="trackStyle" @touchstart="tabs.down" @touchmove="tabs.move" @touchend="tabs.end" @touchcancel="tabs.cancel" class="mobile-segmented" :data-surface="surface" :class="{ 'mobile-segmented--enabled': !disabled, 'mobile-segmented--single-row': linear, 'mobile-segmented--content': contentWidth && !singleRow && !vertical, 'mobile-segmented--fit': (fit && singleRow) || vertical, 'mobile-segmented--vertical':vertical }" role="group"
     :aria-label="label" @focusout="leave">
     <!-- #ifdef APP && VUE3-VAPOR -->
     <!-- #ifdef APP-ANDROID || APP-HARMONY -->
@@ -349,9 +340,10 @@ onBeforeUnmount(stopMeasuring)
     </template>
     <template v-else>
     <!-- #endif -->
+    <!-- Keep the measured labels mounted while the glass moves between them. -->
     <view
       v-for="(option, index) in options"
-      :key="option.value + (option.value === modelValue ? ':selected' : ':idle')" :id="tabs.itemId(index)" :style="optionLayout(option, index)"
+      :key="option.value" :id="tabs.itemId(index)" :style="optionLayout(option, index)"
       class="mobile-action mobile-segmented__option"
       :class="{ 'mobile-segmented__option--selected': option.value === modelValue, 'mobile-segmented__option--single-row': linear, 'mobile-segmented__option--balanced': balanceFive, 'mobile-segmented__option--vertical': vertical }"
       role="button"

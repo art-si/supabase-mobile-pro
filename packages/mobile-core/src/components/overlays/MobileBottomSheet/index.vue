@@ -5,8 +5,12 @@ import { onScopeDispose } from 'vue'
 import { nativePullSettleMs } from '../../../composables/lists/pull-down-refresh'
 // #endif
 // #ifdef APP && VUE3-VAPOR
+import { getCurrentInstance } from 'vue'
 import { createFrameScheduler } from '../../../utils/layout/frame-scheduler'
 import { bindGlass } from '../../../utils/glass/render/glass-binding'
+// #ifdef APP-ANDROID
+import { releaseGlassSheetEditor } from '../../../utils/glass/render/glass-bridge'
+// #endif
 import { strokeImage } from '../../../utils/glass/native/native-glass-glyph'
 import { createSelectMotion, createMenuStretch, popupGap } from '../../../utils/glass/motion/glass-select-motion'
 // #ifdef APP-HARMONY
@@ -14,7 +18,6 @@ import { nativePreferenceSheetMaterial } from '../../../utils/platform/native/ov
 // #endif
 // #ifdef APP-HARMONY || APP-ANDROID
 import MobileGlassRim from '../../glass/surfaces/MobileGlassRim/index.vue'
-import { getCurrentInstance } from 'vue'
 import { openTrackCanvas } from '../../../utils/glass/native/native-glass-tracks'
 import { bridgeHeight, bridgeTop, paintSelectBridge } from '../../../utils/platform/native/overlays/native-select-bridge'
 // #endif
@@ -48,6 +51,8 @@ const props = withDefaults(defineProps<{
   tall?: boolean
   /** Align the native form header, footer and snap points with the H5 content viewport. */
   contentInsets?: boolean
+  /** The Android backdrop filter cannot sample a separately composited map or video. */
+  nativeSurfaceBehind?: boolean
   fullscreen?: boolean
   initialFocus?: string
   triggerId?: string
@@ -107,7 +112,9 @@ const parentSheet = inject(sheetVisibilityKey, undefined)
 provide(sheetVisibilityKey, visible)
 const reducedMotion = ref(false)
 // #ifdef APP && VUE3-VAPOR
-const { host: nativeOverlayHost, presented: nativePresented, zIndex: nativeZIndex, isTop: nativeIsTop } = useNativeOverlayPresentation(
+const sheetOwner = getCurrentInstance()!
+const sheetSurfaceId = 'sheet-surface-' + sheetOwner.uid
+const { host: nativeOverlayHost, presented: nativePresented, zIndex: nativeZIndex, handleBack: handleOverlayBack } = useNativeOverlayPresentation(
   () => visible.value, () => props.zIndex, () => reducedMotion.value ? 0 : bottomDrawer.value ? 340 : 240)
 // #endif
 const lockScroll = computed(() => {
@@ -264,9 +271,18 @@ function openingStop() {
   if (visible.value && props.fitHeight && !props.snapPoints) {
     const info = uni.getWindowInfo()
     const bottom = Number.parseFloat(systemInsets.value['--mobile-safe-bottom']) || info.safeAreaInsets?.bottom || 0
-    const viewport = stopHeight(info.windowHeight)
+    let height = info.windowHeight, editing = !!props.keyboardHeight
+    // #ifdef APP-ANDROID && VUE3-VAPOR
+    // Validation rows can arrive under the IME. The fitted stop takes effect
+    // after dismissal, so use the unobstructed window for this measurement.
+    if (editing && insetForm.value && nativeHeight > 0) {
+      height = nativeHeight
+      editing = false
+    }
+    // #endif
+    const viewport = stopHeight(height, editing)
     // The native frame already reserves the gesture area below the menu.
-    fittedStop.value = fittedSheetStop(viewport, props.fitHeight + (viewport < info.windowHeight ? 0 : bottom))
+    fittedStop.value = fittedSheetStop(viewport, props.fitHeight + (viewport < height ? 0 : bottom))
     return fittedStop.value
   }
   fittedStop.value = 0
@@ -282,8 +298,15 @@ function openingStop() {
 }
 // Vapor may report a full-screen window. Preference drawer stops in H5
 // describe the content area. Keep its grip and its frame on the same scale.
-const preferenceDrawer = computed(() => props.surfaceVariant === 'preferences' && bottomDrawer.value &&
-  !props.keyboardHeight && !props.tall && !props.picker && !!props.snapPoints)
+const preferenceDrawer = computed(() => {
+  if (props.surfaceVariant !== 'preferences' || !bottomDrawer.value || props.picker || !props.snapPoints) return false
+  // #ifdef APP-ANDROID
+  // A tall preference editor owns both heading buttons. Keep its glass face
+  // when the keyboard appears. stopHeight already accounts for the IME.
+  if (props.headerActions && glassDrawer.value) return true
+  // #endif
+  return !props.keyboardHeight && !props.tall
+})
 const fittedMenu = computed(() => {
   // #ifdef APP-HARMONY && VUE3-VAPOR
   return !!(bottomDrawer.value && props.fitHeight && props.resizable && props.compactTitle &&
@@ -304,10 +327,10 @@ const insetForm = computed(() => {
   return false
 })
 const insetDrawer = computed(() => preferenceDrawer.value || fittedMenu.value || insetForm.value)
-function stopHeight(height: number) {
+function stopHeight(height: number, editing = !!props.keyboardHeight) {
   // #ifdef APP && VUE3-VAPOR
   // An open keyboard has its own viewport. Never deduct its insets twice.
-  if (insetDrawer.value && !props.keyboardHeight) {
+  if (insetDrawer.value && !editing) {
     const top = Number.parseFloat(systemInsets.value['--mobile-safe-top'] || '0')
     const bottom = Number.parseFloat(systemInsets.value['--mobile-safe-bottom'] || '0')
     if (height > top + bottom) return height - top - bottom
@@ -542,7 +565,6 @@ const nativePanelFill = computed(() => {
   return surface && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(surface) ? surface : '#ffffff'
 })
 // #ifdef APP-HARMONY || APP-ANDROID
-const sheetOwner = getCurrentInstance()!
 const bridgeId = 'select-bridge-' + sheetOwner.uid
 const bridgeStyle = computed(() => {
   const m = nativeAnchor.value
@@ -664,8 +686,9 @@ const nativeMenuTint = computed(() => {
   // #ifdef APP-ANDROID
   // The content frame is the only sampling layer. Fields and tools stay above it.
   if (((insetForm.value && props.contentInsets) || preferenceDrawer.value) && glassDrawer.value && !parentSheet?.value && !nativeAnchor.value) {
-    return systemInsets.value['--mobile-glass-track'] === '#34353b'
-      ? 'rgba(22,24,33,.74)' : 'rgba(255,255,255,.74)'
+    const dark = systemInsets.value['--mobile-glass-track'] === '#34353b'
+    if (props.nativeSurfaceBehind) return dark ? 'rgba(22,24,33,.96)' : 'rgba(255,255,255,.96)'
+    return dark ? 'rgba(22,24,33,.74)' : 'rgba(255,255,255,.74)'
   }
   // #endif
   // #ifdef APP-HARMONY
@@ -804,6 +827,11 @@ const bodyStyle = computed(() => {
 // #ifdef APP && VUE3-VAPOR
 // Keep native conditional slot content in this component's own render scope.
 watch(nativePresented, async (open, previous, cleanup) => {
+  // #ifdef APP-ANDROID
+  // Release only this sheet's editor, before its native view is detached.
+  if (!open && previous && nativeOverlayHost)
+    releaseGlassSheetEditor(sheetSurfaceId, nativeOverlayHost.selector.slice(1))
+  // #endif
   // Keep the same timing through dismissal, including the overlay host's
   // cover count. Re-read the system preference on the next presentation.
   if (open && fluid) reducedMotion.value = bindGlass('', '', false) === 0
@@ -859,9 +887,15 @@ watch(nativePresented, async (open, previous, cleanup) => {
   else emit('after-leave')
 }, { immediate: true })
 onBackPress(() => {
-  if (!visible.value || !nativeIsTop()) return false
-  close()
-  return true
+  if (!visible.value) return false
+  // #ifdef APP-ANDROID
+  // Decide while handling Back. The IME can report zero height before the
+  // overlay callback runs, which must not close the sheet on that same tap.
+  if (props.keyboardHeight && props.keyboardHeight > 0) {
+    return handleOverlayBack(() => uni.hideKeyboard())
+  }
+  // #endif
+  return handleOverlayBack(close)
 })
 // #endif
 // #ifndef APP && VUE3-VAPOR
@@ -915,7 +949,7 @@ function close() {
   <view v-show="nativeVisible" class="mobile-native-sheet" :style="{ zIndex: nativeZIndex }">
     <view class="mobile-native-sheet__scrim" :style="nativeShade"
       :class="{ 'mobile-native-sheet__scrim--fluid': fluid, 'mobile-native-sheet__scrim--motion': animateSheet, 'mobile-native-sheet__scrim--clear': !!nativeListShade }" aria-hidden="true" @click="close" @touchmove.stop.prevent />
-    <view v-if="nativeVisible" class="mobile-native-sheet__surface" :style="popupStyle"
+    <view v-if="nativeVisible" :id="sheetSurfaceId" :flatten="false" class="mobile-native-sheet__surface" :style="popupStyle"
       :class="{ 'mobile-native-sheet__surface--moving': animateSheet && !nativeAnchor, 'mobile-native-sheet__surface--drawer-in': animateSheet && bottomDrawer && nativeRaised, 'mobile-native-sheet__surface--drawer-out': animateSheet && bottomDrawer && !nativeRaised, 'mobile-native-sheet__surface--menu': !!nativeAnchor, 'mobile-native-sheet__surface--open': animateSheet && nativeRaised && !nativeAnchor, 'mobile-native-sheet__surface--glass': !nativeAnchor && controlGlass && (glassSurface || glassDrawer) }">
     <!-- #ifdef APP-HARMONY || APP-ANDROID -->
     <view v-if="nativeListShade" class="mobile-native-sheet__list-shade" :style="nativeListShade"
@@ -937,7 +971,7 @@ function close() {
       </view>
       <text v-if="nativeAnchor && nativeAnchor.popover" class="mobile-native-sheet__popover-title" role="heading" aria-level="2">{{ title }}</text>
       <view v-if="!nativeAnchor" class="mobile-sheet__header" :style="nativePreferenceContentStyle" @touchstart="pull.start" @touchmove="pull.move"
-        @touchend="pull.end" @touchcancel="pull.cancel" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls && hasToolbar(), 'mobile-sheet__header--compact': compactTitle, 'mobile-sheet__header--preference': insetDrawer, 'mobile-sheet__header--form': insetForm, 'mobile-sheet__header--without-grip': insetForm && (keyboardHeight || busy || sheetPoints.length < 2), 'mobile-sheet__header--pending': insetForm && hasHeading() && busy && !keyboardHeight && sheetPoints.length > 1 }">
+        @touchend="pull.end" @touchcancel="pull.cancel" :class="{ 'mobile-sheet__header--custom': hasHeading(), 'mobile-sheet__header--controls': glassControls && hasToolbar(), 'mobile-sheet__header--compact': compactTitle, 'mobile-sheet__header--preference': insetDrawer, 'mobile-sheet__header--paired': preferenceDrawer && headerActions, 'mobile-sheet__header--form': insetForm, 'mobile-sheet__header--without-grip': (insetForm || (preferenceDrawer && headerActions)) && (keyboardHeight || busy || sheetPoints.length < 2), 'mobile-sheet__header--pending': insetForm && hasHeading() && busy && !keyboardHeight && sheetPoints.length > 1 }">
         <view v-if="hasHeading()" class="mobile-sheet__heading"><slot name="heading" /></view>
         <text v-else class="mobile-sheet__title" :style="nativeSheetTitle" :class="{ 'mobile-sheet__title--compact': compactTitle }" role="heading" aria-level="2">{{ title }}</text>
         <MobileAction v-if="!headerActions"
@@ -1379,6 +1413,13 @@ function close() {
 .mobile-sheet__header--controls { padding-bottom: 0; border-bottom-width: 0; }
 /* #ifdef APP-HARMONY || APP-ANDROID */
 .mobile-sheet__header--form { padding-bottom: var(--sheet-heading-bottom, 10px); }
+/* #ifdef APP-ANDROID */
+.mobile-sheet__header--paired {
+  padding-right: var(--sheet-right, 24px);
+  padding-bottom: 0;
+  overflow: visible;
+}
+/* #endif */
 .mobile-sheet__header--without-grip { padding-top: 12px; }
 .mobile-sheet__header--pending { padding-top: 28px; }
 /* #endif */

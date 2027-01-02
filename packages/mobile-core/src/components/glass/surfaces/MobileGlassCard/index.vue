@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { useControlGlass } from '../../../../stores/appearance/display-settings'
 import { computed } from 'vue'
-// #ifdef APP-HARMONY && VUE3-VAPOR
-import { lightFrostedPaper } from '../../../../utils/glass/native/native-glass-surface'
-// #endif
 // #ifdef APP && VUE3-VAPOR
 import { inject } from 'vue'
+import { lightFrostedPaper } from '../../../../utils/glass/native/native-glass-surface'
 import { systemInsetsKey } from '../../../../composables/layout/system-insets'
 import MobileGlassRim from '../MobileGlassRim/index.vue'
 const palette = inject(systemInsetsKey, null)
@@ -15,13 +13,22 @@ defineOptions({ options: { styleIsolation: 'apply-shared' } })
 const props = withDefaults(defineProps<{ backdrop?:boolean; live?:boolean; grouped?:boolean; framed?:boolean; surface?:'hybrid'|'liquid'|'frosted' }>(), { surface:'frosted' })
 const glass = useControlGlass()
 const frostedPanel = computed(() => {
-  // #ifdef APP-HARMONY && VUE3-VAPOR
-  if (glass.value && (props.grouped || props.framed) && props.surface === 'frosted' && !props.live && !props.backdrop && !dark.value) {
+  // #ifdef APP && VUE3-VAPOR
+  // #ifdef APP-ANDROID || APP-HARMONY
+  // Android's card drawable and Harmony's grouped canvas both draw the
+  // reflection over the same paper as the web frosted face.
+  // #ifdef APP-HARMONY
+  if (!props.grouped && !props.framed) return undefined
+  // #endif
+  if (glass.value && props.surface === 'frosted' && !props.live && !props.backdrop && !dark.value) {
     return {
       backgroundColor: lightFrostedPaper(palette?.value['--mobile-workspace-canvas']),
+      // #ifdef APP-HARMONY
       backgroundImage: 'none', boxShadow: '0 8px 24px rgba(0,0,0,.06)'
+      // #endif
     }
   }
+  // #endif
   // #endif
   return undefined
 })
@@ -68,6 +75,10 @@ const frostedPanel = computed(() => {
   border:1px solid rgba(255,255,255,.45);
 }
 .glass-card__tint--frosted { background-color:rgba(255,255,255,.5); }
+/* #ifdef APP-ANDROID */
+/* Android's backdrop filter already adds a veil over a live surface. */
+.glass-card__tint.glass-card__tint--frosted { background-color:rgba(255,255,255,.2); }
+/* #endif */
 .glass-card__tint--frosted.glass-card__tint--dark {
   background-color:rgba(30,30,30,.25); border-color:rgba(255,255,255,.17);
 }

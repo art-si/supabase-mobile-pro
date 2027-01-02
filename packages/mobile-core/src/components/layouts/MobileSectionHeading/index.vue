@@ -8,12 +8,12 @@ import { useNativeLabelFont } from '../../../composables/layout/system-insets'
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
 const labelFont = useNativeLabelFont()
-defineProps<{ title: string; icon?: MobileIconName; description?: string; actionLabel?: string }>()
+defineProps<{ title: string; icon?: MobileIconName; description?: string; actionLabel?: string; inline?: boolean }>()
 defineEmits<{ action: [] }>()
 </script>
 
 <template>
-  <view class="mobile-section-heading">
+  <view class="mobile-section-heading" :class="{ 'mobile-section-heading--stacked': !inline }">
     <view v-if="icon" class="mobile-section-heading__icon" aria-hidden="true">
       <!-- #ifdef APP-HARMONY -->
       <MobileIcon :name="icon" size="17px" tone="heading" />
@@ -113,7 +113,10 @@ defineEmits<{ action: [] }>()
   /* #endif */
 }
 /* #ifdef APP && VUE3-VAPOR */
-.mobile-section-heading { flex-direction: row; margin-bottom: var(--mobile-section-heading-gap, 8px); }
+.mobile-section-heading { flex-direction: row; }
+// A sibling status must centre on the heading itself. Vapor lays out the
+// margin as part of the heading, so only standalone headings reserve it.
+.mobile-section-heading--stacked { margin-bottom: var(--mobile-section-heading-gap, 8px); }
 .mobile-section-heading__title { color: var(--mobile-workspace-ink, #172033); }
 .mobile-section-heading__description { margin-top: 3px; color: var(--mobile-workspace-muted, #566174); }
 .mobile-section-heading__action {

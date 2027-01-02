@@ -9,10 +9,11 @@ const { initScopedPreContext } = require('@dcloudio/uni-cli-shared/dist/preproce
 export function glassScript(source, platform) {
   const android = platform === 'APP_ANDROID'
   const harmony = platform === 'APP_HARMONY'
-  if (!android && !harmony && platform !== 'H5') throw new Error('Unknown glass platform ' + platform)
+  const ios = platform === 'APP_IOS'
+  if (!android && !harmony && !ios && platform !== 'H5') throw new Error('Unknown glass platform ' + platform)
   const { preUVueContext, preVueContext } = initScopedPreContext(
-    android ? 'app' : harmony ? 'app-harmony' : 'h5', undefined,
-    android ? 'app-android' : undefined, android || harmony,
+    android || ios ? 'app' : harmony ? 'app-harmony' : 'h5', undefined,
+    android ? 'app-android' : ios ? 'app-ios' : undefined, android || ios || harmony,
   )
   const flags = platform === 'H5' ? preVueContext : { ...preUVueContext, VUE3_VAPOR:true }
   return preprocess(source, flags, { type:'js' })

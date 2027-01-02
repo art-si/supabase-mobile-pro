@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
-import { activity } from '../android/manifest.mjs'
+import { linkActivity } from '../android/manifest.mjs'
 
 const plugin = new URL('../../packages/mobile-core/uni_modules/mobile-pro-links/utssdk/', import.meta.url)
 const read = name => readFileSync(new URL(name, plugin), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '')
@@ -42,7 +42,7 @@ for (const platform of ['app-android', 'app-harmony']) {
     for (const uri of [staff, query, staff.replace(/3$/, '5')]) {
       assert.equal(await app.openModuleLink(bundle, uri), true)
       assert.deepEqual(app.calls.shift(), platform === 'app-android'
-        ? { action: Intent.ACTION_VIEW, bundle, component: activity, uri }
+        ? { action: Intent.ACTION_VIEW, bundle, component: linkActivity, uri }
         : { action: 'ohos.want.action.viewData', bundleName: bundle, uri })
       assert.equal(await app.openDeviceLink(uri), false)
       assert.equal(app.calls.length, 0)

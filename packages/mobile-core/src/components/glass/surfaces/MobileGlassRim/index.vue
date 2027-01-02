@@ -2,8 +2,10 @@
 import { computed, inject, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { systemInsetsKey } from '../../../../composables/layout/system-insets'
 // #ifdef APP-ANDROID && VUE3-VAPOR
-import { updateGlassCard } from '../../../../utils/glass/render/glass-bridge'
+import { updateGlassCard, updateGlassRim } from '../../../../utils/glass/render/glass-bridge'
+import { rimPlan } from '../../../../utils/glass/native/native-rim-plan'
 import { cardLightFrame } from '../../../../utils/glass/render/glass-surface'
+import { lightFrostedTint } from '../../../../utils/glass/native/native-glass-surface'
 import { useNativeGlassReturn } from '../../../../composables/glass/controls/native-glass-return'
 // #endif
 // #ifdef APP-HARMONY
@@ -34,10 +36,10 @@ const dark = computed(() => palette?.value['--mobile-glass-track'] === '#34353b'
 const owner = getCurrentInstance()!
 const id = 'glass-rim-' + owner.uid
 const painted = ref(false)
-const cardCanvas = ref(false)
+const useCanvasLayer = ref(false)
 const cardLayer = computed(() => {
   // #ifdef APP-ANDROID && VUE3-VAPOR
-  if (props.card && !cardCanvas.value && typeof updateGlassCard === 'function') return id + '-card'
+  if (props.card && !useCanvasLayer.value && typeof updateGlassCard === 'function') return id + '-card'
   // #endif
   return ''
 })
@@ -48,6 +50,13 @@ const hybrid = computed(() => {
   // The bevel-only painter leaves a dark centre and a bright lower ring.
   return !!(props.action && !dark.value && !props.tinted && (props.frost || props.roundIcon))
 })
+const controlLayer = computed(() => {
+  // #ifdef APP-ANDROID && VUE3-VAPOR
+  if (optical.value && !props.card && (!props.roundIcon || hybrid.value) &&
+      !useCanvasLayer.value && typeof updateGlassRim === 'function') return id + '-control'
+  // #endif
+  return ''
+})
 const corner = computed(() => props.radius == null ? undefined : {borderRadius:props.radius+'px'})
 const accent = computed(() => palette?.value['--mobile-workspace-accent'] || '')
 const canvasColor = computed(() => palette?.value['--mobile-workspace-canvas'] || '#f2f3f6')
@@ -56,7 +65,30 @@ let retry: ReturnType<typeof setTimeout> | undefined
 let resume: (() => void) | undefined
 let stopCardObserver: (() => void) | undefined
 let draw: (() => boolean) | undefined
+let paused = false
+function material(view: GlassParent | null | undefined) {
+  // A transparent Harmony sheet heading can show the dimmed backdrop.
+  const useCanvas = props.card
+    // #ifdef APP-HARMONY
+    || (props.rail && props.frost && !!enclosingSheet)
+    // #endif
+  const paper = useCanvas ? canvasColor.value : props.frost ? actionPaper(view) : hybrid.value ? canvasColor.value : undefined
+  const pigment = props.action && props.tinted ? actionTint(view) : undefined
+  const smoothCaps = props.action && palette?.value['--mobile-auth-workspace-material'] === '1'
+  return { paper, pigment: pigment || accent.value, smoothCaps }
+}
+function pause() {
+  paused = true
+  revision++
+  clearTimeout(retry)
+  resume?.()
+  resume = undefined
+  stopCardObserver?.()
+  stopCardObserver = undefined
+  draw = undefined
+}
 function redraw() {
+  if (paused) return
   const current = ++revision
   resume?.()
   if (!props.card) {
@@ -82,9 +114,9 @@ function redraw() {
     const host = uni as unknown as { getElementById?: (id: string) => (GlassParent & { getBoundingClientRect: () => { width: number; height: number } }) | null }
     // #ifdef APP && VUE3-VAPOR
     // Collapsed cards may expose an element before they have a 2D context.
-    if (props.card && !stopCardObserver) {
+    if ((props.card || controlLayer.value) && !stopCardObserver) {
       try {
-        const element = host.getElementById?.(cardLayer.value || id)
+        const element = host.getElementById?.(cardLayer.value || controlLayer.value || id)
         if (element) stopCardObserver = observeCardCanvas(element, element.getBoundingClientRect(), redraw)
       } catch {
         // Navigation may detach the element before the deferred paint.
@@ -92,13 +124,26 @@ function redraw() {
     }
     // #endif
     // #ifdef APP-ANDROID && VUE3-VAPOR
-    if (cardLayer.value) {
+    if (cardLayer.value || controlLayer.value) {
       let status = 0
       try {
-        const bounds = host.getElementById?.(cardLayer.value)?.getBoundingClientRect()
-        if (bounds && bounds.width > 4 && bounds.height > 4 && /^#[0-9a-f]{6}$/i.test(accent.value)) {
-          const f = cardLightFrame(bounds.width, bounds.height, dark.value, .10, props.cardLight)
-          status = updateGlassCard(cardLayer.value, parseInt(accent.value.slice(1), 16),
+        const view = host.getElementById?.(cardLayer.value || controlLayer.value)
+        const bounds = view?.getBoundingClientRect()
+        if (controlLayer.value && bounds && bounds.width > 4 && bounds.height > 4) {
+          const { paper, pigment, smoothCaps } = material(view)
+          const { width, height } = bounds
+          const density = uni.getWindowInfo().pixelRatio || 1
+          const render = () => {
+            const layers = rimPlan(width, height, density, props, dark.value, pigment, props.gleam, paper, hybrid.value, smoothCaps)
+            return layers ? updateGlassRim(controlLayer.value, width, height, layers) : -1
+          }
+          status = render()
+          if (status > 0) draw = () => render() > 0
+        } else if (cardLayer.value && bounds && bounds.width > 4 && bounds.height > 4 && /^#[0-9a-f]{6}$/i.test(accent.value)) {
+          const face = props.frost && !dark.value
+          const rgb = face ? lightFrostedTint(accent.value) : parseInt(accent.value.slice(1), 16)
+          const f = cardLightFrame(bounds.width, bounds.height, dark.value, face ? 1 : .10, props.cardLight)
+          status = updateGlassCard(cardLayer.value, rgb,
             f.x, f.y, f.radius, f.squash, f.stop, f.alpha, f.edgeX, f.edgeY, f.edgeRadius, f.edgeStop, f.edgeAlpha)
         }
       } catch { status = -1 }
@@ -109,7 +154,7 @@ function redraw() {
         // Keep the vector path for consumers without the optional native bridge.
         stopCardObserver?.()
         stopCardObserver = undefined
-        cardCanvas.value = true
+        useCanvasLayer.value = true
       }
       return
     }
@@ -120,19 +165,11 @@ function redraw() {
       const bounds = canvas?.getBoundingClientRect()
       if (current !== revision || !bounds?.width || !bounds.height) return
       const { width, height } = bounds
-      // The transparent heading of a Harmony sheet can expose the dimmed
-      // backdrop to the segmented control. Keep its rail on the page palette.
-      const useCanvas = props.card
-        // #ifdef APP-HARMONY
-        || (props.rail && props.frost && !!enclosingSheet)
-        // #endif
-      const paper = useCanvas ? canvasColor.value : props.frost ? actionPaper(canvas) : hybrid.value ? canvasColor.value : undefined
-      const pigment = props.action && props.tinted ? actionTint(canvas) : undefined
-      const smoothCaps = props.action && palette?.value['--mobile-auth-workspace-material'] === '1'
+      const { paper, pigment, smoothCaps } = material(canvas)
       // Keep layout and bridge lookups out of the animation loop.
       draw = () => props.roundIcon && !hybrid.value
         ? paintRoundIcon(ctx, width, height, props.gleam, canvasColor.value)
-        : paintNativeSurface(ctx, width, height, props, dark.value, pigment || accent.value, props.gleam, paper, hybrid.value, smoothCaps)
+        : paintNativeSurface(ctx, width, height, props, dark.value, pigment, props.gleam, paper, hybrid.value, smoothCaps)
       painted.value = draw()
     })
     if (attempt === 0) retry = setTimeout(() => paint(1), 640)
@@ -142,22 +179,26 @@ function redraw() {
 }
 onMounted(redraw)
 // #ifdef APP-ANDROID && VUE3-VAPOR
-useNativeGlassReturn(() => { if (optical.value) redraw() })
+useNativeGlassReturn(() => {
+  paused = false
+  if (optical.value) redraw()
+}, pause)
 // #endif
 watch(() => props.gleam, () => {
   if (!draw) return
   try { painted.value = draw() } catch { painted.value = false; draw = undefined }
 })
-watch([dark, accent, canvasColor, optical, cardLayer, () => props.roundIcon, () => props.frost, () => props.tinted, () => props.card, () => props.cardLight, () => props.radius, () => palette?.value['--mobile-window-width'], () => palette?.value['--mobile-text-scale']], redraw, { flush: 'post' })
-onBeforeUnmount(() => { revision++; resume?.(); stopCardObserver?.(); draw = undefined; clearTimeout(retry) })
+watch([dark, accent, canvasColor, optical, cardLayer, controlLayer, () => props.roundIcon, () => props.frost, () => props.tinted, () => props.card, () => props.cardLight, () => props.radius, () => palette?.value['--mobile-window-width'], () => palette?.value['--mobile-text-scale']], redraw, { flush: 'post' })
+onBeforeUnmount(pause)
 </script>
 
 <template>
   <view class="glass-rim" :style="corner" :class="{ 'glass-rim--sheet': sheet, 'glass-rim--area': area, 'glass-rim--panel': panel, 'glass-rim--menu': menu, 'glass-rim--menu-dark': menu && dark, 'glass-rim--card': card, 'glass-rim--dark': dark, 'glass-rim--rail': rail, 'glass-rim--tinted': tinted, 'glass-rim--action-face': actionFace, 'glass-rim--round': roundIcon, 'glass-rim--hybrid': hybrid && !painted, 'glass-rim--painted': painted, 'glass-rim--traveling': traveling, 'glass-rim--night-lens': traveling && dark }" aria-hidden="true">
     <!-- #ifdef APP-ANDROID && VUE3-VAPOR -->
-    <view v-if="cardLayer" :id="cardLayer" :flatten="false" class="glass-rim__light" aria-hidden="true" />
+    <view v-if="cardLayer" :id="cardLayer" :flatten="false" class="glass-rim__light glass-rim__light--card" aria-hidden="true" />
+    <view v-if="controlLayer" :id="controlLayer" :flatten="false" class="glass-rim__light" aria-hidden="true" />
     <!-- #endif -->
-    <canvas v-if="optical && !cardLayer" :id="id" type="2d" class="glass-rim__light" :style="{ opacity: actionFace || painted ? 1 : 0 }" aria-hidden="true" />
+    <canvas v-if="optical && !cardLayer && !controlLayer" :id="id" type="2d" class="glass-rim__light" :class="{ 'glass-rim__light--card': card }" :style="{ opacity: actionFace || painted ? 1 : 0 }" aria-hidden="true" />
     <view v-if="!dark && (search || action) && !roundIcon && !hybrid && !(actionFace && painted)" class="glass-rim__edge" :style="corner" :class="{ 'glass-rim__edge--tinted': tinted }" />
     <view v-if="!rail && !optical" class="glass-rim__inner" :class="{ 'glass-rim__inner--sheet': sheet, 'glass-rim__inner--panel': panel }" />
   </view>
@@ -271,8 +312,9 @@ onBeforeUnmount(() => { revision++; resume?.(); stopCardObserver?.(); draw = und
 .glass-rim--hybrid {
   background-image: linear-gradient(to bottom, rgba(0,0,0,.019), rgba(0,0,0,0), rgba(255,255,255,.12));
 }
-/* No need to allocate pixels behind a long feed or a full-size photo. */
-.glass-rim--card { max-height:220px; border-width:0; background-image:none; }
+.glass-rim--card { border-width:0; background-image:none; }
 .glass-rim--painted { background-image:none; border-color:transparent; opacity:1; }
 .glass-rim__light { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; }
+/* Limit the lighting buffer alone. The rim follows the whole expanded card. */
+.glass-rim__light--card { max-height:220px; }
 </style>

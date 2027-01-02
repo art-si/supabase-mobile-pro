@@ -20,6 +20,16 @@ export function useLoginActions<Policy extends PublicLoginPolicy>(
   const captchaToken = ref('')
   const captchaResetVersion = ref(0)
   const formVersion = ref(0)
+  // Replacing the entire form during navigateTo attaches the new Android
+  // glass hosts to a covered page. Reset inputs in place on that renderer.
+  const formKey = computed(() => {
+    // #ifdef APP-ANDROID && VUE3-VAPOR
+    return 0
+    // #endif
+    // #ifndef APP-ANDROID && VUE3-VAPOR
+    return formVersion.value
+    // #endif
+  })
   const supportBusy = computed(() => signingIn.value || openingSupport.value || actions.authorizing())
 
   watch(() => options.value?.captcha ? options.value.captchaSiteKey : undefined, () => {
@@ -58,6 +68,7 @@ export function useLoginActions<Policy extends PublicLoginPolicy>(
     captchaToken.value = ''
     // Opening registration or recovery must discard the unfinished password.
     formVersion.value++
+    if (options.value?.captcha) captchaResetVersion.value++
     const fail = () => { if (actions.isActive()) callbackError.value = '页面未打开，请重试' }
     const complete = () => { openingSupport.value = false }
     try {
@@ -70,6 +81,6 @@ export function useLoginActions<Policy extends PublicLoginPolicy>(
 
   return {
     signingIn, openingSupport, supportBusy, callbackError, captchaToken, captchaResetVersion,
-    formVersion, submitPassword, openSupport,
+    formKey, formVersion, submitPassword, openSupport,
   }
 }

@@ -166,6 +166,22 @@ test('all renderers use the same H5 square and provider glyphs, including disabl
   }
 })
 
+test('native workbench links use a direct touch minimum for slotted and labelled actions', () => {
+  const metrics = read('styles/workbench.scss').match(/@mixin control-metrics\(\)\s*\{([\s\S]+?)\n\}/)[1]
+  const login = read('styles/workbench-auth.scss')
+  const methods = read('components/MobileLoginMethods.vue')
+  for (const target of targets) {
+    const base = providerSource(metrics, target, 'css')
+    const overrides = [login, methods].map(source => providerSource(source, target, 'css'))
+    if (target.startsWith('app-')) {
+      assert.match(base, /--mobile-action-link-height:\s*#\{spacing\.\$touch-min\};/, target)
+      for (const css of [base, ...overrides]) assert.doesNotMatch(css, /--mobile-action-link-height:\s*var\(/, target)
+    } else {
+      for (const css of [base, ...overrides]) assert.match(css, /--mobile-action-link-height:\s*var\(--mobile-touch-min\);/, target)
+    }
+  }
+})
+
 test('native workbench provider tiles keep the shared radius across glass and availability states', () => {
   const source = read('components/MobileAuthProviders.vue')
   assert.match(source, /class="provider-icon mobile-auth-providers__icon" :style="providerStyle\(item\)"/)

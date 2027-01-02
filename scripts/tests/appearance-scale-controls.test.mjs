@@ -92,8 +92,13 @@ for (const [name, flags] of Object.entries({
 // Exercise the real slider geometry and setup without a device or browser.
 test('原生字号滑块在两端和按压时共用同一边界，不拦截手势', () => {
   const code = preprocess(slider.scriptSetup.content, { APP:true, APP_HARMONY:true, VUE3_VAPOR:true }, { type:'js' })
+  let mounted, size = 0
+  const frames = new Set()
+  const element = { getBoundingClientRect: () => ({ width: size, height: size && 52 }) }
   const modules = {
-    vue: { ...vue, inject:()=>null, getCurrentInstance:()=>null, onMounted(){}, onBeforeUnmount(){}, watch(){} },
+    vue: { ...vue, inject:()=>null, getCurrentInstance:()=>({ uid: 37 }), onMounted(fn){ mounted = fn }, onBeforeUnmount(){}, watch(){} },
+    './native-glass-surface': { observeCardCanvas: () => undefined },
+    './frame-scheduler': { createFrameScheduler: run => ({ schedule: () => frames.add(run), cancel: () => frames.delete(run) }) },
     '../system-insets': { useSystemInsets:()=>vue.ref({}) },
     '../native-glass-tracks': { trackLight:()=>({}) },
     '../frame-scheduler': { createFrameScheduler:()=>({}) },
@@ -106,6 +111,7 @@ test('原生字号滑块在两端和按压时共用同一边界，不拦截手�
     const output = {}
     const js = ts.transpileModule(source, { compilerOptions:{ module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022 } }).outputText
     const bindings = {
+      uni: { getElementById(id) { assert.equal(id, 'range-rail-37'); return element } },
       exports:output, require:id=>modules[id] || {}, defineProps:()=>props, withDefaults:p=>p,
       defineModel:()=>value, defineEmits:()=>(event,n)=>changes.push([event,n])
     }
@@ -113,8 +119,16 @@ test('原生字号滑块在两端和按压时共用同一边界，不拦截手�
     return output
   }
   modules['../glass-slider-model'] = compile(read('glass-slider-model.ts'))
+  modules['../native-glass-width'] = compile(read('native-glass-width.ts'))
   const api = compile(code+'\nexport { position, pressure, width, drawRange, thumbBox, lensStyle, commit, preview }')
-  api.width.value = 200
+  mounted()
+  assert.equal(api.width.value, 0)
+  assert.equal(frames.size, 1)
+  size = 200
+  for (const run of [...frames]) { frames.delete(run); run() }
+  assert.equal(api.width.value, 200)
+  assert.equal(frames.size, 0)
+  assert.doesNotMatch(code, /createSelectorQuery\(\)\.in\(/)
   for (const x of [0, .5, 1]) {
     api.position.x = x
     for (const press of [0, .5, 1]) {

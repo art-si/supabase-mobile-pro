@@ -4,7 +4,7 @@ import { prepareNativeTemplate } from '../mobile-x-project.mjs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import ts from 'typescript'
-import { computed, effectScope, nextTick, onScopeDispose, ref, watch } from 'vue'
+import { computed, effectScope, nextTick, onScopeDispose, reactive, ref, watch } from 'vue'
 import { glassScript } from './glass-platform.mjs'
 
 const login = coreSource('components/MobileLogin.vue')
@@ -93,7 +93,15 @@ test('all workbench logins split one droplet without an app-specific switch or r
     const fields = form.slice(form.indexOf('class="login-account-row"'), form.indexOf('class="login-form__options"'))
     assert.equal(fields.match(/v-model="account"/g)?.length, 1)
     assert.match(fields, /v-if="account && !separateAccountClear"/)
-    assert.match(fields, /<MobileGlassInputLayer[^>]+:apart="separateAccountClear"/)
+    const row = fields.slice(0, fields.indexOf('class="login-form__field login-account-field"'))
+    assert.match(row, /<view[^>]+class="login-account-lenses"[^>]*>\s*<MobileGlassInputLayer[^>]+:apart="separateAccountClear"/,
+      "the lens must not be measured inside the flex item that the fallback button shrinks")
+    assert.doesNotMatch(fields, /v-if="workspaceMaterial && !?(account|password)Error"/)
+    assert.match(fields, /login-form__error-outline--split': accountPainted && separateAccountClear/)
+    const bounds = login.split('.login-account-lenses {')[1].split('}')[0]
+    for (const edge of ['top', 'right', 'bottom', 'left']) assert.ok(bounds.includes(edge + ': 1px;'))
+    assert.match(bounds, /position: absolute;/)
+    assert.match(bounds, /pointer-events: none;/)
     assert.match(fields, /<MobileAction v-if="separateAccountClear"[^>]+:disabled="loading"[^>]+@click="clearAccount"/)
     assert.match(fields, /v-model="password"[^>]+\/>\s*<MobileAction[^>]+@click="togglePassword"/)
     assert.doesNotMatch(fields, /<input[^>]+:key=/)
@@ -250,4 +258,52 @@ test('the two native login groups reserve paint space without changing field or 
   const frame = styles.match(/\.login-wb-lens-resting\s*\{([^}]+)\}/)?.[1] ?? ''
   assert.match(frame, /border-color:\s*transparent/)
   assert.doesNotMatch(frame, /(?:width|height|padding|margin|border-radius|border):/)
+})
+
+test('opening registration or recovery clears secrets without replacing a visible Android glass host', () => {
+  const actions = coreSource('login-actions.ts')
+  const key = actions.slice(actions.indexOf('const formKey ='), actions.indexOf('const supportBusy ='))
+  const reset = login.slice(login.indexOf('function restoreAccount()'), login.indexOf('function saveAccount('))
+  for (const target of ['H5', 'APP_HARMONY', 'APP_ANDROID']) {
+    const version = ref(0)
+    const actual = Function('computed','formVersion',glassScript(key, target) + '\nreturn formKey')(computed, version)
+    version.value = 1
+    assert.equal(actual.value, target === 'APP_ANDROID' ? 0 : 1, target)
+    if (target !== 'APP_ANDROID') assert.doesNotMatch(glassScript(reset, target), /props.resetVersion/)
+  }
+  const scope = effectScope()
+  const state = {
+    props: { resetVersion: 0, rememberKey: 'hint' },
+    uni: { getStorageSync: key => key === 'hint' ? 'remembered' : undefined },
+    onMounted() {}, watch,
+    account:ref('typed'), password:ref('unfinished'), passwordVisible:ref(true), focusField:ref('password'),
+    remember:ref(false), recoveryVisible:ref(true), accountError:ref('a'), passwordError:ref('b'),
+    phoneError:ref('c'), loginError:ref('d'),
+  }
+  state.props = reactive(state.props)
+  try {
+    const code = ts.transpileModule(glassScript(reset, 'APP_ANDROID'), { compilerOptions:{ target:ts.ScriptTarget.ES2022 } }).outputText
+    scope.run(() => Function(...Object.keys(state), code)(...Object.values(state)))
+    state.props.resetVersion++
+    assert.equal(state.account.value, 'remembered')
+    assert.equal(state.remember.value, true)
+    assert.equal(state.passwordVisible.value, false)
+    assert.equal(state.recoveryVisible.value, false)
+    for (const key of ['password','accountError','passwordError','loginError','phoneError','focusField']) assert.equal(state[key].value, '')
+    state.uni.getStorageSync = () => { throw new Error('unavailable') }
+    state.password.value = 'unfinished'
+    state.props.resetVersion++
+    assert.equal(state.account.value, '')
+    assert.equal(state.password.value, '')
+  } finally { scope.stop() }
+})
+
+test('an unavailable binding channel shows a shared explanation and cannot call the user API', async () => {
+  const source = coreSource('components/MobileLoginMethods.vue')
+  assert.match(source, /<MobileEmptyState v-if="!methods"[^>]+暂未开放第三方登录绑定/)
+  const section = source.slice(source.indexOf('async function reload()'), source.indexOf('</script>'))
+  const code = ts.transpileModule(section, { compilerOptions:{ target:ts.ScriptTarget.ES2022 } }).outputText
+  const api = Function('props', code + '\nreturn { reload, update }')({ methods:null })
+  await api.reload()
+  await api.update({ channel: { key: 'example' } })
 })

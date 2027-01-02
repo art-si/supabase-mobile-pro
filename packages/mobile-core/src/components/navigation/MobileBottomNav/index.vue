@@ -131,11 +131,18 @@ const fixedWorkbench = computed(() => {
   return false
   // #endif
 })
+// #ifdef APP && VUE3-VAPOR
+// A transport page can use workbench labels without adopting its 288px cap.
+// Resolve both the paint bounds and the touch positions from the same rule.
+const wideWorkbenchRail = computed(() => {
+  return workbenchRail.value && (props.wideRail || nativeInsets.value['--mobile-transport-rail'] === '1')
+})
+// #endif
 const workbenchPadding = computed(() => {
   // #ifdef APP && VUE3-VAPOR
   if (fixedWorkbench.value || workbenchRail.value) {
     const vars = nativeInsets.value
-    const inset = props.wideRail && workbenchRail.value ? parseFloat(vars['--mobile-rail-inset'] || '12') : 8
+    const inset = wideWorkbenchRail.value ? parseFloat(vars['--mobile-rail-inset'] || '12') : 8
     return {
       paddingLeft: Math.max(inset, parseFloat(vars['--mobile-safe-left'] || '0')) + 'px',
       paddingRight: Math.max(inset, parseFloat(vars['--mobile-safe-right'] || '0')) + 'px'
@@ -187,7 +194,7 @@ const railWidth = computed(() => {
   const maxWidth = parseFloat(vars['--mobile-rail-max-width'] || '480')
   if (workbenchPadding.value) {
     const { paddingLeft, paddingRight } = workbenchPadding.value
-    const limit = props.wideRail && workbenchRail.value ? maxWidth : 288
+    const limit = wideWorkbenchRail.value ? maxWidth : 288
     return Math.min(limit, viewportWidth.value - parseFloat(paddingLeft) - parseFloat(paddingRight))
   }
   return Math.min(viewportWidth.value - 2 * parseFloat(vars['--mobile-rail-inset'] || '12'), maxWidth)
