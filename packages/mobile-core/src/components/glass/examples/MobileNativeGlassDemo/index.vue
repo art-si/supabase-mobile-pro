@@ -103,6 +103,13 @@ const gridStyle = computed(()=>grid && ({
   width:grid.columns * 40 + 'px', height:grid.rows * 40 + 'px', flexShrink:0,
   transform:'translateY('+(example==='glass-select-basic' ? 14 : example==='glass-input-basic' && !wideSubscription.value ? -28 : example==='glass-accordion-basic' ? 12 : 0)+'px)',
 }))
+// WebGlassReact uses clamp(8px, 50% - 112px, 36px) for the accordion gutters.
+const foldInsets = computed(() => {
+  if (example !== 'glass-accordion-basic') return {}
+  const width = parseFloat(theme?.value['--mobile-window-width'] || '') || 375
+  const side = Math.min(36, Math.max(8, width / 2 - 112))
+  return { padding: '24px ' + side + 'px 0px' }
+})
 const sceneHeight = computed(()=>{
   if (example === 'glass-accordion-basic') return '560px'
   // Match WebGlassReact's 55svh against the drawable area of the page.
@@ -180,13 +187,13 @@ function applyColor() {
 </script>
 
 <template>
-  <view class="scene" :class="{'scene--city':example==='glass-select-search'}" :style="{backgroundColor:sceneColor,minHeight:sceneHeight}">
+  <view class="scene" :class="{'scene--city':example==='glass-select-search'}" :style="[{backgroundColor:sceneColor,minHeight:sceneHeight},foldInsets]">
     <view v-if="grid" class="grid" aria-hidden="true">
       <image :src="gridSource" mode="scaleToFill" :style="gridStyle" />
     </view>
     <MobileNativeGlassButtons v-if="example.startsWith('glass-button-') && !example.startsWith('glass-button-group-')" :example="example" />
     <MobileNativeGlassArtwork v-else-if="example.startsWith('glass-badge-') || example.startsWith('glass-card-')" :example="example" :month="month" />
-    <view v-else-if="example==='switch'||example==='switch-colors'" class="column">
+    <view v-else-if="example==='switch'||example==='switch-colors'" class="kit-switches">
       <MobileGlassSwitch v-for="item in switches" :key="item.label" v-model="item.on" :label="item.label" label-side="right" :description="item.description" :color="item.color" />
     </view>
     <view v-else-if="example==='checkbox'||example==='checkbox-colors'" class="checks" :class="{ 'checks--colors': example==='checkbox-colors' }">
@@ -198,7 +205,7 @@ function applyColor() {
     <view v-else-if="example==='range-slider'||example==='range-slider-colors'" class="full">
       <view v-for="(item,i) in sliders" :key="item.label" :class="{ 'slider--next': i > 0 }">
         <view class="between slider-heading"><text class="label slider-label">{{item.label}}</text><MobileGlassCounter :value="String(item.value)" follow /></view>
-        <view class="row">
+        <view class="row slider-track">
           <MobileGlassIcon v-if="example==='range-slider'" name="time" glyph="BrightnessLow" size="16px" color="#737373" :weight="2" />
           <view class="grow" :class="{ 'grow--plain': example==='range-slider-colors' }"><MobileGlassSlider flush :label="item.label" :color="item.color" v-model="item.value" /></view>
           <MobileGlassIcon v-if="example==='range-slider'" name="stars" glyph="BrightnessHigh" size="16px" color="#737373" :weight="2" />
@@ -344,26 +351,30 @@ function applyColor() {
       </MobileGlassToast>
     </view>
     <view v-else-if="example==='glass-sweep-options'" class="kit-wave">
-      <MobileSegmented surface="hybrid" label="Where the wave comes from" fit native-fit-size="sm" single-row v-model="direction" :options="waveOptions" />
-      <view class="wrap wave-sets" role="group" aria-label="Colours">
-        <MobileAction v-for="(name,i) in ['Kit','Green','Ocean','Sunset','Candy','Mono']" :key="name" class="swatch-label"
-          :class="{'swatch-label--dark':dark,'swatch-label--chosen':chosenPalette===i}"
-          :aria-pressed="chosenPalette===i" @click="selectPalette(i)">
-          <text class="swatch-name" :class="{'swatch-name--chosen':chosenPalette===i}">{{name}}</text>
-        </MobileAction>
-      </view>
-      <view class="wrap">
-        <MobileAction v-for="(color,i) in waveColors" :key="i" class="swatch" :aria-label="'Colour '+(i+1)" @click="editColor(i)">
-          <view class="swatch-face" :style="{backgroundColor:color}" />
-        </MobileAction>
+      <view class="wave-options">
+        <MobileSegmented surface="hybrid" label="Where the wave comes from" fit native-fit-size="sm" single-row v-model="direction" :options="waveOptions" />
+        <view class="wrap wave-sets" role="group" aria-label="Colours">
+          <MobileAction v-for="(name,i) in ['Kit','Green','Ocean','Sunset','Candy','Mono']" :key="name" class="swatch-label"
+            :class="{'swatch-label--dark':dark,'swatch-label--chosen':chosenPalette===i}"
+            :aria-pressed="chosenPalette===i" @click="selectPalette(i)">
+            <text class="swatch-name" :class="{'swatch-name--chosen':chosenPalette===i}">{{name}}</text>
+          </MobileAction>
+        </view>
+        <view class="wrap">
+          <MobileAction v-for="(color,i) in waveColors" :key="i" class="swatch" :aria-label="'Colour '+(i+1)" @click="editColor(i)">
+            <view class="swatch-face" :style="{backgroundColor:color}" />
+          </MobileAction>
+        </view>
       </view>
       <MobileConfirmDialog v-model="editingColor" title="Colour" :destructive="false" cancel-text="Cancel" confirm-text="Save"
         :confirm-disabled="!validColor" @confirm="applyColor">
         <input aria-label="Hex colour" v-model="colorDraft" :maxlength="7" placeholder="#3291ff" class="kit-title" confirm-type="done" @confirm="applyColor" />
       </MobileConfirmDialog>
-      <MobileAction id="custom-wave" class="button wave-play" glass-material="clear" @click="playWave"><text class="button-label">{{turned?'Play it back':'Play'}}</text></MobileAction>
-      <text class="wave-page">{{turned?'Page two':'Page one'}}</text>
-      <text class="wave-code">sweepPage({ ...sweepFrom(button, '{{direction}}'), colors: {{waveCode}}, work, change })</text>
+      <MobileAction id="custom-wave" class="button" glass-material="clear" @click="playWave"><text class="button-label">{{turned?'Play it back':'Play'}}</text></MobileAction>
+      <view class="wave-result">
+        <text class="wave-page">{{turned?'Page two':'Page one'}}</text>
+        <text class="wave-code">sweepPage({ ...sweepFrom(button, '{{direction}}'), colors: {{waveCode}}, work, change })</text>
+      </view>
     </view>
     <MobileGlassToolbar v-else-if="example==='glass-button-group-basic'||example==='glass-dropdown-menu-group'" label="Message" class="kit-mail">
       <MobileGlassButtonGroup v-for="group in nativeMailGroups" :key="group[0].id" material="clear" :items="group" size="md" class="mail-group" :label="group[0].label" />
@@ -471,11 +482,12 @@ function applyColor() {
 .column,.kit-wave { align-items:center; }
 /* Each native bar already reserves 12px on each side of the 56px gap. */
 .kit-lens-gap { height:32px; flex-shrink:0; }
+.kit-switches { align-self:center; align-items:stretch; max-width:384px; overflow:visible; }
 .checks {
   align-self:center;
   box-sizing:border-box;
   width:100%;
-  max-width:202px;
+  max-width:196px;
   padding:0 12px;
   overflow:visible;
   --mobile-checkbox-min-height:38px;
@@ -485,15 +497,16 @@ function applyColor() {
 .between,.row,.wrap { flex-direction:row; align-items:center; justify-content:center; }
 .between { justify-content:space-between; }
 .wrap { flex-wrap:wrap; }
-/* Same 93px row pitch as the web example, with a 52px native touch target. */
-.slider--next { margin-top:21.5px; }
+/* Keep the 52px hit area centred on the 34px web track with an 8px label gap. */
+.slider-track { margin:-1px 0 -9px; }
+.slider--next { margin-top:31.5px; }
 .slider-heading { padding:0 4px; }
 .label.check-label,.label.slider-label { font-size:13px; font-weight:500; line-height:19.5px; }
 .grow { flex:1; min-width:0; margin:0 16px; }
 .grow.grow--plain { margin:0; }
 .label { font-size:14px; line-height:1.4; color:var(--mobile-workspace-ink); }
-.note { text-align:center; font-size:13px; line-height:20px; color:var(--mobile-workspace-muted); margin:8px 4px 16px; }
-.distance { width:100%; max-width:310px; --mobile-type-name:14px; --mobile-segmented-touch-height:40px; }
+.note { text-align:center; font-size:14px; line-height:20px; min-height:40px; color:var(--mobile-workspace-muted); margin:24px 4px 0; }
+.distance { width:100%; max-width:310px; padding-top:12px; --mobile-type-name:14px; --mobile-segmented-touch-height:40px; }
 .distance--small { max-width:240px; --mobile-type-name:12px; --mobile-segmented-touch-height:28px; }
 .distance-note { text-align:center; margin:8px 0 32px; font-size:14px; font-weight:400; line-height:20px; color:var(--mobile-workspace-muted); }
 .button { min-height:48px; border-radius:24px; flex-direction:row; align-items:center; justify-content:center; align-self:center; padding:0 24px; }
@@ -529,9 +542,9 @@ function applyColor() {
 .subscribe-label { color:#fff; font-size:15px; font-weight:600; }
 .album { position:relative; width:100%; max-width:576px; height:416px; overflow:hidden; border-radius:28px; justify-content:flex-end; }
 .album-photos { position:absolute; left:20px; top:20px; right:20px; bottom:20px; }
-.album-header { padding:0 4px; margin-bottom:16px; }
+.album-header { height:28px; padding:0 4px; margin-bottom:16px; }
 .album-title { font-size:18px; line-height:28px; font-weight:600; color:var(--mobile-workspace-ink); }
-.album-count { font-size:14px; color:var(--mobile-workspace-ink); opacity:.6; }
+.album-count { font-size:14px; line-height:20px; color:var(--mobile-workspace-ink); opacity:.6; }
 .album-row { flex-direction:row; flex:1; }
 .album-row--last { margin-top:12px; }
 .photo { flex:1; border-radius:16px; }
@@ -569,9 +582,9 @@ function applyColor() {
 .follow,.branch,.split-group { margin:8px; }
 .split-sizes { margin-top:24px; }
 .action { width:100%; max-width:256px; --mobile-workspace-accent:#155dfc; --mobile-workspace-on-accent:#fff; }
-.restart { flex-direction:row; justify-content:center; align-items:center; min-height:44px; margin-top:8px; }
+.restart { flex-direction:row; justify-content:center; align-items:center; min-height:44px; margin:12px 0 8px; }
 .deploy { width:100%; align-items:center; }
-.deploy-restart { flex-direction:row; align-items:center; height:44px; margin-top:12px; }
+.deploy-restart { flex-direction:row; align-items:center; height:44px; margin:12px 0 -12px; }
 .deploy-label { margin-left:6px; font-size:14px; line-height:20px; }
 .reset-actions { flex-direction:row; flex-wrap:wrap; justify-content:center; align-items:center; align-self:stretch; margin:-10px -16px; }
 .reset-action { margin:10px 16px; }
@@ -598,13 +611,16 @@ function applyColor() {
 .swatch-name--chosen { color:var(--mobile-workspace-surface); }
 .swatch { width:44px; height:44px; align-items:center; justify-content:center; }
 .swatch-face { width:36px; height:36px; border-radius:18px; }
-.wave-play { margin:20px 0 24px; }
+/* 27rem reference grid: equal tracks around Play. Grow if labels wrap. */
+.wave-options,.wave-result { width:100%; min-height:192px; box-sizing:border-box; align-items:center; }
+.wave-options { justify-content:flex-end; padding-bottom:20px; }
+.wave-result { padding-top:24px; }
 .wave-page { line-height:20px; font-size:14px; font-weight:500; color:var(--mobile-workspace-ink); }
 .wave-code { margin:12px 16px 0; text-align:center; font-size:12px; line-height:16px; font-family:monospace; color:var(--mobile-workspace-muted); }
 .kit-mail { justify-content:center; flex-wrap:nowrap; }
 .kit-send { width:100%; max-width:256px; --mobile-workspace-accent:#3291ff; --mobile-workspace-on-accent:#fff; }
 .kit-title { font-size:16px; color:var(--mobile-workspace-ink); background-color:rgba(128,128,128,.12); margin-top:8px; border-radius:24px; padding:0 16px; height:48px; }
-.kit-step { text-align:center; font-size:36px; line-height:40px; font-weight:600; color:var(--mobile-workspace-ink); margin-bottom:20px; }
+.kit-step { text-align:center; font-size:36px; line-height:40px; font-weight:600; letter-spacing:-.9px; color:var(--mobile-workspace-ink); margin-bottom:24px; }
 .kit-transition { --mobile-workspace-accent:#171717; }
 .played { --mobile-workspace-accent:#30d158; --mobile-workspace-on-accent:#141414; }
 .kit-carousel { width:100%; }

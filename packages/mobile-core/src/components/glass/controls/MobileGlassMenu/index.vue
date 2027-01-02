@@ -450,7 +450,6 @@ function navigate(event:KeyboardEvent, depth:number, list:HTMLElement, panel:boo
 .glass-menu__option--sheet.mobile-action { min-height:28px; padding:8px 14px; }
 /* #endif */
 /* #ifdef APP && VUE3-VAPOR */
-.glass-menu__title--clock { margin-left:9px; }
 .glass-menu__title--dropdown { margin-right:9px; }
 .glass-menu__title--leading { margin-left:10px; }
 .glass-menu__title--trailing { margin-right:10px; }
@@ -462,6 +461,7 @@ function navigate(event:KeyboardEvent, depth:number, list:HTMLElement, panel:boo
 .glass-menu__option--popover.mobile-action { margin-top:6px; border-radius:22px; background-color:var(--mobile-workspace-search-surface); }
 .glass-menu__title { color:var(--mobile-workspace-ink); font-weight:550; font-size:var(--mobile-type-body,16px); }
 /* #ifdef APP && VUE3-VAPOR */
+.glass-menu__title--clock { margin-left:8px; font-size:15px; font-weight:500; }
 .glass-menu__title--labelled { margin-right:8px; font-size:15px; font-weight:600; }
 /* #endif */
 .glass-menu__separator { height:1px; margin:4px 14px; background-color:var(--mobile-workspace-line); }

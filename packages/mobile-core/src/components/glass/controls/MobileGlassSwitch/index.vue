@@ -255,7 +255,7 @@ onBeforeUnmount(() => stop?.())
         <text v-if="description" class="glass-setting__description">{{ description }}</text>
       </view>
       <!-- #ifdef APP && VUE3-VAPOR -->
-      <view :id="railId" class="glass-setting__rail" :class="{ 'glass-setting__rail--disabled': disabled }" :style="{width:(trackWidth * unit + 32) + 'px', height:Math.max(48, 90 * unit) + 'px'}"
+      <view :id="railId" class="glass-setting__rail" :class="{ 'glass-setting__rail--disabled': disabled, 'glass-setting__rail--inline': labelSide === 'right' }" :style="{width:(trackWidth * unit + 32) + 'px', height:Math.max(48, 90 * unit) + 'px'}"
         aria-hidden="true" @touchstart="startTouch" @touchmove="moveTouch" @touchend="finishTouch" @touchcancel="interruptTouch">
         <view class="glass-setting__track" :style="[railSize,{opacity:showCanvas ? 0 : 1}]">
           <view class="glass-setting__fill glass-setting__track--on" :style="{opacity:tint, backgroundColor:color}" />
@@ -297,6 +297,8 @@ onBeforeUnmount(() => stop?.())
 .glass-setting__thumb { flex-shrink:0; border-radius:999px; background-color:#fff; box-shadow:0 3px 6px rgba(0,0,0,.2); }
 /* #ifdef APP && VUE3-VAPOR */
 .glass-setting__canvas { position:absolute; pointer-events:none; }
+/* The canvas has 16px of bleed on each side. Inline switches lead the row. */
+.glass-setting__rail--inline { margin-left:-16px; }
 .glass-setting__rail--disabled { opacity:.4; }
 .glass-setting__rail { position:relative; overflow:visible; display:flex; align-items:center; justify-content:center; margin-right:-16px; flex-shrink:0; }
 .glass-setting__fill { position:absolute; left:0; right:0; top:0; bottom:0; border-radius:999px; }
