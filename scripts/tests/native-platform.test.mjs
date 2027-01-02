@@ -265,22 +265,20 @@ test('the same square avatar crop stays covered after dragging, zooming and rota
 
 test('Vapor avatar initialization waits for the image-info callback and ignores completion after close', async () => {
   const code = preprocess(coreSource('components/MobileNativeAvatarCropper.vue').split('</script>')[0], android, { type: 'js' })
+  assert.doesNotMatch(code, /createCanvasContextAsync/)
   const body = code.match(/^async function initialize\([^]*?^}/m)[0]
   const compiled = ts.transpileModule(body, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
   for (const flow of ['success', 'failed', 'closed']) {
     const calls = []
     let read
-    const device = {
-      getImageInfo(options) { read = options },
-      createCanvasContextAsync({ id }) { calls.push(id) }
-    }
+    const device = { getImageInfo(options) { read = options } }
     const { isLocalMediaFile } = load('native-media-file', android, device)
     const editor = Function('uni', 'isLocalMediaFile', 'calls', `
       const props = { src:'unifile://cache/fixture.png', maxBytes:1000000 }
-      const platform = uni, instance = {}, id = 'crop'
+      const photoSrc = { set value(path) { calls.push(path) } }
       let width, height, disposed = false
       function resize() {}
-      function loadPhoto() {}
+      function draw() { calls.push([width,height]) }
       function cannotRead() { calls.push('error') }
       function uploadImageSize(w,h) { calls.push([w,h]) }
       ${compiled}
@@ -293,7 +291,51 @@ test('Vapor avatar initialization waits for the image-info callback and ignores 
     if (flow === 'failed') read.fail(new Error('bad file'))
     else read.success({ width:1728, height:576 })
     await result
-    assert.deepEqual(calls, flow === 'closed' ? [] : flow === 'failed' ? ['error'] : [[1728,576], 'crop'])
+    assert.deepEqual(calls, flow === 'closed' ? [] : flow === 'failed' ? ['error'] : [[1728,576], [1728,576], read.src])
+  }
+})
+
+test('Android exports only the avatar layer and releases intermediate files after success, failure and dismissal', async () => {
+  const code = preprocess(coreSource('components/MobileNativeAvatarCropper.vue').split('</script>')[0], android, { type: 'js' })
+  const body = code.match(/^async function exportPhoto\([^]*?^}/m)[0]
+  const compiled = ts.transpileModule(body, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+  for (const flow of ['success', 'large', 'compressFailed', 'closed', 'sameFile']) {
+    const deleted = [], sent = [], failures = []
+    const image = 'unifile://cache/avatar.png'
+    const output = flow === 'sameFile' ? image : 'unifile://cache/avatar.jpg'
+    const layer = { takeSnapshot({ success }) { success({ tempFilePath: image }) } }
+    const device = {
+      compressImage({ src, compressedWidth, compressedHeight, quality, success, fail }) {
+        assert.deepEqual([src, compressedWidth, compressedHeight, quality], [image, 768, 768, 88])
+        if (flow === 'compressFailed') return fail(Error('encode failed'))
+        if (flow === 'closed') editor.close()
+        success({ tempFilePath: output })
+      },
+      getFileSystemManager: () => ({
+        unlink({ filePath }) { deleted.push(filePath) },
+        getFileInfo({ filePath, success }) {
+          assert.equal(filePath, output)
+          success({ size: flow === 'large' ? 100001 : 6000 })
+        }
+      })
+    }
+    const { readLocalMediaSize } = load('native-media-file', android, device)
+    const editor = Function('uni', 'readLocalMediaSize', 'emit', 'cannotSave', `
+      const edge = 768, props = { maxBytes: 100000 }
+      let disposed = false
+      ${compiled}
+      return { exportPhoto, close: () => { disposed = true } }
+    `)(device, readLocalMediaSize, (event, value) => sent.push({event, ...value}), () => failures.push('failed'))
+    await editor.exportPhoto(layer)
+    assert.equal(failures.length, ['large', 'compressFailed'].includes(flow) ? 1 : 0)
+    if (flow === 'success' || flow === 'sameFile') {
+      assert.deepEqual(deleted, image === output ? [] : [image])
+      assert.equal(sent.length, 1)
+      assert.equal(sent[0].event, 'confirm')
+      assert.equal(sent[0].tempFilePath, output)
+      sent[0].dispose()
+    } else assert.deepEqual(sent, [])
+    assert.deepEqual(deleted, flow === 'compressFailed' || image === output ? [image] : [image, output])
   }
 })
 

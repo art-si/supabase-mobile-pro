@@ -313,7 +313,7 @@ function loadPhoto(value: CanvasSurface) {
   canvas.height = edge
   // #endif
   // #ifndef MP-WEIXIN
-  // #ifndef APP-ANDROID || APP-HARMONY
+  // #ifndef APP-HARMONY
   context.canvas.width = edge
   context.canvas.height = edge
   // #endif
@@ -359,8 +359,10 @@ async function initialize() {
       try { loadPhoto(canvas) } catch { cannotRead() }
     }).exec()
     // #endif
-    // #ifndef MP-WEIXIN || APP-ANDROID
+    // #ifndef APP-ANDROID
+    // #ifndef MP-WEIXIN
     platform.createCanvasContextAsync({ id, component: instance.proxy, fail: cannotRead, success: loadPhoto })
+    // #endif
     // #endif
   } catch { cannotRead() }
 }
@@ -429,7 +431,8 @@ function confirm() {
     })
   } catch { cannotSave() }
   // #endif
-  // #ifndef MP-WEIXIN || APP-ANDROID
+  // #ifndef APP-ANDROID
+  // #ifndef MP-WEIXIN
   let remove: (() => void) | undefined
   try {
     const encoded = surface.toDataURL()
@@ -449,6 +452,7 @@ function confirm() {
     remove?.()
     cannotSave()
   }
+  // #endif
   // #endif
 }
 watch([systemInsets, ready, error], resize, { flush: 'post' })
