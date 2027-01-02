@@ -2,7 +2,7 @@
 import { computed, getCurrentInstance, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { avatarCropFrame } from '../../../../utils/media/images/avatar-crop'
 import { uploadImageSize } from '../../../../utils/media/images/image-prepare'
-import { isLocalMediaFile, nativeMediaCachePath } from '../../../../utils/media/native-media-file'
+import { isLocalMediaFile, nativeMediaCachePath, readLocalMediaSize } from '../../../../utils/media/native-media-file'
 // #ifndef MP-WEIXIN
 import MobileAction from '../../../actions/MobileAction/index.vue'
 import MobileControlRow from '../../../forms/MobileControlRow/index.vue'
@@ -78,14 +78,21 @@ const toolsStyle = computed(() => compact.value
 const stageStyle = computed(() => ({ width: screenEdge.value + 'px', height: screenEdge.value + 'px' }))
 // #ifdef APP-ANDROID
 const pixelRatio = ref(uni.getWindowInfo().pixelRatio || 1)
-// Vapor sizes the backing store in physical pixels. Keep it at the same
-// 768px as the web export, and scale only its presentation inside the grid.
-const canvasStyle = computed(() => {
-  const size = edge / pixelRatio.value
+// Android Vapor can crash when a canvas attaches to a newly presented
+// overlay. Keep a native photograph in a clipped layer instead. Only that
+// layer is exported – the grid and the controls are siblings.
+type ImageFile = { tempFilePath: string }
+type PhotoLayer = { takeSnapshot(options: { success: (file: ImageFile) => void; fail: (error: unknown) => void }): void }
+const cropLayer = ref<PhotoLayer>()
+const photoSrc = ref('')
+const layerEdge = computed(() => Math.max(screenEdge.value, Math.ceil(edge / pixelRatio.value)))
+const layerStyle = computed(() => {
+  const size = layerEdge.value
   const offset = (screenEdge.value - size) / 2 + 'px'
   return { position: 'absolute' as const, width: size + 'px', height: size + 'px', left: offset, top: offset,
-    transform: 'scale(' + screenEdge.value / size + ')' }
+    backgroundColor: '#ffffff', overflow: 'hidden' as const, transform: 'scale(' + screenEdge.value / size + ')' }
 })
+const photoStyle = ref({ width: '1px', height: '1px', left: '0px', top: '0px', transform: 'rotate(0deg)' })
 // #endif
 // #ifndef MP-WEIXIN
 const gridPositions = computed(() => [screenEdge.value / 3, screenEdge.value * 2 / 3])
@@ -94,6 +101,7 @@ let measurement = 0
 // #ifdef APP-HARMONY
 let canvasPixelRatio = 1
 // #endif
+// #ifndef APP-ANDROID
 type CanvasSurface = {
   getContext(type: '2d'): CanvasRenderingContext2D | null
   createImage(): HTMLImageElement
@@ -120,7 +128,9 @@ const platform = uni as unknown as {
 }
 // #endif
 let surface: CanvasSurface | undefined, context: CanvasRenderingContext2D | null = null
-let photo: HTMLImageElement | undefined, width = 0, height = 0, x = 0, y = 0, angle = 0, disposed = false
+let photo: HTMLImageElement | undefined
+// #endif
+let width = 0, height = 0, x = 0, y = 0, angle = 0, disposed = false
 type Finger = { clientX: number; clientY: number }
 type Gesture = { touches: ArrayLike<Finger>; changedTouches?: ArrayLike<Finger> }
 type CropBox = { getBoundingClientRect?: () => { left: number; top: number; width: number; height: number } }
@@ -133,8 +143,16 @@ let tapOrigin: Finger | undefined
 let previous: Finger | undefined, pinch = 0
 
 function draw() {
-  if (!context || !photo || !ready.value) return
+  // #ifdef APP-ANDROID
+  if (!width || !height) return
+  // #endif
+  // #ifndef APP-ANDROID
+  if (!ready.value) return
+  // #endif
   let renderEdge = edge
+  // #ifdef APP-ANDROID
+  renderEdge = layerEdge.value
+  // #endif
   // #ifdef APP-HARMONY
   // The backing store follows the layout size in device pixels on Harmony.
   renderEdge = Math.max(1, Math.round(screenEdge.value * canvasPixelRatio))
@@ -142,6 +160,17 @@ function draw() {
   const frame = avatarCropFrame(width, height, renderEdge, screenEdge.value, angle, zoom.value, x, y)
   x = frame.x
   y = frame.y
+  // #ifdef APP-ANDROID
+  // Keep the decoder size stable while zooming and dragging. The shared
+  // frame has already clamped the centre against the rotated photo edges.
+  const w = frame.width / zoom.value, h = frame.height / zoom.value
+  photoStyle.value = {
+    width: w + 'px', height: h + 'px', left: frame.centerX - w / 2 + 'px', top: frame.centerY - h / 2 + 'px',
+    transform: 'rotate(' + angle + 'deg) scale(' + zoom.value + ')'
+  }
+  // #endif
+  // #ifndef APP-ANDROID
+  if (!context || !photo) return
   context.save()
   context.fillStyle = '#ffffff'
   context.fillRect(0, 0, renderEdge, renderEdge)
@@ -151,6 +180,7 @@ function draw() {
   context.restore()
   // #ifdef MP-WEIXIN
   if (!saving.value) drawGuides(context)
+  // #endif
   // #endif
 }
 // #ifdef MP-WEIXIN
@@ -264,6 +294,14 @@ function cannotRead() {
   ready.value = false
   error.value = '这张图片暂时无法读取，请返回重新选择。'
 }
+// #ifdef APP-ANDROID
+function imageLoaded() {
+  if (disposed) return
+  ready.value = true
+  draw()
+}
+// #endif
+// #ifndef APP-ANDROID
 function loadPhoto(value: CanvasSurface) {
   if (disposed) return
   surface = value
@@ -294,6 +332,7 @@ function loadPhoto(value: CanvasSurface) {
   photo.onerror = cannotRead
   photo.src = props.src
 }
+// #endif
 async function initialize() {
   resize()
   // #ifndef APP-ANDROID
@@ -309,6 +348,10 @@ async function initialize() {
     uploadImageSize(info.width, info.height, { maxBytes: props.maxBytes, maxPixels: 24000000, maxEdge: 2048 })
     width = info.width
     height = info.height
+    // #ifdef APP-ANDROID
+    draw()
+    photoSrc.value = props.src
+    // #endif
     // #ifdef MP-WEIXIN
     uni.createSelectorQuery().in(instance.proxy!).select('#' + id).fields({ node: true }, (result) => {
       const canvas = (result as { node?: WeixinCanvas } | null)?.node
@@ -316,7 +359,7 @@ async function initialize() {
       try { loadPhoto(canvas) } catch { cannotRead() }
     }).exec()
     // #endif
-    // #ifndef MP-WEIXIN
+    // #ifndef MP-WEIXIN || APP-ANDROID
     platform.createCanvasContextAsync({ id, component: instance.proxy, fail: cannotRead, success: loadPhoto })
     // #endif
   } catch { cannotRead() }
@@ -329,10 +372,48 @@ function cannotSave() {
   draw()
   // #endif
 }
+// #ifdef APP-ANDROID
+async function exportPhoto(layer: PhotoLayer) {
+  const files = uni.getFileSystemManager()
+  const remove = (path: string) => { if (path) files.unlink({ filePath: path, fail() {} }) }
+  let snapshot = '', output = ''
+  try {
+    const raw = await new Promise<ImageFile>((success, fail) => layer.takeSnapshot({ success, fail }))
+    snapshot = raw.tempFilePath
+    if (disposed) return
+    if (!snapshot) throw new Error('Missing crop layer')
+    const encoded = await new Promise<ImageFile>((success, fail) => uni.compressImage({
+      src: snapshot, compressedWidth: edge, compressedHeight: edge, quality: 88, success, fail
+    }))
+    output = encoded.tempFilePath
+    if (snapshot === output) snapshot = ''
+    if (disposed) return
+    if (!output) throw new Error('Missing crop export')
+    const size = await new Promise<number>((success, fail) => readLocalMediaSize(uni, output, success, fail))
+    if (disposed) return
+    if (!(size > 0 && size <= props.maxBytes)) throw new Error('Invalid crop export')
+    const tempFilePath = output
+    output = ''
+    emit('confirm', { tempFilePath, dispose: () => remove(tempFilePath) })
+  } catch {
+    cannotSave()
+  } finally {
+    remove(snapshot)
+    remove(output)
+  }
+}
+// #endif
 function confirm() {
-  if (!surface || !ready.value || saving.value) return
+  if (!ready.value || saving.value) return
+  // #ifndef APP-ANDROID
+  if (!surface) return
+  // #endif
   saving.value = true
   error.value = ''
+  // #ifdef APP-ANDROID
+  if (cropLayer.value) void exportPhoto(cropLayer.value)
+  else cannotSave()
+  // #endif
   // #ifdef MP-WEIXIN
   try {
     draw()
@@ -348,16 +429,10 @@ function confirm() {
     })
   } catch { cannotSave() }
   // #endif
-  // #ifndef MP-WEIXIN
+  // #ifndef MP-WEIXIN || APP-ANDROID
   let remove: (() => void) | undefined
   try {
-    let encoded: string
-    // #ifdef APP-ANDROID
-    encoded = surface.toDataURL('image/jpeg', .88)
-    // #endif
-    // #ifndef APP-ANDROID
-    encoded = surface.toDataURL()
-    // #endif
+    const encoded = surface.toDataURL()
     const jpeg = encoded.startsWith('data:image/jpeg;base64,')
     const prefix = jpeg ? 'data:image/jpeg;base64,' : 'data:image/png;base64,'
     if (!encoded.startsWith(prefix) || encoded.length <= prefix.length || encoded.length - prefix.length > Math.ceil(props.maxBytes / 3) * 4)
@@ -377,7 +452,7 @@ function confirm() {
   // #endif
 }
 watch([systemInsets, ready, error], resize, { flush: 'post' })
-// #ifdef APP-HARMONY
+// #ifdef APP-HARMONY || APP-ANDROID
 watch(screenEdge, draw, { flush: 'post' })
 // #endif
 onMounted(() => {
@@ -395,7 +470,9 @@ onBeforeUnmount(() => {
   // #ifdef APP-ANDROID
   clearTimeout(layoutTask)
   // #endif
+  // #ifndef APP-ANDROID
   if (photo) { photo.onload = null; photo.onerror = null }
+  // #endif
 })
 </script>
 
@@ -409,7 +486,9 @@ onBeforeUnmount(() => {
     <view ref="workspace" class="avatar-crop__workspace">
       <view ref="stage" class="avatar-crop__stage" :style="stageStyle" @touchstart="start" @touchmove.stop.prevent="move" @touchend="end" @touchcancel="start">
         <!-- #ifdef APP-ANDROID -->
-        <canvas :id="id" type="2d" :style="canvasStyle" aria-label="头像裁剪区域" />
+        <view ref="cropLayer" :style="layerStyle" :flatten="false" aria-label="头像裁剪区域">
+          <image v-if="photoSrc" :src="photoSrc" mode="scaleToFill" style="position: absolute" :style="photoStyle" @load="imageLoaded" @error="cannotRead" />
+        </view>
         <!-- #endif -->
         <!-- #ifndef APP-ANDROID -->
         <canvas :id="id" type="2d" :style="stageStyle" aria-label="头像裁剪区域" />
